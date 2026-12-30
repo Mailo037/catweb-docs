@@ -5300,6 +5300,7 @@ const FIELDS = exports.FIELDS = {
   scale_type: choice('Fit', VALID_VALUES.scale_type, 'Stretch'),
   resample_mode: choice('Scaling', VALID_VALUES.resample_mode, 'Default', { names: { Default: 'Smooth', Pixelated: 'Pixelated' } }),
   tile_size: field('Tile size', 'udim2', '{1, 0},{1, 0}', { when: (node) => node.scale_type === 'Tile' }),
+  slice_center: field('Slice', 'text', '', { hint: 'The part that stretches: left, top, right and bottom edge in pixels', placeholder: '128, 128, 128, 128', when: (node) => node.scale_type === 'Slice' }),
 
   // Scrolling
   canvassize: field('Content size', 'canvas', '{0, 0},{2, 0}'),
@@ -5398,7 +5399,7 @@ function valueOf(node, key) {
 const GEOMETRY = ['position', 'size', 'width', 'height', 'anchor', 'rotation', 'z_index', 'order', 'canvas'];
 const FILL = ['background_color', 'background_transparency'];
 const TEXT_KEYS = ['text', 'rich', 'font', 'font_size', 'font_weight', 'font_style', 'font_color', 'font_transparency', 'align_x', 'align_y', 'line_height', 'wrap', 'truncate', 'max_visible_graphemes'];
-const IMAGE_KEYS = ['image_id', 'image_color', 'image_transparency', 'scale_type', 'resample_mode', 'tile_size'];
+const IMAGE_KEYS = ['image_id', 'image_color', 'image_transparency', 'scale_type', 'resample_mode', 'tile_size', 'slice_center'];
 const BEHAVIOUR = ['tooltip', 'mouse_icon'];
 
 const group = (name, keys) => ({ name, keys });
