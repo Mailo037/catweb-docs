@@ -3,7 +3,7 @@
  */
 
 import { captureCanvasImage, encodeShareData } from '../api_protocol.js';
-import { listSites, readSite, removeSite } from '../model/library.js';
+import { keepSite, listSites, readSite, removeSite } from '../model/library.js';
 import { PRELOADED_SAMPLES, SAMPLE_NAMES } from '../model/samples.js';
 import { makeSite, SITES } from '../model/templates.js';
 import { renderCatWebTree } from '../elements.js';
@@ -37,30 +37,31 @@ export function openStart(studio, tab = 'new') {
   const tabs = [['new', 'New'], ['mine', 'Your sites'], ['examples', 'Examples']];
   const bar = h('div.wr-tabs', { role: 'tablist' });
   const content = h('div.wr-start');
-  const open = (doc, meta) => {
+  const open = async (doc, meta) => {
     dialog.close();
-    studio.loadDocument(doc, meta);
+    return studio.documents.openSafely(doc, meta);
   };
   const views = {
     new: () => h('div.wr-cards', null, SITES.map((site) => {
       const doc = makeSite(site.id);
-      return h('button.wr-card', { onclick: () => { open(doc, { edit: true, isNew: true }); if (site.id === 'blank') studio.openPanel('insert'); } },
+      return h('button.wr-card', { onclick: async () => { if (await open(doc, { edit: true, edited: true }) && site.id === 'blank') studio.openPanel('insert'); } },
         thumbnail(doc, 226), h('b', null, site.name), h('small', null, site.hint));
     })),
     mine: () => {
       const sites = listSites();
       if (!sites.length) return h('div.wr-empty', null, icon('page', 24), h('span', null, 'Sites you worked on appear here when you open another one. They stay in this browser.'));
       return h('div.wr-list', null, sites.map((site) => {
-        const row = h('div.wr-row', { tabindex: '0', onclick: () => {
-          const json = readSite(site.id);
-          if (json) open(JSON.parse(json), { edit: true });
-        }, onkeydown: (e) => { if (e.key === 'Enter') row.click(); } }, icon('page'), h('span.wr-row-label', null, site.name || 'Untitled'), h('span.wr-row-note', null, ago(site.time)),
+        const isOpen = site.id === studio.documents.id;
+        const row = h('div.wr-row', { tabindex: '0', 'aria-current': isOpen ? 'true' : null, onclick: () => {
+          if (isOpen) dialog.close();
+          else open(JSON.parse(readSite(site.id)), { id: site.id, edit: true });
+        }, onkeydown: (e) => { if (e.key === 'Enter') row.click(); } }, icon('page'), h('span.wr-row-label', null, site.name || 'Untitled'), h('span.wr-row-note', null, isOpen ? 'Open' : ago(site.time)),
         h('button.wr-icon-btn', { 'data-tip': 'Remove from this browser', 'aria-label': 'Remove', onclick: (e) => {
           e.stopPropagation();
           const json = readSite(site.id);
           removeSite(site.id);
           show('mine');
-          toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: () => studio.keepSite(site.name, json) } });
+          toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: () => keepSite({ ...site, json }) } });
         } }, icon('trash', 16)));
         return row;
       }));
@@ -73,7 +74,7 @@ export function openStart(studio, tab = 'new') {
     content.replaceChildren(views[id]());
   };
   bar.append(...tabs.map(([id, name]) => h('button', { role: 'tab', data: { tab: id }, onclick: () => show(id) }, name)));
-  body.append(h('div.wr-start-head', null, bar, h('button.wr-btn', { onclick: () => { dialog.close(); studio.pickFile(); } }, icon('open'), 'Open a file')), content);
+  body.append(h('div.wr-start-head', null, bar, h('button.wr-btn', { onclick: () => { dialog.close(); studio.documents.pickFile(); } }, icon('open'), 'Open a file')), content);
   show(tab);
   return dialog;
 }
@@ -89,6 +90,7 @@ function ago(time) {
 
 /** Copies a `#data=` link that opens this document. */
 export async function copyShareLink(studio) {
+  studio.flush();
   let url;
   try {
     const { origin, protocol, pathname } = location;
@@ -103,6 +105,7 @@ export async function copyShareLink(studio) {
     field.select();
     return;
   }
+  if (studio.documents.tellUnfinished('Link copied')) return;
   if (location.protocol === 'file:') toast('Link copied. It points to a file on this computer, so it only works here.', { kind: 'problem' });
   else if (url.length > LONG_LINK) toast(`Link copied. With ${Math.round(url.length / 1024)} KB some chat apps cut it off.`, { kind: 'problem' });
   else toast('Link copied');

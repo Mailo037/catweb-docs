@@ -5,43 +5,43 @@
  * whether it runs. What the panels do is in src/studio/.
  */
 
-import { hasUrlPayload, initAiProtocol, removeUrlPayload } from './api_protocol.js';
-import { keepSite } from './model/library.js';
-import { DocumentIndex, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } from './model/document.js';
+import { hasUrlPayload, initAiProtocol } from './api_protocol.js';
+import { documentName, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } from './model/document.js';
 import { classOf, holdsChildren, relativesOf } from './model/element_schema.js';
+import { findJsonError } from './model/json_errors.js';
 import { nodeAtPath, repair } from './model/repair.js';
 import { PRELOADED_SAMPLES } from './model/samples.js';
 import { DocumentStore } from './model/store.js';
 import { COMPONENTS, ELEMENTS, LAYOUTS } from './model/templates.js';
 import { makeEvent } from './scripting/blocks.js';
 import { freePlace, SourceCache } from './scripting/code_sync.js';
-import { namedVariables, numberVariables, variablesOf } from './scripting/variables.js';
+import { namedVariables, variablesOf } from './scripting/variables.js';
 import { BlockEditor } from './studio/block_editor.js';
 import { BlockPalette } from './studio/block_palette.js';
 import { CodeEditor } from './studio/code_editor.js';
 import { CodeReference } from './studio/code_reference.js';
 import { copyShareLink, exportPicture, openAutomation, openShortcuts, openStart } from './studio/dialogs.js';
 import { Dock } from './studio/dock.js';
-import { Editing, nodesFromText } from './studio/editing.js';
+import { Documents } from './studio/documents.js';
+import { Editing } from './studio/editing.js';
 import { InsertPanel } from './studio/insert.js';
-import { JsonEditor, locateJsonError } from './studio/json_editor.js';
+import { JsonEditor } from './studio/json_editor.js';
 import { LayersPanel } from './studio/layers.js';
 import { PageView, drawsSomething } from './studio/page_view.js';
 import { PropertiesPanel } from './studio/properties.js';
 import { ScriptsPanel } from './studio/scripts_panel.js';
 import { Selection } from './studio/selection.js';
 import { Stage } from './studio/stage.js';
-import { restsIn } from './ui/fields.js';
-import { copyText, debounce, h, icon, isPhone, isTyping, perFrame, saveFile, storage, swapIcon, track } from './ui/dom.js';
+import { restsIn, takeTyped } from './ui/fields.js';
+import { copyText, debounce, h, icon, isPhone, isTyping, perFrame, storage, swapIcon, track } from './ui/dom.js';
 import { confirm, dialogOpen, toast } from './ui/dialog.js';
 import { closeMenus, openMenu } from './ui/menu.js';
 import { initTooltips } from './ui/tooltip.js';
 import { validateCatWeb } from './validator.js';
 
-export { PRELOADED_SAMPLES, locateJsonError };
+export { PRELOADED_SAMPLES };
 
-/** localStorage keys: the last document, the window, and how people wrote their code. */
-const LAST = 'catweb-runner:last-document';
+/** localStorage keys: the window, and how people wrote their code. */
 const WINDOW = 'catweb-runner:window';
 const SOURCES = 'catweb-runner:code';
 
@@ -63,6 +63,7 @@ export class CatWebRunnerApp {
     this.store = new DocumentStore();
     this.selection = new Selection();
     this.edit = new Editing(this);
+    this.documents = new Documents(this);
     this.sources = new SourceCache({
       load: () => JSON.parse(storage.get(SOURCES) ?? '[]'),
       save: (entries) => storage.set(SOURCES, JSON.stringify(entries))
@@ -75,12 +76,12 @@ export class CatWebRunnerApp {
     this.currentFormat = 'site';
     this.audioEnabled = true;
     this._window = { sidebar: true, preview: true, theme: 'system', ...readJson(WINDOW) };
-    this._sampleKey = null;
-    this._keepSaved = false;
-    this._urlDocument = null;
-    this._wantsRun = true;
+    /** Should the scripts run? */
+    this.wantsRun = true;
     this._listeners = [];
     this._pickers = [];
+    /** Where the menu leads to */
+    this.links = { docs: 'https://github.com/Mailo037/catweb-docs', library: null };
   }
 
   get panel() { return this._panelOf[this.mode]; }
@@ -120,8 +121,7 @@ export class CatWebRunnerApp {
     this._applyTheme();
     initTooltips();
 
-    this._save = debounce(() => this._persist(), 400);
-    this._check = debounce(() => this._validate(), CHECK_DELAY);
+    this._check = debounce(() => this.validate(), CHECK_DELAY);
     this._restartSoon = debounce(() => { if (this.view.running) this._show({ run: true }); }, RESTART_DELAY);
     this._chrome = perFrame(() => this._updateChrome());
     this.store.subscribe((change) => this._changed(change));
@@ -129,14 +129,23 @@ export class CatWebRunnerApp {
 
     this._on(document, 'keydown', (e) => this._key(e));
     this._on(document, 'keyup', (e) => { if (e.key === ' ') this.stage.setPanning(false); this.editors.blocks.onKeyUp(e); });
-    this._on(document, 'paste', (e) => this._paste(e));
+    this._on(document, 'paste', (e) => this.documents.onPaste(e));
     this._on(window, 'resize', () => this._resized());
-    this._on(window, 'pagehide', () => { this.flush(); this._save.cancel(); this._persist(); });
-    this._dropFiles();
+    this._on(window, 'pagehide', () => this.documents.leave());
+    this.documents.listenForDrops((type, listener) => this._on(document, type, listener), this.dropHint);
     this.setMode('page');
+    this._findPages();
     initAiProtocol(this);
     // A document in the address is loaded by the protocol instead
     if (!hasUrlPayload()) this.loadFallbackDocument();
+  }
+
+  /** @private On the web, the docs and the template gallery are published next to the app. */
+  _findPages() {
+    if (!/^https?:$/.test(location.protocol)) return;
+    for (const name of ['docs', 'library']) {
+      fetch(`${name}/index.html`, { method: 'HEAD' }).then((answer) => { if (answer.ok) this.links[name] = `${name}/`; }, () => {});
+    }
   }
 
   /** @private */
@@ -147,7 +156,7 @@ export class CatWebRunnerApp {
 
   destroy() {
     for (const off of this._listeners.splice(0)) off();
-    this._save.cancel();
+    this.documents.save.cancel();
     this._check.cancel();
     this._restartSoon.cancel();
     this.view.stop();
@@ -241,8 +250,19 @@ export class CatWebRunnerApp {
 
   /** Applies what is still being typed. */
   flush() {
+    takeTyped();
     this.editors.code.flush();
     this.editors.blocks.flush();
+    this.editors.json.flush();
+  }
+
+  /** What somebody typed that has a mistake and so isn't in the document: { what, show }, or null. */
+  get unfinished() {
+    const { json, code } = this.editors;
+    if (json.draft) return { what: 'the JSON has a mistake', show: () => this.setMode('json') };
+    const key = code.unfinished?.key;
+    if (key !== undefined && this.store.index.has(key)) return { what: `the code of ${nameOf(this.store.index.node(key))} has a mistake`, show: () => this.openScript(key, 'code') };
+    return null;
   }
 
   /** @private The script that is open; the selected one or the first when there is none. */
@@ -339,7 +359,7 @@ export class CatWebRunnerApp {
   _updateChrome() {
     const { doc, index } = this.store;
     if (!doc) return;
-    const name = this.documentName();
+    const name = documentName(this.store.doc);
     this.titleButton.firstElementChild.textContent = name;
     document.title = `${name} – CatWeb Web Runner`;
     this.undoButton.disabled = !this.store.canUndo;
@@ -389,132 +409,51 @@ export class CatWebRunnerApp {
    * DOCUMENTS
    * ============================================================ */
 
-  /** Opens the last document of this browser, or an example. Does nothing when one is open. */
-  loadFallbackDocument() {
-    if (this.store.doc) return;
-    const saved = storage.get(LAST);
-    let failed = false;
-    if (saved) {
-      try {
-        const entry = JSON.parse(saved);
-        if (entry?.json !== undefined) {
-          if (this.loadDocument(JSON.parse(entry.json), { edit: entry.edit })) return;
-        } else if (PRELOADED_SAMPLES[entry?.sampleKey]) {
-          this.loadDocument(PRELOADED_SAMPLES[entry.sampleKey], { sampleKey: entry.sampleKey });
-          return;
-        }
-      } catch (err) {
-        failed = true;
-        console.warn('[Web Runner] The last document could not be read:', err);
-      }
-    }
-    const key = PRELOADED_SAMPLES[this.options.defaultSample] ? this.options.defaultSample : 'interactive_counter';
-    // What could not be read stays saved until another document is opened
-    this.loadDocument(PRELOADED_SAMPLES[key], { sampleKey: key, keepSaved: failed });
-    if (failed) toast('Your last document could not be read', { kind: 'problem' });
+  /**
+   * Opens a document. See `Documents.open()` for the options.
+   * @param {string|object|Array} raw - CatWeb JSON
+   */
+  loadDocument(raw, meta) {
+    return this.documents.open(raw, meta);
   }
 
-  /**
-   * Opens a document.
-   *
-   * @param {string|object|Array} raw - CatWeb JSON
-   * @param {object} [meta]
-   * @param {string} [meta.sampleKey] - One of PRELOADED_SAMPLES
-   * @param {boolean} [meta.fromUrl] - Comes from the page address
-   * @param {boolean} [meta.edit] - Open it for editing instead of running it
-   * @param {boolean} [meta.isNew] - Made from a template
-   * @param {boolean} [meta.keepSaved] - Don't remember it for the next visit
-   * @returns {boolean} False when the text is not valid JSON; the page before stays then
-   */
-  loadDocument(raw, meta = {}) {
-    let doc = raw;
-    if (typeof raw === 'string') {
-      try {
-        doc = JSON.parse(raw);
-      } catch (err) {
-        // Something has to be there while the text is being repaired
-        this.loadFallbackDocument();
-        if (meta.fromUrl) this._urlDocument = {};
-        this._showBroken(raw, err);
-        return false;
-      }
-    }
-    if (!doc || typeof doc !== 'object') return false;
-    this._archive();
-    if (meta.fromUrl) this._urlDocument = doc;
-    else this.leaveUrlDocument();
-    this._sampleKey = meta.sampleKey ?? null;
-    this._keepSaved = Boolean(meta.keepSaved);
-    this._edited = Boolean(meta.isNew);
-    this._wantsRun = !meta.edit;
+  /** Opens the last document of this browser, or an example. Does nothing when one is open. */
+  loadFallbackDocument() {
+    this.documents.openLast();
+  }
+
+  /** Shows a document from the start. Only `documents` calls this. */
+  showDocument(doc, { edit, origin } = {}) {
+    this.wantsRun = !edit;
     this.scriptKey = null;
     this.selection.keys = [];
     this.view.cookies.clear?.();
     this.dock.clear();
-    this.store.load(doc);
+    this.store.load(doc, { origin });
     this.panels.layers.collapseForSize();
-    if (!this._keepSaved) this._persist();
-    return true;
   }
 
-  /** @private The document that makes room stays in the browser when somebody worked on it. */
-  _archive() {
-    const { doc } = this.store;
-    if (!doc || !this._edited || !rootsOf(doc).length) return;
-    this.keepSite(this.documentName(), JSON.stringify(doc));
-  }
-
-  keepSite(name, json) {
-    if (!keepSite({ name, json })) toast('This site is too large to be kept in the browser. Save it as a file.', { kind: 'problem' });
-  }
-
-  /** Reloading must not bring back the version from a link once something was changed. */
-  leaveUrlDocument() {
-    if (!this._urlDocument) return;
-    this._urlDocument = null;
-    removeUrlPayload();
-  }
-
-  /** @private */
-  _persist() {
-    if (this._keepSaved || !this.store.doc) return;
-    try {
-      const entry = this._sampleKey ? { sampleKey: this._sampleKey } : { json: JSON.stringify(this.store.doc), edit: !this._wantsRun };
-      if (!storage.set(LAST, JSON.stringify(entry)) && !this._warned && !this._sampleKey) {
-        this._warned = true;
-        toast('This browser has no room to remember the site. Save it as a file.', { kind: 'problem' });
-      }
-    } catch {
-      // Not serialisable: nothing to remember
-    }
-  }
-
-  /** @private Text that isn't JSON is shown where it can be repaired. */
-  _showBroken(text, err) {
+  /** Text that isn't JSON is shown where it can be repaired. */
+  showBroken(text) {
     this.setMode('json');
-    this.editors.json.showBroken(text, err);
-    const at = locateJsonError(err, text);
-    this.validationResult = { valid: false, format: 'unknown', errors: [{ code: 'JSON_SYNTAX_ERROR', path: '$', message: err.message, position: at?.position ?? null }], warnings: [] };
+    this.editors.json.showBroken(text);
+    const { message, position } = findJsonError(text) ?? this.editors.json.error ?? {};
+    this.validationResult = { valid: false, format: 'unknown', errors: [{ code: 'JSON_SYNTAX_ERROR', path: '$', message, position }], warnings: [] };
     this.dock.setProblems(this.validationResult.errors, []);
   }
 
   /** @private Everything that follows a change of the document. */
   _changed(change) {
     const { doc, index } = this.store;
-    if (change.type !== 'load') {
-      this._edited = true;
-      this._sampleKey = null;
-      this._keepSaved = false;
-      this.leaveUrlDocument();
-      this._save();
-    }
+    if (change.type !== 'load') this.documents.changed();
+    else if (change.origin !== 'json') this.editors.json.forget();
     this.selection.prune(index);
     if (this.scriptKey !== null && !index.has(this.scriptKey)) this.scriptKey = null;
     if ((this.mode === 'blocks' || this.mode === 'code') && this.scriptKey === null) this._pickScript();
     if (change.type === 'load') {
-      this._validate();
+      this.validate();
       this._updateWindowBar();
-      this._show({ run: this._wantsRun, first: true });
+      this._show({ run: this.wantsRun, first: true });
       this._syncSelecting();
       this.stage.setZoom(this.stage.zoom);
     } else {
@@ -569,8 +508,7 @@ export class CatWebRunnerApp {
     pane.refresh();
   }
 
-  /** @private */
-  _validate() {
+  validate() {
     this._check.cancel();
     const { doc } = this.store;
     const result = validateCatWeb(doc);
@@ -593,17 +531,6 @@ export class CatWebRunnerApp {
     if (before && this.view.live && result.valid !== !this.view.repaired) this._show({ run: this.view.running });
   }
 
-  documentName() {
-    const { doc } = this.store;
-    if (isSite(doc)) return String(doc.title || 'Untitled');
-    return rootsOf(doc)[0] ? nameOf(rootsOf(doc)[0]) : 'Snippet';
-  }
-
-  /** @private Name for files. */
-  _fileName() {
-    return this.documentName().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'site';
-  }
-
   pageIsDark() {
     const color = isSite(this.store.doc) ? this.store.doc.background ?? '#ffffff' : '#0f0f11';
     const [, r, g, b] = /^#?(..)(..)(..)/.exec(color) ?? [];
@@ -618,7 +545,7 @@ export class CatWebRunnerApp {
   fixProblems() {
     const before = this.validationResult.errors.length;
     this.store.commit(reconcile(this.store.doc, repair(this.store.doc)), { label: 'Fix problems' });
-    this._validate();
+    this.validate();
     const left = this.validationResult.errors.length;
     toast(left ? `Fixed ${before - left}. ${left} need your decision.` : 'All problems are fixed', { action: { label: 'Undo', run: () => this.undo() } });
   }
@@ -627,7 +554,7 @@ export class CatWebRunnerApp {
   showProblem(problem) {
     if (problem.code === 'JSON_SYNTAX_ERROR') {
       this.setMode('json');
-      if (problem.position !== null) this.editors.json.editor.select(problem.position);
+      this.editors.json.showError();
       return;
     }
     const { node, event, action } = nodeAtPath(this.store.doc, problem.path);
@@ -650,14 +577,14 @@ export class CatWebRunnerApp {
 
   toggleRun(run = !this.view.running) {
     this.flush();
-    this._wantsRun = run;
+    this.wantsRun = run;
     if (run) {
       this.dock.clear();
       this._show({ run: true });
     } else this._show({ run: false });
     this._syncSelecting();
     this.dock.render();
-    this._save();
+    this.documents.save();
     this._chrome();
   }
 
@@ -665,7 +592,7 @@ export class CatWebRunnerApp {
   restart() {
     if (!this.store.doc) return;
     this.flush();
-    this._wantsRun = true;
+    this.wantsRun = true;
     this._show({ run: true });
     this._syncSelecting();
     this._log({ level: 'info', message: 'Started again', time: Date.now() });
@@ -833,13 +760,13 @@ export class CatWebRunnerApp {
       { label: 'New…', icon: 'plus', action: () => openStart(this, 'new') },
       { label: 'Your sites', icon: 'page', action: () => openStart(this, 'mine') },
       { label: 'Examples', icon: 'layers', action: () => openStart(this, 'examples') },
-      { label: 'Open a file', icon: 'open', action: () => this.pickFile() },
+      { label: 'Open a file', icon: 'open', action: () => this.documents.pickFile() },
       'line',
-      { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.copyForGame() },
-      namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.copyForGame({ numbers: true }) },
-      { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.saveFile() },
+      { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.documents.copyForGame() },
+      namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.documents.copyForGame({ numbers: true }) },
+      { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.documents.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
-      { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this._fileName()) },
+      { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this.documents.fileName) },
       'line',
       { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); if (isPhone()) this.toggleProperties(true); } }
     ];
@@ -847,11 +774,11 @@ export class CatWebRunnerApp {
 
   siteMenu() {
     return [
-      { label: 'Copy for CatWeb', icon: 'copy', action: () => this.copyForGame() },
-      { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.saveFile() },
+      { label: 'Copy for CatWeb', icon: 'copy', action: () => this.documents.copyForGame() },
+      { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.documents.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
       'line',
-      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.pasteFromClipboard() },
+      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.documents.pasteFromClipboard() },
       { label: 'Select everything', icon: 'target', keys: 'Mod+A', action: () => { this.selection.clear(); this.edit.selectAll(); } }
     ];
   }
@@ -865,7 +792,8 @@ export class CatWebRunnerApp {
       { label: 'Theme', icon: document.documentElement.dataset.theme === 'light' ? 'sun' : 'moon', items: ['system', 'dark', 'light'].map((theme) => ({ label: { system: 'Like the system', dark: 'Dark', light: 'Light' }[theme], checked: this._window.theme === theme, action: () => this.setTheme(theme) })) },
       { label: 'Shortcuts', icon: 'keyboard', keys: '?', action: () => openShortcuts() },
       { label: 'Use it from a script', icon: 'terminal', action: () => openAutomation() },
-      { label: 'CatWeb Docs', icon: 'external', action: () => window.open('https://github.com/Mailo037/catweb-docs', '_blank', 'noopener') }
+      this.links.library && { label: 'Template gallery', icon: 'layers', action: () => window.open(this.links.library, '_blank', 'noopener') },
+      { label: 'CatWeb Docs', icon: 'external', action: () => window.open(this.links.docs, '_blank', 'noopener') }
     ];
   }
 
@@ -875,7 +803,7 @@ export class CatWebRunnerApp {
     const keys = edit.targets;
     const insertItems = (list) => list.map((item) => ({ label: item.name, icon: item.icon, action: () => this.afterInsert(edit.insertTemplate(item)) }));
     const insert = { label: 'Insert', icon: 'plus', items: () => [...insertItems(ELEMENTS.filter((item) => item.id !== 'folder')), 'line', ...insertItems(LAYOUTS), 'line', ...insertItems(COMPONENTS)] };
-    if (!keys.length) return [insert, { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.pasteFromClipboard() }, { label: 'Select everything', icon: 'target', keys: 'Mod+A', action: () => edit.selectAll() }];
+    if (!keys.length) return [insert, { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.documents.pasteFromClipboard() }, { label: 'Select everything', icon: 'target', keys: 'Mod+A', action: () => edit.selectAll() }];
     const nodes = keys.map((key) => store.index.node(key));
     const [node] = nodes;
     const single = nodes.length === 1;
@@ -889,7 +817,7 @@ export class CatWebRunnerApp {
       'line',
       { label: 'Cut', icon: 'cut', keys: 'Mod+X', action: () => edit.cut() },
       { label: 'Copy', icon: 'copy', keys: 'Mod+C', action: () => edit.copy() },
-      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.pasteFromClipboard() },
+      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.documents.pasteFromClipboard() },
       { label: 'Duplicate', icon: 'duplicate', keys: 'Mod+D', action: () => edit.duplicate() },
       'line',
       single && rename && { label: 'Rename', icon: 'edit', keys: 'F2', action: rename },
@@ -944,124 +872,6 @@ export class CatWebRunnerApp {
   }
 
   /* ============================================================
-   * FILES AND CLIPBOARD
-   * ============================================================ */
-
-  pickFile() {
-    const input = h('input', { type: 'file', accept: '.json,.txt,application/json' });
-    input.addEventListener('change', () => { if (input.files[0]) this.openFile(input.files[0]); });
-    input.click();
-  }
-
-  async openFile(file) {
-    let text;
-    try {
-      text = await file.text();
-    } catch {
-      toast(`${file.name} could not be read`, { kind: 'problem' });
-      return;
-    }
-    if (this.loadDocument(text)) toast(`Opened ${file.name}`);
-    else toast(`${file.name} has a mistake in its JSON`, { kind: 'problem' });
-  }
-
-  saveFile() {
-    this.flush();
-    saveFile(`${this._fileName()}.json`, JSON.stringify(this.store.doc, null, 2), 'application/json');
-  }
-
-  /**
-   * Copies the site so that it can be pasted into the game.
-   * @param {boolean} [numbers] - With numbers instead of the names of variables
-   */
-  async copyForGame({ numbers = false } = {}) {
-    this.flush();
-    this._validate();
-    const errors = this.validationResult.errors.length;
-    let { doc } = this.store;
-    const { scripts } = this.store.index;
-    const named = namedVariables(scripts);
-    if (numbers && named.length) numberVariables(scripts).scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
-    if (!await copyText(JSON.stringify(doc))) {
-      toast('The browser didn’t allow the clipboard. Save it as a file instead.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
-      return;
-    }
-    if (errors) toast(`Copied, but CatWeb may refuse it: ${errors === 1 ? '1 problem' : `${errors} problems`}`, { kind: 'problem', action: { label: 'Show', run: () => this.dock.open('problems') } });
-    else if (named.length && !numbers) toast(`Copied. Roblox can censor names like “${named[0].replace(/^[lo]!/, '')}”.`, { action: { label: 'Use numbers', run: () => this.copyForGame({ numbers: true }) } });
-    else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
-  }
-
-  /** @private */
-  _dropFiles() {
-    let depth = 0;
-    const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].some((type) => type === 'Files' || type === 'text/plain');
-    this._on(document, 'dragenter', (e) => {
-      if (!hasFiles(e)) return;
-      depth++;
-      this.dropHint.hidden = false;
-    });
-    this._on(document, 'dragleave', () => { if (--depth <= 0) { depth = 0; this.dropHint.hidden = true; } });
-    this._on(document, 'dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
-    this._on(document, 'drop', (e) => {
-      depth = 0;
-      this.dropHint.hidden = true;
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      const file = e.dataTransfer.files?.[0];
-      const text = e.dataTransfer.getData?.('text');
-      if (file) this.openFile(file);
-      else if (/^\s*[[{]/.test(text ?? '')) this._openText(text);
-    });
-  }
-
-  /** @private */
-  _openText(text) {
-    if (this.loadDocument(text)) toast('Opened the pasted JSON');
-    else toast('The pasted text has a mistake in its JSON', { kind: 'problem' });
-  }
-
-  /** @private */
-  _paste(e) {
-    if (isTyping(e.target) || dialogOpen()) return;
-    const text = e.clipboardData?.getData('text') ?? '';
-    if (this.mode === 'blocks' && this.editors.blocks.paste(text)) {
-      e.preventDefault();
-      return;
-    }
-    if (!/^\s*[[{]/.test(text)) return;
-    e.preventDefault();
-    this.pasteText(text);
-  }
-
-  /** Elements go into the open page, whole sites are opened. */
-  pasteText(text) {
-    let parsed;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      this._openText(text);
-      return;
-    }
-    const nodes = nodesFromText(text);
-    if (isSite(parsed) || !nodes.length || (this.view.running && !this.stage.selecting) || !rootsOf(this.store.doc).length && !isSite(this.store.doc)) {
-      this._openText(text);
-      return;
-    }
-    this.edit.paste(nodes);
-  }
-
-  async pasteFromClipboard() {
-    let text = '';
-    try {
-      text = await navigator.clipboard.readText();
-    } catch {
-      text = this.edit.clipboard ?? '';
-    }
-    if (/^\s*[[{]/.test(text)) this.pasteText(text);
-    else toast('There are no CatWeb elements in the clipboard');
-  }
-
-  /* ============================================================
    * KEYBOARD
    * ============================================================ */
 
@@ -1084,7 +894,7 @@ export class CatWebRunnerApp {
     // These work everywhere
     if (mod && !e.altKey) {
       const everywhere = {
-        s: () => this.saveFile(), b: () => this.toggleSidebar(), Enter: () => (this.mode === 'json' && this.editors.json.isDirty ? this.editors.json.apply() : this.toggleRun())
+        s: () => this.documents.saveFile(), b: () => this.toggleSidebar(), Enter: () => (this.mode === 'json' && this.editors.json.isDirty ? this.editors.json.apply() : this.toggleRun())
       }[key];
       if (everywhere) {
         e.preventDefault();

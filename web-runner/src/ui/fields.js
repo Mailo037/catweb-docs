@@ -55,12 +55,20 @@ export function textField({ value, placeholder = '', label, onchange, ondone, mo
     }
   });
   if (!lines) input._rests = () => input.value === before;
+  input._take = () => {
+    if (input.value === before) return;
+    before = input.value;
+    ondone?.(input.value);
+  };
   set(value);
   return { el: input, input, set };
 }
 
 /** True when nothing new has been typed into a field, so that undo belongs to the document. */
 export const restsIn = (el) => Boolean(el._rests?.());
+
+/** What is being typed into a field counts, although the field still has the focus. */
+export const takeTyped = () => document.activeElement?._take?.();
 
 /* ============================================================
  * NUMBERS
@@ -131,6 +139,7 @@ export function numberField({ value, label = '', name, step = 1, min = -Infinity
     }
   };
   input._rests = () => input.value.trim() === show(current);
+  input._take = take;
   input.addEventListener('focus', () => input.select());
   input.addEventListener('blur', () => {
     take();

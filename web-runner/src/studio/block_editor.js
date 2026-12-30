@@ -1232,7 +1232,7 @@ export class BlockEditor {
     const hit = this._hit(e.target);
     if (!hit) {
       return [
-        { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.studio.pasteFromClipboard() },
+        { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.studio.documents.pasteFromClipboard() },
         { label: 'Add an event', icon: 'event', items: () => [...EVENT_BY_ID.values()].filter((spec) => !spec.legacy).map((spec) => ({ label: labelOf(spec), swatch: spec.category, action: () => this.add(spec.id, true) })) },
         'line',
         { label: 'Tidy up', icon: 'grid', disabled: this.stacks.size < 2, action: () => this.tidyUp() },
@@ -1249,7 +1249,7 @@ export class BlockEditor {
     const edit = [
       { label: 'Cut', icon: 'cut', keys: 'Mod+X', action: () => { this.copy(); this.remove(); } },
       { label: 'Copy', icon: 'copy', keys: 'Mod+C', action: () => this.copy() },
-      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => studio.pasteFromClipboard() },
+      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => studio.documents.pasteFromClipboard() },
       { label: 'Duplicate', icon: 'duplicate', keys: 'Mod+D', action: () => this.duplicate() }
     ];
     const family = familyOf(block, hit.index === null);

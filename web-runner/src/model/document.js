@@ -363,6 +363,13 @@ export function cloneForPaste(nodes, used) {
   return copies;
 }
 
+/** What people see as the name of a document. */
+export function documentName(doc) {
+  if (isSite(doc)) return String(doc.title || 'Untitled');
+  const [first] = rootsOf(doc).filter(Boolean);
+  return first ? nameOf(first) : 'Snippet';
+}
+
 const FINDS_BY_NAME = new Set(['98', '99', '100']);
 
 /** Does a script look elements up by their names while it runs? Then copies have to keep them. */

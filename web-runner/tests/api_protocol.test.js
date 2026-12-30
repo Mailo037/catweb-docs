@@ -12,7 +12,7 @@
 
 import http from 'node:http';
 import { handleAiRenderRequest, captureCanvasImage, encodeShareData, decodeShareData, hasUrlPayload } from '../src/api_protocol.js';
-import { locateJsonError } from '../src/app.js';
+import { findJsonError } from '../src/model/json_errors.js';
 import { createServer, handleRenderPayload } from '../../tools/api_server.js';
 import { getDocument } from './harness.js';
 
@@ -276,19 +276,11 @@ async function runTests() {
     assertEqual(decodeShareData(encoded.replace(/\+/g, ' ')), JSON.stringify(doc), 'Decodes Base64 whose "+" became spaces');
     assertEqual(hasUrlPayload(), false, 'hasUrlPayload() is false outside a browser');
 
-    const bad = '{\n  "a": 1\n  "b": 2\n}';
-    let parseErr = null;
-    try { JSON.parse(bad); } catch (e) { parseErr = e; }
-    const loc = locateJsonError(parseErr, bad);
-    assert(loc !== null, 'locateJsonError finds a position for a missing comma');
-    assertEqual(loc && loc.line, 3, 'Missing comma is reported on line 3');
-    assertEqual(loc && loc.column, 3, 'Missing comma is reported at column 3');
-
-    let eofErr = null;
-    try { JSON.parse('[1, 2'); } catch (e) { eofErr = e; }
-    const eof = locateJsonError(eofErr, '[1, 2');
-    assertEqual(eof && eof.line, 1, 'Unexpected end of input is located on line 1');
-    assertEqual(locateJsonError(new Error('no position here'), '{}'), null, 'Returns null when the message has no position');
+    const at = findJsonError('{\n  "a": 1\n  "b": 2\n}');
+    assertEqual([at.line, at.column, at.message].join(' '), '3 3 A comma is missing', 'A missing comma is found where the next value starts');
+    assertEqual(findJsonError('[1, 2').message, 'A ] is missing at the end', 'A list that never ends is found');
+    assertEqual(findJsonError('[1, 2,]').position, 5, 'A comma too many is found');
+    assertEqual(findJsonError(JSON.stringify([{ a: ['\n"', -1.5e3, true, null] }], null, 2)), null, 'Correct JSON has no mistake');
   }
 
   /* ============================================================

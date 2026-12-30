@@ -300,6 +300,7 @@ export class LayersPanel {
       if (e.key === 'Escape') close(false);
     });
     input.addEventListener('blur', () => close(true));
+    input._take = () => close(true);
     label.replaceWith(input);
     this._naming = input;
     input.focus();

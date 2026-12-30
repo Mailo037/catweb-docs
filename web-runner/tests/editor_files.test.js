@@ -1,0 +1,292 @@
+/**
+ * Test Suite: opening, keeping and pasting
+ * Nothing somebody worked on may get lost: not with a reload, a link, a second window, a full
+ * browser, a mistake in the JSON or a paste at the wrong moment.
+ */
+
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect } from './harness.js';
+import { INDEX, page, useEditor, works, inApp, load, element, tree, undo, frame, layoutPage } from './editor_page.js';
+
+const LAST = 'catweb-runner:last-document';
+const site = (title, ...webcontent) => ({ favicon: '1', title, background: '#000000', webcontent });
+const box = (globalid, alias = globalid) => frame(globalid, alias, '{0, 0},{0, 0}', '{0, 100},{0, 100}');
+const stored = (key) => page.run((name) => JSON.parse(localStorage.getItem(name)), key);
+const kept = () => page.run(() => JSON.parse(localStorage.getItem('catweb-runner:sites') ?? '[]').map((entry) => entry.name));
+const openName = () => inApp((app) => app.store.doc.title);
+const toastText = () => page.run(() => [...document.querySelectorAll('.wr-toast')].at(-1)?.querySelector('span:not(.wr-icon)')?.textContent ?? '');
+/** Opens the app like a new visit. Changing only the part after # would not load it again. */
+const visit = async (address = INDEX) => {
+  await page.open('about:blank');
+  await page.open(address);
+  await page.until(() => window.__CATWEB_APP__?.store.doc);
+};
+/** Starts with an empty browser and this site open, already changed by somebody. */
+const workOn = async (doc) => {
+  await inApp((app) => { app.documents.save.cancel(); app.documents.remember = () => {}; localStorage.clear(); });
+  await visit();
+  await inApp((app, json) => {
+    app.loadDocument(json, { edit: true });
+    app.store.commit({ ...app.store.doc, title: `${app.store.doc.title}!` });
+    app.documents.remember();
+  }, doc);
+};
+const typeJson = (from, to) => inApp((app, a, b) => {
+  const { editor } = app.editors.json;
+  const at = editor.text.indexOf(a);
+  editor.replace(at, at + a.length, b);
+}, from, to);
+
+describe('Opening, keeping and pasting', () => {
+  useEditor();
+
+  describe('1. Your sites', () => {
+    works('1.1 a site survives a reload and moves to the list when another one is opened', async () => {
+      await workOn(site('Mine', box('a')));
+      await visit();
+      expect(await openName()).toBe('Mine!');
+      expect(await kept()).toEqual([]);
+      await inApp((app, doc) => app.documents.openSafely(doc), site('Other'));
+      expect([await openName(), await kept()]).toEqual(['Other', ['Mine!']]);
+    });
+
+    works('1.2 a link doesn’t push out the saved site', async () => {
+      await workOn(site('Mine', box('a')));
+      const data = Buffer.from(JSON.stringify(site('Friend', box('b')))).toString('base64');
+      await visit(`${INDEX}#data=${data}`);
+      expect(await openName()).toBe('Friend');
+      await page.until(() => localStorage.getItem('catweb-runner:last-document').includes('Friend'));
+      expect(await kept()).toEqual(['Mine!']);
+    });
+
+    works('1.3 two windows with the same site keep both versions', async () => {
+      await workOn(site('Mine', box('a')));
+      const before = await stored(LAST);
+      const other = { ...before, json: before.json.replace('Mine!', 'Mine in the other window'), name: 'Mine in the other window' };
+      await page.run((key, entry) => localStorage.setItem(key, JSON.stringify(entry)), LAST, other);
+      await inApp((app) => { app.store.commit({ ...app.store.doc, title: 'Mine here' }); app.documents.remember(); });
+      expect(await kept()).toEqual(['Mine in the other window']);
+      const now = await stored(LAST);
+      expect([now.name, now.id === before.id]).toEqual(['Mine here', false]);
+    });
+
+    works('1.4 a window nobody touched doesn’t overwrite what is newer', async () => {
+      await workOn(site('Mine', box('a')));
+      await visit();
+      await page.run((key) => localStorage.setItem(key, '{"json":"[]","edited":true,"name":"Newer"}'), LAST);
+      await page.run(() => { window.dispatchEvent(new Event('pagehide')); });
+      expect((await stored(LAST)).name).toBe('Newer');
+    });
+
+    works('1.5 a site from the list is updated and not doubled', async () => {
+      await workOn(site('Mine', box('a')));
+      for (const n of [1, 2, 3]) {
+        await inApp((app, doc) => app.documents.openSafely(doc), site('Between'));
+        await inApp((app) => app.documentMenu().find((item) => item.label === 'Your sites').action());
+        await page.click('.wr-list .wr-row', 'Mine');
+        await inApp((app, title) => { app.store.commit({ ...app.store.doc, title }); }, `Mine ${n}`);
+        await page.frames();
+      }
+      await inApp((app, doc) => app.documents.openSafely(doc), site('Last'));
+      expect(await kept()).toEqual(['Mine 3']);
+    });
+
+    works('1.6 asks when the browser is full, and leaves the other sites alone', async () => {
+      await workOn(site('First', box('a')));
+      await inApp((app, doc) => app.documents.openSafely(doc), site('Big', box('b')));
+      await page.run(() => { for (let size = 1 << 20; size > 64; size >>= 1) for (let i = 0; i < 12; i++) try { localStorage.setItem(`fill${size}-${i}`, 'x'.repeat(size)); } catch { break; } });
+      const answer = inApp((app) => { app.store.commit({ ...app.store.doc, title: 'Big'.repeat(3000) }); app.documents.openSafely([]).then((opened) => { window.opened = opened; }); });
+      await answer;
+      await page.click('.wr-dialog footer button', 'Cancel');
+      expect(await page.until(() => ('opened' in window ? { opened: window.opened } : null))).toEqual({ opened: false });
+      expect((await openName()).startsWith('BigBig')).toBe(true);
+      expect(await kept()).toEqual(['First!']);
+      expect(await inApp((app) => app.loadDocument([]))).toBe(false);
+      await inApp((app) => { app.documents.save.cancel(); app.documents.remember = () => {}; localStorage.clear(); });
+      await visit();
+    });
+  });
+
+  describe('2. Text that isn’t finished', () => {
+    works('2.1 what was typed a moment ago is part of the copy', async () => {
+      await load(site('Before', box('a')), 'json');
+      await typeJson('"Before"', '"After"');
+      await inApp((app) => app.documents.copyForGame());
+      expect(await openName()).toBe('After');
+      await load(layoutPage());
+      await inApp((app) => app.selection.set([window.CatWeb.keyOf(app.store.index.byAlias.get('go')[0])]));
+      await page.click('.wr-props .wr-number-input[aria-label="Width"], .wr-props .wr-number-input');
+      await page.keys('Control+a');
+      await page.type('77');
+      await inApp((app) => app.flush());
+      expect(JSON.stringify(await element('go'))).toContain('77');
+      await page.keys('Escape');
+    });
+
+    works('2.2 says when a mistake keeps the last changes out, and still has them after a reload', async () => {
+      await workOn(site('Mine', box('a')));
+      await inApp((app) => app.setMode('json'));
+      await typeJson('"Mine!"', '"Changed" x');
+      await page.until(() => window.__CATWEB_APP__.editors.json.draft);
+      await inApp((app) => app.documents.copyForGame());
+      expect(await toastText()).toBe('Copied without your last changes: the JSON has a mistake');
+      await page.until(() => localStorage.getItem('catweb-runner:last-document').includes('"draft"'));
+      await visit();
+      expect(await toastText()).toBe('The JSON you were writing isn’t finished');
+      await page.click('.wr-toast button');
+      expect(await inApp((app) => [app.mode, app.editors.json.editor.text.includes('"Changed" x'), document.querySelector('.wr-editor-status').textContent])).toEqual(['json', true, 'Line 3: “x” needs quotes']);
+      await typeJson('"Changed" x', '"Changed"');
+      await inApp((app) => app.flush());
+      expect(await openName()).toBe('Changed');
+    });
+
+    works('2.3 repairing old JSON doesn’t take back what changed on the page', async () => {
+      await load(site('Mine', box('a')), 'json');
+      await typeJson('"Mine"', '"Mine" x');
+      await inApp((app) => app.flush());
+      await inApp((app) => { app.setMode('page'); app.edit.paste([{ class: 'Frame', globalid: 'n', alias: 'new' }]); app.setMode('json'); });
+      await typeJson('"Mine" x', '"Repaired"');
+      await inApp((app) => app.flush());
+      expect([await openName(), await tree()]).toEqual(['Mine', 'a new']);
+      await page.click('.wr-editor-note button', 'Show the site');
+      expect(await inApp((app) => app.editors.json.editor.text.includes('"new"'))).toBe(true);
+      expect(await inApp((app) => app.editors.json.draft)).toBe(null);
+    });
+
+    works('2.4 the text can win when somebody says so, and that can be undone', async () => {
+      await load(site('Mine', box('a')), 'json');
+      await typeJson('"Mine"', '"Mine" x');
+      await inApp((app) => { app.flush(); app.store.commit({ ...app.store.doc, title: 'Elsewhere' }); });
+      await typeJson('"Mine" x', '"Repaired"');
+      await inApp((app) => app.flush());
+      expect(await openName()).toBe('Elsewhere');
+      await page.click('.wr-editor-note button', 'Keep this text');
+      expect(await openName()).toBe('Repaired');
+      await inApp((app) => app.undo());
+      expect(await openName()).toBe('Elsewhere');
+    });
+
+    works('2.5 a file with a mistake opens once it is repaired, and the site before is kept', async () => {
+      await workOn(site('Mine', box('a')));
+      await inApp((app) => app.documents.openFile(new File(['{"title":"From a file" "background":"#000000","webcontent":[]}'], 'x.json')));
+      expect([await openName(), await toastText()]).toEqual(['Mine!', 'x.json has a mistake in its JSON']);
+      await typeJson('file" "', 'file", "');
+      await inApp((app) => app.flush());
+      expect([await openName(), await kept()]).toEqual(['From a file', ['Mine!']]);
+    });
+
+    works('2.6 another document takes the old mistake away', async () => {
+      await load(site('One', box('a')), 'json');
+      await inApp((app) => { app.loadDocument('[{"class":"Frame" "globalid":"f"}]'); });
+      await inApp((app, doc) => { app.loadDocument(doc); app.setMode('json'); }, site('Two', box('b')));
+      expect(await inApp((app) => [app.editors.json.draft, app.editors.json.editor.text.includes('"Two"')])).toEqual([null, true]);
+    });
+  });
+
+  describe('3. Pasting and dropping', () => {
+    works('3.1 an element goes into the open site, also while it runs', async () => {
+      await load(layoutPage());
+      await inApp((app) => { app.toggleRun(true); return app.documents.paste('[{"class":"Frame","globalid":"n1","alias":"new"}]'); });
+      expect(await tree()).toBe('panel(title go) column(one two three) new');
+      await undo();
+      expect(await tree()).toBe('panel(title go) column(one two three)');
+      await inApp((app) => { app.setMode('blocks'); return app.documents.paste('[{"class":"Frame","globalid":"n1","alias":"new"}]'); });
+      expect(await toastText()).toBe('Added to the page');
+      expect(await tree()).toBe('panel(title go) column(one two three) new');
+    });
+
+    works('3.2 whatever isn’t CatWeb changes nothing', async () => {
+      await load(layoutPage());
+      const before = await tree();
+      for (const text of ['{"a":1}', '[1,2,3]', '[null]', '{}', '[]', '[hello] world', '{"id":"0"}']) {
+        await inApp((app, value) => app.documents.paste(value), text);
+        expect([text, await tree(), await toastText()]).toEqual([text, before, 'This is not CatWeb JSON']);
+      }
+      await inApp((app) => app.documents.openFile(new File(['{"name":"package"}'], 'package.json')));
+      expect([await tree(), await toastText()]).toEqual([before, 'package.json is not a CatWeb file']);
+      await inApp((app) => app.documents.paste('[{"id":"0","globalid":"x","text":["Log",{"value":"hi","t":"any"}]}]'));
+      expect([await tree(), await toastText()]).toEqual([before, 'These are blocks. Paste them into Blocks.']);
+    });
+
+    works('3.3 dragging text inside of the app opens nothing, a text from outside does', async () => {
+      await load(layoutPage(), 'json');
+      const drop = (inside, selector, text) => page.run((own, css, content) => {
+        const target = document.querySelector(css);
+        const dataTransfer = new DataTransfer();
+        dataTransfer.setData('text/plain', content);
+        const fire = (type) => target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+        if (own) fire('dragstart');
+        fire('dragover');
+        const hint = !document.querySelector('.wr-drop-hint').hidden;
+        fire('drop');
+        return [hint, document.querySelector('.wr-drop-hint').hidden];
+      }, inside, selector, text);
+      const text = '{"class":"Frame","globalid":"n1","alias":"new"}';
+      expect(await drop(true, '.wr-editor-pane textarea', text)).toEqual([false, true]);
+      expect(await drop(true, '.wr-top', text)).toEqual([false, true]);
+      expect(await drop(false, '.wr-editor-pane textarea', text)).toEqual([false, true]);
+      expect(await tree()).toBe('panel(title go) column(one two three)');
+      expect(await drop(false, '.wr-top', text)).toEqual([true, true]);
+      await page.frames();
+      expect(await tree()).toBe('panel(title go) column(one two three) new');
+    });
+  });
+
+  describe('4. Other programs', () => {
+    works('4.1 a page that a program draws leaves the saved site alone', async () => {
+      await workOn(site('Mine', box('a')));
+      await visit();
+      const before = await stored(LAST);
+      await page.run((json) => window.CatWebAPI.render(json).then((result) => result.success), site('Drawn', box('b')));
+      expect(await openName()).toBe('Drawn');
+      expect((await stored(LAST)).json).toBe(before.json);
+      expect(await kept()).toEqual(['Mine!']);
+    });
+
+    works('4.2 another window can’t replace a site while somebody works on it', async () => {
+      await load(site('Mine', box('a')));
+      const send = (title) => page.run(async (json) => {
+        window.dispatchEvent(new MessageEvent('message', { data: { type: 'catweb:render', json }, origin: 'https://other.example' }));
+        await new Promise((done) => setTimeout(done, 600));
+      }, site(title, box('b')));
+      await inApp((app) => app.store.commit({ ...app.store.doc, title: 'Working on it' }));
+      await send('Other');
+      expect(await openName()).toBe('Working on it');
+      await load(site('Only looking', box('a')));
+      await send('Other');
+      expect(await openName()).toBe('Other');
+    });
+
+    works('4.3 on the web, ?url= loads a file next to the app and the menu leads to the gallery', async () => {
+      const root = fileURLToPath(new URL('..', import.meta.url));
+      const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2' };
+      const server = createServer(async (request, response) => {
+        const name = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+        if (name === '/library/Müller & Co.json') {
+          response.end(JSON.stringify(site('From the library', box('a'))));
+          return;
+        }
+        const file = path.join(root, path.normalize(name));
+        const content = name === '/library/index.html' ? 'The gallery' : await readFile(file).catch(() => null);
+        response.writeHead(content ? 200 : 404, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream' });
+        response.end(content ?? 'Not here');
+      });
+      await new Promise((done) => server.listen(0, '127.0.0.1', done));
+      try {
+        await visit(`http://127.0.0.1:${server.address().port}/index.html?url=${encodeURIComponent('library/Müller & Co.json')}`);
+        expect(await openName()).toBe('From the library');
+        await inApp((app) => app.store.commit({ ...app.store.doc, title: 'Changed' }));
+        expect(await page.run(() => location.search)).toBe('');
+        await page.until(() => window.__CATWEB_APP__.links.library);
+        expect(await inApp((app) => [app.links, app.appMenu().filter(Boolean).map((item) => item.label).includes('Template gallery')])).toEqual([{ docs: 'https://github.com/Mailo037/catweb-docs', library: 'library/' }, true]);
+      } finally {
+        await visit();
+        server.closeAllConnections?.();
+        server.close();
+      }
+    });
+  });
+});

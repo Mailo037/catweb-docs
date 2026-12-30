@@ -11,7 +11,7 @@ import { page, useEditor, works, inApp, load, element, middle, tree, selected, u
 /** Position and size of an element as the document has them. */
 const numbers = async (alias) => { const { position, size } = await element(alias); return [position, size]; };
 const select = (...names) => inApp((app, list) => app.selection.set(list.map((name) => window.CatWeb.keyOf(app.store.index.byAlias.get(name)[0]))), names);
-const problems = () => inApp((app) => { app._validate(); return app.validationResult.errors.map((problem) => `${problem.code} ${problem.path}`); });
+const problems = () => inApp((app) => { app.validate(); return app.validationResult.errors.map((problem) => `${problem.code} ${problem.path}`); });
 const near = (a, b, by = 3) => Math.abs(a - b) <= by;
 /** What is on top at this place of the page */
 const onTop = (point) => page.run((x, y) => document.elementsFromPoint(x, y).find((el) => el.closest('.cw-node'))?.closest('.cw-node')?.dataset.globalid, ...point);
@@ -173,10 +173,10 @@ describe('Building a page', () => {
     works('4.1 scripts still find a button that was cut and pasted', async () => {
       await load(buttonPage());
       await select('go');
-      await inApp(async (app) => { await app.edit.cut(); app.pasteText(app.edit.clipboard); });
+      await inApp(async (app) => { await app.edit.cut(); app.documents.paste(app.edit.clipboard); });
       expect((await element('go')).globalid).toBe('bt');
       expect(await problems()).toEqual([]);
-      await inApp((app) => app.pasteText(app.edit.clipboard));
+      await inApp((app) => app.documents.paste(app.edit.clipboard));
       expect(await tree()).toBe('main go go2');
       expect((await element('go2')).globalid === 'bt').toBe(false);
     });
@@ -207,7 +207,7 @@ describe('Building a page', () => {
     works('4.5 a pasted element never ends up inside of a button or a text', async () => {
       await load(layoutPage());
       await select('go');
-      await inApp((app) => app.pasteText('[{"class":"Frame","globalid":"n1","alias":"new"}]'));
+      await inApp((app) => app.documents.paste('[{"class":"Frame","globalid":"n1","alias":"new"}]'));
       expect(await tree()).toBe('panel(title go new) column(one two three)');
     });
   });

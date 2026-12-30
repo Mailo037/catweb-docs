@@ -259,6 +259,11 @@ function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
   return result;
 }
 
+/** Nothing is drawn, because somebody is working here. */
+function refused(message) {
+  return { success: false, format: 'unknown', elementCount: 0, errors: [{ code: 'DOCUMENT_IN_USE', message, path: '$', severity: 'error' }], warnings: [] };
+}
+
 async function renderRequest(jsonPayload, appInstance, options) {
   let parsedJson = jsonPayload;
 
@@ -304,7 +309,9 @@ async function renderRequest(jsonPayload, appInstance, options) {
   // 3. Render in Web Runner Application
   try {
     if (appInstance && typeof appInstance.loadDocument === 'function') {
-      appInstance.loadDocument(parsedJson, { fromUrl: options.fromUrl });
+      // What a program has drawn doesn't take the place of what the person here has saved
+      const opened = appInstance.loadDocument(parsedJson, { fromUrl: options.fromUrl, remembered: Boolean(options.fromUrl), sure: options.fromUrl });
+      if (opened === false) return refused('The site that is open here can’t be kept, because the browser has no room for it.');
       await nextFrames();
     }
 
@@ -367,7 +374,11 @@ function initAiProtocol(appInstance) {
 
     if (data.type === 'catweb:render') {
       const requestId = data.requestId || null;
-      const result = await handleAiRenderRequest(data.json, appInstance, data.options || {});
+      // The page around a frame may change what is in it, other windows only while nobody works here
+      const isOther = window.parent === window && event.origin !== window.location.origin;
+      const result = isOther && appInstance?.documents?.edited
+        ? refused('Somebody is editing a site in this window.')
+        : await handleAiRenderRequest(data.json, appInstance, data.options || {});
 
       const response = {
         type: 'catweb:render_result',
@@ -492,6 +503,10 @@ async function checkUrlPayload(appInstance) {
       }
     }
 
+    if (payload && appInstance?.documents && !(await appInstance.documents.mayLeave())) {
+      removeUrlPayload();
+      return;
+    }
     if (payload) {
       const shouldExportImage = urlParams.get('render') === 'image' || urlParams.get('export') === 'image';
       const result = await handleAiRenderRequest(payload, appInstance, { format: 'png', fromUrl: true });
@@ -540,44 +555,43 @@ exports.decodeShareData = decodeShareData;
  * whether it runs. What the panels do is in src/studio/.
  */
 
-const { hasUrlPayload, initAiProtocol, removeUrlPayload } = require('./api_protocol.js');
-const { keepSite } = require('./model/library.js');
-const { DocumentIndex, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } = require('./model/document.js');
+const { hasUrlPayload, initAiProtocol } = require('./api_protocol.js');
+const { documentName, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } = require('./model/document.js');
 const { classOf, holdsChildren, relativesOf } = require('./model/element_schema.js');
+const { findJsonError } = require('./model/json_errors.js');
 const { nodeAtPath, repair } = require('./model/repair.js');
 const { PRELOADED_SAMPLES } = require('./model/samples.js');
 const { DocumentStore } = require('./model/store.js');
 const { COMPONENTS, ELEMENTS, LAYOUTS } = require('./model/templates.js');
 const { makeEvent } = require('./scripting/blocks.js');
 const { freePlace, SourceCache } = require('./scripting/code_sync.js');
-const { namedVariables, numberVariables, variablesOf } = require('./scripting/variables.js');
+const { namedVariables, variablesOf } = require('./scripting/variables.js');
 const { BlockEditor } = require('./studio/block_editor.js');
 const { BlockPalette } = require('./studio/block_palette.js');
 const { CodeEditor } = require('./studio/code_editor.js');
 const { CodeReference } = require('./studio/code_reference.js');
 const { copyShareLink, exportPicture, openAutomation, openShortcuts, openStart } = require('./studio/dialogs.js');
 const { Dock } = require('./studio/dock.js');
-const { Editing, nodesFromText } = require('./studio/editing.js');
+const { Documents } = require('./studio/documents.js');
+const { Editing } = require('./studio/editing.js');
 const { InsertPanel } = require('./studio/insert.js');
-const { JsonEditor, locateJsonError } = require('./studio/json_editor.js');
+const { JsonEditor } = require('./studio/json_editor.js');
 const { LayersPanel } = require('./studio/layers.js');
 const { PageView, drawsSomething } = require('./studio/page_view.js');
 const { PropertiesPanel } = require('./studio/properties.js');
 const { ScriptsPanel } = require('./studio/scripts_panel.js');
 const { Selection } = require('./studio/selection.js');
 const { Stage } = require('./studio/stage.js');
-const { restsIn } = require('./ui/fields.js');
-const { copyText, debounce, h, icon, isPhone, isTyping, perFrame, saveFile, storage, swapIcon, track } = require('./ui/dom.js');
+const { restsIn, takeTyped } = require('./ui/fields.js');
+const { copyText, debounce, h, icon, isPhone, isTyping, perFrame, storage, swapIcon, track } = require('./ui/dom.js');
 const { confirm, dialogOpen, toast } = require('./ui/dialog.js');
 const { closeMenus, openMenu } = require('./ui/menu.js');
 const { initTooltips } = require('./ui/tooltip.js');
 const { validateCatWeb } = require('./validator.js');
 
 exports.PRELOADED_SAMPLES = PRELOADED_SAMPLES;
-exports.locateJsonError = locateJsonError;
 
-/** localStorage keys: the last document, the window, and how people wrote their code. */
-const LAST = 'catweb-runner:last-document';
+/** localStorage keys: the window, and how people wrote their code. */
 const WINDOW = 'catweb-runner:window';
 const SOURCES = 'catweb-runner:code';
 
@@ -599,6 +613,7 @@ class CatWebRunnerApp {
     this.store = new DocumentStore();
     this.selection = new Selection();
     this.edit = new Editing(this);
+    this.documents = new Documents(this);
     this.sources = new SourceCache({
       load: () => JSON.parse(storage.get(SOURCES) ?? '[]'),
       save: (entries) => storage.set(SOURCES, JSON.stringify(entries))
@@ -611,12 +626,12 @@ class CatWebRunnerApp {
     this.currentFormat = 'site';
     this.audioEnabled = true;
     this._window = { sidebar: true, preview: true, theme: 'system', ...readJson(WINDOW) };
-    this._sampleKey = null;
-    this._keepSaved = false;
-    this._urlDocument = null;
-    this._wantsRun = true;
+    /** Should the scripts run? */
+    this.wantsRun = true;
     this._listeners = [];
     this._pickers = [];
+    /** Where the menu leads to */
+    this.links = { docs: 'https://github.com/Mailo037/catweb-docs', library: null };
   }
 
   get panel() { return this._panelOf[this.mode]; }
@@ -656,8 +671,7 @@ class CatWebRunnerApp {
     this._applyTheme();
     initTooltips();
 
-    this._save = debounce(() => this._persist(), 400);
-    this._check = debounce(() => this._validate(), CHECK_DELAY);
+    this._check = debounce(() => this.validate(), CHECK_DELAY);
     this._restartSoon = debounce(() => { if (this.view.running) this._show({ run: true }); }, RESTART_DELAY);
     this._chrome = perFrame(() => this._updateChrome());
     this.store.subscribe((change) => this._changed(change));
@@ -665,14 +679,23 @@ class CatWebRunnerApp {
 
     this._on(document, 'keydown', (e) => this._key(e));
     this._on(document, 'keyup', (e) => { if (e.key === ' ') this.stage.setPanning(false); this.editors.blocks.onKeyUp(e); });
-    this._on(document, 'paste', (e) => this._paste(e));
+    this._on(document, 'paste', (e) => this.documents.onPaste(e));
     this._on(window, 'resize', () => this._resized());
-    this._on(window, 'pagehide', () => { this.flush(); this._save.cancel(); this._persist(); });
-    this._dropFiles();
+    this._on(window, 'pagehide', () => this.documents.leave());
+    this.documents.listenForDrops((type, listener) => this._on(document, type, listener), this.dropHint);
     this.setMode('page');
+    this._findPages();
     initAiProtocol(this);
     // A document in the address is loaded by the protocol instead
     if (!hasUrlPayload()) this.loadFallbackDocument();
+  }
+
+  /** @private On the web, the docs and the template gallery are published next to the app. */
+  _findPages() {
+    if (!/^https?:$/.test(location.protocol)) return;
+    for (const name of ['docs', 'library']) {
+      fetch(`${name}/index.html`, { method: 'HEAD' }).then((answer) => { if (answer.ok) this.links[name] = `${name}/`; }, () => {});
+    }
   }
 
   /** @private */
@@ -683,7 +706,7 @@ class CatWebRunnerApp {
 
   destroy() {
     for (const off of this._listeners.splice(0)) off();
-    this._save.cancel();
+    this.documents.save.cancel();
     this._check.cancel();
     this._restartSoon.cancel();
     this.view.stop();
@@ -777,8 +800,19 @@ class CatWebRunnerApp {
 
   /** Applies what is still being typed. */
   flush() {
+    takeTyped();
     this.editors.code.flush();
     this.editors.blocks.flush();
+    this.editors.json.flush();
+  }
+
+  /** What somebody typed that has a mistake and so isn't in the document: { what, show }, or null. */
+  get unfinished() {
+    const { json, code } = this.editors;
+    if (json.draft) return { what: 'the JSON has a mistake', show: () => this.setMode('json') };
+    const key = code.unfinished?.key;
+    if (key !== undefined && this.store.index.has(key)) return { what: `the code of ${nameOf(this.store.index.node(key))} has a mistake`, show: () => this.openScript(key, 'code') };
+    return null;
   }
 
   /** @private The script that is open; the selected one or the first when there is none. */
@@ -875,7 +909,7 @@ class CatWebRunnerApp {
   _updateChrome() {
     const { doc, index } = this.store;
     if (!doc) return;
-    const name = this.documentName();
+    const name = documentName(this.store.doc);
     this.titleButton.firstElementChild.textContent = name;
     document.title = `${name} – CatWeb Web Runner`;
     this.undoButton.disabled = !this.store.canUndo;
@@ -925,132 +959,51 @@ class CatWebRunnerApp {
    * DOCUMENTS
    * ============================================================ */
 
-  /** Opens the last document of this browser, or an example. Does nothing when one is open. */
-  loadFallbackDocument() {
-    if (this.store.doc) return;
-    const saved = storage.get(LAST);
-    let failed = false;
-    if (saved) {
-      try {
-        const entry = JSON.parse(saved);
-        if (entry?.json !== undefined) {
-          if (this.loadDocument(JSON.parse(entry.json), { edit: entry.edit })) return;
-        } else if (PRELOADED_SAMPLES[entry?.sampleKey]) {
-          this.loadDocument(PRELOADED_SAMPLES[entry.sampleKey], { sampleKey: entry.sampleKey });
-          return;
-        }
-      } catch (err) {
-        failed = true;
-        console.warn('[Web Runner] The last document could not be read:', err);
-      }
-    }
-    const key = PRELOADED_SAMPLES[this.options.defaultSample] ? this.options.defaultSample : 'interactive_counter';
-    // What could not be read stays saved until another document is opened
-    this.loadDocument(PRELOADED_SAMPLES[key], { sampleKey: key, keepSaved: failed });
-    if (failed) toast('Your last document could not be read', { kind: 'problem' });
+  /**
+   * Opens a document. See `Documents.open()` for the options.
+   * @param {string|object|Array} raw - CatWeb JSON
+   */
+  loadDocument(raw, meta) {
+    return this.documents.open(raw, meta);
   }
 
-  /**
-   * Opens a document.
-   *
-   * @param {string|object|Array} raw - CatWeb JSON
-   * @param {object} [meta]
-   * @param {string} [meta.sampleKey] - One of PRELOADED_SAMPLES
-   * @param {boolean} [meta.fromUrl] - Comes from the page address
-   * @param {boolean} [meta.edit] - Open it for editing instead of running it
-   * @param {boolean} [meta.isNew] - Made from a template
-   * @param {boolean} [meta.keepSaved] - Don't remember it for the next visit
-   * @returns {boolean} False when the text is not valid JSON; the page before stays then
-   */
-  loadDocument(raw, meta = {}) {
-    let doc = raw;
-    if (typeof raw === 'string') {
-      try {
-        doc = JSON.parse(raw);
-      } catch (err) {
-        // Something has to be there while the text is being repaired
-        this.loadFallbackDocument();
-        if (meta.fromUrl) this._urlDocument = {};
-        this._showBroken(raw, err);
-        return false;
-      }
-    }
-    if (!doc || typeof doc !== 'object') return false;
-    this._archive();
-    if (meta.fromUrl) this._urlDocument = doc;
-    else this.leaveUrlDocument();
-    this._sampleKey = meta.sampleKey ?? null;
-    this._keepSaved = Boolean(meta.keepSaved);
-    this._edited = Boolean(meta.isNew);
-    this._wantsRun = !meta.edit;
+  /** Opens the last document of this browser, or an example. Does nothing when one is open. */
+  loadFallbackDocument() {
+    this.documents.openLast();
+  }
+
+  /** Shows a document from the start. Only `documents` calls this. */
+  showDocument(doc, { edit, origin } = {}) {
+    this.wantsRun = !edit;
     this.scriptKey = null;
     this.selection.keys = [];
     this.view.cookies.clear?.();
     this.dock.clear();
-    this.store.load(doc);
+    this.store.load(doc, { origin });
     this.panels.layers.collapseForSize();
-    if (!this._keepSaved) this._persist();
-    return true;
   }
 
-  /** @private The document that makes room stays in the browser when somebody worked on it. */
-  _archive() {
-    const { doc } = this.store;
-    if (!doc || !this._edited || !rootsOf(doc).length) return;
-    this.keepSite(this.documentName(), JSON.stringify(doc));
-  }
-
-  keepSite(name, json) {
-    if (!keepSite({ name, json })) toast('This site is too large to be kept in the browser. Save it as a file.', { kind: 'problem' });
-  }
-
-  /** Reloading must not bring back the version from a link once something was changed. */
-  leaveUrlDocument() {
-    if (!this._urlDocument) return;
-    this._urlDocument = null;
-    removeUrlPayload();
-  }
-
-  /** @private */
-  _persist() {
-    if (this._keepSaved || !this.store.doc) return;
-    try {
-      const entry = this._sampleKey ? { sampleKey: this._sampleKey } : { json: JSON.stringify(this.store.doc), edit: !this._wantsRun };
-      if (!storage.set(LAST, JSON.stringify(entry)) && !this._warned && !this._sampleKey) {
-        this._warned = true;
-        toast('This browser has no room to remember the site. Save it as a file.', { kind: 'problem' });
-      }
-    } catch {
-      // Not serialisable: nothing to remember
-    }
-  }
-
-  /** @private Text that isn't JSON is shown where it can be repaired. */
-  _showBroken(text, err) {
+  /** Text that isn't JSON is shown where it can be repaired. */
+  showBroken(text) {
     this.setMode('json');
-    this.editors.json.showBroken(text, err);
-    const at = locateJsonError(err, text);
-    this.validationResult = { valid: false, format: 'unknown', errors: [{ code: 'JSON_SYNTAX_ERROR', path: '$', message: err.message, position: at?.position ?? null }], warnings: [] };
+    this.editors.json.showBroken(text);
+    const { message, position } = findJsonError(text) ?? this.editors.json.error ?? {};
+    this.validationResult = { valid: false, format: 'unknown', errors: [{ code: 'JSON_SYNTAX_ERROR', path: '$', message, position }], warnings: [] };
     this.dock.setProblems(this.validationResult.errors, []);
   }
 
   /** @private Everything that follows a change of the document. */
   _changed(change) {
     const { doc, index } = this.store;
-    if (change.type !== 'load') {
-      this._edited = true;
-      this._sampleKey = null;
-      this._keepSaved = false;
-      this.leaveUrlDocument();
-      this._save();
-    }
+    if (change.type !== 'load') this.documents.changed();
+    else if (change.origin !== 'json') this.editors.json.forget();
     this.selection.prune(index);
     if (this.scriptKey !== null && !index.has(this.scriptKey)) this.scriptKey = null;
     if ((this.mode === 'blocks' || this.mode === 'code') && this.scriptKey === null) this._pickScript();
     if (change.type === 'load') {
-      this._validate();
+      this.validate();
       this._updateWindowBar();
-      this._show({ run: this._wantsRun, first: true });
+      this._show({ run: this.wantsRun, first: true });
       this._syncSelecting();
       this.stage.setZoom(this.stage.zoom);
     } else {
@@ -1105,8 +1058,7 @@ class CatWebRunnerApp {
     pane.refresh();
   }
 
-  /** @private */
-  _validate() {
+  validate() {
     this._check.cancel();
     const { doc } = this.store;
     const result = validateCatWeb(doc);
@@ -1129,17 +1081,6 @@ class CatWebRunnerApp {
     if (before && this.view.live && result.valid !== !this.view.repaired) this._show({ run: this.view.running });
   }
 
-  documentName() {
-    const { doc } = this.store;
-    if (isSite(doc)) return String(doc.title || 'Untitled');
-    return rootsOf(doc)[0] ? nameOf(rootsOf(doc)[0]) : 'Snippet';
-  }
-
-  /** @private Name for files. */
-  _fileName() {
-    return this.documentName().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'site';
-  }
-
   pageIsDark() {
     const color = isSite(this.store.doc) ? this.store.doc.background ?? '#ffffff' : '#0f0f11';
     const [, r, g, b] = /^#?(..)(..)(..)/.exec(color) ?? [];
@@ -1154,7 +1095,7 @@ class CatWebRunnerApp {
   fixProblems() {
     const before = this.validationResult.errors.length;
     this.store.commit(reconcile(this.store.doc, repair(this.store.doc)), { label: 'Fix problems' });
-    this._validate();
+    this.validate();
     const left = this.validationResult.errors.length;
     toast(left ? `Fixed ${before - left}. ${left} need your decision.` : 'All problems are fixed', { action: { label: 'Undo', run: () => this.undo() } });
   }
@@ -1163,7 +1104,7 @@ class CatWebRunnerApp {
   showProblem(problem) {
     if (problem.code === 'JSON_SYNTAX_ERROR') {
       this.setMode('json');
-      if (problem.position !== null) this.editors.json.editor.select(problem.position);
+      this.editors.json.showError();
       return;
     }
     const { node, event, action } = nodeAtPath(this.store.doc, problem.path);
@@ -1186,14 +1127,14 @@ class CatWebRunnerApp {
 
   toggleRun(run = !this.view.running) {
     this.flush();
-    this._wantsRun = run;
+    this.wantsRun = run;
     if (run) {
       this.dock.clear();
       this._show({ run: true });
     } else this._show({ run: false });
     this._syncSelecting();
     this.dock.render();
-    this._save();
+    this.documents.save();
     this._chrome();
   }
 
@@ -1201,7 +1142,7 @@ class CatWebRunnerApp {
   restart() {
     if (!this.store.doc) return;
     this.flush();
-    this._wantsRun = true;
+    this.wantsRun = true;
     this._show({ run: true });
     this._syncSelecting();
     this._log({ level: 'info', message: 'Started again', time: Date.now() });
@@ -1369,13 +1310,13 @@ class CatWebRunnerApp {
       { label: 'New…', icon: 'plus', action: () => openStart(this, 'new') },
       { label: 'Your sites', icon: 'page', action: () => openStart(this, 'mine') },
       { label: 'Examples', icon: 'layers', action: () => openStart(this, 'examples') },
-      { label: 'Open a file', icon: 'open', action: () => this.pickFile() },
+      { label: 'Open a file', icon: 'open', action: () => this.documents.pickFile() },
       'line',
-      { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.copyForGame() },
-      namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.copyForGame({ numbers: true }) },
-      { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.saveFile() },
+      { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.documents.copyForGame() },
+      namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.documents.copyForGame({ numbers: true }) },
+      { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.documents.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
-      { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this._fileName()) },
+      { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this.documents.fileName) },
       'line',
       { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); if (isPhone()) this.toggleProperties(true); } }
     ];
@@ -1383,11 +1324,11 @@ class CatWebRunnerApp {
 
   siteMenu() {
     return [
-      { label: 'Copy for CatWeb', icon: 'copy', action: () => this.copyForGame() },
-      { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.saveFile() },
+      { label: 'Copy for CatWeb', icon: 'copy', action: () => this.documents.copyForGame() },
+      { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.documents.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
       'line',
-      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.pasteFromClipboard() },
+      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.documents.pasteFromClipboard() },
       { label: 'Select everything', icon: 'target', keys: 'Mod+A', action: () => { this.selection.clear(); this.edit.selectAll(); } }
     ];
   }
@@ -1401,7 +1342,8 @@ class CatWebRunnerApp {
       { label: 'Theme', icon: document.documentElement.dataset.theme === 'light' ? 'sun' : 'moon', items: ['system', 'dark', 'light'].map((theme) => ({ label: { system: 'Like the system', dark: 'Dark', light: 'Light' }[theme], checked: this._window.theme === theme, action: () => this.setTheme(theme) })) },
       { label: 'Shortcuts', icon: 'keyboard', keys: '?', action: () => openShortcuts() },
       { label: 'Use it from a script', icon: 'terminal', action: () => openAutomation() },
-      { label: 'CatWeb Docs', icon: 'external', action: () => window.open('https://github.com/Mailo037/catweb-docs', '_blank', 'noopener') }
+      this.links.library && { label: 'Template gallery', icon: 'layers', action: () => window.open(this.links.library, '_blank', 'noopener') },
+      { label: 'CatWeb Docs', icon: 'external', action: () => window.open(this.links.docs, '_blank', 'noopener') }
     ];
   }
 
@@ -1411,7 +1353,7 @@ class CatWebRunnerApp {
     const keys = edit.targets;
     const insertItems = (list) => list.map((item) => ({ label: item.name, icon: item.icon, action: () => this.afterInsert(edit.insertTemplate(item)) }));
     const insert = { label: 'Insert', icon: 'plus', items: () => [...insertItems(ELEMENTS.filter((item) => item.id !== 'folder')), 'line', ...insertItems(LAYOUTS), 'line', ...insertItems(COMPONENTS)] };
-    if (!keys.length) return [insert, { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.pasteFromClipboard() }, { label: 'Select everything', icon: 'target', keys: 'Mod+A', action: () => edit.selectAll() }];
+    if (!keys.length) return [insert, { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.documents.pasteFromClipboard() }, { label: 'Select everything', icon: 'target', keys: 'Mod+A', action: () => edit.selectAll() }];
     const nodes = keys.map((key) => store.index.node(key));
     const [node] = nodes;
     const single = nodes.length === 1;
@@ -1425,7 +1367,7 @@ class CatWebRunnerApp {
       'line',
       { label: 'Cut', icon: 'cut', keys: 'Mod+X', action: () => edit.cut() },
       { label: 'Copy', icon: 'copy', keys: 'Mod+C', action: () => edit.copy() },
-      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.pasteFromClipboard() },
+      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.documents.pasteFromClipboard() },
       { label: 'Duplicate', icon: 'duplicate', keys: 'Mod+D', action: () => edit.duplicate() },
       'line',
       single && rename && { label: 'Rename', icon: 'edit', keys: 'F2', action: rename },
@@ -1480,124 +1422,6 @@ class CatWebRunnerApp {
   }
 
   /* ============================================================
-   * FILES AND CLIPBOARD
-   * ============================================================ */
-
-  pickFile() {
-    const input = h('input', { type: 'file', accept: '.json,.txt,application/json' });
-    input.addEventListener('change', () => { if (input.files[0]) this.openFile(input.files[0]); });
-    input.click();
-  }
-
-  async openFile(file) {
-    let text;
-    try {
-      text = await file.text();
-    } catch {
-      toast(`${file.name} could not be read`, { kind: 'problem' });
-      return;
-    }
-    if (this.loadDocument(text)) toast(`Opened ${file.name}`);
-    else toast(`${file.name} has a mistake in its JSON`, { kind: 'problem' });
-  }
-
-  saveFile() {
-    this.flush();
-    saveFile(`${this._fileName()}.json`, JSON.stringify(this.store.doc, null, 2), 'application/json');
-  }
-
-  /**
-   * Copies the site so that it can be pasted into the game.
-   * @param {boolean} [numbers] - With numbers instead of the names of variables
-   */
-  async copyForGame({ numbers = false } = {}) {
-    this.flush();
-    this._validate();
-    const errors = this.validationResult.errors.length;
-    let { doc } = this.store;
-    const { scripts } = this.store.index;
-    const named = namedVariables(scripts);
-    if (numbers && named.length) numberVariables(scripts).scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
-    if (!await copyText(JSON.stringify(doc))) {
-      toast('The browser didn’t allow the clipboard. Save it as a file instead.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
-      return;
-    }
-    if (errors) toast(`Copied, but CatWeb may refuse it: ${errors === 1 ? '1 problem' : `${errors} problems`}`, { kind: 'problem', action: { label: 'Show', run: () => this.dock.open('problems') } });
-    else if (named.length && !numbers) toast(`Copied. Roblox can censor names like “${named[0].replace(/^[lo]!/, '')}”.`, { action: { label: 'Use numbers', run: () => this.copyForGame({ numbers: true }) } });
-    else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
-  }
-
-  /** @private */
-  _dropFiles() {
-    let depth = 0;
-    const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].some((type) => type === 'Files' || type === 'text/plain');
-    this._on(document, 'dragenter', (e) => {
-      if (!hasFiles(e)) return;
-      depth++;
-      this.dropHint.hidden = false;
-    });
-    this._on(document, 'dragleave', () => { if (--depth <= 0) { depth = 0; this.dropHint.hidden = true; } });
-    this._on(document, 'dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
-    this._on(document, 'drop', (e) => {
-      depth = 0;
-      this.dropHint.hidden = true;
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      const file = e.dataTransfer.files?.[0];
-      const text = e.dataTransfer.getData?.('text');
-      if (file) this.openFile(file);
-      else if (/^\s*[[{]/.test(text ?? '')) this._openText(text);
-    });
-  }
-
-  /** @private */
-  _openText(text) {
-    if (this.loadDocument(text)) toast('Opened the pasted JSON');
-    else toast('The pasted text has a mistake in its JSON', { kind: 'problem' });
-  }
-
-  /** @private */
-  _paste(e) {
-    if (isTyping(e.target) || dialogOpen()) return;
-    const text = e.clipboardData?.getData('text') ?? '';
-    if (this.mode === 'blocks' && this.editors.blocks.paste(text)) {
-      e.preventDefault();
-      return;
-    }
-    if (!/^\s*[[{]/.test(text)) return;
-    e.preventDefault();
-    this.pasteText(text);
-  }
-
-  /** Elements go into the open page, whole sites are opened. */
-  pasteText(text) {
-    let parsed;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      this._openText(text);
-      return;
-    }
-    const nodes = nodesFromText(text);
-    if (isSite(parsed) || !nodes.length || (this.view.running && !this.stage.selecting) || !rootsOf(this.store.doc).length && !isSite(this.store.doc)) {
-      this._openText(text);
-      return;
-    }
-    this.edit.paste(nodes);
-  }
-
-  async pasteFromClipboard() {
-    let text = '';
-    try {
-      text = await navigator.clipboard.readText();
-    } catch {
-      text = this.edit.clipboard ?? '';
-    }
-    if (/^\s*[[{]/.test(text)) this.pasteText(text);
-    else toast('There are no CatWeb elements in the clipboard');
-  }
-
-  /* ============================================================
    * KEYBOARD
    * ============================================================ */
 
@@ -1620,7 +1444,7 @@ class CatWebRunnerApp {
     // These work everywhere
     if (mod && !e.altKey) {
       const everywhere = {
-        s: () => this.saveFile(), b: () => this.toggleSidebar(), Enter: () => (this.mode === 'json' && this.editors.json.isDirty ? this.editors.json.apply() : this.toggleRun())
+        s: () => this.documents.saveFile(), b: () => this.toggleSidebar(), Enter: () => (this.mode === 'json' && this.editors.json.isDirty ? this.editors.json.apply() : this.toggleRun())
       }[key];
       if (everywhere) {
         e.preventDefault();
@@ -5335,6 +5159,13 @@ function cloneForPaste(nodes, used) {
   return copies;
 }
 
+/** What people see as the name of a document. */
+function documentName(doc) {
+  if (isSite(doc)) return String(doc.title || 'Untitled');
+  const [first] = rootsOf(doc).filter(Boolean);
+  return first ? nameOf(first) : 'Snippet';
+}
+
 const FINDS_BY_NAME = new Set(['98', '99', '100']);
 
 /** Does a script look elements up by their names while it runs? Then copies have to keep them. */
@@ -5379,6 +5210,7 @@ exports.moveNodes = moveNodes;
 exports.reconcile = reconcile;
 exports.cloneJson = cloneJson;
 exports.cloneForPaste = cloneForPaste;
+exports.documentName = documentName;
 exports.findsByName = findsByName;
 exports.usesOf = usesOf;
 exports.DocumentIndex = DocumentIndex;
@@ -5801,19 +5633,105 @@ exports.vectorText = vectorText;
 
   },
 
+  './model/json_errors.js': function(module, exports, require) {
+/**
+ * Where a JSON text goes wrong, in words. Browsers word this differently, and some of them
+ * don't say the place at all.
+ */
+
+const SPACE = /[ \t\r\n]*/y;
+const TOKEN = /(?<text>"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*")|(?<value>true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)(?![\w.+-])|(?<sign>[{}[\],:])/y;
+const CLOSES = { '}': '{', ']': '[' };
+
+/** @returns {{ position: number, line: number, column: number, message: string }|null} Null when there is no mistake */
+function findJsonError(text) {
+  const found = firstError(text);
+  if (!found) return null;
+  const before = text.slice(0, found.position);
+  return { ...found, line: before.split('\n').length, column: found.position - before.lastIndexOf('\n') };
+}
+
+function firstError(text) {
+  /** Open lists and objects */
+  const open = [];
+  /** What has to come next: a value, a name, a colon, a comma or the end */
+  let next = 'value';
+  let comma = -1;
+  let at = 0;
+  const fail = (message, position = at) => ({ position, message });
+  for (;;) {
+    SPACE.lastIndex = at;
+    at += SPACE.exec(text)[0].length;
+    if (at >= text.length) return next === 'end' ? null : fail(open.length ? `A ${open.at(-1) === '{' ? '}' : ']'} is missing at the end` : 'There is no text');
+    TOKEN.lastIndex = at;
+    const token = TOKEN.exec(text)?.groups;
+    if (!token) return fail(badToken(text, at));
+    const { text: string, value, sign } = token;
+
+    if (next === 'end') return fail('There is something after the end');
+    if (sign === '}' || sign === ']') {
+      if (open.at(-1) !== CLOSES[sign]) return fail(open.length ? `A ${open.at(-1) === '{' ? '}' : ']'} belongs here` : `This ${sign} closes nothing`);
+      if (comma >= 0) return fail('There is a comma too many', comma);
+      if (next === 'colon' || (next === 'value' && sign === '}')) return fail('A value is missing');
+      open.pop();
+      next = open.length ? 'comma' : 'end';
+    } else if (next === 'comma') {
+      if (sign !== ',') return fail('A comma is missing');
+      comma = at;
+      next = open.at(-1) === '{' ? 'name' : 'value';
+      at++;
+      continue;
+    } else if (next === 'colon') {
+      if (sign !== ':') return fail('A colon is missing');
+      next = 'value';
+    } else if (next === 'name') {
+      if (!string) return fail(sign === ',' ? 'There is a comma too many' : 'A name in quotes belongs here');
+      next = 'colon';
+    } else if (sign === '{' || sign === '[') {
+      open.push(sign);
+      next = sign === '{' ? 'name' : 'value';
+    } else if (sign) return fail(sign === ',' && comma >= 0 ? 'There is a comma too many' : 'A value is missing');
+    else next = open.length ? 'comma' : 'end';
+    comma = -1;
+    at += (string ?? value ?? sign).length;
+  }
+}
+
+function badToken(text, at) {
+  if (text[at] === '"') return 'This text doesn’t end properly';
+  if (text[at] === "'") return 'CatWeb only knows "double" quotes';
+  if (text.startsWith('//', at) || text.startsWith('/*', at)) return 'Comments aren’t allowed in JSON';
+  const word = /^[^\s,:{}[\]"]+/.exec(text.slice(at))?.[0] ?? text[at];
+  return `“${word.length > 20 ? `${word.slice(0, 20)}…` : word}” needs quotes`;
+}
+
+/* Module Exports */
+exports.findJsonError = findJsonError;
+
+  },
+
   './model/library.js': function(module, exports, require) {
 /**
- * The sites this browser remembers. The open one is saved with every change; it moves into
- * the library when another one takes its place.
+ * What this browser remembers: the open site, saved with every change, and the sites it
+ * made room for. Nothing here is ever deleted to make room; a site that doesn't fit is
+ * refused, and the app asks what to do.
  */
 
 const { storage } = require('./ui/dom.js');
+const { documentName } = require('./model/document.js');
 
 const INDEX = 'catweb-runner:sites';
 const ENTRY = 'catweb-runner:site:';
-const LIMIT = 24;
+const LAST = 'catweb-runner:last-document';
 
-function listSites() {
+let counter = 0;
+const newSiteId = exports.newSiteId = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+
+/* ============================================================
+ * YOUR SITES
+ * ============================================================ */
+
+function readIndex() {
   try {
     const list = JSON.parse(storage.get(INDEX) ?? '[]');
     return Array.isArray(list) ? list.filter((entry) => entry?.id) : [];
@@ -5824,36 +5742,106 @@ function listSites() {
 
 const saveIndex = (list) => storage.set(INDEX, JSON.stringify(list));
 
-/** Keeps a document. The oldest ones make room when the browser is full. */
-function keepSite({ name, json, id = Date.now().toString(36) }) {
-  const same = listSites().find((entry) => storage.get(ENTRY + entry.id) === json);
-  if (same) id = same.id;
-  let list = [{ id, name, time: Date.now(), size: json.length }, ...listSites().filter((entry) => entry.id !== id)];
-  for (const old of list.slice(LIMIT)) storage.remove(ENTRY + old.id);
-  list = list.slice(0, LIMIT);
-  while (!storage.set(ENTRY + id, json)) {
-    const oldest = list.length > 1 ? list.pop() : null;
-    if (!oldest) return false;
-    storage.remove(ENTRY + oldest.id);
-  }
-  saveIndex(list);
-  return true;
-}
+/** The kept sites, the newest first. */
+const listSites = exports.listSites = () => readIndex().filter((entry) => readSite(entry.id) !== null);
 
-function readSite(id) {
-  return storage.get(ENTRY + id);
+const readSite = exports.readSite = (id) => storage.get(ENTRY + id);
+
+/**
+ * Keeps a site. One with the same ID is replaced.
+ * @returns {boolean} False when the browser has no room; everything else is as before then
+ */
+function keepSite({ id = newSiteId(), name, json, time = Date.now() }) {
+  const before = readSite(id);
+  const list = listSites();
+  const twin = list.find((entry) => entry.id !== id && readSite(entry.id) === json);
+  if (!storage.set(ENTRY + id, json)) return false;
+  if (!saveIndex([{ id, name, time, size: json.length }, ...list.filter((entry) => entry.id !== id && entry !== twin)])) {
+    if (before === null) storage.remove(ENTRY + id);
+    else storage.set(ENTRY + id, before);
+    return false;
+  }
+  if (twin) storage.remove(ENTRY + twin.id);
+  return true;
 }
 
 function removeSite(id) {
   storage.remove(ENTRY + id);
-  saveIndex(listSites().filter((entry) => entry.id !== id));
+  saveIndex(readIndex().filter((entry) => entry.id !== id));
+}
+
+/* ============================================================
+ * THE OPEN SITE
+ * ============================================================ */
+
+/**
+ * The document for the next visit. All windows share this one place, so it is checked before
+ * it is overwritten: what somebody edited in another window moves to "Your sites".
+ */
+class LastDocument {
+  constructor() {
+    /** What this window last read or wrote */
+    this.seen = null;
+  }
+
+  /** @returns {{ id?: string, json?: string, sampleKey?: string, edited?: boolean, edit?: boolean, draft?: object }|null} */
+  read() {
+    this.seen = storage.get(LAST);
+    return this.seen === null ? null : JSON.parse(this.seen);
+  }
+
+  /** The edited site another window left here, if there is one. */
+  other() {
+    const there = storage.get(LAST);
+    if (there === null || there === this.seen) return null;
+    try {
+      const entry = JSON.parse(there);
+      // Before `edited` was saved, every document with a text of its own could have been edited
+      return typeof entry?.json === 'string' && entry.edited !== false ? entry : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** @returns {boolean} False when there is no room */
+  write(entry) {
+    const text = JSON.stringify(entry);
+    if (!storage.set(LAST, text)) return false;
+    this.seen = text;
+    return true;
+  }
+
+  /** Keeps the site another window left here. False when there is no room for it. */
+  rescue() {
+    const other = this.other();
+    if (!other) return true;
+    let name = other.name;
+    try {
+      name ??= documentName(JSON.parse(other.json));
+    } catch {
+      // It can't be opened either
+      return true;
+    }
+    return keepSite({ id: other.id, name, json: other.json });
+  }
+
+  /** Makes room by giving up the copy for the next visit, while `work` needs it. */
+  without(work) {
+    const text = storage.get(LAST);
+    storage.remove(LAST);
+    const done = work();
+    if (!done && text !== null) storage.set(LAST, text);
+    return done;
+  }
 }
 
 /* Module Exports */
-exports.listSites = listSites;
 exports.keepSite = keepSite;
-exports.readSite = readSite;
 exports.removeSite = removeSite;
+exports.LastDocument = LastDocument;
+exports.newSiteId = newSiteId;
+exports.listSites = listSites;
+exports.readSite = readSite;
 
   },
 
@@ -15909,7 +15897,7 @@ class BlockEditor {
     const hit = this._hit(e.target);
     if (!hit) {
       return [
-        { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.studio.pasteFromClipboard() },
+        { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.studio.documents.pasteFromClipboard() },
         { label: 'Add an event', icon: 'event', items: () => [...EVENT_BY_ID.values()].filter((spec) => !spec.legacy).map((spec) => ({ label: labelOf(spec), swatch: spec.category, action: () => this.add(spec.id, true) })) },
         'line',
         { label: 'Tidy up', icon: 'grid', disabled: this.stacks.size < 2, action: () => this.tidyUp() },
@@ -15926,7 +15914,7 @@ class BlockEditor {
     const edit = [
       { label: 'Cut', icon: 'cut', keys: 'Mod+X', action: () => { this.copy(); this.remove(); } },
       { label: 'Copy', icon: 'copy', keys: 'Mod+C', action: () => this.copy() },
-      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => studio.pasteFromClipboard() },
+      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => studio.documents.pasteFromClipboard() },
       { label: 'Duplicate', icon: 'duplicate', keys: 'Mod+D', action: () => this.duplicate() }
     ];
     const family = familyOf(block, hit.index === null);
@@ -17047,7 +17035,7 @@ exports.CodeReference = CodeReference;
  */
 
 const { captureCanvasImage, encodeShareData } = require('./api_protocol.js');
-const { listSites, readSite, removeSite } = require('./model/library.js');
+const { keepSite, listSites, readSite, removeSite } = require('./model/library.js');
 const { PRELOADED_SAMPLES, SAMPLE_NAMES } = require('./model/samples.js');
 const { makeSite, SITES } = require('./model/templates.js');
 const { renderCatWebTree } = require('./elements.js');
@@ -17081,30 +17069,31 @@ function openStart(studio, tab = 'new') {
   const tabs = [['new', 'New'], ['mine', 'Your sites'], ['examples', 'Examples']];
   const bar = h('div.wr-tabs', { role: 'tablist' });
   const content = h('div.wr-start');
-  const open = (doc, meta) => {
+  const open = async (doc, meta) => {
     dialog.close();
-    studio.loadDocument(doc, meta);
+    return studio.documents.openSafely(doc, meta);
   };
   const views = {
     new: () => h('div.wr-cards', null, SITES.map((site) => {
       const doc = makeSite(site.id);
-      return h('button.wr-card', { onclick: () => { open(doc, { edit: true, isNew: true }); if (site.id === 'blank') studio.openPanel('insert'); } },
+      return h('button.wr-card', { onclick: async () => { if (await open(doc, { edit: true, edited: true }) && site.id === 'blank') studio.openPanel('insert'); } },
         thumbnail(doc, 226), h('b', null, site.name), h('small', null, site.hint));
     })),
     mine: () => {
       const sites = listSites();
       if (!sites.length) return h('div.wr-empty', null, icon('page', 24), h('span', null, 'Sites you worked on appear here when you open another one. They stay in this browser.'));
       return h('div.wr-list', null, sites.map((site) => {
-        const row = h('div.wr-row', { tabindex: '0', onclick: () => {
-          const json = readSite(site.id);
-          if (json) open(JSON.parse(json), { edit: true });
-        }, onkeydown: (e) => { if (e.key === 'Enter') row.click(); } }, icon('page'), h('span.wr-row-label', null, site.name || 'Untitled'), h('span.wr-row-note', null, ago(site.time)),
+        const isOpen = site.id === studio.documents.id;
+        const row = h('div.wr-row', { tabindex: '0', 'aria-current': isOpen ? 'true' : null, onclick: () => {
+          if (isOpen) dialog.close();
+          else open(JSON.parse(readSite(site.id)), { id: site.id, edit: true });
+        }, onkeydown: (e) => { if (e.key === 'Enter') row.click(); } }, icon('page'), h('span.wr-row-label', null, site.name || 'Untitled'), h('span.wr-row-note', null, isOpen ? 'Open' : ago(site.time)),
         h('button.wr-icon-btn', { 'data-tip': 'Remove from this browser', 'aria-label': 'Remove', onclick: (e) => {
           e.stopPropagation();
           const json = readSite(site.id);
           removeSite(site.id);
           show('mine');
-          toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: () => studio.keepSite(site.name, json) } });
+          toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: () => keepSite({ ...site, json }) } });
         } }, icon('trash', 16)));
         return row;
       }));
@@ -17117,7 +17106,7 @@ function openStart(studio, tab = 'new') {
     content.replaceChildren(views[id]());
   };
   bar.append(...tabs.map(([id, name]) => h('button', { role: 'tab', data: { tab: id }, onclick: () => show(id) }, name)));
-  body.append(h('div.wr-start-head', null, bar, h('button.wr-btn', { onclick: () => { dialog.close(); studio.pickFile(); } }, icon('open'), 'Open a file')), content);
+  body.append(h('div.wr-start-head', null, bar, h('button.wr-btn', { onclick: () => { dialog.close(); studio.documents.pickFile(); } }, icon('open'), 'Open a file')), content);
   show(tab);
   return dialog;
 }
@@ -17133,6 +17122,7 @@ function ago(time) {
 
 /** Copies a `#data=` link that opens this document. */
 async function copyShareLink(studio) {
+  studio.flush();
   let url;
   try {
     const { origin, protocol, pathname } = location;
@@ -17147,6 +17137,7 @@ async function copyShareLink(studio) {
     field.select();
     return;
   }
+  if (studio.documents.tellUnfinished('Link copied')) return;
   if (location.protocol === 'file:') toast('Link copied. It points to a file on this computer, so it only works here.', { kind: 'problem' });
   else if (url.length > LONG_LINK) toast(`Link copied. With ${Math.round(url.length / 1024)} KB some chat apps cut it off.`, { kind: 'problem' });
   else toast('Link copied');
@@ -17413,6 +17404,396 @@ const empty = (name, text) => h('div.wr-empty', null, icon(name, 22), h('span', 
 
 /* Module Exports */
 exports.Dock = Dock;
+
+  },
+
+  './studio/documents.js': function(module, exports, require) {
+/**
+ * Opening, keeping and handing out documents: files, the clipboard, links and what the
+ * browser remembers.
+ *
+ * Nothing somebody worked on may disappear. The open site is saved with every change, and
+ * before another one takes its place it moves to "Your sites".
+ */
+
+const { removeUrlPayload } = require('./api_protocol.js');
+const { DocumentIndex, documentName, keyOf, patched, replaceNode, rootsOf } = require('./model/document.js');
+const { keepSite, LastDocument, newSiteId } = require('./model/library.js');
+const { PRELOADED_SAMPLES } = require('./model/samples.js');
+const { readBlocks } = require('./scripting/block_edit.js');
+const { namedVariables, numberVariables } = require('./scripting/variables.js');
+const { copyText, debounce, h, isTyping, saveFile } = require('./ui/dom.js');
+const { confirm, dialogOpen, toast } = require('./ui/dialog.js');
+const { nodesFromText } = require('./studio/editing.js');
+
+const SAVE_DELAY = 400;
+
+/**
+ * What a text from a file or the clipboard is.
+ * @returns {{ kind: 'site'|'elements'|'blocks'|'broken'|'other', doc?: any, nodes?: object[] }}
+ */
+function readText(text) {
+  if (!/^\s*[[{]/.test(text ?? '')) return { kind: 'other' };
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { kind: /"(?:class|webcontent)"\s*:/.test(text) ? 'broken' : 'other' };
+  }
+  if (Array.isArray(doc?.webcontent)) return { kind: 'site', doc };
+  const nodes = nodesFromText(text);
+  if (nodes.length) return { kind: 'elements', doc, nodes };
+  return { kind: readBlocks(text) ? 'blocks' : 'other' };
+}
+
+class Documents {
+  /** @param {import('../app.js').CatWebRunnerApp} studio */
+  constructor(studio) {
+    this.studio = studio;
+    this.last = new LastDocument();
+    /** Of the open document in "Your sites" */
+    this.id = newSiteId();
+    /** Has somebody worked on it? */
+    this.edited = false;
+    /** One of the examples, as long as nobody changes it */
+    this.sampleKey = null;
+    /** Comes back with the next visit. Pages that other programs draw don't. */
+    this.remembered = true;
+    /** The address of the page holds the document */
+    this.fromLink = false;
+    this.save = debounce(() => this.remember(), SAVE_DELAY);
+  }
+
+  /* ============================================================
+   * OPENING
+   * ============================================================ */
+
+  /** Opens the last document of this browser, or an example. Does nothing when one is open. */
+  openLast() {
+    if (this.studio.store.doc) return;
+    let failed = false;
+    try {
+      const entry = this.last.read();
+      if (entry?.json !== undefined) {
+        const opened = this.open(JSON.parse(entry.json), { id: entry.id, edit: entry.edit, edited: entry.edited !== false });
+        if (opened && entry.draft) this._restoreDraft(entry.draft);
+        if (opened) return;
+      } else if (PRELOADED_SAMPLES[entry?.sampleKey]) {
+        this.open(PRELOADED_SAMPLES[entry.sampleKey], { sampleKey: entry.sampleKey });
+        return;
+      }
+    } catch (err) {
+      failed = true;
+      console.warn('[Web Runner] The last document could not be read:', err);
+    }
+    const { defaultSample } = this.studio.options;
+    const key = PRELOADED_SAMPLES[defaultSample] ? defaultSample : 'interactive_counter';
+    // What could not be read stays saved until another document is opened
+    this.open(PRELOADED_SAMPLES[key], { sampleKey: key, remembered: !failed });
+    if (failed) toast('Your last document could not be read', { kind: 'problem' });
+  }
+
+  /**
+   * Opens a document.
+   *
+   * @param {string|object|Array} raw - CatWeb JSON
+   * @param {object} [meta]
+   * @param {string} [meta.id] - Its place in "Your sites"
+   * @param {string} [meta.sampleKey] - One of PRELOADED_SAMPLES
+   * @param {boolean} [meta.fromUrl] - Comes from the page address
+   * @param {boolean} [meta.edit] - Open it for editing instead of running it
+   * @param {boolean} [meta.edited] - Somebody has worked on it
+   * @param {boolean} [meta.remembered] - False: don't bring it back with the next visit
+   * @param {boolean} [meta.sure] - The document before may get lost
+   * @param {string} [meta.origin] - The editor it was written in
+   * @returns {boolean} False when the text is not valid JSON or the document before has no
+   *   other place; it stays open then
+   */
+  open(raw, meta = {}) {
+    const { studio } = this;
+    let doc = raw;
+    if (typeof raw === 'string') {
+      try {
+        doc = JSON.parse(raw);
+      } catch {
+        // Something has to be there while the text is being repaired
+        this.openLast();
+        if (meta.fromUrl) this.fromLink = true;
+        studio.showBroken(raw);
+        return false;
+      }
+    }
+    if (!doc || typeof doc !== 'object') return false;
+    if (studio.store.doc) studio.flush();
+    if (!this.keep() && !meta.sure) return false;
+    if (!meta.fromUrl) this.leaveLink();
+    this.fromLink = Boolean(meta.fromUrl);
+    this.id = meta.id ?? newSiteId();
+    this.edited = Boolean(meta.edited);
+    this.sampleKey = meta.sampleKey ?? null;
+    this.remembered = meta.remembered !== false;
+    studio.showDocument(doc, meta);
+    this.remember();
+    return true;
+  }
+
+  /** The same for people: asks when something would get lost. */
+  async openSafely(raw, meta = {}) {
+    if (!await this.mayLeave()) return false;
+    return this.open(raw, { ...meta, sure: true });
+  }
+
+  /** May another document take the place of this one? */
+  async mayLeave() {
+    const { studio } = this;
+    if (!studio.store.doc) return true;
+    studio.flush();
+    if (studio.editors.json.draft && !await confirm({
+      title: 'The JSON isn’t finished', action: 'Open anyway',
+      text: 'It has a mistake, so what you typed last isn’t in the site yet. It is gone when you open another one.'
+    })) return false;
+    return this.keep() || confirm({
+      title: 'This site can’t be kept', action: 'Open anyway',
+      text: 'The browser has no room left for it. Save it as a file or remove some of “Your sites” first, or it is gone when you open another one.'
+    });
+  }
+
+  /** The address must not bring back the version from a link once something was changed. */
+  leaveLink() {
+    if (!this.fromLink) return;
+    this.fromLink = false;
+    removeUrlPayload();
+  }
+
+  /* ============================================================
+   * KEEPING
+   * ============================================================ */
+
+  /** Somebody has changed the open document. */
+  changed() {
+    this.edited = true;
+    this.sampleKey = null;
+    this.remembered = true;
+    this.leaveLink();
+    this.save();
+  }
+
+  /** Puts the open document into "Your sites" when somebody worked on it. False when there is no room. */
+  keep() {
+    const { doc } = this.studio.store;
+    if (!doc || !this.edited || !rootsOf(doc).length) return true;
+    const site = { id: this.id, name: documentName(doc), json: JSON.stringify(doc) };
+    // The copy for the next visit is the same document, so it can go first
+    return keepSite(site) || this.last.without(() => keepSite(site));
+  }
+
+  /** Saves the open document for the next visit. */
+  remember() {
+    this.save.cancel();
+    const { store, editors, wantsRun } = this.studio;
+    if (!this.remembered || !store.doc) return;
+    const other = this.last.other();
+    if (other) {
+      if (!this.last.rescue()) return this._warn();
+      // Two windows have changed the same site: from now on these are two
+      if (other.id === this.id) this.id = newSiteId();
+    }
+    let entry = { sampleKey: this.sampleKey };
+    const draft = editors.json.draft ?? undefined;
+    if (!this.sampleKey || draft) {
+      try {
+        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, draft };
+      } catch {
+        return undefined; // Not serialisable: nothing to remember
+      }
+    }
+    if (!this.last.write(entry) && !(draft && this.last.write({ ...entry, draft: undefined })) && !this.sampleKey) this._warn();
+    return undefined;
+  }
+
+  /** @private */
+  _warn() {
+    if (this._warned) return;
+    this._warned = true;
+    toast('This browser has no room to remember the site. Save it as a file.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
+  }
+
+  /** @private Unfinished JSON from the last visit. */
+  _restoreDraft(draft) {
+    const { studio } = this;
+    if (typeof draft.text !== 'string') return;
+    studio.editors.json.restore(draft);
+    if (studio.editors.json.draft) toast('The JSON you were writing isn’t finished', { action: { label: 'Show', run: () => studio.setMode('json') } });
+  }
+
+  /** The window closes. */
+  leave() {
+    this.studio.flush();
+    // Another window may have saved something newer, so only write when there is news
+    if (this.save.pending()) this.remember();
+  }
+
+  /* ============================================================
+   * FILES
+   * ============================================================ */
+
+  pickFile() {
+    const input = h('input', { type: 'file', accept: '.json,.txt,application/json' });
+    input.addEventListener('change', () => { if (input.files[0]) this.openFile(input.files[0]); });
+    input.click();
+  }
+
+  async openFile(file) {
+    let text;
+    try {
+      text = await file.text();
+    } catch {
+      toast(`${file.name} could not be read`, { kind: 'problem' });
+      return;
+    }
+    const { kind, doc } = readText(text);
+    if (kind === 'broken') {
+      this.open(text);
+      toast(`${file.name} has a mistake in its JSON`, { kind: 'problem' });
+    } else if (kind === 'site' || kind === 'elements') {
+      if (await this.openSafely(doc)) toast(`Opened ${file.name}`);
+    } else if (kind === 'blocks') toast(`${file.name} only holds blocks. Copy them and paste them into Blocks.`, { kind: 'problem' });
+    else toast(`${file.name} is not a CatWeb file`, { kind: 'problem' });
+  }
+
+  /** Name for files. */
+  get fileName() {
+    return documentName(this.studio.store.doc).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'site';
+  }
+
+  saveFile() {
+    const { studio } = this;
+    studio.flush();
+    saveFile(`${this.fileName}.json`, JSON.stringify(studio.store.doc, null, 2), 'application/json');
+    this.tellUnfinished('Saved');
+  }
+
+  /**
+   * Says when something typed has a mistake and is missing in what was handed out.
+   * @param {string} done - "Copied", "Saved"
+   * @returns {boolean} True when it did
+   */
+  tellUnfinished(done) {
+    const { unfinished } = this.studio;
+    if (unfinished) toast(`${done} without your last changes: ${unfinished.what}`, { kind: 'problem', action: { label: 'Show', run: unfinished.show } });
+    return Boolean(unfinished);
+  }
+
+  /**
+   * Copies the site so that it can be pasted into the game.
+   * @param {boolean} [numbers] - With numbers instead of the names of variables
+   */
+  async copyForGame({ numbers = false } = {}) {
+    const { studio } = this;
+    studio.flush();
+    studio.validate();
+    const errors = studio.validationResult.errors.length;
+    let { doc } = studio.store;
+    const { scripts } = studio.store.index;
+    const named = namedVariables(scripts);
+    if (numbers && named.length) numberVariables(scripts).scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
+    if (!await copyText(JSON.stringify(doc))) {
+      toast('The browser didn’t allow the clipboard. Save it as a file instead.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
+      return;
+    }
+    if (this.tellUnfinished('Copied')) return;
+    if (errors) toast(`Copied, but CatWeb may refuse it: ${errors === 1 ? '1 problem' : `${errors} problems`}`, { kind: 'problem', action: { label: 'Show', run: () => studio.dock.open('problems') } });
+    else if (named.length && !numbers) toast(`Copied. Roblox can censor names like “${named[0].replace(/^[lo]!/, '')}”.`, { action: { label: 'Use numbers', run: () => this.copyForGame({ numbers: true }) } });
+    else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
+  }
+
+  /* ============================================================
+   * CLIPBOARD AND DRAGGING
+   * ============================================================ */
+
+  /**
+   * Elements go into the open page, whole sites are opened.
+   * @param {string} text
+   */
+  async paste(text) {
+    const { studio } = this;
+    const { kind, doc, nodes } = readText(text);
+    if (kind === 'elements') {
+      studio.edit.paste(nodes);
+      if (studio.mode !== 'page') toast(nodes.length === 1 ? 'Added to the page' : `Added ${nodes.length} elements to the page`);
+    } else if (kind === 'site') {
+      if (await this.openSafely(doc)) toast('Opened the pasted site');
+    } else if (kind === 'broken') {
+      this.open(text);
+      toast('The pasted text has a mistake in its JSON', { kind: 'problem' });
+    } else toast(kind === 'blocks' ? 'These are blocks. Paste them into Blocks.' : 'This is not CatWeb JSON', { kind: 'problem' });
+  }
+
+  /** The clipboard has something for the page or the blocks. */
+  onPaste(e) {
+    if (isTyping(e.target) || dialogOpen()) return;
+    const text = e.clipboardData?.getData('text') ?? '';
+    const { mode, editors } = this.studio;
+    if (mode === 'blocks' && editors.blocks.paste(text)) {
+      e.preventDefault();
+      return;
+    }
+    if (!/^\s*[[{]/.test(text)) return;
+    e.preventDefault();
+    this.paste(text);
+  }
+
+  /** "Paste" in a menu. */
+  async pasteFromClipboard() {
+    const { mode, editors, edit } = this.studio;
+    const blocks = mode === 'blocks' ? editors.blocks : null;
+    let text = '';
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      text = (blocks ? blocks.clipboard : edit.clipboard) ?? '';
+    }
+    if (blocks?.paste(text)) return;
+    if (/^\s*[[{]/.test(text)) this.paste(text);
+    else toast(blocks ? 'There are no blocks in the clipboard' : 'There are no CatWeb elements in the clipboard');
+  }
+
+  /**
+   * Files and text from other programs can be dropped anywhere.
+   * @param {(type: string, listener: Function) => void} on - Listens on the document
+   * @param {HTMLElement} hint
+   */
+  listenForDrops(on, hint) {
+    /** Something of this window is dragged: a piece of text, or a picture on the page */
+    let own = false;
+    const takes = ({ dataTransfer, target }) => {
+      const types = [...(dataTransfer?.types ?? [])];
+      return !own && (types.includes('Files') || (types.includes('text/plain') && !isTyping(target)));
+    };
+    on('dragstart', () => { own = true; });
+    on('dragend', () => { own = false; });
+    on('dragover', (e) => {
+      const mine = takes(e);
+      hint.hidden = !mine;
+      if (mine) e.preventDefault();
+    });
+    on('dragleave', (e) => { if (!e.relatedTarget) hint.hidden = true; });
+    on('drop', (e) => {
+      const mine = takes(e);
+      own = false;
+      hint.hidden = true;
+      if (!mine) return;
+      e.preventDefault();
+      const [file] = e.dataTransfer.files ?? [];
+      if (file) this.openFile(file);
+      else this.paste(e.dataTransfer.getData('text'));
+    });
+  }
+}
+
+/* Module Exports */
+exports.readText = readText;
+exports.Documents = Documents;
 
   },
 
@@ -17871,9 +18252,13 @@ exports.InsertPanel = InsertPanel;
   './studio/json_editor.js': function(module, exports, require) {
 /**
  * The document as CatWeb JSON. What is typed becomes the document as soon as it is valid.
+ *
+ * Text with a mistake stays as a draft. When the document changes somewhere else in the
+ * meantime, or the text belongs to another file, nothing is overwritten without a word.
  */
 
 const { reconcile } = require('./model/document.js');
+const { findJsonError } = require('./model/json_errors.js');
 const { debounce, h, icon, keyLabel } = require('./ui/dom.js');
 const { TextEditor } = require('./ui/text_editor.js');
 
@@ -17882,50 +18267,92 @@ const DELAY = 450;
 class JsonEditor {
   constructor(studio) {
     this.studio = studio;
-    this.shown = null;
+    /** The document the text was written for */
+    this._doc = undefined;
+    /** The first mistake in the text */
     this.error = null;
+    /** The text is a file that could not be opened, not the open document */
+    this.foreign = false;
     this.editor = new TextEditor({
       label: 'CatWeb JSON', indent: 2, highlight: highlightJson, opens: (line) => /[[{]\s*$/.test(line),
       onchange: () => { this._status('Typing…'); this._apply(); }
     });
     this.status = h('span.wr-editor-status', { role: 'status' });
     this.format = h('button.wr-btn.is-quiet', { onclick: () => this.tidy() }, 'Format');
-    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, icon('json'), h('h2', null, 'JSON'), this.status, this.format), this.editor.el);
+    this.note = h('div.wr-editor-note', { hidden: true, role: 'alert' },
+      h('span', null, 'The site has changed since you wrote this.'),
+      h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'),
+      h('button.wr-btn', { onclick: () => { this.forget(); this.refresh(); } }, 'Show the site'));
+    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, icon('json'), h('h2', null, 'JSON'), this.status, this.format), this.note, this.editor.el);
     this._apply = debounce(() => this.apply(), DELAY);
   }
 
-  /** Text that isn't in the document yet stays. */
-  get isDirty() {
-    return this.shown === null ? this.editor.text !== '' : this.error !== null || this._apply.pending();
+  /** Text that isn't part of the document yet: { text, foreign }, or null. */
+  get draft() {
+    return this.error || !this.note.hidden ? { text: this.editor.text, foreign: this.foreign } : null;
   }
 
-  /** Shows the newest document. */
+  /** Would applying the text change anything? */
+  get isDirty() {
+    return this._apply.pending() || this.draft !== null;
+  }
+
+  /** Shows the newest document. A draft stays. */
   refresh() {
     const { doc } = this.studio.store;
-    if (doc === this._doc || this.isDirty && this._doc !== undefined && this.error) return;
+    if (doc === this._doc) return;
+    if (this.draft || this._apply.pending()) {
+      this.note.hidden = this.foreign;
+      return;
+    }
+    this._show(doc);
+  }
+
+  /** Forgets what was typed. */
+  forget() {
+    this._apply.cancel();
+    this._doc = undefined;
+    this.foreign = false;
+    this.error = null;
+    this.note.hidden = true;
+  }
+
+  /** @private */
+  _show(doc) {
     this._doc = doc;
-    this.show(JSON.stringify(doc, null, 2));
+    this.foreign = false;
+    this.error = null;
+    this.note.hidden = true;
+    this.editor.setText(JSON.stringify(doc, null, 2));
+    this.editor.setMarks([]);
     this._status('');
   }
 
-  show(text) {
-    this.shown = text;
-    this.error = null;
-    this.editor.setText(text);
-    this.editor.setMarks([]);
+  /** Shows a file with a mistake, so that it can be repaired and opened. */
+  showBroken(text) {
+    this.restore({ text, foreign: true });
   }
 
-  /** Keeps text that can't be read, so that it can be repaired here. */
-  showBroken(text, error) {
-    this.editor.setText(text);
+  /** Brings a draft back. */
+  restore({ text, foreign = false }) {
+    this._apply.cancel();
     this._doc = this.studio.store.doc;
-    this.shown = null;
-    this._fail(error);
+    this.foreign = foreign;
+    this.note.hidden = true;
+    this.editor.setText(text);
+    this.apply();
   }
 
+  /** Applies what was typed before something else happens. */
+  flush() {
+    if (this._apply.pending()) this.apply();
+  }
+
+  /** Makes the text the document. False when it has a mistake or the document is a newer one. */
   apply() {
     this._apply.cancel();
-    const text = this.editor.text;
+    const { text } = this.editor;
+    const { store } = this.studio;
     let doc;
     try {
       doc = JSON.parse(text);
@@ -17935,10 +18362,21 @@ class JsonEditor {
       return false;
     }
     this.error = null;
-    this.shown = text;
     this.editor.setMarks([]);
     this._status('');
-    const { store } = this.studio;
+    if (this.foreign) {
+      if (!this.studio.loadDocument(doc, { edit: true, edited: true, origin: 'json' })) {
+        this._fail(new Error('The open site can’t be kept. Save it as a file first.'));
+        return false;
+      }
+      this.foreign = false;
+      this._doc = store.doc;
+      return true;
+    }
+    if (store.doc !== this._doc) {
+      this.note.hidden = false;
+      return false;
+    }
     const next = reconcile(store.doc, doc);
     this._doc = next;
     store.commit(next, { label: 'Edit the JSON', origin: 'json' });
@@ -17946,29 +18384,38 @@ class JsonEditor {
   }
 
   /** @private */
+  _keepText() {
+    this._doc = this.studio.store.doc;
+    this.note.hidden = true;
+    this.apply();
+  }
+
+  /** @private */
   _fail(err) {
-    const at = locateJsonError(err, this.editor.text);
-    this.error = err;
-    this.editor.setMarks(at ? [{ from: at.position, to: at.position + 1, message: friendly(err.message) }] : []);
-    this._status(at ? `Line ${at.line}: ${friendly(err.message)}` : friendly(err.message), true);
-    this._at = at?.position ?? 0;
+    const at = findJsonError(this.editor.text);
+    const message = at?.message ?? err.message;
+    this.error = { message, position: at?.position ?? 0 };
+    this.editor.setMarks(at ? [{ from: at.position, to: at.position + 1, message }] : []);
+    this._status(at ? `Line ${at.line}: ${message}` : message, true);
+    this.studio.documents.save();
   }
 
   /** @private */
   _status(text, problem = false) {
     this.status.textContent = '';
     this.status.classList.toggle('is-problem', problem);
-    if (problem) this.status.append(h('button', { onclick: () => this.editor.select(this._at) }, icon('problems', 16), text));
+    if (problem) this.status.append(h('button', { onclick: () => this.showError() }, icon('problems', 16), text));
     else this.status.append(text || `${keyLabel('Mod+Enter')} applies it at once`);
   }
 
+  /** Puts the caret to the first mistake. */
+  showError() {
+    this.editor.select(this.error?.position ?? 0);
+  }
+
   tidy() {
-    if (!this.apply()) {
-      this.editor.select(this._at);
-      return;
-    }
-    this.show(JSON.stringify(this.studio.store.doc, null, 2));
-    this._doc = this.studio.store.doc;
+    if (this.apply()) this._show(this.studio.store.doc);
+    else if (this.error) this.showError();
   }
 
   /** Scrolls to the text of an element. */
@@ -17976,10 +18423,6 @@ class JsonEditor {
     const at = this.editor.text.indexOf(`"globalid": ${JSON.stringify(String(id))}`);
     if (at >= 0) this.editor.select(at, at, false);
   }
-}
-
-function friendly(message) {
-  return String(message).replace(/^JSON\.parse: /, '').replace(/ in JSON at position.*$/s, '').replace(/, "?\.{3}.*$/s, '').replace(/ \(line \d+ column \d+\)/, '');
 }
 
 /** Colours JSON. Strings never go over the end of a line, so any part can be coloured alone. */
@@ -17992,42 +18435,8 @@ function highlightJson(text, from, to) {
   return spans;
 }
 
-/**
- * Finds the character offset, line and column of a JSON.parse error.
- * V8 reports "at position N" and newer versions add "(line L column C)".
- *
- * @returns {{position:number,line:number,column:number}|null}
- */
-function locateJsonError(err, rawText) {
-  if (typeof rawText !== 'string') return null;
-  const msg = String(err?.message || '');
-  let position = null;
-
-  const posMatch = /position (\d+)/.exec(msg);
-  if (posMatch) {
-    position = parseInt(posMatch[1], 10);
-  } else {
-    const lcMatch = /line (\d+) column (\d+)/.exec(msg);
-    if (lcMatch) {
-      const lines = rawText.split('\n');
-      const line = parseInt(lcMatch[1], 10);
-      position = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + parseInt(lcMatch[2], 10) - 1;
-    } else if (/unexpected end/i.test(msg)) {
-      position = rawText.length;
-    }
-  }
-  if (position === null || Number.isNaN(position)) return null;
-
-  position = Math.max(0, Math.min(position, rawText.length));
-  const before = rawText.slice(0, position);
-  const line = before.split('\n').length;
-  const column = position - before.lastIndexOf('\n');
-  return { position, line, column };
-}
-
 /* Module Exports */
 exports.highlightJson = highlightJson;
-exports.locateJsonError = locateJsonError;
 exports.JsonEditor = JsonEditor;
 
   },
@@ -18335,6 +18744,7 @@ class LayersPanel {
       if (e.key === 'Escape') close(false);
     });
     input.addEventListener('blur', () => close(true));
+    input._take = () => close(true);
     label.replaceWith(input);
     this._naming = input;
     input.focus();
@@ -22267,12 +22677,20 @@ function textField({ value, placeholder = '', label, onchange, ondone, mono = fa
     }
   });
   if (!lines) input._rests = () => input.value === before;
+  input._take = () => {
+    if (input.value === before) return;
+    before = input.value;
+    ondone?.(input.value);
+  };
   set(value);
   return { el: input, input, set };
 }
 
 /** True when nothing new has been typed into a field, so that undo belongs to the document. */
 const restsIn = exports.restsIn = (el) => Boolean(el._rests?.());
+
+/** What is being typed into a field counts, although the field still has the focus. */
+const takeTyped = exports.takeTyped = () => document.activeElement?._take?.();
 
 /* ============================================================
  * NUMBERS
@@ -22343,6 +22761,7 @@ function numberField({ value, label = '', name, step = 1, min = -Infinity, max =
     }
   };
   input._rests = () => input.value.trim() === show(current);
+  input._take = take;
   input.addEventListener('focus', () => input.select());
   input.addEventListener('blur', () => {
     take();
@@ -22632,6 +23051,7 @@ exports.swatchField = swatchField;
 exports.iconToggle = iconToggle;
 exports.stopsField = stopsField;
 exports.restsIn = restsIn;
+exports.takeTyped = takeTyped;
 
   },
 

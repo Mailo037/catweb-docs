@@ -181,6 +181,11 @@ export function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
   return result;
 }
 
+/** Nothing is drawn, because somebody is working here. */
+function refused(message) {
+  return { success: false, format: 'unknown', elementCount: 0, errors: [{ code: 'DOCUMENT_IN_USE', message, path: '$', severity: 'error' }], warnings: [] };
+}
+
 async function renderRequest(jsonPayload, appInstance, options) {
   let parsedJson = jsonPayload;
 
@@ -226,7 +231,9 @@ async function renderRequest(jsonPayload, appInstance, options) {
   // 3. Render in Web Runner Application
   try {
     if (appInstance && typeof appInstance.loadDocument === 'function') {
-      appInstance.loadDocument(parsedJson, { fromUrl: options.fromUrl });
+      // What a program has drawn doesn't take the place of what the person here has saved
+      const opened = appInstance.loadDocument(parsedJson, { fromUrl: options.fromUrl, remembered: Boolean(options.fromUrl), sure: options.fromUrl });
+      if (opened === false) return refused('The site that is open here can’t be kept, because the browser has no room for it.');
       await nextFrames();
     }
 
@@ -289,7 +296,11 @@ export function initAiProtocol(appInstance) {
 
     if (data.type === 'catweb:render') {
       const requestId = data.requestId || null;
-      const result = await handleAiRenderRequest(data.json, appInstance, data.options || {});
+      // The page around a frame may change what is in it, other windows only while nobody works here
+      const isOther = window.parent === window && event.origin !== window.location.origin;
+      const result = isOther && appInstance?.documents?.edited
+        ? refused('Somebody is editing a site in this window.')
+        : await handleAiRenderRequest(data.json, appInstance, data.options || {});
 
       const response = {
         type: 'catweb:render_result',
@@ -414,6 +425,10 @@ async function checkUrlPayload(appInstance) {
       }
     }
 
+    if (payload && appInstance?.documents && !(await appInstance.documents.mayLeave())) {
+      removeUrlPayload();
+      return;
+    }
     if (payload) {
       const shouldExportImage = urlParams.get('render') === 'image' || urlParams.get('export') === 'image';
       const result = await handleAiRenderRequest(payload, appInstance, { format: 'png', fromUrl: true });

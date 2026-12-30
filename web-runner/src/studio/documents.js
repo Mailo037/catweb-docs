@@ -1,0 +1,382 @@
+/**
+ * Opening, keeping and handing out documents: files, the clipboard, links and what the
+ * browser remembers.
+ *
+ * Nothing somebody worked on may disappear. The open site is saved with every change, and
+ * before another one takes its place it moves to "Your sites".
+ */
+
+import { removeUrlPayload } from '../api_protocol.js';
+import { DocumentIndex, documentName, keyOf, patched, replaceNode, rootsOf } from '../model/document.js';
+import { keepSite, LastDocument, newSiteId } from '../model/library.js';
+import { PRELOADED_SAMPLES } from '../model/samples.js';
+import { readBlocks } from '../scripting/block_edit.js';
+import { namedVariables, numberVariables } from '../scripting/variables.js';
+import { copyText, debounce, h, isTyping, saveFile } from '../ui/dom.js';
+import { confirm, dialogOpen, toast } from '../ui/dialog.js';
+import { nodesFromText } from './editing.js';
+
+const SAVE_DELAY = 400;
+
+/**
+ * What a text from a file or the clipboard is.
+ * @returns {{ kind: 'site'|'elements'|'blocks'|'broken'|'other', doc?: any, nodes?: object[] }}
+ */
+export function readText(text) {
+  if (!/^\s*[[{]/.test(text ?? '')) return { kind: 'other' };
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { kind: /"(?:class|webcontent)"\s*:/.test(text) ? 'broken' : 'other' };
+  }
+  if (Array.isArray(doc?.webcontent)) return { kind: 'site', doc };
+  const nodes = nodesFromText(text);
+  if (nodes.length) return { kind: 'elements', doc, nodes };
+  return { kind: readBlocks(text) ? 'blocks' : 'other' };
+}
+
+export class Documents {
+  /** @param {import('../app.js').CatWebRunnerApp} studio */
+  constructor(studio) {
+    this.studio = studio;
+    this.last = new LastDocument();
+    /** Of the open document in "Your sites" */
+    this.id = newSiteId();
+    /** Has somebody worked on it? */
+    this.edited = false;
+    /** One of the examples, as long as nobody changes it */
+    this.sampleKey = null;
+    /** Comes back with the next visit. Pages that other programs draw don't. */
+    this.remembered = true;
+    /** The address of the page holds the document */
+    this.fromLink = false;
+    this.save = debounce(() => this.remember(), SAVE_DELAY);
+  }
+
+  /* ============================================================
+   * OPENING
+   * ============================================================ */
+
+  /** Opens the last document of this browser, or an example. Does nothing when one is open. */
+  openLast() {
+    if (this.studio.store.doc) return;
+    let failed = false;
+    try {
+      const entry = this.last.read();
+      if (entry?.json !== undefined) {
+        const opened = this.open(JSON.parse(entry.json), { id: entry.id, edit: entry.edit, edited: entry.edited !== false });
+        if (opened && entry.draft) this._restoreDraft(entry.draft);
+        if (opened) return;
+      } else if (PRELOADED_SAMPLES[entry?.sampleKey]) {
+        this.open(PRELOADED_SAMPLES[entry.sampleKey], { sampleKey: entry.sampleKey });
+        return;
+      }
+    } catch (err) {
+      failed = true;
+      console.warn('[Web Runner] The last document could not be read:', err);
+    }
+    const { defaultSample } = this.studio.options;
+    const key = PRELOADED_SAMPLES[defaultSample] ? defaultSample : 'interactive_counter';
+    // What could not be read stays saved until another document is opened
+    this.open(PRELOADED_SAMPLES[key], { sampleKey: key, remembered: !failed });
+    if (failed) toast('Your last document could not be read', { kind: 'problem' });
+  }
+
+  /**
+   * Opens a document.
+   *
+   * @param {string|object|Array} raw - CatWeb JSON
+   * @param {object} [meta]
+   * @param {string} [meta.id] - Its place in "Your sites"
+   * @param {string} [meta.sampleKey] - One of PRELOADED_SAMPLES
+   * @param {boolean} [meta.fromUrl] - Comes from the page address
+   * @param {boolean} [meta.edit] - Open it for editing instead of running it
+   * @param {boolean} [meta.edited] - Somebody has worked on it
+   * @param {boolean} [meta.remembered] - False: don't bring it back with the next visit
+   * @param {boolean} [meta.sure] - The document before may get lost
+   * @param {string} [meta.origin] - The editor it was written in
+   * @returns {boolean} False when the text is not valid JSON or the document before has no
+   *   other place; it stays open then
+   */
+  open(raw, meta = {}) {
+    const { studio } = this;
+    let doc = raw;
+    if (typeof raw === 'string') {
+      try {
+        doc = JSON.parse(raw);
+      } catch {
+        // Something has to be there while the text is being repaired
+        this.openLast();
+        if (meta.fromUrl) this.fromLink = true;
+        studio.showBroken(raw);
+        return false;
+      }
+    }
+    if (!doc || typeof doc !== 'object') return false;
+    if (studio.store.doc) studio.flush();
+    if (!this.keep() && !meta.sure) return false;
+    if (!meta.fromUrl) this.leaveLink();
+    this.fromLink = Boolean(meta.fromUrl);
+    this.id = meta.id ?? newSiteId();
+    this.edited = Boolean(meta.edited);
+    this.sampleKey = meta.sampleKey ?? null;
+    this.remembered = meta.remembered !== false;
+    studio.showDocument(doc, meta);
+    this.remember();
+    return true;
+  }
+
+  /** The same for people: asks when something would get lost. */
+  async openSafely(raw, meta = {}) {
+    if (!await this.mayLeave()) return false;
+    return this.open(raw, { ...meta, sure: true });
+  }
+
+  /** May another document take the place of this one? */
+  async mayLeave() {
+    const { studio } = this;
+    if (!studio.store.doc) return true;
+    studio.flush();
+    if (studio.editors.json.draft && !await confirm({
+      title: 'The JSON isn’t finished', action: 'Open anyway',
+      text: 'It has a mistake, so what you typed last isn’t in the site yet. It is gone when you open another one.'
+    })) return false;
+    return this.keep() || confirm({
+      title: 'This site can’t be kept', action: 'Open anyway',
+      text: 'The browser has no room left for it. Save it as a file or remove some of “Your sites” first, or it is gone when you open another one.'
+    });
+  }
+
+  /** The address must not bring back the version from a link once something was changed. */
+  leaveLink() {
+    if (!this.fromLink) return;
+    this.fromLink = false;
+    removeUrlPayload();
+  }
+
+  /* ============================================================
+   * KEEPING
+   * ============================================================ */
+
+  /** Somebody has changed the open document. */
+  changed() {
+    this.edited = true;
+    this.sampleKey = null;
+    this.remembered = true;
+    this.leaveLink();
+    this.save();
+  }
+
+  /** Puts the open document into "Your sites" when somebody worked on it. False when there is no room. */
+  keep() {
+    const { doc } = this.studio.store;
+    if (!doc || !this.edited || !rootsOf(doc).length) return true;
+    const site = { id: this.id, name: documentName(doc), json: JSON.stringify(doc) };
+    // The copy for the next visit is the same document, so it can go first
+    return keepSite(site) || this.last.without(() => keepSite(site));
+  }
+
+  /** Saves the open document for the next visit. */
+  remember() {
+    this.save.cancel();
+    const { store, editors, wantsRun } = this.studio;
+    if (!this.remembered || !store.doc) return;
+    const other = this.last.other();
+    if (other) {
+      if (!this.last.rescue()) return this._warn();
+      // Two windows have changed the same site: from now on these are two
+      if (other.id === this.id) this.id = newSiteId();
+    }
+    let entry = { sampleKey: this.sampleKey };
+    const draft = editors.json.draft ?? undefined;
+    if (!this.sampleKey || draft) {
+      try {
+        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, draft };
+      } catch {
+        return undefined; // Not serialisable: nothing to remember
+      }
+    }
+    if (!this.last.write(entry) && !(draft && this.last.write({ ...entry, draft: undefined })) && !this.sampleKey) this._warn();
+    return undefined;
+  }
+
+  /** @private */
+  _warn() {
+    if (this._warned) return;
+    this._warned = true;
+    toast('This browser has no room to remember the site. Save it as a file.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
+  }
+
+  /** @private Unfinished JSON from the last visit. */
+  _restoreDraft(draft) {
+    const { studio } = this;
+    if (typeof draft.text !== 'string') return;
+    studio.editors.json.restore(draft);
+    if (studio.editors.json.draft) toast('The JSON you were writing isn’t finished', { action: { label: 'Show', run: () => studio.setMode('json') } });
+  }
+
+  /** The window closes. */
+  leave() {
+    this.studio.flush();
+    // Another window may have saved something newer, so only write when there is news
+    if (this.save.pending()) this.remember();
+  }
+
+  /* ============================================================
+   * FILES
+   * ============================================================ */
+
+  pickFile() {
+    const input = h('input', { type: 'file', accept: '.json,.txt,application/json' });
+    input.addEventListener('change', () => { if (input.files[0]) this.openFile(input.files[0]); });
+    input.click();
+  }
+
+  async openFile(file) {
+    let text;
+    try {
+      text = await file.text();
+    } catch {
+      toast(`${file.name} could not be read`, { kind: 'problem' });
+      return;
+    }
+    const { kind, doc } = readText(text);
+    if (kind === 'broken') {
+      this.open(text);
+      toast(`${file.name} has a mistake in its JSON`, { kind: 'problem' });
+    } else if (kind === 'site' || kind === 'elements') {
+      if (await this.openSafely(doc)) toast(`Opened ${file.name}`);
+    } else if (kind === 'blocks') toast(`${file.name} only holds blocks. Copy them and paste them into Blocks.`, { kind: 'problem' });
+    else toast(`${file.name} is not a CatWeb file`, { kind: 'problem' });
+  }
+
+  /** Name for files. */
+  get fileName() {
+    return documentName(this.studio.store.doc).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'site';
+  }
+
+  saveFile() {
+    const { studio } = this;
+    studio.flush();
+    saveFile(`${this.fileName}.json`, JSON.stringify(studio.store.doc, null, 2), 'application/json');
+    this.tellUnfinished('Saved');
+  }
+
+  /**
+   * Says when something typed has a mistake and is missing in what was handed out.
+   * @param {string} done - "Copied", "Saved"
+   * @returns {boolean} True when it did
+   */
+  tellUnfinished(done) {
+    const { unfinished } = this.studio;
+    if (unfinished) toast(`${done} without your last changes: ${unfinished.what}`, { kind: 'problem', action: { label: 'Show', run: unfinished.show } });
+    return Boolean(unfinished);
+  }
+
+  /**
+   * Copies the site so that it can be pasted into the game.
+   * @param {boolean} [numbers] - With numbers instead of the names of variables
+   */
+  async copyForGame({ numbers = false } = {}) {
+    const { studio } = this;
+    studio.flush();
+    studio.validate();
+    const errors = studio.validationResult.errors.length;
+    let { doc } = studio.store;
+    const { scripts } = studio.store.index;
+    const named = namedVariables(scripts);
+    if (numbers && named.length) numberVariables(scripts).scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
+    if (!await copyText(JSON.stringify(doc))) {
+      toast('The browser didn’t allow the clipboard. Save it as a file instead.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
+      return;
+    }
+    if (this.tellUnfinished('Copied')) return;
+    if (errors) toast(`Copied, but CatWeb may refuse it: ${errors === 1 ? '1 problem' : `${errors} problems`}`, { kind: 'problem', action: { label: 'Show', run: () => studio.dock.open('problems') } });
+    else if (named.length && !numbers) toast(`Copied. Roblox can censor names like “${named[0].replace(/^[lo]!/, '')}”.`, { action: { label: 'Use numbers', run: () => this.copyForGame({ numbers: true }) } });
+    else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
+  }
+
+  /* ============================================================
+   * CLIPBOARD AND DRAGGING
+   * ============================================================ */
+
+  /**
+   * Elements go into the open page, whole sites are opened.
+   * @param {string} text
+   */
+  async paste(text) {
+    const { studio } = this;
+    const { kind, doc, nodes } = readText(text);
+    if (kind === 'elements') {
+      studio.edit.paste(nodes);
+      if (studio.mode !== 'page') toast(nodes.length === 1 ? 'Added to the page' : `Added ${nodes.length} elements to the page`);
+    } else if (kind === 'site') {
+      if (await this.openSafely(doc)) toast('Opened the pasted site');
+    } else if (kind === 'broken') {
+      this.open(text);
+      toast('The pasted text has a mistake in its JSON', { kind: 'problem' });
+    } else toast(kind === 'blocks' ? 'These are blocks. Paste them into Blocks.' : 'This is not CatWeb JSON', { kind: 'problem' });
+  }
+
+  /** The clipboard has something for the page or the blocks. */
+  onPaste(e) {
+    if (isTyping(e.target) || dialogOpen()) return;
+    const text = e.clipboardData?.getData('text') ?? '';
+    const { mode, editors } = this.studio;
+    if (mode === 'blocks' && editors.blocks.paste(text)) {
+      e.preventDefault();
+      return;
+    }
+    if (!/^\s*[[{]/.test(text)) return;
+    e.preventDefault();
+    this.paste(text);
+  }
+
+  /** "Paste" in a menu. */
+  async pasteFromClipboard() {
+    const { mode, editors, edit } = this.studio;
+    const blocks = mode === 'blocks' ? editors.blocks : null;
+    let text = '';
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      text = (blocks ? blocks.clipboard : edit.clipboard) ?? '';
+    }
+    if (blocks?.paste(text)) return;
+    if (/^\s*[[{]/.test(text)) this.paste(text);
+    else toast(blocks ? 'There are no blocks in the clipboard' : 'There are no CatWeb elements in the clipboard');
+  }
+
+  /**
+   * Files and text from other programs can be dropped anywhere.
+   * @param {(type: string, listener: Function) => void} on - Listens on the document
+   * @param {HTMLElement} hint
+   */
+  listenForDrops(on, hint) {
+    /** Something of this window is dragged: a piece of text, or a picture on the page */
+    let own = false;
+    const takes = ({ dataTransfer, target }) => {
+      const types = [...(dataTransfer?.types ?? [])];
+      return !own && (types.includes('Files') || (types.includes('text/plain') && !isTyping(target)));
+    };
+    on('dragstart', () => { own = true; });
+    on('dragend', () => { own = false; });
+    on('dragover', (e) => {
+      const mine = takes(e);
+      hint.hidden = !mine;
+      if (mine) e.preventDefault();
+    });
+    on('dragleave', (e) => { if (!e.relatedTarget) hint.hidden = true; });
+    on('drop', (e) => {
+      const mine = takes(e);
+      own = false;
+      hint.hidden = true;
+      if (!mine) return;
+      e.preventDefault();
+      const [file] = e.dataTransfer.files ?? [];
+      if (file) this.openFile(file);
+      else this.paste(e.dataTransfer.getData('text'));
+    });
+  }
+}

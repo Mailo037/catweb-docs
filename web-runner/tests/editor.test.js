@@ -66,20 +66,11 @@ describe('The window', () => {
 
     works('1.6 leaves a broken share link in the address until it is repaired', async () => {
       await inApp((app) => app.loadDocument('[{"class":x}]', { fromUrl: true }));
-      expect(await inApp((app) => Boolean(app._urlDocument))).toBe(true);
-      // Some browsers don't say where the mistake is
-      const says = await inApp((app) => {
-        const { parse } = JSON;
-        JSON.parse = () => { throw new SyntaxError('Unexpected token'); };
-        app.loadDocument('[{"class":y}]', { fromUrl: true });
-        JSON.parse = parse;
-        app.restart();
-        return [app.editors.json.editor.text, document.querySelector('.wr-editor-status').textContent];
-      });
-      expect(says[0]).toBe('[{"class":y}]');
-      expect(says[1]).toContain('Unexpected token');
+      expect(await inApp((app) => app.documents.fromLink)).toBe(true);
+      await inApp((app) => app.restart());
+      expect(await inApp((app) => [app.editors.json.editor.text, document.querySelector('.wr-editor-status').textContent])).toEqual(['[{"class":x}]', 'Line 1: “x” needs quotes']);
       await inApp((app) => app.loadDocument([{ class: 'Frame', globalid: 'f1' }]));
-      expect(await inApp((app) => app._urlDocument)).toBe(null);
+      expect(await inApp((app) => app.documents.fromLink)).toBe(false);
     });
 
     works('1.7 comes back with the last document after a reload', async () => {
@@ -92,9 +83,9 @@ describe('The window', () => {
 
     works('1.8 doesn’t overwrite a saved document that it can’t read', async () => {
       const key = await page.run(() => Object.keys(localStorage).find((name) => localStorage.getItem(name).includes('"Kept')|| localStorage.getItem(name).includes('Kept')));
-      await inApp((app) => app._save.cancel());
+      await inApp((app) => app.documents.save.cancel());
       await page.run((name) => { window.onpagehide = null; localStorage.setItem(name, '{"json": "[{]"}'); }, key);
-      await inApp((app) => { app._persist = () => {}; });
+      await inApp((app) => { app.documents.remember = () => {}; });
       await page.open(INDEX);
       await inApp((app) => app.restart());
       expect(await page.run((name) => localStorage.getItem(name), key)).toBe('{"json": "[{]"}');
@@ -216,7 +207,7 @@ describe('The window', () => {
       expect(await tree()).toBe('panel(title title2 go go2) column(one two three)');
       await page.keys('Delete');
       expect(await tree()).toBe('panel(title go) column(one two three)');
-      await inApp((app) => app.pasteText(JSON.stringify([{ class: 'Frame', globalid: 'a1', alias: 'panel' }])));
+      await inApp((app) => app.documents.paste(JSON.stringify([{ class: 'Frame', globalid: 'a1', alias: 'panel' }])));
       expect(await tree()).toBe('panel(title go) panel2 column(one two three)');
       expect(await inApp((app) => new Set([...app.store.index.places.values()].map((place) => place.node.globalid)).size === app.store.index.places.size)).toBe(true);
     });
@@ -443,7 +434,7 @@ describe('The window', () => {
       const copied = await inApp(async (app) => {
         let text = '';
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value) => { text = value; } } });
-        await app.copyForGame({ numbers: true });
+        await app.documents.copyForGame({ numbers: true });
         return JSON.parse(text).at(-1).content.map((event) => event.actions[0].text[1].value);
       });
       expect(copied).toEqual(['1', '1']);
@@ -463,7 +454,7 @@ describe('The window', () => {
 
     works('6.1 opens a shared link, and forgets the address with the first change', async () => {
       await visit(data({ title: 'Shared ünï', favicon: '1', background: '#101014', webcontent: layoutPage() }));
-      expect(await inApp((app) => [app.documentName(), app.view.running])).toEqual(['Shared ünï', true]);
+      expect(await inApp((app) => [app.store.doc.title, app.view.running])).toEqual(['Shared ünï', true]);
       expect(await tree()).toBe('panel(title go) column(one two three)');
       expect(await page.run(() => location.hash.length > 10)).toBe(true);
       await page.click('.wr-run');
