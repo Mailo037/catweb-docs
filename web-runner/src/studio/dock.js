@@ -4,7 +4,9 @@
 
 import { formatValue } from '../script_values.js';
 import { canFix } from '../model/repair.js';
-import { enter, h, icon, storage, track } from '../ui/dom.js';
+import { copyText, enter, h, icon, storage, track } from '../ui/dom.js';
+import { contextMenu } from '../ui/menu.js';
+import { scrollFrame } from '../ui/scroll_frame.js';
 
 const MAX_ENTRIES = 400;
 /** Some scripts print on every frame. */
@@ -32,7 +34,8 @@ export class Dock {
       h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'C', 'aria-label': 'Close', onclick: () => this.close() }, icon('x', 16)));
     this.body = h('div.wr-dock-body.wr-scrolls', { tabindex: '0', role: 'log', 'aria-live': 'polite' });
     const grip = h('div.wr-dock-grip', { 'aria-hidden': 'true' });
-    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, h('div.wr-tabs', { role: 'tablist' }, this.tabs), this.tools), this.body);
+    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, h('div.wr-tabs', { role: 'tablist' }, this.tabs), this.tools), scrollFrame(this.body));
+    contextMenu(this.body, (e) => this._menu(e.target), 'Console');
     const size = (height) => this.el.style.setProperty('--dock', `${height}px`);
     const height = Number(storage.get(HEIGHT));
     if (height) size(height);
@@ -175,6 +178,21 @@ export class Dock {
   _logRow({ level, message, block, eventName }) {
     return h('div.wr-log', { class: `is-${level}` }, h('time'), h('span.wr-log-text', null, message), h('span.wr-count'),
       block !== undefined && h('button.wr-log-where', { 'data-tip': 'Show the block', onclick: () => this.studio.revealBlock(block) }, eventName || 'Show'));
+  }
+
+  /** @private For the line under the pointer. */
+  _menu(target) {
+    const row = target.closest?.('.wr-log, .wr-var, .wr-problem');
+    const entry = this.tab === 'console' && this.entries.find((one) => this._logRows.get(one) === row);
+    const text = row && (entry ? entry.message : [...row.querySelectorAll('.wr-var-name, .wr-var-value, b, small')].map((el) => el.textContent).join('\n'));
+    return [
+      text && { label: 'Copy', icon: 'copy', action: () => copyText(text) },
+      entry?.block !== undefined && { label: 'Show the block', icon: 'blocks', action: () => this.studio.revealBlock(entry.block) },
+      this.tab === 'console' && this.entries.length > 0 && { label: 'Copy everything', icon: 'copy', action: () => copyText(this.entries.map((one) => one.message).join('\n')) },
+      this.tab === 'console' && this.entries.length > 0 && { label: 'Clear', icon: 'trash', action: () => this.clear() },
+      (text || this.entries.length > 0) && 'line',
+      { label: 'Close', icon: 'x', keys: 'C', action: () => this.close() }
+    ];
   }
 
   /** @private */

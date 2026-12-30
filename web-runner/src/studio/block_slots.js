@@ -13,7 +13,7 @@ import { functionTable } from '../scripting/code_sync.js';
 import { paramsOf } from '../scripting/code_printer.js';
 import { bareName, freeNumber, variablesOf } from '../scripting/variables.js';
 import { openColorPicker } from '../ui/color_picker.js';
-import { h, icon } from '../ui/dom.js';
+import { h, icon, isPhone } from '../ui/dom.js';
 import { openPicker } from '../ui/menu.js';
 import { colorOf, kindOf } from './block_view.js';
 
@@ -158,7 +158,7 @@ export class SlotEditor {
     const variables = this.names().map(({ name }) => ({ value: `{${name}}`, label: name, icon: 'variable', group: 'Element in a variable' }));
     openPicker(el, {
       value, items: [...items, ...special, ...variables], placeholder: 'Find an element', width: 280,
-      top: studio.stage.el.offsetParent ? [{ value: '', label: 'Pick it on the page', icon: 'target', run: () => this._pickOnPage(set) }] : [],
+      top: isPhone() ? [] : [{ value: '', label: 'Pick it on the page', icon: 'target', run: () => this._pickOnPage(set) }],
       custom: (text) => (/^\{.*\}$/.test(text) ? [{ value: text, icon: 'variable' }] : []), onpick: set
     });
   }
@@ -166,6 +166,7 @@ export class SlotEditor {
   /** @private */
   _pickOnPage(set) {
     const { studio } = this;
+    studio.togglePreview(true);
     studio.stage.pick((key) => {
       const node = studio.store.index.node(key);
       if (!node) return;

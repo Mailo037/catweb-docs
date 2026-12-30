@@ -825,12 +825,12 @@ class CatWebRunnerApp {
     this.editors.json.flush();
   }
 
-  /** What somebody typed that has a mistake and so isn't in the document: { what, show }, or null. */
+  /** What somebody typed that isn't in the document, because of a mistake or an open question: { what, show }, or null. */
   get unfinished() {
     const { json, code } = this.editors;
-    if (json.draft) return { what: 'the JSON has a mistake', show: () => this.setMode('json') };
+    if (json.draft) return { what: 'the JSON isn’t finished', show: () => this.setMode('json') };
     const key = code.unfinished?.key;
-    if (key !== undefined && this.store.index.has(key)) return { what: `the code of ${nameOf(this.store.index.node(key))} has a mistake`, show: () => this.openScript(key, 'code') };
+    if (key !== undefined && this.store.index.has(key)) return { what: `the code of ${nameOf(this.store.index.node(key))} isn’t finished`, show: () => this.openScript(key, 'code') };
     return null;
   }
 
@@ -1097,6 +1097,7 @@ class CatWebRunnerApp {
   _rendered() {
     const { doc } = this.store;
     this.stage.canvas.classList.toggle('cw-inspect-mode', this.stage.selecting);
+    this.stage.skipFields();
     if (drawsSomething(doc)) this.stage.setNote();
     else if (this.store.index.scripts.length) this.stage.setNote(h('span', null, 'This document only has scripts, so there is nothing to see.'), h('button.wr-btn', { onclick: () => this.setMode('blocks') }, 'Show the scripts'));
     else this.stage.setNote(h('span', null, 'An empty page'), h('button.wr-btn', { onclick: () => { this.setMode('page'); this.openPanel('insert'); } }, icon('plus'), 'Insert an element'));
@@ -15904,7 +15905,7 @@ exports.renameFunction = renameFunction;
 
 const { cloneJson, editNodes, keyOf, newId, patched, replaceNode } = require('./model/document.js');
 const {
-  actionsOf, closed, copyBlocks, eventsOf, familyOf, insertAt, limitOf, listOf, makeBlocks, placedTree, findNode, rangeOf, readBlocks, removeRange,
+  actionsOf, closed, copyBlocks, eventsOf, familyOf, insertAt, limitOf, listOf, makeBlocks, MAX_ARGUMENTS, placedTree, findNode, rangeOf, readBlocks, removeRange,
   replaceBlock, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
 } = require('./scripting/block_edit.js');
 const { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, mapSlots, slotsOf } = require('./scripting/blocks.js');
@@ -16506,6 +16507,10 @@ class BlockEditor {
     const event = this.at(hit)?.event;
     if (!event) return;
     const name = bareName(text.replace(/\s/g, '')).replace(/^[lo]!/, '').replace(/[{}]/g, '');
+    if (name && paramsOf(event).some((other, p) => p !== hit.p && other === name)) {
+      toast(`This function has a parameter called ${name} already`, { kind: 'problem' });
+      return;
+    }
     this._change(keyOf(event), name ? renameParam(event, hit.p, name) : patched(event, { variable_overrides: event.variable_overrides.filter((_, p) => p !== hit.p) }), name ? 'Rename a parameter' : 'Remove a parameter');
   }
 
@@ -16513,6 +16518,10 @@ class BlockEditor {
   _addParam(key) {
     const event = this.eventOf(key);
     const names = paramsOf(event);
+    if (names.length >= MAX_ARGUMENTS) {
+      toast(`A function takes ${MAX_ARGUMENTS} values at most. Hand over a table for more.`, { kind: 'problem' });
+      return;
+    }
     let n = names.length + 1;
     while (names.includes(`value${n}`)) n++;
     this._change(key, patched(event, { variable_overrides: [...(Array.isArray(event.variable_overrides) ? event.variable_overrides : []), { value: `value${n}` }] }), 'Add a parameter');
@@ -17510,7 +17519,7 @@ const { functionTable } = require('./scripting/code_sync.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 const { bareName, freeNumber, variablesOf } = require('./scripting/variables.js');
 const { openColorPicker } = require('./ui/color_picker.js');
-const { h, icon } = require('./ui/dom.js');
+const { h, icon, isPhone } = require('./ui/dom.js');
 const { openPicker } = require('./ui/menu.js');
 const { colorOf, kindOf } = require('./studio/block_view.js');
 
@@ -17655,7 +17664,7 @@ class SlotEditor {
     const variables = this.names().map(({ name }) => ({ value: `{${name}}`, label: name, icon: 'variable', group: 'Element in a variable' }));
     openPicker(el, {
       value, items: [...items, ...special, ...variables], placeholder: 'Find an element', width: 280,
-      top: studio.stage.el.offsetParent ? [{ value: '', label: 'Pick it on the page', icon: 'target', run: () => this._pickOnPage(set) }] : [],
+      top: isPhone() ? [] : [{ value: '', label: 'Pick it on the page', icon: 'target', run: () => this._pickOnPage(set) }],
       custom: (text) => (/^\{.*\}$/.test(text) ? [{ value: text, icon: 'variable' }] : []), onpick: set
     });
   }
@@ -17663,6 +17672,7 @@ class SlotEditor {
   /** @private */
   _pickOnPage(set) {
     const { studio } = this;
+    studio.togglePreview(true);
     studio.stage.pick((key) => {
       const node = studio.store.index.node(key);
       if (!node) return;
@@ -18722,7 +18732,9 @@ exports.openAutomation = openAutomation;
 
 const { formatValue } = require('./script_values.js');
 const { canFix } = require('./model/repair.js');
-const { enter, h, icon, storage, track } = require('./ui/dom.js');
+const { copyText, enter, h, icon, storage, track } = require('./ui/dom.js');
+const { contextMenu } = require('./ui/menu.js');
+const { scrollFrame } = require('./ui/scroll_frame.js');
 
 const MAX_ENTRIES = 400;
 /** Some scripts print on every frame. */
@@ -18750,7 +18762,8 @@ class Dock {
       h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'C', 'aria-label': 'Close', onclick: () => this.close() }, icon('x', 16)));
     this.body = h('div.wr-dock-body.wr-scrolls', { tabindex: '0', role: 'log', 'aria-live': 'polite' });
     const grip = h('div.wr-dock-grip', { 'aria-hidden': 'true' });
-    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, h('div.wr-tabs', { role: 'tablist' }, this.tabs), this.tools), this.body);
+    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, h('div.wr-tabs', { role: 'tablist' }, this.tabs), this.tools), scrollFrame(this.body));
+    contextMenu(this.body, (e) => this._menu(e.target), 'Console');
     const size = (height) => this.el.style.setProperty('--dock', `${height}px`);
     const height = Number(storage.get(HEIGHT));
     if (height) size(height);
@@ -18893,6 +18906,21 @@ class Dock {
   _logRow({ level, message, block, eventName }) {
     return h('div.wr-log', { class: `is-${level}` }, h('time'), h('span.wr-log-text', null, message), h('span.wr-count'),
       block !== undefined && h('button.wr-log-where', { 'data-tip': 'Show the block', onclick: () => this.studio.revealBlock(block) }, eventName || 'Show'));
+  }
+
+  /** @private For the line under the pointer. */
+  _menu(target) {
+    const row = target.closest?.('.wr-log, .wr-var, .wr-problem');
+    const entry = this.tab === 'console' && this.entries.find((one) => this._logRows.get(one) === row);
+    const text = row && (entry ? entry.message : [...row.querySelectorAll('.wr-var-name, .wr-var-value, b, small')].map((el) => el.textContent).join('\n'));
+    return [
+      text && { label: 'Copy', icon: 'copy', action: () => copyText(text) },
+      entry?.block !== undefined && { label: 'Show the block', icon: 'blocks', action: () => this.studio.revealBlock(entry.block) },
+      this.tab === 'console' && this.entries.length > 0 && { label: 'Copy everything', icon: 'copy', action: () => copyText(this.entries.map((one) => one.message).join('\n')) },
+      this.tab === 'console' && this.entries.length > 0 && { label: 'Clear', icon: 'trash', action: () => this.clear() },
+      (text || this.entries.length > 0) && 'line',
+      { label: 'Close', icon: 'x', keys: 'C', action: () => this.close() }
+    ];
   }
 
   /** @private */
@@ -19268,7 +19296,8 @@ class Documents {
     let { doc } = studio.store;
     const { scripts } = studio.store.index;
     const named = namedVariables(scripts);
-    if (numbers && named.length) numberVariables(scripts).scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
+    const numbered = numbers && named.length ? numberVariables(scripts) : null;
+    numbered?.scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
     if (!await copyText(JSON.stringify(doc))) {
       toast('The browser didn’t allow the clipboard. Save it as a file instead.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
       return;
@@ -19276,6 +19305,7 @@ class Documents {
     if (this.tellUnfinished('Copied')) return;
     if (errors) toast(`Copied, but CatWeb may refuse it: ${errors === 1 ? '1 problem' : `${errors} problems`}`, { kind: 'problem', action: { label: 'Show', run: () => studio.dock.open('problems') } });
     else if (named.length && !numbers) toast(`Copied. Roblox can censor names like “${named[0].replace(/^[lo]!/, '')}”.`, { action: { label: 'Use numbers', run: () => this.copyForGame({ numbers: true }) } });
+    else if (numbered?.kept) toast(`Copied. ${numbered.names.size ? 'Some names' : 'The names'} had to stay, because scripts put them together while they run.`);
     else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
   }
 
@@ -19831,7 +19861,7 @@ exports.InsertPanel = InsertPanel;
 
 const { reconcile } = require('./model/document.js');
 const { findJsonError } = require('./model/json_errors.js');
-const { debounce, h, icon, keyLabel } = require('./ui/dom.js');
+const { debounce, h, icon, isTouch, keyLabel } = require('./ui/dom.js');
 const { TextEditor } = require('./ui/text_editor.js');
 
 const DELAY = 450;
@@ -19977,7 +20007,7 @@ class JsonEditor {
     this.status.textContent = '';
     this.status.classList.toggle('is-problem', problem);
     if (problem) this.status.append(h('button', { onclick: () => this.showError() }, icon('problems', 16), text));
-    else this.status.append(text || `${keyLabel('Mod+Enter')} applies it at once`);
+    else this.status.append(text || (isTouch() ? '' : `${keyLabel('Mod+Enter')} applies it at once`));
   }
 
   /** Puts the caret to the first mistake. */
@@ -20862,11 +20892,7 @@ class PropertiesPanel {
       })
     });
     if (!alpha) return this._row(field.label, this._bind(swatch, read));
-    // The number beside it tells the opacity, so here it is only part of the picture
-    const show = () => {
-      swatch.set(read(), 1);
-      swatch.el.firstElementChild.style.setProperty('--alpha', String(opacity() ?? 1));
-    };
+    const show = () => swatch.set(read(), opacity());
     show();
     this._sync.push(show);
     const number = numberField({ value: opacity(), name: `${field.label} opacity`, unit: '%', factor: 100, digits: 0, min: 0, max: 1, onchange: setOpacity, ondone: () => this._done() });
@@ -21439,6 +21465,8 @@ class ScriptsPanel {
     if (!this.el.isConnected || this._renaming) return;
     const { studio } = this;
     const { index } = studio.store;
+    const focused = document.activeElement;
+    const place = this.list.contains(focused) ? { key: focused.closest('[data-key]').dataset.key, inner: focused.matches('button') } : null;
     this.list.textContent = '';
     if (!index.scripts.length) {
       this.list.append(h('div.wr-empty', null, icon('script', 24), h('span', null, 'Scripts make a page react to clicks, keys and time')));
@@ -21462,6 +21490,9 @@ class ScriptsPanel {
       }, icon('script', 16), h('span.wr-row-label', null, nameOf(script), parent && h('small', null, `in ${nameOf(parent)}`)),
       h('span.wr-row-note', { 'data-tip': `${events} ${events === 1 ? 'event' : 'events'}` }, String(events)), enabled.el));
     }
+    // The keyboard stays where it was
+    const row = place && this.list.querySelector(`[data-key="${place.key}"]`);
+    (place?.inner ? row?.querySelector('button') : row)?.focus();
   }
 
   rename(key) {
@@ -21482,6 +21513,7 @@ class ScriptsPanel {
       if (e.key === 'Escape') close(false);
     });
     input.addEventListener('blur', () => close(true));
+    input._take = () => close(true);
     label.replaceWith(input);
     input.focus();
     input.select();
@@ -21770,7 +21802,13 @@ class Stage {
     this.canvas.classList.toggle('cw-inspect-mode', on);
     this.selectButton.setAttribute('aria-pressed', String(on));
     if (!on) this._setHover(null);
+    this.skipFields();
     this.refresh();
+  }
+
+  /** While the page is edited, the Tab key goes past its text boxes. */
+  skipFields() {
+    for (const field of this.canvas.querySelectorAll('input, textarea')) field.tabIndex = this.selecting ? -1 : 0;
   }
 
   /* ============================================================
@@ -24547,14 +24585,15 @@ function anchorField({ value, onchange }) {
 const paint = (color) => toHexColor(color) ?? 'transparent';
 
 /** Button that shows a colour. */
-function swatchField({ value, opacity = 1, label, onclick }) {
+function swatchField({ value, label, onclick }) {
   const chip = h('span.wr-swatch-chip');
   const text = h('span');
   const el = h('button.wr-select.is-color', { 'aria-label': label, onclick: () => onclick(el) }, chip, text);
-  const set = (next, alpha = opacity) => {
+  /** The number beside the field tells the opacity, so here it is only part of the picture. */
+  const set = (next, opacity = 1) => {
     chip.style.setProperty('--color', paint(next));
-    chip.style.setProperty('--alpha', String(alpha ?? 1));
-    text.textContent = next === null ? MIXED : `${String(next).replace('#', '').toUpperCase()}${alpha !== null && alpha < 1 ? `  ${Math.round(alpha * 100)}%` : ''}`;
+    chip.style.setProperty('--alpha', String(opacity ?? 1));
+    text.textContent = next === null ? MIXED : String(next).replace('#', '').toUpperCase();
   };
   set(value);
   return { el, set };
@@ -25249,6 +25288,7 @@ exports.scrollFrame = scrollFrame;
  */
 
 const { h, isTouch, perFrame } = require('./ui/dom.js');
+const { scrollFrame } = require('./ui/scroll_frame.js');
 const { TextHistory, difference } = require('./ui/text_history.js');
 
 const PAD_TOP = 12;
@@ -25281,7 +25321,7 @@ class TextEditor {
     this.layer = h('div.wr-code-lines', { 'aria-hidden': 'true' });
     this.ruler = h('span.wr-code-ruler', { 'aria-hidden': 'true' }, 'x'.repeat(50));
     this.content = h('div.wr-code-content', null, this.gutter, this.layer, this.input, this.ruler);
-    this.el = h('div.wr-code.wr-scrolls', null, this.content);
+    this.el = scrollFrame(h('div.wr-code', null, this.content));
     this.draw = perFrame(() => this._draw());
     this._starts = [0];
 

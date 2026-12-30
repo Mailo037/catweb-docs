@@ -5,7 +5,7 @@
 
 import { cloneJson, editNodes, keyOf, newId, patched, replaceNode } from '../model/document.js';
 import {
-  actionsOf, closed, copyBlocks, eventsOf, familyOf, insertAt, limitOf, listOf, makeBlocks, placedTree, findNode, rangeOf, readBlocks, removeRange,
+  actionsOf, closed, copyBlocks, eventsOf, familyOf, insertAt, limitOf, listOf, makeBlocks, MAX_ARGUMENTS, placedTree, findNode, rangeOf, readBlocks, removeRange,
   replaceBlock, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
 } from '../scripting/block_edit.js';
 import { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, mapSlots, slotsOf } from '../scripting/blocks.js';
@@ -607,6 +607,10 @@ export class BlockEditor {
     const event = this.at(hit)?.event;
     if (!event) return;
     const name = bareName(text.replace(/\s/g, '')).replace(/^[lo]!/, '').replace(/[{}]/g, '');
+    if (name && paramsOf(event).some((other, p) => p !== hit.p && other === name)) {
+      toast(`This function has a parameter called ${name} already`, { kind: 'problem' });
+      return;
+    }
     this._change(keyOf(event), name ? renameParam(event, hit.p, name) : patched(event, { variable_overrides: event.variable_overrides.filter((_, p) => p !== hit.p) }), name ? 'Rename a parameter' : 'Remove a parameter');
   }
 
@@ -614,6 +618,10 @@ export class BlockEditor {
   _addParam(key) {
     const event = this.eventOf(key);
     const names = paramsOf(event);
+    if (names.length >= MAX_ARGUMENTS) {
+      toast(`A function takes ${MAX_ARGUMENTS} values at most. Hand over a table for more.`, { kind: 'problem' });
+      return;
+    }
     let n = names.length + 1;
     while (names.includes(`value${n}`)) n++;
     this._change(key, patched(event, { variable_overrides: [...(Array.isArray(event.variable_overrides) ? event.variable_overrides : []), { value: `value${n}` }] }), 'Add a parameter');

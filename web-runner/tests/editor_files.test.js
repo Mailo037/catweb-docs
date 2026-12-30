@@ -132,7 +132,7 @@ describe('Opening, keeping and pasting', () => {
       await typeJson('"Mine!"', '"Changed" x');
       await page.until(() => window.__CATWEB_APP__.editors.json.draft);
       await inApp((app) => app.documents.copyForGame());
-      expect(await toastText()).toBe('Copied without your last changes: the JSON has a mistake');
+      expect(await toastText()).toBe('Copied without your last changes: the JSON isn’t finished');
       await page.until(() => localStorage.getItem('catweb-runner:last-document').includes('"draft"'));
       await visit();
       expect(await toastText()).toBe('The JSON you were writing isn’t finished');
@@ -141,6 +141,31 @@ describe('Opening, keeping and pasting', () => {
       await typeJson('"Changed" x', '"Changed"');
       await inApp((app) => app.flush());
       expect(await openName()).toBe('Changed');
+    });
+
+    works('2.5 unfinished code belongs to its site, not to a copy of it', async () => {
+      const script = { class: 'script', globalid: 's1', alias: 'main', content: [] };
+      const code = () => inApp((app) => app.editors.code.editor.text);
+      await load(site('One', box('a'), script), 'code');
+      await page.click('.wr-code');
+      await page.type('when loaded:\nlog(');
+      await inApp((app) => app.flush());
+      const id = await inApp((app) => app.documents.id);
+      const written = await code();
+      await load(site('Two', box('a'), script), 'code');
+      expect(await code()).not.toContain('log(');
+      await inApp((app, first) => { app.documents.open(JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.endsWith(first)))), { id: first, edit: true }); app.setMode('code'); }, id);
+      expect([await openName(), await code()]).toEqual(['One', written]);
+      await inApp((app) => app.documents.copyForGame());
+      expect(await toastText()).toBe('Copied without your last changes: the code of main isn’t finished');
+    });
+
+    works('2.6 says when names have to stay', async () => {
+      const act = (id, ...text) => ({ id, globalid: `x${id}`, text });
+      const name = (value) => ({ value, t: 'string', l: 'variable' });
+      await load(site('One', { class: 'script', globalid: 's1', alias: 'main', content: [{ id: '0', globalid: 'e1', x: '0', y: '0', width: '350', text: ['When website loaded...'], actions: [act('11', 'Set', name('item1'), 'to', { value: '5', t: 'string', l: 'any' }), act('0', 'Log', { value: '{item{i}}', t: 'any' })] }] }));
+      await inApp((app) => app.documents.copyForGame({ numbers: true }));
+      expect(await toastText()).toContain('had to stay');
     });
 
     works('2.3 repairing old JSON doesn’t take back what changed on the page', async () => {

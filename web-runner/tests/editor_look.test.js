@@ -263,9 +263,21 @@ describe('The look', () => {
       await focus('.wr-script-row button');
       await page.keys('Enter');
       expect(await inApp((app) => [app.mode, app.store.index.byId.get('s1').enabled])).toEqual(['page', 'false']);
+      await page.frames();
+      expect(await page.run(() => document.activeElement.matches('.wr-script-row button[aria-label="Turn on"]'))).toBe(true);
       await focus('.wr-script-row');
       await page.keys('Enter');
       expect(await inApp((app) => app.mode)).toBe('blocks');
+    });
+
+    works('2.7 the Tab key goes past the text boxes of the page while it is edited', async () => {
+      await load([{ class: 'TextBox', globalid: 't', alias: 'name', size: '{0, 200},{0, 40}', position: '{0, 20},{0, 20}' }]);
+      const field = () => page.run(() => document.querySelector('#previewCanvas input').tabIndex);
+      expect(await field()).toBe(-1);
+      await inApp((app) => app.toggleRun(true));
+      expect(await field()).toBe(0);
+      await inApp((app) => app.toggleRun(false));
+      expect(await field()).toBe(-1);
     });
 
     works('2.6 the layers show that they have the focus', async () => {

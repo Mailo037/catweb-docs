@@ -218,11 +218,7 @@ export class PropertiesPanel {
       })
     });
     if (!alpha) return this._row(field.label, this._bind(swatch, read));
-    // The number beside it tells the opacity, so here it is only part of the picture
-    const show = () => {
-      swatch.set(read(), 1);
-      swatch.el.firstElementChild.style.setProperty('--alpha', String(opacity() ?? 1));
-    };
+    const show = () => swatch.set(read(), opacity());
     show();
     this._sync.push(show);
     const number = numberField({ value: opacity(), name: `${field.label} opacity`, unit: '%', factor: 100, digits: 0, min: 0, max: 1, onchange: setOpacity, ondone: () => this._done() });

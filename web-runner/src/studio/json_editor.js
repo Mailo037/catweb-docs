@@ -7,7 +7,7 @@
 
 import { reconcile } from '../model/document.js';
 import { findJsonError } from '../model/json_errors.js';
-import { debounce, h, icon, keyLabel } from '../ui/dom.js';
+import { debounce, h, icon, isTouch, keyLabel } from '../ui/dom.js';
 import { TextEditor } from '../ui/text_editor.js';
 
 const DELAY = 450;
@@ -153,7 +153,7 @@ export class JsonEditor {
     this.status.textContent = '';
     this.status.classList.toggle('is-problem', problem);
     if (problem) this.status.append(h('button', { onclick: () => this.showError() }, icon('problems', 16), text));
-    else this.status.append(text || `${keyLabel('Mod+Enter')} applies it at once`);
+    else this.status.append(text || (isTouch() ? '' : `${keyLabel('Mod+Enter')} applies it at once`));
   }
 
   /** Puts the caret to the first mistake. */

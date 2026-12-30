@@ -276,6 +276,35 @@ describe('Blocks and the console', () => {
       expect(await values()).toBe('0: 132(add [2] ) | 6: 0({l!value} of {value})');
       await quiet();
     });
+
+    works('2.8 a function takes six values, each with a name of its own', async () => {
+      await open([define('e2', 'add', [], ['a', 'b', 'c', 'd', 'e'])]);
+      const params = () => inApp((app) => app.store.index.node(app.scriptKey).content[0].variable_overrides.map((param) => param.value).join(' '));
+      const add = async () => {
+        await page.click(await page.where('.wr-hat'), null, { button: 'right' });
+        await menu('Add a parameter');
+      };
+      await add();
+      await page.keys('Control+a');
+      await page.type('b');
+      await page.keys('Enter');
+      expect([await params(), await toast()]).toEqual(['a b c d e value6', 'This function has a parameter called b already']);
+      await quiet();
+      await add();
+      expect([await params(), await toast()]).toEqual(['a b c d e value6', 'A function takes 6 values at most. Hand over a table for more.']);
+      await quiet();
+    });
+
+    works('2.9 opens the page to pick an element on it', async () => {
+      await open([loaded('e1', [act('x1', 9, 'Hide', { value: '', t: 'object' })])]);
+      await inApp((app) => app.togglePreview(false));
+      await page.click(await slot('Hide', 'object'));
+      await menu('Pick it on the page');
+      await page.until(() => document.querySelector('.wr-stage').offsetParent && document.querySelector('.wr-pick-hint'));
+      await wait(300);
+      await page.click(await middle('go'));
+      expect(await values()).toBe('0: 9(a3)');
+    });
   });
 
   describe('3. While the page runs', () => {
@@ -321,6 +350,18 @@ describe('Blocks and the console', () => {
       expect(await page.run(() => document.querySelectorAll('.wr-log').length) < rows).toBe(true);
       await long('.wr-dock-tools [aria-label="Close"]');
       expect(await inApp((app) => app.dock.isOpen)).toBe(false);
+      await inApp((app) => app.toggleRun(false));
+    });
+
+    works('3.6 a line of the console has a menu', async () => {
+      await open([loaded('e1', [log('x1', 'one'), log('x2', 'two')])]);
+      await inApp((app) => { app.toggleRun(true); app.dock.open('console'); });
+      await page.until(() => [...document.querySelectorAll('.wr-log')].some((row) => row.textContent.includes('two')));
+      await wait(300);
+      await page.click('.wr-log:last-child .wr-log-text', null, { button: 'right' });
+      expect(await menuLabels()).toEqual(['Copy', 'Show the block', 'Copy everything', 'Clear', 'Close']);
+      await menu('Show the block');
+      expect(await inApp((app) => app.editors.blocks.selected.from)).toBe(1);
       await inApp((app) => app.toggleRun(false));
     });
 

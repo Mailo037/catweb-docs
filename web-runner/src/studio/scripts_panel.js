@@ -32,6 +32,8 @@ export class ScriptsPanel {
     if (!this.el.isConnected || this._renaming) return;
     const { studio } = this;
     const { index } = studio.store;
+    const focused = document.activeElement;
+    const place = this.list.contains(focused) ? { key: focused.closest('[data-key]').dataset.key, inner: focused.matches('button') } : null;
     this.list.textContent = '';
     if (!index.scripts.length) {
       this.list.append(h('div.wr-empty', null, icon('script', 24), h('span', null, 'Scripts make a page react to clicks, keys and time')));
@@ -55,6 +57,9 @@ export class ScriptsPanel {
       }, icon('script', 16), h('span.wr-row-label', null, nameOf(script), parent && h('small', null, `in ${nameOf(parent)}`)),
       h('span.wr-row-note', { 'data-tip': `${events} ${events === 1 ? 'event' : 'events'}` }, String(events)), enabled.el));
     }
+    // The keyboard stays where it was
+    const row = place && this.list.querySelector(`[data-key="${place.key}"]`);
+    (place?.inner ? row?.querySelector('button') : row)?.focus();
   }
 
   rename(key) {
@@ -75,6 +80,7 @@ export class ScriptsPanel {
       if (e.key === 'Escape') close(false);
     });
     input.addEventListener('blur', () => close(true));
+    input._take = () => close(true);
     label.replaceWith(input);
     input.focus();
     input.select();

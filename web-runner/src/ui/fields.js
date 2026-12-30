@@ -270,14 +270,15 @@ export function anchorField({ value, onchange }) {
 const paint = (color) => toHexColor(color) ?? 'transparent';
 
 /** Button that shows a colour. */
-export function swatchField({ value, opacity = 1, label, onclick }) {
+export function swatchField({ value, label, onclick }) {
   const chip = h('span.wr-swatch-chip');
   const text = h('span');
   const el = h('button.wr-select.is-color', { 'aria-label': label, onclick: () => onclick(el) }, chip, text);
-  const set = (next, alpha = opacity) => {
+  /** The number beside the field tells the opacity, so here it is only part of the picture. */
+  const set = (next, opacity = 1) => {
     chip.style.setProperty('--color', paint(next));
-    chip.style.setProperty('--alpha', String(alpha ?? 1));
-    text.textContent = next === null ? MIXED : `${String(next).replace('#', '').toUpperCase()}${alpha !== null && alpha < 1 ? `  ${Math.round(alpha * 100)}%` : ''}`;
+    chip.style.setProperty('--alpha', String(opacity ?? 1));
+    text.textContent = next === null ? MIXED : String(next).replace('#', '').toUpperCase();
   };
   set(value);
   return { el, set };

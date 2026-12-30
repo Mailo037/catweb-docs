@@ -271,12 +271,12 @@ export class CatWebRunnerApp {
     this.editors.json.flush();
   }
 
-  /** What somebody typed that has a mistake and so isn't in the document: { what, show }, or null. */
+  /** What somebody typed that isn't in the document, because of a mistake or an open question: { what, show }, or null. */
   get unfinished() {
     const { json, code } = this.editors;
-    if (json.draft) return { what: 'the JSON has a mistake', show: () => this.setMode('json') };
+    if (json.draft) return { what: 'the JSON isn’t finished', show: () => this.setMode('json') };
     const key = code.unfinished?.key;
-    if (key !== undefined && this.store.index.has(key)) return { what: `the code of ${nameOf(this.store.index.node(key))} has a mistake`, show: () => this.openScript(key, 'code') };
+    if (key !== undefined && this.store.index.has(key)) return { what: `the code of ${nameOf(this.store.index.node(key))} isn’t finished`, show: () => this.openScript(key, 'code') };
     return null;
   }
 
@@ -543,6 +543,7 @@ export class CatWebRunnerApp {
   _rendered() {
     const { doc } = this.store;
     this.stage.canvas.classList.toggle('cw-inspect-mode', this.stage.selecting);
+    this.stage.skipFields();
     if (drawsSomething(doc)) this.stage.setNote();
     else if (this.store.index.scripts.length) this.stage.setNote(h('span', null, 'This document only has scripts, so there is nothing to see.'), h('button.wr-btn', { onclick: () => this.setMode('blocks') }, 'Show the scripts'));
     else this.stage.setNote(h('span', null, 'An empty page'), h('button.wr-btn', { onclick: () => { this.setMode('page'); this.openPanel('insert'); } }, icon('plus'), 'Insert an element'));

@@ -219,7 +219,13 @@ export class Stage {
     this.canvas.classList.toggle('cw-inspect-mode', on);
     this.selectButton.setAttribute('aria-pressed', String(on));
     if (!on) this._setHover(null);
+    this.skipFields();
     this.refresh();
+  }
+
+  /** While the page is edited, the Tab key goes past its text boxes. */
+  skipFields() {
+    for (const field of this.canvas.querySelectorAll('input, textarea')) field.tabIndex = this.selecting ? -1 : 0;
   }
 
   /* ============================================================

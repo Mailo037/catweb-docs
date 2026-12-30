@@ -290,7 +290,8 @@ export class Documents {
     let { doc } = studio.store;
     const { scripts } = studio.store.index;
     const named = namedVariables(scripts);
-    if (numbers && named.length) numberVariables(scripts).scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
+    const numbered = numbers && named.length ? numberVariables(scripts) : null;
+    numbered?.scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
     if (!await copyText(JSON.stringify(doc))) {
       toast('The browser didn’t allow the clipboard. Save it as a file instead.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
       return;
@@ -298,6 +299,7 @@ export class Documents {
     if (this.tellUnfinished('Copied')) return;
     if (errors) toast(`Copied, but CatWeb may refuse it: ${errors === 1 ? '1 problem' : `${errors} problems`}`, { kind: 'problem', action: { label: 'Show', run: () => studio.dock.open('problems') } });
     else if (named.length && !numbers) toast(`Copied. Roblox can censor names like “${named[0].replace(/^[lo]!/, '')}”.`, { action: { label: 'Use numbers', run: () => this.copyForGame({ numbers: true }) } });
+    else if (numbered?.kept) toast(`Copied. ${numbered.names.size ? 'Some names' : 'The names'} had to stay, because scripts put them together while they run.`);
     else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
   }
 

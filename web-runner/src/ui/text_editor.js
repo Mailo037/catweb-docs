@@ -5,6 +5,7 @@
  */
 
 import { h, isTouch, perFrame } from './dom.js';
+import { scrollFrame } from './scroll_frame.js';
 import { TextHistory, difference } from './text_history.js';
 
 const PAD_TOP = 12;
@@ -37,7 +38,7 @@ export class TextEditor {
     this.layer = h('div.wr-code-lines', { 'aria-hidden': 'true' });
     this.ruler = h('span.wr-code-ruler', { 'aria-hidden': 'true' }, 'x'.repeat(50));
     this.content = h('div.wr-code-content', null, this.gutter, this.layer, this.input, this.ruler);
-    this.el = h('div.wr-code.wr-scrolls', null, this.content);
+    this.el = scrollFrame(h('div.wr-code', null, this.content));
     this.draw = perFrame(() => this._draw());
     this._starts = [0];
 
