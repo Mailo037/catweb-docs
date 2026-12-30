@@ -8,7 +8,7 @@ import {
   applyProps, cloneForPaste, cloneJson, DocumentIndex, editNodes, findsByName, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, newId, removeNodes, replaceNode, rootsOf, setProps
 } from '../model/document.js';
 import { changesForClass, classOf, holdsChildren, isContainer, MODIFIERS } from '../model/element_schema.js';
-import { growAxis, parseUDim2, udim2Text } from '../model/geometry.js';
+import { growAxis, parseUDim2, turned, udim2Text } from '../model/geometry.js';
 import { instantiate } from '../model/templates.js';
 import { copyText } from '../ui/dom.js';
 import { toast } from '../ui/dialog.js';
@@ -17,6 +17,10 @@ export class Editing {
   constructor(studio) {
     this.studio = studio;
     this.clipboard = null;
+    /** Where the elements came from that were cut last. */
+    this._cut = null;
+    /** Copies that were pasted last. */
+    this._pasted = new Set();
   }
 
   get store() { return this.studio.store; }
@@ -72,7 +76,8 @@ export class Editing {
   nudge(dx, dy) {
     const keys = this.placed.filter((key) => !placedBy(this.index, key));
     if (!keys.length) return;
-    this.setEach((node, key) => ({ position: this.movedBy(node, dx, dy, this.studio.stage.parentSize(key)) }), { keys, label: 'Move', merge: 'nudge' });
+    const { stage } = this.studio;
+    this.setEach((node, key) => ({ position: this.movedBy(node, ...turned(dx, dy, -stage.angleAround(key)), stage.parentSize(key)) }), { keys, label: 'Move', merge: 'nudge' });
   }
 
   movedBy(node, dx, dy, whole) {
@@ -116,11 +121,15 @@ export class Editing {
   }
 
   removeNode(key, label = 'Delete') {
-    this.store.commit(replaceNode(this.store.doc, this.index, key, null), { label });
+    const { parent } = this.index.places.get(key);
+    if (layoutOf(this.index, parent) === this.index.node(key)) this.setLayout('free', parent, label);
+    else this.store.commit(replaceNode(this.store.doc, this.index, key, null), { label });
   }
 
-  setLayout(kind, key) {
-    this.store.commit(setLayout(this.store.doc, this.index, key, kind, this.freshIds()), { label: 'Change layout' });
+  setLayout(kind, key, label = 'Change layout') {
+    const { stage } = this.studio;
+    const boxes = stage.boxesIn(this.index.childrenOf(key).filter(hasPlace).map(keyOf), key);
+    this.store.commit(setLayout(this.store.doc, this.index, key, kind, this.freshIds(), { boxes, whole: stage.contentOf(key) }), { label });
   }
 
   /* ---------------- structure ---------------- */
@@ -130,7 +139,8 @@ export class Editing {
     const first = this.index.places.get(keys[0]);
     const nodes = keys.map((key) => this.index.node(key));
     const inside = nodes.reduce((sum, node) => sum + countInside(node), 0);
-    this.store.commit(removeNodes(this.store.doc, keys), { label: keys.length > 1 ? `Delete ${keys.length} elements` : `Delete ${nameOf(nodes[0])}` });
+    if (keys.length === 1) this.removeNode(keys[0], `Delete ${nameOf(nodes[0])}`);
+    else this.store.commit(removeNodes(this.store.doc, keys), { label: `Delete ${keys.length} elements` });
     if (first?.parent && this.index.has(first.parent)) this.selection.set([first.parent]);
     else this.selection.clear();
     if (inside > 4) toast(`Deleted ${inside} elements`, { action: { label: 'Undo', run: () => this.store.undo() } });
@@ -164,6 +174,8 @@ export class Editing {
     const nodes = this.targets.map((key) => this.index.node(key));
     if (!nodes.length) return false;
     this.clipboard = JSON.stringify(cloneJson(nodes), null, 2);
+    this._cut = null;
+    this._pasted.clear();
     const ok = await copyText(this.clipboard);
     if (!quiet) toast(ok ? `Copied ${nodes.length > 1 ? `${nodes.length} elements` : nameOf(nodes[0])}` : 'Copied inside of the Web Runner. The browser didn’t allow the clipboard.');
     return true;
@@ -171,7 +183,12 @@ export class Editing {
 
   async cut() {
     const keys = this.targets;
-    if (await this.copy({ quiet: true })) this.remove(keys);
+    if (!await this.copy({ quiet: true })) return;
+    const places = keys.map((key) => this.index.places.get(key));
+    const nodes = keys.map((key) => this.index.node(key));
+    this.remove(keys);
+    const [{ parent, index }] = places;
+    if (places.every((place) => place.parent === parent)) this._cut = { nodes, parent, position: index, selected: this.selection.keys.join() };
   }
 
   /** Pastes elements next to the selected one, or into it when it holds others. */
@@ -180,13 +197,20 @@ export class Editing {
     if (!list.length) return false;
     const copies = cloneForPaste(list, this.freshIds());
     this.uniqueNames(copies);
+    const cut = this._cut;
+    this._cut = null;
     const last = this.selection.last;
     const place = last !== null ? this.index.places.get(last) : null;
-    const same = place && nodes.length === 1 && nameOf(place.node).replace(/\d+$/, '') === nameOf(nodes[0]).replace(/\d+$/, '');
+    const isOne = (node) => list.some((other) => other.class === node.class && other.globalid === node.globalid && other.alias === node.alias);
     // Modifiers belong to what is selected, everything else goes into frames only
-    if (place && !same && (isContainer(place.node) || (holdsChildren(place.node) && list.every(isModifier)))) this.insert(copies, { parentKey: last });
+    const goesInto = () => !this._pasted.has(last) && !(place.node.globalid && isOne(place.node)) && (isContainer(place.node) || (holdsChildren(place.node) && list.every(isModifier)));
+    if (cut && cut.nodes.length === list.length && cut.nodes.every(isOne) && cut.selected === this.selection.keys.join() && (cut.parent === null || this.index.has(cut.parent))) {
+      // Back to where it was cut
+      this.insert(copies, { parentKey: cut.parent, position: Math.min(cut.position, this.index.childrenOf(cut.parent).length) });
+    } else if (place && goesInto()) this.insert(copies, { parentKey: last });
     else if (place) this.insert(copies, { parentKey: place.parent, position: place.index + 1 });
     else this.insert(copies, { parentKey: null });
+    this._pasted = new Set(copies.map(keyOf));
     return true;
   }
 
@@ -274,14 +298,29 @@ export class Editing {
     this.selection.set([result.key]);
   }
 
-  unwrap(key = this.selection.last) {
+  /** Is there a frame to take away, with something in it that stays? */
+  canUnwrap(key) {
     const node = this.index.node(key);
-    if (!node || !Array.isArray(node.children)) return;
-    const parent = this.index.places.get(key).parent;
-    const boxes = this.studio.stage.boxesIn(this.index.withPlace(node.children.filter(Boolean).map(keyOf)), parent);
-    const result = unwrap(this.store.doc, this.index, key, boxes);
-    this.store.commit(result.doc, { label: 'Take out of the frame' });
-    this.selection.set(result.keys);
+    return Boolean(node) && isContainer(node) && this.index.childrenOf(key).some((child) => child && !isModifier(child));
+  }
+
+  unwrap(keys = this.targets) {
+    const { stage } = this.studio;
+    // All are measured before the first one goes
+    const frames = keys.filter((key) => this.canUnwrap(key)).map((key) => {
+      const { parent } = this.index.places.get(key);
+      return { key, boxes: stage.boxesIn(this.index.withPlace(this.index.childrenOf(key).filter(Boolean).map(keyOf)), parent), sizes: { from: stage.contentOf(key), to: stage.contentOf(parent) } };
+    });
+    if (!frames.length) return;
+    let doc = this.store.doc;
+    const out = [];
+    for (const { key, boxes, sizes } of frames) {
+      const result = unwrap(doc, new DocumentIndex(doc), key, boxes, sizes);
+      doc = result.doc;
+      out.push(...result.keys);
+    }
+    this.store.commit(doc, { label: 'Take out of the frame' });
+    this.selection.set(out);
   }
 
   selectParent() {

@@ -27,7 +27,8 @@ import {
   resolveListLayoutStyles,
   resolveGridLayoutStyles,
   resolveFlexItemStyles,
-  resolveSizeConstraintStyles
+  resolveSizeConstraintStyles,
+  largestSize
 } from './layout.js';
 import {
   applyUICorner,
@@ -715,7 +716,12 @@ function fitText(el, info) {
   if (isInput && !isTrue(node.multiline)) text = text.replace(/\s/g, '\u00a0');
 
   const font = { style: el.style.fontStyle, weight: el.style.fontWeight, family: el.style.fontFamily };
-  const size = fitTextSize(isTrue(node.rich) && !isInput ? richTextPieces(text, font) : text, contentWidth, contentHeight, {
+  // Where the element follows its text, the text can't follow the element: its limits count
+  const auto = autoAxes(node.size);
+  const [mostX, mostY] = largestSize(mods.sizeConstraint);
+  const width = auto.x ? Math.min(mostX, parentSize(info)?.width ?? Infinity) - pad.left - pad.right : contentWidth;
+  const height = auto.y && Number.isFinite(mostY) ? mostY - pad.top - pad.bottom : contentHeight;
+  const size = fitTextSize(isTrue(node.rich) && !isInput ? richTextPieces(text, font) : text, width, height, {
     font: cssFont(font),
     slack: isWidthFromText(info) ? 0.5 : 0, // its own width, rounded, must not make it smaller
     lineHeight: parseFloat(node.line_height) || 1,

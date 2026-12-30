@@ -7,13 +7,13 @@ import { eventsOf, isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf
 import {
   changesForClass, classOf, fieldOf, FONTS, holdsChildren, imageChanges, keysOf, MODIFIERS, relativesOf, SITE_FIELDS, valueOf
 } from '../model/element_schema.js';
-import { parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text, udimText, vectorText } from '../model/geometry.js';
+import { num, parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text, udimText, vectorText } from '../model/geometry.js';
 import { baseClass } from '../properties.js';
 import { hexToRgb } from '../script_values.js';
 import { EVENT_BY_ID, labelOf } from '../scripting/blocks.js';
 import { actionsOf } from '../scripting/code_printer.js';
 import { parseColorSequence, parseNumberSequence } from '../styling.js';
-import { copyText, h, icon, perFrame, storage } from '../ui/dom.js';
+import { h, icon, perFrame, storage } from '../ui/dom.js';
 import { openColorPicker } from '../ui/color_picker.js';
 import {
   anchorField, iconToggle, numberField, pickerField, segmentedField, selectField, stopsField, swatchField, textField, toggleField
@@ -26,6 +26,11 @@ const FOLDED = 'catweb-runner:folded';
 const ALIGNMENTS = [['left', 'align-left'], ['center', 'align-center'], ['right', 'align-right'], ['top', 'align-top'], ['middle', 'align-middle'], ['bottom', 'align-bottom']];
 /** Keys that the panel edits in another way than one row each. */
 const HANDLED = new Set(['class', 'globalid', 'alias', 'children', 'content', 'visible', 'position', 'size', 'width', 'height', 'anchor', 'image', 'text_transparency']);
+
+const NOWHERE = '{0, 0},{0, 0}';
+/** One of the two axes of a position or size, and the same text with another one. */
+const axisOf = (text, axis) => { const u = parseUDim2(text); return { scale: u[`scale${axis}`], offset: u[`offset${axis}`] }; };
+const withAxis = (text, axis, { scale, offset }) => udim2Text({ ...parseUDim2(text), [`scale${axis}`]: scale, [`offset${axis}`]: offset });
 
 export class PropertiesPanel {
   constructor(studio) {
@@ -154,6 +159,7 @@ export class PropertiesPanel {
     if (keysOf(nodes[0].class).some((other) => fieldOf(nodes[0], other).alpha === key)) return null;
     const read = () => this._common(nodes, (node) => valueOf(node, key));
     const change = (value, merge = `${key}`) => this._set(nodes, { [key]: value }, `Change ${field.label.toLowerCase()}`, merge);
+    const shift = (by, min = -Infinity, max = Infinity) => this._setEach(nodes, (node) => ({ [key]: num(Math.max(min, Math.min(max, (Number(valueOf(node, key)) || 0) + by))) }), `Change ${field.label.toLowerCase()}`, key);
     const ondone = () => this._done();
     const label = field.label;
     const value = read();
@@ -171,14 +177,12 @@ export class PropertiesPanel {
       case 'number': case 'degrees': {
         const number = numberField({
           value, name: label, label: '', step: field.step ?? 1, min: field.min, max: field.max, unit: field.type === 'degrees' ? '°' : field.unit,
-          onchange: (n) => change(String(n)), ondone
+          onchange: (n) => change(String(n)), onshift: (by) => shift(by, field.min, field.max), ondone
         });
-        const line = row(this._bind(number, read));
-        this._scrub(line, number, field);
-        return line;
+        return row(this._bind(number, read));
       }
       case 'percent': return row(this._bind(numberField({
-        value, name: label, unit: '%', factor: 100, min: 0, max: 1, onchange: (n) => change(String(n)), ondone
+        value, name: label, unit: '%', factor: 100, min: 0, max: 1, onchange: (n) => change(String(n)), onshift: (by) => shift(by, 0, 1), ondone
       }), read));
       case 'color': return this._color(nodes, key, field);
       case 'udim': return row(this._udim(nodes, key, field));
@@ -194,13 +198,6 @@ export class PropertiesPanel {
       case 'lines': return h('div.wr-prop.is-wide', null, this._bind(textField({ value, label, lines: true, placeholder: label, onchange: change, ondone }), read));
       default: return row(this._bind(textField({ value, label, placeholder: field.placeholder, onchange: (text) => change(text), ondone }), read));
     }
-  }
-
-  /** @private The label of a number can be dragged. */
-  _scrub(row, number, field) {
-    void number;
-    void field;
-    return row;
   }
 
   /** @private */
@@ -244,58 +241,52 @@ export class PropertiesPanel {
     return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 24).map(([color]) => color);
   }
 
-  /** @private One UDim: percent and pixels. */
-  _udimPair({ read, write, names = ['', ''], label }) {
-    const part = (which) => () => {
-      const value = read();
-      return value === null ? null : value[which];
+  /** @private Changes of its own for each of the nodes. */
+  _setEach(nodes, changesOf, label, merge) {
+    this.studio.edit.setEach(changesOf, { keys: nodes.map(keyOf), label, merge });
+  }
+
+  /**
+   * @private
+   * One UDim: percent and pixels. The nodes may have one of the two in common and keep the other.
+   * @param {(node: object) => { scale: number, offset: number }} how.read
+   * @param {(node: object, value: object) => object} how.write - Changes that give the node this value
+   */
+  _udimPair(nodes, { read, write, name, names = ['', ''], label, merge }) {
+    const part = (which, title, look) => {
+      const common = () => this._common(nodes, (node) => read(node)[which]);
+      const change = (next) => this._setEach(nodes, (node) => write(node, { ...read(node), [which]: next(read(node)[which]) }), label, merge);
+      return this._bind(numberField({
+        value: common(), name: title, ...look, onchange: (n) => change(() => n), onshift: (by) => change((n) => n + by), ondone: () => this._done()
+      }), common);
     };
-    const scale = numberField({ value: part('scale')(), label: names[0], name: `${label} in percent`, unit: '%', factor: 100, onchange: (n) => write({ ...(read() ?? { offset: 0 }), scale: n }), ondone: () => this._done() });
-    const offset = numberField({ value: part('offset')(), label: names[1], name: `${label} in pixels`, unit: 'px', onchange: (n) => write({ ...(read() ?? { scale: 0 }), offset: n }), ondone: () => this._done() });
-    return [this._bind(scale, part('scale')), this._bind(offset, part('offset'))];
+    return [part('scale', `${name} in percent`, { label: names[0], unit: '%', factor: 100 }), part('offset', `${name} in pixels`, { label: names[1], unit: 'px' })];
   }
 
   /** @private */
   _udim(nodes, key, field) {
-    const read = () => {
-      const text = this._common(nodes, (node) => valueOf(node, key));
-      return text === null ? null : parseUDim(text);
-    };
-    const write = (value) => this._set(nodes, { [key]: udimText(value) }, `Change ${field.label.toLowerCase()}`, key);
-    return h('div.wr-prop-split', null, this._udimPair({ read, write, label: field.label }));
+    return h('div.wr-prop-split', null, this._udimPair(nodes, {
+      read: (node) => parseUDim(valueOf(node, key)), write: (node, value) => ({ [key]: udimText(value) }), name: field.label, label: `Change ${field.label.toLowerCase()}`, merge: key
+    }));
   }
 
   /** @private */
   _udim2(nodes, key, field) {
-    const read = (axis) => () => {
-      const text = this._common(nodes, (node) => valueOf(node, key));
-      if (text === null) return null;
-      const u = parseUDim2(text);
-      return axis === 'x' ? { scale: u.scaleX, offset: u.offsetX } : { scale: u.scaleY, offset: u.offsetY };
-    };
-    const write = (axis) => (value) => this.studio.edit.setEach((node) => {
-      const u = parseUDim2(valueOf(node, key));
-      return { [key]: udim2Text(axis === 'x' ? { ...u, scaleX: value.scale, offsetX: value.offset } : { ...u, scaleY: value.scale, offsetY: value.offset }) };
-    }, { keys: nodes.map(keyOf), label: `Change ${field.label.toLowerCase()}`, merge: key });
-    return h('div.wr-prop-grid', null,
-      this._udimPair({ read: read('x'), write: write('x'), names: ['X', ''], label: `${field.label} X` }),
-      this._udimPair({ read: read('y'), write: write('y'), names: ['Y', ''], label: `${field.label} Y` }));
+    return h('div.wr-prop-grid', null, ['X', 'Y'].map((axis) => this._udimPair(nodes, {
+      read: (node) => axisOf(valueOf(node, key), axis), write: (node, value) => ({ [key]: withAxis(valueOf(node, key), axis, value) }),
+      name: `${field.label} ${axis}`, names: [axis, ''], label: `Change ${field.label.toLowerCase()}`, merge: key
+    })));
   }
 
   /** @private Two plain numbers; "inf" is shown as no limit. */
   _pair(nodes, key, field) {
     const limits = field.type === 'limits';
-    const read = (i) => () => {
-      const text = this._common(nodes, (node) => valueOf(node, key));
-      if (text === null) return null;
-      const part = text.split(',')[i]?.trim() ?? '';
+    const parts = (node) => valueOf(node, key).split(',').map((part) => part.trim());
+    const read = (i) => () => this._common(nodes, (node) => {
+      const part = parts(node)[i] ?? '';
       return part === 'inf' || part === '' ? '' : Number(part) || 0;
-    };
-    const write = (i, n) => {
-      const parts = valueOf(this._fresh(nodes)[0], key).split(',').map((part) => part.trim());
-      parts[i] = n === null ? 'inf' : String(n);
-      this._set(nodes, { [key]: parts.join(', ') }, `Change ${field.label.toLowerCase()}`, key);
-    };
+    });
+    const write = (i, n) => this._setEach(nodes, (node) => ({ [key]: [0, 1].map((j) => (j === i ? (n === null ? 'inf' : String(n)) : parts(node)[j] ?? '0')).join(', ') }), `Change ${field.label.toLowerCase()}`, key);
     const make = (i, label) => {
       const number = numberField({ value: read(i)(), label, name: `${field.label} ${label}`, unit: limits ? 'px' : '', step: limits ? 1 : 0.05, placeholder: limits ? 'No limit' : '', onchange: (n) => write(i, n), ondone: () => this._done() });
       if (limits) number.input.addEventListener('change', () => { if (!number.input.value.trim()) write(i, key === 'max_size' ? null : 0); });
@@ -439,28 +430,16 @@ export class PropertiesPanel {
       parts.push(h('div.wr-align', { role: 'group', 'aria-label': 'Align' }, ALIGNMENTS.map(([edge, name]) => h('button.wr-icon-btn', {
         'data-tip': `Align ${{ left: 'left', center: 'center', right: 'right', top: 'top', middle: 'middle', bottom: 'bottom' }[edge]}`, 'aria-label': `Align ${edge}`, onclick: () => studio.edit.align(edge)
       }, icon(name)))));
-      const read = (axis) => () => {
-        const list = this._fresh(nodes).map((node) => {
-          const u = parseUDim2(node.position ?? '{0, 0},{0, 0}');
-          return axis === 'x' ? { scale: u.scaleX, offset: u.offsetX } : { scale: u.scaleY, offset: u.offsetY };
-        });
-        return { scale: same(list.map((u) => u.scale)), offset: same(list.map((u) => u.offset)) };
-      };
-      const write = (axis) => (value) => studio.edit.setEach((node) => {
-        const u = parseUDim2(node.position ?? '{0, 0},{0, 0}');
-        const scale = value.scale ?? (axis === 'x' ? u.scaleX : u.scaleY);
-        const offset = value.offset ?? (axis === 'x' ? u.offsetX : u.offsetY);
-        return { position: udim2Text(axis === 'x' ? { ...u, scaleX: scale, offsetX: offset } : { ...u, scaleY: scale, offsetY: offset }) };
-      }, { keys: nodes.map(keyOf), label: 'Move', merge: 'position' });
       const anchorOf = () => {
         const text = this._common(nodes, (node) => String(node.anchor ?? '0, 0').replace(/\s/g, ''));
         return text === null ? null : [parseVector2(text).x, parseVector2(text).y];
       };
       const anchor = anchorField({ value: anchorOf(), onchange: (point) => this._setAnchor(point) });
       parts.push(h('div.wr-prop.is-wide', null, h('span.wr-prop-label', null, 'Position'), h('div.wr-place', null,
-        h('div.wr-prop-grid', null,
-          this._udimPair({ read: read('x'), write: write('x'), names: ['X', ''], label: 'X' }),
-          this._udimPair({ read: read('y'), write: write('y'), names: ['Y', ''], label: 'Y' })),
+        h('div.wr-prop-grid', null, ['X', 'Y'].map((axis) => this._udimPair(nodes, {
+          read: (node) => axisOf(node.position ?? NOWHERE, axis), write: (node, value) => ({ position: withAxis(node.position ?? NOWHERE, axis, value) }),
+          name: axis, names: [axis, ''], label: 'Move', merge: 'position'
+        }))),
         this._bind(anchor, anchorOf))));
     } else if (placed) {
       const layout = placedBy(index, keyOf(nodes[0]));
@@ -470,16 +449,9 @@ export class PropertiesPanel {
 
     const inGrid = nodes.every((node) => placedBy(index, keyOf(node))?.class === 'UIGridLayout');
     if (!inGrid) {
-      const readAxis = (axis) => () => {
-        const list = this._fresh(nodes).map((node) => readSize(node)[axis]);
-        return { scale: same(list.map((u) => u.scale)), offset: same(list.map((u) => u.offset)), hug: same(list.map((u) => u.hug)) };
-      };
-      const writeAxis = (axis) => (value) => studio.edit.setEach((node) => {
-        const size = readSize(node);
-        return sizeChanges({ ...size, [axis]: { scale: value.scale ?? size[axis].scale, offset: value.offset ?? size[axis].offset, hug: value.hug ?? size[axis].hug } });
-      }, { keys: nodes.map(keyOf), label: 'Resize', merge: 'size' });
+      const hugOf = (axis) => () => this._common(nodes, (node) => readSize(node)[axis].hug);
       const line = (axis, label, name) => {
-        const hugs = readAxis(axis)().hug;
+        const hugs = hugOf(axis)();
         const hug = iconToggle({
           value: Boolean(hugs), on: axis === 'x' ? 'limits' : 'text-size', tip: `${name} fits the content`,
           onchange: (on) => studio.edit.setEach((node, key) => {
@@ -494,8 +466,10 @@ export class PropertiesPanel {
         hug.el.querySelector('.wr-icon').replaceWith(icon(axis === 'x' ? 'hug-x' : 'hug-y', 16));
         const fields = hugs
           ? [h('span.wr-prop-fits', null, h('b', null, label), 'Fits the content')]
-          : this._udimPair({ read: readAxis(axis), write: writeAxis(axis), names: [label, ''], label: name });
-        return [...fields, this._bind({ el: hug.el, set: (on) => hug.el.setAttribute('aria-pressed', String(Boolean(on))) }, () => readAxis(axis)().hug)];
+          : this._udimPair(nodes, {
+            read: (node) => readSize(node)[axis], write: (node, value) => sizeChanges({ ...readSize(node), [axis]: value }), name, names: [label, ''], label: 'Resize', merge: 'size'
+          });
+        return [...fields, this._bind({ el: hug.el, set: (on) => hug.el.setAttribute('aria-pressed', String(Boolean(on))) }, hugOf(axis))];
       };
       parts.push(h('div.wr-prop.is-wide', null, h('span.wr-prop-label', null, 'Size'), h('div.wr-size', null, line('x', 'W', 'Width'), line('y', 'H', 'Height'))));
     }
@@ -679,7 +653,7 @@ export class PropertiesPanel {
   /** @private */
   _site() {
     const { studio } = this;
-    const { doc, index } = studio.store;
+    const { doc } = studio.store;
     this.head.append(icon('site'), h('span.wr-props-count', null, isSite(doc) ? 'Site' : 'Snippet'),
       h('button.wr-icon-btn', { 'data-tip': 'More', 'aria-label': 'More', onclick: (e) => openMenu(e.currentTarget, studio.siteMenu(), { align: 'end' }) }, icon('more')));
     if (isSite(doc)) {
@@ -727,12 +701,9 @@ export class PropertiesPanel {
     draw();
     this._sync.push(draw);
     this._section('Contents', numbers);
-    void index;
-    void copyText;
   }
 }
 
-const same = (values) => (values.every((value) => value === values[0]) ? values[0] : null);
 
 /** What the blocks call an element. */
 function elementName(value, index) {

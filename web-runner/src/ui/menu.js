@@ -14,6 +14,9 @@ const TEXT = 'input, textarea, [contenteditable="true"]';
 let openMenus = [];
 
 /** Closes every open menu. */
+/** Is a menu or a popover open? Then plain keys are meant for it. */
+export const menuOpen = () => openMenus.length > 0;
+
 export function closeMenus() {
   for (const menu of openMenus.splice(0)) menu.close();
 }

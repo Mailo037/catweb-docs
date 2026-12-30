@@ -11,7 +11,7 @@ import { parseUDim } from '../coordinates.js';
 import { asDrawn, layoutOf, placedBy, reorder, shownOrder } from '../model/arrange.js';
 import { DocumentIndex, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } from '../model/document.js';
 import { classOf, holdsChildren } from '../model/element_schema.js';
-import { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } from '../model/geometry.js';
+import { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, turned, udim2Text } from '../model/geometry.js';
 import { h, icon, isTouch, isTyping, perFrame, track } from '../ui/dom.js';
 import { contextMenu, openMenu } from '../ui/menu.js';
 
@@ -22,6 +22,9 @@ export const BAR_HEIGHT = 32;
 const ZOOMS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 const MARGIN = 24;
 const SNAP = 6;
+/** The two directions, by the names that boxes use for them. */
+const WIDE = { start: 'x', length: 'width' };
+const HIGH = { start: 'y', length: 'height' };
 const HANDLES = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
 
 export class Stage {
@@ -271,13 +274,16 @@ export class Stage {
     };
   }
 
-  /** Where the content of an element starts and how large it is: what positions and scales refer to. */
+  /**
+   * Where the content of an element starts and how large it is: what positions and scales refer
+   * to. In something rotated, `angle` and `middle` say what everything in it is turned around.
+   */
   contentOf(parentKey) {
     let key = parentKey;
     const { index } = this.studio.store;
     while (key !== null && index.node(key)?.class === 'Folder') key = index.places.get(key).parent;
     const el = key === null ? this.canvas : this.studio.view.elementOf(key);
-    if (!el) return { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT };
+    if (!el) return { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, angle: 0 };
     const host = key === null ? el : getChildHost(el);
     const box = measureElement(host, this.canvas);
     const width = host.clientWidth || box.width;
@@ -289,11 +295,17 @@ export class Stage {
     };
     const left = side('left', width);
     const top = side('top', height);
+    const outer = key === null ? null : this.boxOf(key);
+    const start = outer?.angle
+      ? { x: outer.x - (el.scrollLeft || 0), y: outer.y - (el.scrollTop || 0) }
+      : { x: box.x - (host === el ? el.scrollLeft || 0 : 0), y: box.y - (host === el ? el.scrollTop || 0 : 0) };
     return {
-      x: box.x - (host === el ? el.scrollLeft || 0 : 0) + left,
-      y: box.y - (host === el ? el.scrollTop || 0 : 0) + top,
+      x: start.x + left,
+      y: start.y + top,
       width: Math.max(0, width - left - side('right', width)),
-      height: Math.max(0, height - top - side('bottom', height))
+      height: Math.max(0, height - top - side('bottom', height)),
+      angle: outer?.angle ?? 0,
+      middle: outer && { x: outer.x + outer.width / 2, y: outer.y + outer.height / 2 }
     };
   }
 
@@ -302,13 +314,13 @@ export class Stage {
     return this.contentOf(this.studio.store.index.places.get(key)?.parent ?? null);
   }
 
-  /** Boxes of elements, relative to the content of another one. */
+  /** Boxes of elements, as positions in another one have them. */
   boxesIn(keys, parentKey) {
-    const origin = this.contentOf(parentKey);
+    const content = this.contentOf(parentKey);
     const out = new Map();
     for (const key of keys) {
       const box = this.boxOf(key);
-      if (box) out.set(key, { ...box, x: box.x - origin.x, y: box.y - origin.y });
+      if (box) out.set(key, boxInside(content, box));
     }
     return out;
   }
@@ -319,10 +331,8 @@ export class Stage {
    */
   numbersIn(parentKey, key, box) {
     const { index } = this.studio.store;
-    const from = this.parentSize(key);
     const to = this.contentOf(parentKey);
-    const grid = placedBy(index, key)?.class === 'UIGridLayout';
-    return asDrawn(index.node(key), { ...box, x: box.x - to.x, y: box.y - to.y }, (size, length) => grid || (size.scale !== 0 && Math.abs(from[length] - to[length]) > 1));
+    return asDrawn(index.node(key), boxInside(to, box), { from: this.parentSize(key), to, grid: placedBy(index, key)?.class === 'UIGridLayout' });
   }
 
   /** Puts a new element into the middle of what can be seen of its parent. */
@@ -418,7 +428,6 @@ export class Stage {
   _setHover(key) {
     if (this._hover === key) return;
     this._hover = key;
-    this.studio.onHover?.(key);
     this.refresh();
   }
 
@@ -610,7 +619,7 @@ export class Stage {
         const keys = edit.targets.filter((key) => !isScript(store.index.node(key)) && !isModifier(store.index.node(key)));
         items = keys.map((key) => ({
           key, parts: store.index.withPlace([key]).map((part) => ({ key: part, node: store.index.node(part), box: this.boxOf(part) })), box: this.boxOf(key),
-          parent: store.index.places.get(key).parent, whole: this.parentSize(key), placed: Boolean(placedBy(store.index, key)), turn: this._angleAround(key)
+          parent: store.index.places.get(key).parent, whole: this.parentSize(key), placed: Boolean(placedBy(store.index, key)), turn: this.angleAround(key)
         })).filter((item) => item.box);
         origin = store.doc;
         const free = items.filter((item) => !item.placed);
@@ -648,7 +657,10 @@ export class Stage {
         this._extra = () => {
           this._drawGuides();
           if (!free.length) for (const item of items) this.marks.append(this._frame({ ...item.box, x: item.box.x + dx, y: item.box.y + dy }, 'is-ghost'));
-          if (free.length === 1 && !target) this._drawValue(point, `${Math.round(free[0].box.x + dx - this.contentOf(free[0].parent).x)}, ${Math.round(free[0].box.y + dy - this.contentOf(free[0].parent).y)}`);
+          if (free.length === 1 && !target) {
+            const at = boxInside(this.contentOf(free[0].parent), { ...free[0].box, x: free[0].box.x + dx, y: free[0].box.y + dy });
+            this._drawValue(point, `${Math.round(at.x)}, ${Math.round(at.y)}`);
+          }
         };
         this.refresh();
       },
@@ -667,11 +679,10 @@ export class Stage {
         this.refresh();
       }
     });
-    void selection;
   }
 
-  /** @private Rotation of everything around an element. */
-  _angleAround(key) {
+  /** Rotation of everything around an element. */
+  angleAround(key) {
     return this.studio.store.index.ancestors(key).reduce((sum, parent) => sum + (Number.parseFloat(this.studio.store.index.node(parent).rotation) || 0), 0);
   }
 
@@ -715,38 +726,36 @@ export class Stage {
     const { index } = this.studio.store;
     const inside = (key) => moving.some((other) => other === key || index.contains(other, key));
     let parentKey = this.keyAt(x, y, inside);
-    if (sorts && home !== null && parentKey !== null && index.contains(home, parentKey)) parentKey = home;
+    if (sorts && parentKey !== null && (home === null || index.contains(home, parentKey))) parentKey = home;
     // Only frames take others; a picture or text next to it means the frame around both
     while (parentKey !== null && !(['Frame', 'ScrollingFrame'].includes(index.node(parentKey)?.class) || (parentKey === home && holdsChildren(index.node(parentKey))))) parentKey = index.places.get(parentKey).parent;
     const layout = layoutOf(index, parentKey);
     if (!layout) return { parentKey };
     if (layout.sort === 'Name') return { parentKey };
-    const rows = shownOrder(index, parentKey).map((node) => ({ key: keyOf(node), box: this.boxOf(keyOf(node)) })).filter((row) => row.box);
+    const content = this.contentOf(parentKey);
     const page = this.canvas.getBoundingClientRect();
-    const point = { x: (x - page.left) / this.scale, y: (y - page.top) / this.scale };
-    const horizontal = layout.class === 'UIGridLayout' || layout.direction === 'Horizontal';
-    let position = rows.length;
-    let line = null;
-    for (let i = 0; i < rows.length; i++) {
-      const { box } = rows[i];
-      const before = layout.class === 'UIGridLayout'
-        ? point.y < box.y || (point.y < box.y + box.height && point.x < box.x + box.width / 2)
-        : horizontal ? point.x < box.x + box.width / 2 : point.y < box.y + box.height / 2;
-      if (before) {
-        position = i;
-        break;
-      }
+    const point = boxInside(content, { x: (x - page.left) / this.scale, y: (y - page.top) / this.scale, width: 0, height: 0 });
+    const shown = shownOrder(index, parentKey).map(keyOf);
+    const grid = layout.class === 'UIGridLayout';
+    const [along, across] = grid || layout.direction === 'Horizontal' ? [WIDE, HIGH] : [HIGH, WIDE];
+    // What doesn't fit goes on in a new line, which starts at the front again
+    const lines = [];
+    for (const [key, box] of this.boxesIn(shown, parentKey)) {
+      const before = lines.at(-1)?.at(-1);
+      if (!before || ((grid || String(layout.wrap_list) === 'true') && box[along.start] < before[along.start] + before[along.length] - 1)) lines.push([]);
+      lines.at(-1).push({ ...box, key });
     }
-    const next = rows[position]?.box;
-    const last = rows[position - 1]?.box;
-    if (horizontal) {
-      const box = next && !(last && last.y !== next.y && layout.class === 'UIGridLayout' && point.y < next.y) ? next : last;
-      if (box) line = { x: (box === next ? (last && last.y === next.y ? (last.x + last.width + next.x) / 2 : next.x - 4) : last.x + last.width + 4) - 1, y: box.y, width: 2, height: box.height };
-    } else {
-      const box = next ?? last;
-      if (box) line = { x: box.x, y: (next ? (last ? (last.y + last.height + next.y) / 2 : next.y - 4) : last.y + last.height + 4) - 1, width: box.width, height: 2 };
-    }
-    return { parentKey, position, line };
+    const near = lines.find((boxes) => Math.max(...boxes.map((box) => box[across.start] + box[across.length])) > point[across.start]) ?? lines.at(-1) ?? [];
+    const next = near.find((box) => point[along.start] < box[along.start] + box[along.length] / 2);
+    const last = next ? near[near.indexOf(next) - 1] : near.at(-1);
+    // Hidden elements have a number in the list as well
+    const position = next ? shown.indexOf(next.key) : last ? shown.indexOf(last.key) + 1 : 0;
+    const beside = next ?? last;
+    if (!beside) return { parentKey, position, line: null };
+    const end = last && last[along.start] + last[along.length];
+    const at = !last ? next[along.start] - 4 : next ? (end + next[along.start]) / 2 : end + 4;
+    const line = { [along.start]: at - 1, [along.length]: 2, [across.start]: beside[across.start], [across.length]: beside[across.length] };
+    return { parentKey, position, line: boxOutside(content, line) };
   }
 
   /** @private */
@@ -756,7 +765,9 @@ export class Stage {
     if (line) {
       const at = this._toStage(line);
       const flat = at.width > at.height;
-      this.marks.append(h('div.wr-drop-line', { style: { left: `${at.x}px`, top: `${at.y}px`, width: flat ? `${at.width}px` : '2px', height: flat ? '2px' : `${at.height}px` } }));
+      this.marks.append(h('div.wr-drop-line', { style: {
+        left: `${at.x}px`, top: `${at.y}px`, width: flat ? `${at.width}px` : '2px', height: flat ? '2px' : `${at.height}px`, transform: at.angle ? `rotate(${at.angle}deg)` : ''
+      } }));
     }
   }
 
@@ -799,9 +810,8 @@ export class Stage {
       const size = parseUDim2(node.size);
       const width = size.scaleX * origin.width + size.offsetX;
       const height = size.scaleY * origin.height + size.offsetY;
-      const px = Math.round((x - page.left) / this.scale - origin.x - width / 2);
-      const py = Math.round((y - page.top) / this.scale - origin.y - height / 2);
-      node.position = `{0, ${size.scaleX >= 1 ? 0 : px}},{0, ${size.scaleY >= 1 ? 0 : py}}`;
+      const at = boxInside(origin, { x: (x - page.left) / this.scale - width / 2, y: (y - page.top) / this.scale - height / 2, width, height });
+      node.position = `{0, ${size.scaleX >= 1 ? 0 : Math.round(at.x)}},{0, ${size.scaleY >= 1 ? 0 : Math.round(at.y)}}`;
       delete node.anchor;
     }
     edit.insert(nodes, { parentKey: isScript(node) ? null : target.parentKey });
@@ -1037,10 +1047,18 @@ function grown(axis, px, whole, result) {
   return { ...growAxis(axis, px, whole), hug: false };
 }
 
-function turned(x, y, degrees) {
-  if (!degrees) return [x, y];
-  const angle = degrees * Math.PI / 180;
-  return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+/** A box on the page, as positions in an element have it. */
+function boxInside(content, box) {
+  if (!content.angle) return { ...box, x: box.x - content.x, y: box.y - content.y };
+  const [x, y] = turned(box.x + box.width / 2 - content.middle.x, box.y + box.height / 2 - content.middle.y, -content.angle);
+  return { ...box, x: x + content.middle.x - box.width / 2 - content.x, y: y + content.middle.y - box.height / 2 - content.y, angle: (box.angle ?? 0) - content.angle };
+}
+
+/** The way back. */
+function boxOutside(content, box) {
+  if (!content.angle) return { ...box, x: box.x + content.x, y: box.y + content.y };
+  const [x, y] = turned(box.x + content.x + box.width / 2 - content.middle.x, box.y + content.y + box.height / 2 - content.middle.y, content.angle);
+  return { ...box, x: x + content.middle.x - box.width / 2, y: y + content.middle.y - box.height / 2, angle: (box.angle ?? 0) + content.angle };
 }
 
 function around(boxes) {

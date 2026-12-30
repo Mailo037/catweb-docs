@@ -399,21 +399,28 @@ export function resolveConstraintStyles(aspectRatioNode, sizeConstraintNode) {
   return Object.assign(styles, resolveSizeConstraintStyles(sizeConstraintNode));
 }
 
+const readPair = (value) => String(value ?? '').replace(/[{}]/g, '').split(',').map((part) => parseFloat(part));
+
+/** Largest width and height that a UISizeConstraint allows. Either may be "inf" (no limit). */
+export function largestSize(sizeConstraintNode) {
+  const pair = readPair(sizeConstraintNode?.max_size);
+  return [0, 1].map((i) => (pair[i] >= 0 && pair[i] < 100000 ? pair[i] : Infinity));
+}
+
 /**
- * Computes CSS styles for a UISizeConstraint. Either axis may be "inf" (no limit).
+ * Computes CSS styles for a UISizeConstraint.
  *
  * @param {object} [sizeConstraintNode]
  * @returns {Record<string, string>}
  */
 export function resolveSizeConstraintStyles(sizeConstraintNode) {
   const styles = {};
-  const limits = (value) => String(value ?? '').replace(/[{}]/g, '').split(',').map((part) => parseFloat(part));
-  const [minX, minY] = limits(sizeConstraintNode?.min_size);
-  const [maxX, maxY] = limits(sizeConstraintNode?.max_size);
+  const [minX, minY] = readPair(sizeConstraintNode?.min_size);
+  const [maxX, maxY] = largestSize(sizeConstraintNode);
   if (minX > 0) styles['min-width'] = `${minX}px`;
   if (minY > 0) styles['min-height'] = `${minY}px`;
-  if (maxX >= 0 && maxX < 100000) styles['max-width'] = `${maxX}px`;
-  if (maxY >= 0 && maxY < 100000) styles['max-height'] = `${maxY}px`;
+  if (maxX < Infinity) styles['max-width'] = `${maxX}px`;
+  if (maxY < Infinity) styles['max-height'] = `${maxY}px`;
   return styles;
 }
 

@@ -36,7 +36,7 @@ import { Stage } from './studio/stage.js';
 import { restsIn, takeTyped } from './ui/fields.js';
 import { copyText, debounce, enter, h, icon, isNarrow, isPhone, isTyping, perFrame, storage, swapIcon, track } from './ui/dom.js';
 import { confirm, dialogOpen, toast } from './ui/dialog.js';
-import { closeMenus, contextMenu, openMenu } from './ui/menu.js';
+import { closeMenus, contextMenu, menuOpen, openMenu } from './ui/menu.js';
 import { initTooltips } from './ui/tooltip.js';
 import { validateCatWeb } from './validator.js';
 
@@ -407,9 +407,9 @@ export class CatWebRunnerApp {
 
   /** @private Title, buttons and badges. */
   _updateChrome() {
-    const { doc, index } = this.store;
+    const { doc } = this.store;
     if (!doc) return;
-    const name = documentName(this.store.doc);
+    const name = documentName(doc);
     this.titleButton.firstElementChild.textContent = name;
     document.title = `${name} – CatWeb Web Runner`;
     this.undoButton.disabled = !this.store.canUndo;
@@ -422,7 +422,6 @@ export class CatWebRunnerApp {
     this.runButton.lastElementChild.textContent = running ? 'Stop' : 'Run';
     this.runButton.dataset.tip = running ? 'Stop the scripts' : 'Run the scripts';
     this.stage.reload.hidden = !running;
-    void index;
   }
 
   /** @private */
@@ -449,10 +448,6 @@ export class CatWebRunnerApp {
 
   onDock() {
     this.consoleButton.setAttribute('aria-pressed', String(this.dock.isOpen));
-  }
-
-  onHover(key) {
-    void key;
   }
 
   /* ============================================================
@@ -904,7 +899,7 @@ export class CatWebRunnerApp {
         { label: 'Row or column', icon: 'list-layout', action: () => edit.wrap('UIListLayout') },
         { label: 'Grid', icon: 'grid-layout', action: () => edit.wrap('UIGridLayout') }
       ] },
-      single && Array.isArray(node.children) && node.children.some((child) => child && !isModifier(child)) && { label: 'Take out of the frame', icon: 'fit', keys: 'Mod+Shift+G', action: () => edit.unwrap(keys[0]) },
+      keys.some((key) => edit.canUnwrap(key)) && { label: 'Take out of the frame', icon: 'fit', keys: 'Mod+Shift+G', action: () => edit.unwrap(keys) },
       single && node.globalid && { label: 'Copy the ID', icon: 'attribute', hint: String(node.globalid), action: async () => { if (await copyText(String(node.globalid))) toast('ID copied'); } },
       'line',
       { label: 'Delete', icon: 'trash', keys: 'Delete', danger: true, action: () => edit.remove(keys) }
@@ -998,6 +993,8 @@ export class CatWebRunnerApp {
       if (control) e.preventDefault();
       return;
     }
+    // A plain key is meant for the menu or the color picker that is open
+    if (!mod && menuOpen()) return;
     if (this.mode === 'blocks' && this.editors.blocks.onKey(e)) {
       e.preventDefault();
       return;

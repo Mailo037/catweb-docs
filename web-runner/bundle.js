@@ -590,7 +590,7 @@ const { Stage } = require('./studio/stage.js');
 const { restsIn, takeTyped } = require('./ui/fields.js');
 const { copyText, debounce, enter, h, icon, isNarrow, isPhone, isTyping, perFrame, storage, swapIcon, track } = require('./ui/dom.js');
 const { confirm, dialogOpen, toast } = require('./ui/dialog.js');
-const { closeMenus, contextMenu, openMenu } = require('./ui/menu.js');
+const { closeMenus, contextMenu, menuOpen, openMenu } = require('./ui/menu.js');
 const { initTooltips } = require('./ui/tooltip.js');
 const { validateCatWeb } = require('./validator.js');
 
@@ -961,9 +961,9 @@ class CatWebRunnerApp {
 
   /** @private Title, buttons and badges. */
   _updateChrome() {
-    const { doc, index } = this.store;
+    const { doc } = this.store;
     if (!doc) return;
-    const name = documentName(this.store.doc);
+    const name = documentName(doc);
     this.titleButton.firstElementChild.textContent = name;
     document.title = `${name} – CatWeb Web Runner`;
     this.undoButton.disabled = !this.store.canUndo;
@@ -976,7 +976,6 @@ class CatWebRunnerApp {
     this.runButton.lastElementChild.textContent = running ? 'Stop' : 'Run';
     this.runButton.dataset.tip = running ? 'Stop the scripts' : 'Run the scripts';
     this.stage.reload.hidden = !running;
-    void index;
   }
 
   /** @private */
@@ -1003,10 +1002,6 @@ class CatWebRunnerApp {
 
   onDock() {
     this.consoleButton.setAttribute('aria-pressed', String(this.dock.isOpen));
-  }
-
-  onHover(key) {
-    void key;
   }
 
   /* ============================================================
@@ -1458,7 +1453,7 @@ class CatWebRunnerApp {
         { label: 'Row or column', icon: 'list-layout', action: () => edit.wrap('UIListLayout') },
         { label: 'Grid', icon: 'grid-layout', action: () => edit.wrap('UIGridLayout') }
       ] },
-      single && Array.isArray(node.children) && node.children.some((child) => child && !isModifier(child)) && { label: 'Take out of the frame', icon: 'fit', keys: 'Mod+Shift+G', action: () => edit.unwrap(keys[0]) },
+      keys.some((key) => edit.canUnwrap(key)) && { label: 'Take out of the frame', icon: 'fit', keys: 'Mod+Shift+G', action: () => edit.unwrap(keys) },
       single && node.globalid && { label: 'Copy the ID', icon: 'attribute', hint: String(node.globalid), action: async () => { if (await copyText(String(node.globalid))) toast('ID copied'); } },
       'line',
       { label: 'Delete', icon: 'trash', keys: 'Delete', danger: true, action: () => edit.remove(keys) }
@@ -1552,6 +1547,8 @@ class CatWebRunnerApp {
       if (control) e.preventDefault();
       return;
     }
+    // A plain key is meant for the menu or the color picker that is open
+    if (!mod && menuOpen()) return;
     if (this.mode === 'blocks' && this.editors.blocks.onKey(e)) {
       e.preventDefault();
       return;
@@ -2811,7 +2808,8 @@ const {
   resolveListLayoutStyles,
   resolveGridLayoutStyles,
   resolveFlexItemStyles,
-  resolveSizeConstraintStyles
+  resolveSizeConstraintStyles,
+  largestSize
 } = require('./layout.js');
 const {
   applyUICorner,
@@ -3500,7 +3498,12 @@ function fitText(el, info) {
   if (isInput && !isTrue(node.multiline)) text = text.replace(/\s/g, '\u00a0');
 
   const font = { style: el.style.fontStyle, weight: el.style.fontWeight, family: el.style.fontFamily };
-  const size = fitTextSize(isTrue(node.rich) && !isInput ? richTextPieces(text, font) : text, contentWidth, contentHeight, {
+  // Where the element follows its text, the text can't follow the element: its limits count
+  const auto = autoAxes(node.size);
+  const [mostX, mostY] = largestSize(mods.sizeConstraint);
+  const width = auto.x ? Math.min(mostX, parentSize(info)?.width ?? Infinity) - pad.left - pad.right : contentWidth;
+  const height = auto.y && Number.isFinite(mostY) ? mostY - pad.top - pad.bottom : contentHeight;
+  const size = fitTextSize(isTrue(node.rich) && !isInput ? richTextPieces(text, font) : text, width, height, {
     font: cssFont(font),
     slack: isWidthFromText(info) ? 0.5 : 0, // its own width, rounded, must not make it smaller
     lineHeight: parseFloat(node.line_height) || 1,
@@ -4379,21 +4382,28 @@ function resolveConstraintStyles(aspectRatioNode, sizeConstraintNode) {
   return Object.assign(styles, resolveSizeConstraintStyles(sizeConstraintNode));
 }
 
+const readPair = (value) => String(value ?? '').replace(/[{}]/g, '').split(',').map((part) => parseFloat(part));
+
+/** Largest width and height that a UISizeConstraint allows. Either may be "inf" (no limit). */
+function largestSize(sizeConstraintNode) {
+  const pair = readPair(sizeConstraintNode?.max_size);
+  return [0, 1].map((i) => (pair[i] >= 0 && pair[i] < 100000 ? pair[i] : Infinity));
+}
+
 /**
- * Computes CSS styles for a UISizeConstraint. Either axis may be "inf" (no limit).
+ * Computes CSS styles for a UISizeConstraint.
  *
  * @param {object} [sizeConstraintNode]
  * @returns {Record<string, string>}
  */
 function resolveSizeConstraintStyles(sizeConstraintNode) {
   const styles = {};
-  const limits = (value) => String(value ?? '').replace(/[{}]/g, '').split(',').map((part) => parseFloat(part));
-  const [minX, minY] = limits(sizeConstraintNode?.min_size);
-  const [maxX, maxY] = limits(sizeConstraintNode?.max_size);
+  const [minX, minY] = readPair(sizeConstraintNode?.min_size);
+  const [maxX, maxY] = largestSize(sizeConstraintNode);
   if (minX > 0) styles['min-width'] = `${minX}px`;
   if (minY > 0) styles['min-height'] = `${minY}px`;
-  if (maxX >= 0 && maxX < 100000) styles['max-width'] = `${maxX}px`;
-  if (maxY >= 0 && maxY < 100000) styles['max-height'] = `${maxY}px`;
+  if (maxX < Infinity) styles['max-width'] = `${maxX}px`;
+  if (maxY < Infinity) styles['max-height'] = `${maxY}px`;
   return styles;
 }
 
@@ -4525,6 +4535,7 @@ exports.resolveGridLayoutStyles = resolveGridLayoutStyles;
 exports.resolvePaddingStyles = resolvePaddingStyles;
 exports.resolveFlexItemStyles = resolveFlexItemStyles;
 exports.resolveConstraintStyles = resolveConstraintStyles;
+exports.largestSize = largestSize;
 exports.resolveSizeConstraintStyles = resolveSizeConstraintStyles;
 exports.computeContainerLayout = computeContainerLayout;
 exports.computeChildLayout = computeChildLayout;
@@ -4541,7 +4552,8 @@ exports.NON_VISUAL_CLASSES = NON_VISUAL_CLASSES;
 
 const { applyProps, DocumentIndex, editNodes, hasPlace, insertNodes, isModifier, keyOf, newId, removeNodes, replaceNode } = require('./model/document.js');
 const { MODIFIERS } = require('./model/element_schema.js');
-const { parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } = require('./model/geometry.js');
+const { num, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } = require('./model/geometry.js');
+const { isUDim2 } = require('./coordinates.js');
 
 /** The list or grid that places the children of an element (or of the page, for `null`). */
 function layoutOf(index, parentKey) {
@@ -4641,6 +4653,28 @@ const AXES = [
 ];
 const placeOf = (node) => parseUDim2(node.position ?? '{0, 0},{0, 0}');
 
+/** Is it drawn smaller than its size says? */
+const isLimited = (node) => Boolean(node.children?.some((child) => child?.class === 'UIAspectRatioConstraint' || child?.class === 'UISizeConstraint'));
+
+/**
+ * The canvas of a scroll area is measured by what is around the area, so its numbers change with that.
+ * @param {(axis: { scale: number, offset: number }, names: { start: 'x'|'y', length: 'width'|'height' }) => object} convert
+ */
+function canvasChanges(node, convert) {
+  if (node.class !== 'ScrollingFrame' || !isUDim2(node.canvassize)) return {};
+  const canvas = parseUDim2(node.canvassize);
+  const next = {};
+  for (const { start, length, scale, offset } of AXES) {
+    const axis = convert({ scale: canvas[scale], offset: canvas[offset] }, { start, length });
+    next[scale] = axis.scale;
+    next[offset] = axis.offset;
+  }
+  return { canvassize: udim2Text(next) };
+}
+
+/** An axis without its relative part. */
+const inPixels = ({ scale, offset }, whole) => ({ scale: 0, offset: Math.round(offset + scale * whole) });
+
 /** Where an element is that isn't drawn, as far as its numbers say. */
 function guessBox(node, whole) {
   const size = readSize(node);
@@ -4672,7 +4706,7 @@ function wrap(doc, index, keys, { boxes, whole, layout = null, name = 'group', u
   // In a list that sorts by name, another name would be another place
   const frame = { class: 'Frame', globalid: newId(used), alias: around?.sort === 'Name' && first.alias ? first.alias : name };
   let children;
-  if (targets.length === 1 && !layout && hasPlace(first)) children = [fillFrame(frame, first, boxes.get(targets[0]))];
+  if (targets.length === 1 && !layout && hasPlace(first)) children = [fillFrame(frame, first, { box: boxes.get(targets[0]), whole, around })];
   else {
     const inside = index.withPlace(targets);
     const drawn = inside.map((key) => boxes.get(key)).filter(Boolean);
@@ -4706,6 +4740,7 @@ function wrap(doc, index, keys, { boxes, whole, layout = null, name = 'group', u
         const at = placeOf(node);
         changes.position = udim2Text({ ...at, offsetX: at.offsetX - x.from, offsetY: at.offsetY - y.from });
       }
+      Object.assign(changes, canvasChanges(node, (axis, { start, length }) => (edges.find((edge) => edge.start === start).relative ? axis : inPixels(axis, whole[length]))));
       const size = readSize(node);
       let resized = false;
       for (const edge of edges) {
@@ -4729,27 +4764,44 @@ function wrap(doc, index, keys, { boxes, whole, layout = null, name = 'group', u
   const order = around ? targets.map((key) => index.node(key).order).find((value) => value !== undefined) : undefined;
   if (order !== undefined) frame.order = order;
   frame.children = children;
+  let at = place.index;
+  if (targets.length > 1) {
+    // The frame is drawn where the topmost of its elements was
+    const top = index.withPlace(targets).reduce((best, key) => (best === null || layerOf(index.node(key)) >= layerOf(index.node(best)) ? key : best), null);
+    if (top !== null) {
+      if (layerOf(index.node(top)) !== 1) frame.z_index = index.node(top).z_index;
+      const last = targets.findIndex((key) => key === top || index.contains(key, top));
+      if (!around) at = index.places.get(targets[last]).index - last;
+    }
+  }
   const without = removeNodes(doc, targets);
-  return { doc: insertNodes(without, new DocumentIndex(without), place.parent, place.index, [frame]), key: keyOf(frame) };
+  return { doc: insertNodes(without, new DocumentIndex(without), place.parent, at, [frame]), key: keyOf(frame) };
 }
 
 /** A frame around one element takes its place and size, and the element fills it. */
-function fillFrame(frame, node, box) {
+function fillFrame(frame, node, { box, whole, around }) {
   const size = readSize(node);
+  // A list counts with the size that is drawn
+  const limited = Boolean(box) && around?.class === 'UIListLayout' && isLimited(node);
   const anchor = parseVector2(node.anchor);
   const outer = {};
   const inner = {};
   for (const { start, length } of AXES) {
     const own = size[start];
     // A size that follows the content can't come from the frame
-    outer[start] = own.hug ? { scale: 0, offset: Math.max(1, Math.ceil(box?.[length] ?? 100)), hug: false } : own;
+    outer[start] = own.hug || limited ? { scale: 0, offset: Math.max(1, Math.ceil((box?.[length] ?? 100) - 0.01)), hug: false } : own;
     inner[start] = own.hug ? own : { scale: 1, offset: 0, hug: false };
   }
   frame.position = node.position ?? '{0, 0},{0, 0}';
   Object.assign(frame, applyProps({}, sizeChanges(outer)));
   if (node.anchor !== undefined) frame.anchor = node.anchor;
   if (node.z_index !== undefined) frame.z_index = node.z_index;
-  return applyProps(node, { position: udim2Text({ scaleX: anchor.x, offsetX: 0, scaleY: anchor.y, offsetY: 0 }), z_index: undefined, ...sizeChanges(inner) });
+  const canvas = canvasChanges(node, (axis, { start, length }) => {
+    const own = outer[start];
+    if (!own.scale || around?.class === 'UIGridLayout') return inPixels(axis, whole[length]);
+    return { scale: axis.scale / own.scale, offset: axis.offset - (axis.scale / own.scale) * own.offset };
+  });
+  return applyProps(node, { position: udim2Text({ scaleX: anchor.x, offsetX: 0, scaleY: anchor.y, offsetY: 0 }), z_index: undefined, ...canvas, ...sizeChanges(inner) });
 }
 
 /** Do these boxes lie beside each other rather than below each other? */
@@ -4787,23 +4839,32 @@ function lineUp(layout, boxes) {
 /**
  * Takes a frame away and leaves what was in it, at the same place on the page.
  * @param {Map<number, object>} boxes - Where the elements in it are drawn, in pixels of the frame's parent
+ * @param {{ from?: object, to?: object }} [sizes] - How large the frame and its parent are inside
  */
-function unwrap(doc, index, key, boxes) {
+function unwrap(doc, index, key, boxes, sizes = {}) {
   const { node, parent, index: at } = index.places.get(key) ?? {};
   if (!Array.isArray(node?.children)) return { doc, keys: [] };
   const inner = node.children.filter((child) => child && !isModifier(child));
   let children = inner;
   if (hasPlace(node)) {
-    const changesOf = placesTogether(index, key) ? (child) => together(node, child) : (child) => (boxes.has(keyOf(child)) ? asDrawn(child, boxes.get(keyOf(child))) : {});
-    const hidden = node.visible === 'false' ? { visible: 'false' } : {};
-    children = editNodes(inner, index.withPlace(inner.map(keyOf)), (child) => applyProps(child, { ...changesOf(child), ...hidden }));
+    const grid = layoutOf(index, key)?.class === 'UIGridLayout';
+    const changesOf = placesTogether(index, key) ? (child) => together(node, child) : (child) => (boxes.has(keyOf(child)) ? asDrawn(child, boxes.get(keyOf(child)), { ...sizes, grid }) : {});
+    const inside = index.withPlace(inner.map(keyOf));
+    const same = { ...(node.visible === 'false' ? { visible: 'false' } : {}) };
+    if (inside.some((child) => layerOf(index.node(child)) !== layerOf(node))) {
+      // The others saw all of it as one layer, in which its elements had an order of their own
+      const layers = new Map(inner.map((child) => [child, Math.max(...index.withPlace([keyOf(child)]).map((part) => layerOf(index.node(part))))]));
+      if (inner.every((child) => Number.isFinite(layers.get(child)))) children = [...inner].sort((a, b) => layers.get(a) - layers.get(b));
+      same.z_index = layerOf(node) === 1 ? undefined : node.z_index;
+    }
+    children = editNodes(children, inside, (child) => applyProps(child, { ...changesOf(child), ...same }));
   }
   const without = replaceNode(doc, index, key, null);
   let next = insertNodes(without, new DocumentIndex(without), parent, at, children);
   const layout = layoutOf(index, parent);
   if (layout && layout.sort !== 'Name') {
     // The numbers they had in the frame would mix them up with the others
-    const own = (layoutOf(index, key) ? shownOrder(index, key) : inOrder(children, layout.class, boxes)).map(keyOf);
+    const own = (layoutOf(index, key) ? shownOrder(index, key) : inOrder(inner, layout.class, boxes)).map(keyOf);
     const others = shownOrder(index, parent).map(keyOf);
     next = renumber(next, new DocumentIndex(next), others.includes(key) ? others.flatMap((other) => (other === key ? own : [other])) : [...others, ...own]);
   }
@@ -4831,22 +4892,40 @@ function together(frame, node) {
     at[offset] = outer.place[offset] - outer.anchor[start] * whole.offset + place[scale] * whole.offset + place[offset];
     if (!size[start].hug) size[start] = { scale: size[start].scale * whole.scale, offset: size[start].scale * whole.offset + size[start].offset, hug: false };
   }
-  return { position: udim2Text(at), ...sizeChanges(size) };
+  const canvas = canvasChanges(node, (axis, { start }) => ({ scale: axis.scale * outer.size[start].scale, offset: axis.offset + axis.scale * outer.size[start].offset }));
+  return { position: udim2Text(at), ...canvas, ...sizeChanges(size) };
 }
 
 /**
- * The same in pixels, as it is drawn right now.
- * @param {object} box - Where it is drawn, in pixels of its new parent
- * @param {(size: object, length: 'width'|'height') => boolean} [changes] - Which sizes have to become pixels
+ * The numbers an element needs to be drawn somewhere else as it is right now.
+ * @param {{ x: number, y: number, width: number, height: number, angle?: number }} box - Where it is
+ *   drawn, in pixels of its new parent and as if nothing was rotated
+ * @param {object} around
+ * @param {{ width: number, height: number }} around.from - Size of the parent it had
+ * @param {{ width: number, height: number }} [around.to] - Size of the new one
+ * @param {boolean} [around.grid] - A grid has given it its size
  */
-function asDrawn(node, box, changes = (size) => size.scale !== 0) {
+function asDrawn(node, box, { from, to = from, grid = false }) {
   const anchor = parseVector2(node.anchor);
   const size = readSize(node);
-  for (const { start, length } of AXES) if (!size[start].hug && changes(size[start], length)) size[start] = { scale: 0, offset: Math.round(box[length]), hug: false };
-  return {
+  const stays = ({ length }) => Math.abs(from[length] - to[length]) <= 1;
+  for (const axis of AXES) {
+    const own = size[axis.start];
+    if (own.hug) continue;
+    // What is relative stays relative where it comes to the same
+    const right = isLimited(node) && !grid
+      ? own.scale === 0 || stays(axis)
+      : Math.abs(Math.max(0, own.scale * to[axis.length] + own.offset) - box[axis.length]) <= 1;
+    if (!right) size[axis.start] = { scale: 0, offset: Math.round(box[axis.length]), hug: false };
+  }
+  const changes = {
     position: udim2Text({ scaleX: 0, offsetX: Math.round(box.x + anchor.x * box.width), scaleY: 0, offsetY: Math.round(box.y + anchor.y * box.height) }),
+    ...canvasChanges(node, (axis, names) => (stays(names) ? axis : inPixels(axis, from[names.length]))),
     ...sizeChanges(size)
   };
+  const angle = (box.angle ?? 0) % 360;
+  if (box.angle !== undefined && Math.abs(angle - (Number.parseFloat(node.rotation) || 0)) > 0.01) changes.rotation = Math.abs(angle) > 0.01 ? num(angle) : undefined;
+  return changes;
 }
 
 /** How an element arranges its children: 'free', 'list' or 'grid'. */
@@ -4858,12 +4937,19 @@ function layoutKind(index, key) {
 /**
  * Changes how an element arranges its children.
  * @param {Set<string>} used
+ * @param {object} [drawn] - So that they stay where the layout has put them when it goes
+ * @param {Map<number, object>} drawn.boxes - Where they are drawn, in pixels of the element
+ * @param {{ width: number, height: number }} drawn.whole - Size of the element
  */
-function setLayout(doc, index, key, kind, used) {
+function setLayout(doc, index, key, kind, used, { boxes = new Map(), whole } = {}) {
   const current = layoutOf(index, key);
   if (layoutKind(index, key) === kind) return doc;
   let next = current ? replaceNode(doc, index, keyOf(current), null) : doc;
-  if (kind === 'free') return next;
+  if (kind === 'free') {
+    const grid = current.class === 'UIGridLayout';
+    const children = index.childrenOf(key).filter(hasPlace).map(keyOf).filter((child) => boxes.has(child));
+    return editNodes(next, children, (child) => applyProps(child, asDrawn(child, boxes.get(keyOf(child)), { from: whole, grid })));
+  }
   const cls = kind === 'grid' ? 'UIGridLayout' : 'UIListLayout';
   const make = { ...MODIFIERS[cls].make };
   if (current) for (const shared of ['alignment_horizontal', 'alignment_vertical', 'padding', 'sort']) if (current[shared] !== undefined) make[shared] = current[shared];
@@ -5716,6 +5802,13 @@ function growAxis(axis, px, whole) {
   return { ...axis, offset: axis.offset + px };
 }
 
+/** A way across the page, turned by an angle. */
+function turned(x, y, degrees) {
+  if (!degrees) return [x, y];
+  const angle = degrees * Math.PI / 180;
+  return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+}
+
 exports.parseUDim = parseUDim;
 exports.parseUDim2 = parseUDim2;
 exports.parseVector2 = parseVector2;
@@ -5725,6 +5818,7 @@ exports.num = num;
 exports.readSize = readSize;
 exports.sizeChanges = sizeChanges;
 exports.growAxis = growAxis;
+exports.turned = turned;
 exports.udimText = udimText;
 exports.udim2Text = udim2Text;
 exports.vectorText = vectorText;
@@ -19410,7 +19504,7 @@ const {
   applyProps, cloneForPaste, cloneJson, DocumentIndex, editNodes, findsByName, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, newId, removeNodes, replaceNode, rootsOf, setProps
 } = require('./model/document.js');
 const { changesForClass, classOf, holdsChildren, isContainer, MODIFIERS } = require('./model/element_schema.js');
-const { growAxis, parseUDim2, udim2Text } = require('./model/geometry.js');
+const { growAxis, parseUDim2, turned, udim2Text } = require('./model/geometry.js');
 const { instantiate } = require('./model/templates.js');
 const { copyText } = require('./ui/dom.js');
 const { toast } = require('./ui/dialog.js');
@@ -19419,6 +19513,10 @@ class Editing {
   constructor(studio) {
     this.studio = studio;
     this.clipboard = null;
+    /** Where the elements came from that were cut last. */
+    this._cut = null;
+    /** Copies that were pasted last. */
+    this._pasted = new Set();
   }
 
   get store() { return this.studio.store; }
@@ -19474,7 +19572,8 @@ class Editing {
   nudge(dx, dy) {
     const keys = this.placed.filter((key) => !placedBy(this.index, key));
     if (!keys.length) return;
-    this.setEach((node, key) => ({ position: this.movedBy(node, dx, dy, this.studio.stage.parentSize(key)) }), { keys, label: 'Move', merge: 'nudge' });
+    const { stage } = this.studio;
+    this.setEach((node, key) => ({ position: this.movedBy(node, ...turned(dx, dy, -stage.angleAround(key)), stage.parentSize(key)) }), { keys, label: 'Move', merge: 'nudge' });
   }
 
   movedBy(node, dx, dy, whole) {
@@ -19518,11 +19617,15 @@ class Editing {
   }
 
   removeNode(key, label = 'Delete') {
-    this.store.commit(replaceNode(this.store.doc, this.index, key, null), { label });
+    const { parent } = this.index.places.get(key);
+    if (layoutOf(this.index, parent) === this.index.node(key)) this.setLayout('free', parent, label);
+    else this.store.commit(replaceNode(this.store.doc, this.index, key, null), { label });
   }
 
-  setLayout(kind, key) {
-    this.store.commit(setLayout(this.store.doc, this.index, key, kind, this.freshIds()), { label: 'Change layout' });
+  setLayout(kind, key, label = 'Change layout') {
+    const { stage } = this.studio;
+    const boxes = stage.boxesIn(this.index.childrenOf(key).filter(hasPlace).map(keyOf), key);
+    this.store.commit(setLayout(this.store.doc, this.index, key, kind, this.freshIds(), { boxes, whole: stage.contentOf(key) }), { label });
   }
 
   /* ---------------- structure ---------------- */
@@ -19532,7 +19635,8 @@ class Editing {
     const first = this.index.places.get(keys[0]);
     const nodes = keys.map((key) => this.index.node(key));
     const inside = nodes.reduce((sum, node) => sum + countInside(node), 0);
-    this.store.commit(removeNodes(this.store.doc, keys), { label: keys.length > 1 ? `Delete ${keys.length} elements` : `Delete ${nameOf(nodes[0])}` });
+    if (keys.length === 1) this.removeNode(keys[0], `Delete ${nameOf(nodes[0])}`);
+    else this.store.commit(removeNodes(this.store.doc, keys), { label: `Delete ${keys.length} elements` });
     if (first?.parent && this.index.has(first.parent)) this.selection.set([first.parent]);
     else this.selection.clear();
     if (inside > 4) toast(`Deleted ${inside} elements`, { action: { label: 'Undo', run: () => this.store.undo() } });
@@ -19566,6 +19670,8 @@ class Editing {
     const nodes = this.targets.map((key) => this.index.node(key));
     if (!nodes.length) return false;
     this.clipboard = JSON.stringify(cloneJson(nodes), null, 2);
+    this._cut = null;
+    this._pasted.clear();
     const ok = await copyText(this.clipboard);
     if (!quiet) toast(ok ? `Copied ${nodes.length > 1 ? `${nodes.length} elements` : nameOf(nodes[0])}` : 'Copied inside of the Web Runner. The browser didn’t allow the clipboard.');
     return true;
@@ -19573,7 +19679,12 @@ class Editing {
 
   async cut() {
     const keys = this.targets;
-    if (await this.copy({ quiet: true })) this.remove(keys);
+    if (!await this.copy({ quiet: true })) return;
+    const places = keys.map((key) => this.index.places.get(key));
+    const nodes = keys.map((key) => this.index.node(key));
+    this.remove(keys);
+    const [{ parent, index }] = places;
+    if (places.every((place) => place.parent === parent)) this._cut = { nodes, parent, position: index, selected: this.selection.keys.join() };
   }
 
   /** Pastes elements next to the selected one, or into it when it holds others. */
@@ -19582,13 +19693,20 @@ class Editing {
     if (!list.length) return false;
     const copies = cloneForPaste(list, this.freshIds());
     this.uniqueNames(copies);
+    const cut = this._cut;
+    this._cut = null;
     const last = this.selection.last;
     const place = last !== null ? this.index.places.get(last) : null;
-    const same = place && nodes.length === 1 && nameOf(place.node).replace(/\d+$/, '') === nameOf(nodes[0]).replace(/\d+$/, '');
+    const isOne = (node) => list.some((other) => other.class === node.class && other.globalid === node.globalid && other.alias === node.alias);
     // Modifiers belong to what is selected, everything else goes into frames only
-    if (place && !same && (isContainer(place.node) || (holdsChildren(place.node) && list.every(isModifier)))) this.insert(copies, { parentKey: last });
+    const goesInto = () => !this._pasted.has(last) && !(place.node.globalid && isOne(place.node)) && (isContainer(place.node) || (holdsChildren(place.node) && list.every(isModifier)));
+    if (cut && cut.nodes.length === list.length && cut.nodes.every(isOne) && cut.selected === this.selection.keys.join() && (cut.parent === null || this.index.has(cut.parent))) {
+      // Back to where it was cut
+      this.insert(copies, { parentKey: cut.parent, position: Math.min(cut.position, this.index.childrenOf(cut.parent).length) });
+    } else if (place && goesInto()) this.insert(copies, { parentKey: last });
     else if (place) this.insert(copies, { parentKey: place.parent, position: place.index + 1 });
     else this.insert(copies, { parentKey: null });
+    this._pasted = new Set(copies.map(keyOf));
     return true;
   }
 
@@ -19676,14 +19794,29 @@ class Editing {
     this.selection.set([result.key]);
   }
 
-  unwrap(key = this.selection.last) {
+  /** Is there a frame to take away, with something in it that stays? */
+  canUnwrap(key) {
     const node = this.index.node(key);
-    if (!node || !Array.isArray(node.children)) return;
-    const parent = this.index.places.get(key).parent;
-    const boxes = this.studio.stage.boxesIn(this.index.withPlace(node.children.filter(Boolean).map(keyOf)), parent);
-    const result = unwrap(this.store.doc, this.index, key, boxes);
-    this.store.commit(result.doc, { label: 'Take out of the frame' });
-    this.selection.set(result.keys);
+    return Boolean(node) && isContainer(node) && this.index.childrenOf(key).some((child) => child && !isModifier(child));
+  }
+
+  unwrap(keys = this.targets) {
+    const { stage } = this.studio;
+    // All are measured before the first one goes
+    const frames = keys.filter((key) => this.canUnwrap(key)).map((key) => {
+      const { parent } = this.index.places.get(key);
+      return { key, boxes: stage.boxesIn(this.index.withPlace(this.index.childrenOf(key).filter(Boolean).map(keyOf)), parent), sizes: { from: stage.contentOf(key), to: stage.contentOf(parent) } };
+    });
+    if (!frames.length) return;
+    let doc = this.store.doc;
+    const out = [];
+    for (const { key, boxes, sizes } of frames) {
+      const result = unwrap(doc, new DocumentIndex(doc), key, boxes, sizes);
+      doc = result.doc;
+      out.push(...result.keys);
+    }
+    this.store.commit(doc, { label: 'Take out of the frame' });
+    this.selection.set(out);
   }
 
   selectParent() {
@@ -20312,7 +20445,7 @@ class LayersPanel {
 
   /** @private */
   _key(e) {
-    const { selection, store, edit } = this.studio;
+    const { selection, store } = this.studio;
     if (e.target !== this.scroller || e.ctrlKey || e.metaKey) return;
     const i = this.rows.findIndex((row) => row.key === selection.last);
     const row = this.rows[i];
@@ -20327,7 +20460,6 @@ class LayersPanel {
       else if (store.index.places.get(row.key).parent) selection.set([store.index.places.get(row.key).parent]);
     } else if ((e.key === 'Enter' || e.key === 'F2') && row) this.rename(row.key);
     else return;
-    void edit;
     e.preventDefault();
     e.stopPropagation();
   }
@@ -20681,13 +20813,13 @@ const { eventsOf, isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf,
 const {
   changesForClass, classOf, fieldOf, FONTS, holdsChildren, imageChanges, keysOf, MODIFIERS, relativesOf, SITE_FIELDS, valueOf
 } = require('./model/element_schema.js');
-const { parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text, udimText, vectorText } = require('./model/geometry.js');
+const { num, parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text, udimText, vectorText } = require('./model/geometry.js');
 const { baseClass } = require('./properties.js');
 const { hexToRgb } = require('./script_values.js');
 const { EVENT_BY_ID, labelOf } = require('./scripting/blocks.js');
 const { actionsOf } = require('./scripting/code_printer.js');
 const { parseColorSequence, parseNumberSequence } = require('./styling.js');
-const { copyText, h, icon, perFrame, storage } = require('./ui/dom.js');
+const { h, icon, perFrame, storage } = require('./ui/dom.js');
 const { openColorPicker } = require('./ui/color_picker.js');
 const {
   anchorField, iconToggle, numberField, pickerField, segmentedField, selectField, stopsField, swatchField, textField, toggleField
@@ -20700,6 +20832,11 @@ const FOLDED = 'catweb-runner:folded';
 const ALIGNMENTS = [['left', 'align-left'], ['center', 'align-center'], ['right', 'align-right'], ['top', 'align-top'], ['middle', 'align-middle'], ['bottom', 'align-bottom']];
 /** Keys that the panel edits in another way than one row each. */
 const HANDLED = new Set(['class', 'globalid', 'alias', 'children', 'content', 'visible', 'position', 'size', 'width', 'height', 'anchor', 'image', 'text_transparency']);
+
+const NOWHERE = '{0, 0},{0, 0}';
+/** One of the two axes of a position or size, and the same text with another one. */
+const axisOf = (text, axis) => { const u = parseUDim2(text); return { scale: u[`scale${axis}`], offset: u[`offset${axis}`] }; };
+const withAxis = (text, axis, { scale, offset }) => udim2Text({ ...parseUDim2(text), [`scale${axis}`]: scale, [`offset${axis}`]: offset });
 
 class PropertiesPanel {
   constructor(studio) {
@@ -20828,6 +20965,7 @@ class PropertiesPanel {
     if (keysOf(nodes[0].class).some((other) => fieldOf(nodes[0], other).alpha === key)) return null;
     const read = () => this._common(nodes, (node) => valueOf(node, key));
     const change = (value, merge = `${key}`) => this._set(nodes, { [key]: value }, `Change ${field.label.toLowerCase()}`, merge);
+    const shift = (by, min = -Infinity, max = Infinity) => this._setEach(nodes, (node) => ({ [key]: num(Math.max(min, Math.min(max, (Number(valueOf(node, key)) || 0) + by))) }), `Change ${field.label.toLowerCase()}`, key);
     const ondone = () => this._done();
     const label = field.label;
     const value = read();
@@ -20845,14 +20983,12 @@ class PropertiesPanel {
       case 'number': case 'degrees': {
         const number = numberField({
           value, name: label, label: '', step: field.step ?? 1, min: field.min, max: field.max, unit: field.type === 'degrees' ? '°' : field.unit,
-          onchange: (n) => change(String(n)), ondone
+          onchange: (n) => change(String(n)), onshift: (by) => shift(by, field.min, field.max), ondone
         });
-        const line = row(this._bind(number, read));
-        this._scrub(line, number, field);
-        return line;
+        return row(this._bind(number, read));
       }
       case 'percent': return row(this._bind(numberField({
-        value, name: label, unit: '%', factor: 100, min: 0, max: 1, onchange: (n) => change(String(n)), ondone
+        value, name: label, unit: '%', factor: 100, min: 0, max: 1, onchange: (n) => change(String(n)), onshift: (by) => shift(by, 0, 1), ondone
       }), read));
       case 'color': return this._color(nodes, key, field);
       case 'udim': return row(this._udim(nodes, key, field));
@@ -20868,13 +21004,6 @@ class PropertiesPanel {
       case 'lines': return h('div.wr-prop.is-wide', null, this._bind(textField({ value, label, lines: true, placeholder: label, onchange: change, ondone }), read));
       default: return row(this._bind(textField({ value, label, placeholder: field.placeholder, onchange: (text) => change(text), ondone }), read));
     }
-  }
-
-  /** @private The label of a number can be dragged. */
-  _scrub(row, number, field) {
-    void number;
-    void field;
-    return row;
   }
 
   /** @private */
@@ -20918,58 +21047,52 @@ class PropertiesPanel {
     return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 24).map(([color]) => color);
   }
 
-  /** @private One UDim: percent and pixels. */
-  _udimPair({ read, write, names = ['', ''], label }) {
-    const part = (which) => () => {
-      const value = read();
-      return value === null ? null : value[which];
+  /** @private Changes of its own for each of the nodes. */
+  _setEach(nodes, changesOf, label, merge) {
+    this.studio.edit.setEach(changesOf, { keys: nodes.map(keyOf), label, merge });
+  }
+
+  /**
+   * @private
+   * One UDim: percent and pixels. The nodes may have one of the two in common and keep the other.
+   * @param {(node: object) => { scale: number, offset: number }} how.read
+   * @param {(node: object, value: object) => object} how.write - Changes that give the node this value
+   */
+  _udimPair(nodes, { read, write, name, names = ['', ''], label, merge }) {
+    const part = (which, title, look) => {
+      const common = () => this._common(nodes, (node) => read(node)[which]);
+      const change = (next) => this._setEach(nodes, (node) => write(node, { ...read(node), [which]: next(read(node)[which]) }), label, merge);
+      return this._bind(numberField({
+        value: common(), name: title, ...look, onchange: (n) => change(() => n), onshift: (by) => change((n) => n + by), ondone: () => this._done()
+      }), common);
     };
-    const scale = numberField({ value: part('scale')(), label: names[0], name: `${label} in percent`, unit: '%', factor: 100, onchange: (n) => write({ ...(read() ?? { offset: 0 }), scale: n }), ondone: () => this._done() });
-    const offset = numberField({ value: part('offset')(), label: names[1], name: `${label} in pixels`, unit: 'px', onchange: (n) => write({ ...(read() ?? { scale: 0 }), offset: n }), ondone: () => this._done() });
-    return [this._bind(scale, part('scale')), this._bind(offset, part('offset'))];
+    return [part('scale', `${name} in percent`, { label: names[0], unit: '%', factor: 100 }), part('offset', `${name} in pixels`, { label: names[1], unit: 'px' })];
   }
 
   /** @private */
   _udim(nodes, key, field) {
-    const read = () => {
-      const text = this._common(nodes, (node) => valueOf(node, key));
-      return text === null ? null : parseUDim(text);
-    };
-    const write = (value) => this._set(nodes, { [key]: udimText(value) }, `Change ${field.label.toLowerCase()}`, key);
-    return h('div.wr-prop-split', null, this._udimPair({ read, write, label: field.label }));
+    return h('div.wr-prop-split', null, this._udimPair(nodes, {
+      read: (node) => parseUDim(valueOf(node, key)), write: (node, value) => ({ [key]: udimText(value) }), name: field.label, label: `Change ${field.label.toLowerCase()}`, merge: key
+    }));
   }
 
   /** @private */
   _udim2(nodes, key, field) {
-    const read = (axis) => () => {
-      const text = this._common(nodes, (node) => valueOf(node, key));
-      if (text === null) return null;
-      const u = parseUDim2(text);
-      return axis === 'x' ? { scale: u.scaleX, offset: u.offsetX } : { scale: u.scaleY, offset: u.offsetY };
-    };
-    const write = (axis) => (value) => this.studio.edit.setEach((node) => {
-      const u = parseUDim2(valueOf(node, key));
-      return { [key]: udim2Text(axis === 'x' ? { ...u, scaleX: value.scale, offsetX: value.offset } : { ...u, scaleY: value.scale, offsetY: value.offset }) };
-    }, { keys: nodes.map(keyOf), label: `Change ${field.label.toLowerCase()}`, merge: key });
-    return h('div.wr-prop-grid', null,
-      this._udimPair({ read: read('x'), write: write('x'), names: ['X', ''], label: `${field.label} X` }),
-      this._udimPair({ read: read('y'), write: write('y'), names: ['Y', ''], label: `${field.label} Y` }));
+    return h('div.wr-prop-grid', null, ['X', 'Y'].map((axis) => this._udimPair(nodes, {
+      read: (node) => axisOf(valueOf(node, key), axis), write: (node, value) => ({ [key]: withAxis(valueOf(node, key), axis, value) }),
+      name: `${field.label} ${axis}`, names: [axis, ''], label: `Change ${field.label.toLowerCase()}`, merge: key
+    })));
   }
 
   /** @private Two plain numbers; "inf" is shown as no limit. */
   _pair(nodes, key, field) {
     const limits = field.type === 'limits';
-    const read = (i) => () => {
-      const text = this._common(nodes, (node) => valueOf(node, key));
-      if (text === null) return null;
-      const part = text.split(',')[i]?.trim() ?? '';
+    const parts = (node) => valueOf(node, key).split(',').map((part) => part.trim());
+    const read = (i) => () => this._common(nodes, (node) => {
+      const part = parts(node)[i] ?? '';
       return part === 'inf' || part === '' ? '' : Number(part) || 0;
-    };
-    const write = (i, n) => {
-      const parts = valueOf(this._fresh(nodes)[0], key).split(',').map((part) => part.trim());
-      parts[i] = n === null ? 'inf' : String(n);
-      this._set(nodes, { [key]: parts.join(', ') }, `Change ${field.label.toLowerCase()}`, key);
-    };
+    });
+    const write = (i, n) => this._setEach(nodes, (node) => ({ [key]: [0, 1].map((j) => (j === i ? (n === null ? 'inf' : String(n)) : parts(node)[j] ?? '0')).join(', ') }), `Change ${field.label.toLowerCase()}`, key);
     const make = (i, label) => {
       const number = numberField({ value: read(i)(), label, name: `${field.label} ${label}`, unit: limits ? 'px' : '', step: limits ? 1 : 0.05, placeholder: limits ? 'No limit' : '', onchange: (n) => write(i, n), ondone: () => this._done() });
       if (limits) number.input.addEventListener('change', () => { if (!number.input.value.trim()) write(i, key === 'max_size' ? null : 0); });
@@ -21113,28 +21236,16 @@ class PropertiesPanel {
       parts.push(h('div.wr-align', { role: 'group', 'aria-label': 'Align' }, ALIGNMENTS.map(([edge, name]) => h('button.wr-icon-btn', {
         'data-tip': `Align ${{ left: 'left', center: 'center', right: 'right', top: 'top', middle: 'middle', bottom: 'bottom' }[edge]}`, 'aria-label': `Align ${edge}`, onclick: () => studio.edit.align(edge)
       }, icon(name)))));
-      const read = (axis) => () => {
-        const list = this._fresh(nodes).map((node) => {
-          const u = parseUDim2(node.position ?? '{0, 0},{0, 0}');
-          return axis === 'x' ? { scale: u.scaleX, offset: u.offsetX } : { scale: u.scaleY, offset: u.offsetY };
-        });
-        return { scale: same(list.map((u) => u.scale)), offset: same(list.map((u) => u.offset)) };
-      };
-      const write = (axis) => (value) => studio.edit.setEach((node) => {
-        const u = parseUDim2(node.position ?? '{0, 0},{0, 0}');
-        const scale = value.scale ?? (axis === 'x' ? u.scaleX : u.scaleY);
-        const offset = value.offset ?? (axis === 'x' ? u.offsetX : u.offsetY);
-        return { position: udim2Text(axis === 'x' ? { ...u, scaleX: scale, offsetX: offset } : { ...u, scaleY: scale, offsetY: offset }) };
-      }, { keys: nodes.map(keyOf), label: 'Move', merge: 'position' });
       const anchorOf = () => {
         const text = this._common(nodes, (node) => String(node.anchor ?? '0, 0').replace(/\s/g, ''));
         return text === null ? null : [parseVector2(text).x, parseVector2(text).y];
       };
       const anchor = anchorField({ value: anchorOf(), onchange: (point) => this._setAnchor(point) });
       parts.push(h('div.wr-prop.is-wide', null, h('span.wr-prop-label', null, 'Position'), h('div.wr-place', null,
-        h('div.wr-prop-grid', null,
-          this._udimPair({ read: read('x'), write: write('x'), names: ['X', ''], label: 'X' }),
-          this._udimPair({ read: read('y'), write: write('y'), names: ['Y', ''], label: 'Y' })),
+        h('div.wr-prop-grid', null, ['X', 'Y'].map((axis) => this._udimPair(nodes, {
+          read: (node) => axisOf(node.position ?? NOWHERE, axis), write: (node, value) => ({ position: withAxis(node.position ?? NOWHERE, axis, value) }),
+          name: axis, names: [axis, ''], label: 'Move', merge: 'position'
+        }))),
         this._bind(anchor, anchorOf))));
     } else if (placed) {
       const layout = placedBy(index, keyOf(nodes[0]));
@@ -21144,16 +21255,9 @@ class PropertiesPanel {
 
     const inGrid = nodes.every((node) => placedBy(index, keyOf(node))?.class === 'UIGridLayout');
     if (!inGrid) {
-      const readAxis = (axis) => () => {
-        const list = this._fresh(nodes).map((node) => readSize(node)[axis]);
-        return { scale: same(list.map((u) => u.scale)), offset: same(list.map((u) => u.offset)), hug: same(list.map((u) => u.hug)) };
-      };
-      const writeAxis = (axis) => (value) => studio.edit.setEach((node) => {
-        const size = readSize(node);
-        return sizeChanges({ ...size, [axis]: { scale: value.scale ?? size[axis].scale, offset: value.offset ?? size[axis].offset, hug: value.hug ?? size[axis].hug } });
-      }, { keys: nodes.map(keyOf), label: 'Resize', merge: 'size' });
+      const hugOf = (axis) => () => this._common(nodes, (node) => readSize(node)[axis].hug);
       const line = (axis, label, name) => {
-        const hugs = readAxis(axis)().hug;
+        const hugs = hugOf(axis)();
         const hug = iconToggle({
           value: Boolean(hugs), on: axis === 'x' ? 'limits' : 'text-size', tip: `${name} fits the content`,
           onchange: (on) => studio.edit.setEach((node, key) => {
@@ -21168,8 +21272,10 @@ class PropertiesPanel {
         hug.el.querySelector('.wr-icon').replaceWith(icon(axis === 'x' ? 'hug-x' : 'hug-y', 16));
         const fields = hugs
           ? [h('span.wr-prop-fits', null, h('b', null, label), 'Fits the content')]
-          : this._udimPair({ read: readAxis(axis), write: writeAxis(axis), names: [label, ''], label: name });
-        return [...fields, this._bind({ el: hug.el, set: (on) => hug.el.setAttribute('aria-pressed', String(Boolean(on))) }, () => readAxis(axis)().hug)];
+          : this._udimPair(nodes, {
+            read: (node) => readSize(node)[axis], write: (node, value) => sizeChanges({ ...readSize(node), [axis]: value }), name, names: [label, ''], label: 'Resize', merge: 'size'
+          });
+        return [...fields, this._bind({ el: hug.el, set: (on) => hug.el.setAttribute('aria-pressed', String(Boolean(on))) }, hugOf(axis))];
       };
       parts.push(h('div.wr-prop.is-wide', null, h('span.wr-prop-label', null, 'Size'), h('div.wr-size', null, line('x', 'W', 'Width'), line('y', 'H', 'Height'))));
     }
@@ -21353,7 +21459,7 @@ class PropertiesPanel {
   /** @private */
   _site() {
     const { studio } = this;
-    const { doc, index } = studio.store;
+    const { doc } = studio.store;
     this.head.append(icon('site'), h('span.wr-props-count', null, isSite(doc) ? 'Site' : 'Snippet'),
       h('button.wr-icon-btn', { 'data-tip': 'More', 'aria-label': 'More', onclick: (e) => openMenu(e.currentTarget, studio.siteMenu(), { align: 'end' }) }, icon('more')));
     if (isSite(doc)) {
@@ -21401,12 +21507,9 @@ class PropertiesPanel {
     draw();
     this._sync.push(draw);
     this._section('Contents', numbers);
-    void index;
-    void copyText;
   }
 }
 
-const same = (values) => (values.every((value) => value === values[0]) ? values[0] : null);
 
 /** What the blocks call an element. */
 function elementName(value, index) {
@@ -21594,7 +21697,7 @@ const { parseUDim } = require('./coordinates.js');
 const { asDrawn, layoutOf, placedBy, reorder, shownOrder } = require('./model/arrange.js');
 const { DocumentIndex, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } = require('./model/document.js');
 const { classOf, holdsChildren } = require('./model/element_schema.js');
-const { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } = require('./model/geometry.js');
+const { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, turned, udim2Text } = require('./model/geometry.js');
 const { h, icon, isTouch, isTyping, perFrame, track } = require('./ui/dom.js');
 const { contextMenu, openMenu } = require('./ui/menu.js');
 
@@ -21605,6 +21708,9 @@ const BAR_HEIGHT = exports.BAR_HEIGHT = 32;
 const ZOOMS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 const MARGIN = 24;
 const SNAP = 6;
+/** The two directions, by the names that boxes use for them. */
+const WIDE = { start: 'x', length: 'width' };
+const HIGH = { start: 'y', length: 'height' };
 const HANDLES = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
 
 class Stage {
@@ -21854,13 +21960,16 @@ class Stage {
     };
   }
 
-  /** Where the content of an element starts and how large it is: what positions and scales refer to. */
+  /**
+   * Where the content of an element starts and how large it is: what positions and scales refer
+   * to. In something rotated, `angle` and `middle` say what everything in it is turned around.
+   */
   contentOf(parentKey) {
     let key = parentKey;
     const { index } = this.studio.store;
     while (key !== null && index.node(key)?.class === 'Folder') key = index.places.get(key).parent;
     const el = key === null ? this.canvas : this.studio.view.elementOf(key);
-    if (!el) return { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT };
+    if (!el) return { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, angle: 0 };
     const host = key === null ? el : getChildHost(el);
     const box = measureElement(host, this.canvas);
     const width = host.clientWidth || box.width;
@@ -21872,11 +21981,17 @@ class Stage {
     };
     const left = side('left', width);
     const top = side('top', height);
+    const outer = key === null ? null : this.boxOf(key);
+    const start = outer?.angle
+      ? { x: outer.x - (el.scrollLeft || 0), y: outer.y - (el.scrollTop || 0) }
+      : { x: box.x - (host === el ? el.scrollLeft || 0 : 0), y: box.y - (host === el ? el.scrollTop || 0 : 0) };
     return {
-      x: box.x - (host === el ? el.scrollLeft || 0 : 0) + left,
-      y: box.y - (host === el ? el.scrollTop || 0 : 0) + top,
+      x: start.x + left,
+      y: start.y + top,
       width: Math.max(0, width - left - side('right', width)),
-      height: Math.max(0, height - top - side('bottom', height))
+      height: Math.max(0, height - top - side('bottom', height)),
+      angle: outer?.angle ?? 0,
+      middle: outer && { x: outer.x + outer.width / 2, y: outer.y + outer.height / 2 }
     };
   }
 
@@ -21885,13 +22000,13 @@ class Stage {
     return this.contentOf(this.studio.store.index.places.get(key)?.parent ?? null);
   }
 
-  /** Boxes of elements, relative to the content of another one. */
+  /** Boxes of elements, as positions in another one have them. */
   boxesIn(keys, parentKey) {
-    const origin = this.contentOf(parentKey);
+    const content = this.contentOf(parentKey);
     const out = new Map();
     for (const key of keys) {
       const box = this.boxOf(key);
-      if (box) out.set(key, { ...box, x: box.x - origin.x, y: box.y - origin.y });
+      if (box) out.set(key, boxInside(content, box));
     }
     return out;
   }
@@ -21902,10 +22017,8 @@ class Stage {
    */
   numbersIn(parentKey, key, box) {
     const { index } = this.studio.store;
-    const from = this.parentSize(key);
     const to = this.contentOf(parentKey);
-    const grid = placedBy(index, key)?.class === 'UIGridLayout';
-    return asDrawn(index.node(key), { ...box, x: box.x - to.x, y: box.y - to.y }, (size, length) => grid || (size.scale !== 0 && Math.abs(from[length] - to[length]) > 1));
+    return asDrawn(index.node(key), boxInside(to, box), { from: this.parentSize(key), to, grid: placedBy(index, key)?.class === 'UIGridLayout' });
   }
 
   /** Puts a new element into the middle of what can be seen of its parent. */
@@ -22001,7 +22114,6 @@ class Stage {
   _setHover(key) {
     if (this._hover === key) return;
     this._hover = key;
-    this.studio.onHover?.(key);
     this.refresh();
   }
 
@@ -22193,7 +22305,7 @@ class Stage {
         const keys = edit.targets.filter((key) => !isScript(store.index.node(key)) && !isModifier(store.index.node(key)));
         items = keys.map((key) => ({
           key, parts: store.index.withPlace([key]).map((part) => ({ key: part, node: store.index.node(part), box: this.boxOf(part) })), box: this.boxOf(key),
-          parent: store.index.places.get(key).parent, whole: this.parentSize(key), placed: Boolean(placedBy(store.index, key)), turn: this._angleAround(key)
+          parent: store.index.places.get(key).parent, whole: this.parentSize(key), placed: Boolean(placedBy(store.index, key)), turn: this.angleAround(key)
         })).filter((item) => item.box);
         origin = store.doc;
         const free = items.filter((item) => !item.placed);
@@ -22231,7 +22343,10 @@ class Stage {
         this._extra = () => {
           this._drawGuides();
           if (!free.length) for (const item of items) this.marks.append(this._frame({ ...item.box, x: item.box.x + dx, y: item.box.y + dy }, 'is-ghost'));
-          if (free.length === 1 && !target) this._drawValue(point, `${Math.round(free[0].box.x + dx - this.contentOf(free[0].parent).x)}, ${Math.round(free[0].box.y + dy - this.contentOf(free[0].parent).y)}`);
+          if (free.length === 1 && !target) {
+            const at = boxInside(this.contentOf(free[0].parent), { ...free[0].box, x: free[0].box.x + dx, y: free[0].box.y + dy });
+            this._drawValue(point, `${Math.round(at.x)}, ${Math.round(at.y)}`);
+          }
         };
         this.refresh();
       },
@@ -22250,11 +22365,10 @@ class Stage {
         this.refresh();
       }
     });
-    void selection;
   }
 
-  /** @private Rotation of everything around an element. */
-  _angleAround(key) {
+  /** Rotation of everything around an element. */
+  angleAround(key) {
     return this.studio.store.index.ancestors(key).reduce((sum, parent) => sum + (Number.parseFloat(this.studio.store.index.node(parent).rotation) || 0), 0);
   }
 
@@ -22298,38 +22412,36 @@ class Stage {
     const { index } = this.studio.store;
     const inside = (key) => moving.some((other) => other === key || index.contains(other, key));
     let parentKey = this.keyAt(x, y, inside);
-    if (sorts && home !== null && parentKey !== null && index.contains(home, parentKey)) parentKey = home;
+    if (sorts && parentKey !== null && (home === null || index.contains(home, parentKey))) parentKey = home;
     // Only frames take others; a picture or text next to it means the frame around both
     while (parentKey !== null && !(['Frame', 'ScrollingFrame'].includes(index.node(parentKey)?.class) || (parentKey === home && holdsChildren(index.node(parentKey))))) parentKey = index.places.get(parentKey).parent;
     const layout = layoutOf(index, parentKey);
     if (!layout) return { parentKey };
     if (layout.sort === 'Name') return { parentKey };
-    const rows = shownOrder(index, parentKey).map((node) => ({ key: keyOf(node), box: this.boxOf(keyOf(node)) })).filter((row) => row.box);
+    const content = this.contentOf(parentKey);
     const page = this.canvas.getBoundingClientRect();
-    const point = { x: (x - page.left) / this.scale, y: (y - page.top) / this.scale };
-    const horizontal = layout.class === 'UIGridLayout' || layout.direction === 'Horizontal';
-    let position = rows.length;
-    let line = null;
-    for (let i = 0; i < rows.length; i++) {
-      const { box } = rows[i];
-      const before = layout.class === 'UIGridLayout'
-        ? point.y < box.y || (point.y < box.y + box.height && point.x < box.x + box.width / 2)
-        : horizontal ? point.x < box.x + box.width / 2 : point.y < box.y + box.height / 2;
-      if (before) {
-        position = i;
-        break;
-      }
+    const point = boxInside(content, { x: (x - page.left) / this.scale, y: (y - page.top) / this.scale, width: 0, height: 0 });
+    const shown = shownOrder(index, parentKey).map(keyOf);
+    const grid = layout.class === 'UIGridLayout';
+    const [along, across] = grid || layout.direction === 'Horizontal' ? [WIDE, HIGH] : [HIGH, WIDE];
+    // What doesn't fit goes on in a new line, which starts at the front again
+    const lines = [];
+    for (const [key, box] of this.boxesIn(shown, parentKey)) {
+      const before = lines.at(-1)?.at(-1);
+      if (!before || ((grid || String(layout.wrap_list) === 'true') && box[along.start] < before[along.start] + before[along.length] - 1)) lines.push([]);
+      lines.at(-1).push({ ...box, key });
     }
-    const next = rows[position]?.box;
-    const last = rows[position - 1]?.box;
-    if (horizontal) {
-      const box = next && !(last && last.y !== next.y && layout.class === 'UIGridLayout' && point.y < next.y) ? next : last;
-      if (box) line = { x: (box === next ? (last && last.y === next.y ? (last.x + last.width + next.x) / 2 : next.x - 4) : last.x + last.width + 4) - 1, y: box.y, width: 2, height: box.height };
-    } else {
-      const box = next ?? last;
-      if (box) line = { x: box.x, y: (next ? (last ? (last.y + last.height + next.y) / 2 : next.y - 4) : last.y + last.height + 4) - 1, width: box.width, height: 2 };
-    }
-    return { parentKey, position, line };
+    const near = lines.find((boxes) => Math.max(...boxes.map((box) => box[across.start] + box[across.length])) > point[across.start]) ?? lines.at(-1) ?? [];
+    const next = near.find((box) => point[along.start] < box[along.start] + box[along.length] / 2);
+    const last = next ? near[near.indexOf(next) - 1] : near.at(-1);
+    // Hidden elements have a number in the list as well
+    const position = next ? shown.indexOf(next.key) : last ? shown.indexOf(last.key) + 1 : 0;
+    const beside = next ?? last;
+    if (!beside) return { parentKey, position, line: null };
+    const end = last && last[along.start] + last[along.length];
+    const at = !last ? next[along.start] - 4 : next ? (end + next[along.start]) / 2 : end + 4;
+    const line = { [along.start]: at - 1, [along.length]: 2, [across.start]: beside[across.start], [across.length]: beside[across.length] };
+    return { parentKey, position, line: boxOutside(content, line) };
   }
 
   /** @private */
@@ -22339,7 +22451,9 @@ class Stage {
     if (line) {
       const at = this._toStage(line);
       const flat = at.width > at.height;
-      this.marks.append(h('div.wr-drop-line', { style: { left: `${at.x}px`, top: `${at.y}px`, width: flat ? `${at.width}px` : '2px', height: flat ? '2px' : `${at.height}px` } }));
+      this.marks.append(h('div.wr-drop-line', { style: {
+        left: `${at.x}px`, top: `${at.y}px`, width: flat ? `${at.width}px` : '2px', height: flat ? '2px' : `${at.height}px`, transform: at.angle ? `rotate(${at.angle}deg)` : ''
+      } }));
     }
   }
 
@@ -22382,9 +22496,8 @@ class Stage {
       const size = parseUDim2(node.size);
       const width = size.scaleX * origin.width + size.offsetX;
       const height = size.scaleY * origin.height + size.offsetY;
-      const px = Math.round((x - page.left) / this.scale - origin.x - width / 2);
-      const py = Math.round((y - page.top) / this.scale - origin.y - height / 2);
-      node.position = `{0, ${size.scaleX >= 1 ? 0 : px}},{0, ${size.scaleY >= 1 ? 0 : py}}`;
+      const at = boxInside(origin, { x: (x - page.left) / this.scale - width / 2, y: (y - page.top) / this.scale - height / 2, width, height });
+      node.position = `{0, ${size.scaleX >= 1 ? 0 : Math.round(at.x)}},{0, ${size.scaleY >= 1 ? 0 : Math.round(at.y)}}`;
       delete node.anchor;
     }
     edit.insert(nodes, { parentKey: isScript(node) ? null : target.parentKey });
@@ -22620,10 +22733,18 @@ function grown(axis, px, whole, result) {
   return { ...growAxis(axis, px, whole), hug: false };
 }
 
-function turned(x, y, degrees) {
-  if (!degrees) return [x, y];
-  const angle = degrees * Math.PI / 180;
-  return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+/** A box on the page, as positions in an element have it. */
+function boxInside(content, box) {
+  if (!content.angle) return { ...box, x: box.x - content.x, y: box.y - content.y };
+  const [x, y] = turned(box.x + box.width / 2 - content.middle.x, box.y + box.height / 2 - content.middle.y, -content.angle);
+  return { ...box, x: x + content.middle.x - box.width / 2 - content.x, y: y + content.middle.y - box.height / 2 - content.y, angle: (box.angle ?? 0) - content.angle };
+}
+
+/** The way back. */
+function boxOutside(content, box) {
+  if (!content.angle) return { ...box, x: box.x + content.x, y: box.y + content.y };
+  const [x, y] = turned(box.x + content.x + box.width / 2 - content.middle.x, box.y + content.y + box.height / 2 - content.middle.y, content.angle);
+  return { ...box, x: x + content.middle.x - box.width / 2, y: y + content.middle.y - box.height / 2, angle: (box.angle ?? 0) + content.angle };
 }
 
 function around(boxes) {
@@ -24322,7 +24443,7 @@ exports.storage = storage;
 
 const { toHexColor, wholeSequence } = require('./script_values.js');
 const { h, icon, swapIcon, track } = require('./ui/dom.js');
-const { openMenu, openPicker } = require('./ui/menu.js');
+const { closeMenus, openMenu, openPicker } = require('./ui/menu.js');
 
 const MIXED = 'Mixed';
 
@@ -24425,15 +24546,19 @@ function readNumber(text) {
 /**
  * A number. The label in front of it can be dragged sideways to change it.
  * `factor` turns what is stored into what is shown (100 for percent).
+ * A field that stands for different numbers (its value is null) doesn't step from any of them:
+ * `onshift` gets how much to add to each, and without it such a step does nothing.
  */
-function numberField({ value, label = '', name, step = 1, min = -Infinity, max = Infinity, unit = '', factor = 1, digits = 2, placeholder = '', onchange, ondone }) {
+function numberField({ value, label = '', name, step = 1, min = -Infinity, max = Infinity, unit = '', factor = 1, digits = 2, placeholder = '', onchange, onshift, ondone }) {
   const input = h('input.wr-number-input', { type: 'text', inputmode: 'decimal', 'aria-label': name ?? label, placeholder, autocomplete: 'off', spellcheck: 'false' });
   const grip = h('span.wr-number-label', null, label);
   const el = h('label.wr-number', { class: label ? '' : 'no-label' }, label && grip, input);
   let current = null;
+  let mixed = false;
   const show = (n) => (n === null || n === '' || !Number.isFinite(Number(n)) ? '' : `${Number((Number(n) * factor).toFixed(digits))}${unit}`);
   const set = (next) => {
     current = next === '' || next === undefined ? null : next;
+    mixed = next === null;
     if (document.activeElement === input) return;
     input.value = show(current);
     input.placeholder = next === null ? MIXED : placeholder;
@@ -24442,9 +24567,11 @@ function numberField({ value, label = '', name, step = 1, min = -Infinity, max =
   const change = (shown) => {
     const next = clamp(Number((shown / factor).toFixed(6)));
     current = next;
+    mixed = false;
     onchange(next);
     return next;
   };
+  const shift = (shown) => onshift?.(Number((shown / factor).toFixed(6)));
   const take = () => {
     if (input.value.trim() === show(current)) return;
     const n = readNumber(input.value);
@@ -24473,6 +24600,10 @@ function numberField({ value, label = '', name, step = 1, min = -Infinity, max =
       e.preventDefault();
       const from = readNumber(input.value);
       const by = step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1) * (e.key === 'ArrowUp' ? 1 : -1);
+      if (mixed && !Number.isFinite(from)) {
+        shift(by);
+        return;
+      }
       input.value = show(change((Number.isFinite(from) ? from : 0) + by));
       input.select();
     }
@@ -24481,15 +24612,23 @@ function numberField({ value, label = '', name, step = 1, min = -Infinity, max =
     if (e.button) return;
     e.preventDefault();
     const start = (Number(current) || 0) * factor;
+    const each = mixed;
+    let shifted = 0;
+    const shiftTo = (by) => {
+      if (by !== shifted) shift(by - shifted);
+      shifted = by;
+    };
     track(e, {
       start: () => document.documentElement.classList.add('is-scrubbing'),
       move: (event, dx) => {
         const by = Math.round(dx / 2) * step * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1);
-        input.value = show(change(start + by));
+        if (each) shiftTo(by);
+        else input.value = show(change(start + by));
       },
       end: (event, moved, cancelled) => {
         document.documentElement.classList.remove('is-scrubbing');
-        if (cancelled && moved) input.value = show(change(start));
+        if (cancelled && moved && each) shiftTo(0);
+        else if (cancelled && moved) input.value = show(change(start));
         if (moved) ondone?.();
         else input.focus();
       }
@@ -24640,7 +24779,8 @@ function stopsField({ value, kind, onchange, ondone, pickColor, swatches }) {
     onchange(list);
   };
 
-  const draw = () => {
+  const draw = ({ focus = false } = {}) => {
+    const held = focus || rail.contains(document.activeElement);
     const sorted = [...stops].sort((a, b) => a[0] - b[0]);
     bar.style.setProperty('--stops', `linear-gradient(90deg, ${sorted.map((stop) => `${css(stop)} ${stop[0] * 100}%`).join(', ')})`);
     rail.querySelectorAll('.wr-stop').forEach((knob) => knob.remove());
@@ -24671,23 +24811,34 @@ function stopsField({ value, kind, onchange, ondone, pickColor, swatches }) {
               emit();
               ondone?.();
             }
-            draw();
+            draw({ focus: true });
             if (!moved && kind === 'color') pick(rail.querySelectorAll('.wr-stop')[active]);
           }
         });
       });
       knob.addEventListener('keydown', (e) => {
-        if ((e.key === 'Delete' || e.key === 'Backspace') && stops.length > 2) {
-          e.preventDefault();
-          e.stopPropagation();
+        const removes = e.key === 'Delete' || e.key === 'Backspace';
+        const by = { ArrowLeft: -0.01, ArrowRight: 0.01 }[e.key];
+        if (!removes && !by) return;
+        // Also with two stops left, or the key would delete the element
+        e.preventDefault();
+        e.stopPropagation();
+        if (removes && stops.length <= 2) return;
+        closeMenus();
+        if (removes) {
           stops.splice(i, 1);
           active = 0;
-          emit();
-          ondone?.();
-          draw();
+        } else {
+          stop[0] = Math.max(0, Math.min(1, Number((stop[0] + by * (e.shiftKey ? 10 : 1)).toFixed(4))));
+          stops.sort((a, b) => a[0] - b[0]);
+          active = stops.indexOf(stop);
         }
+        emit();
+        if (removes) ondone?.();
+        draw({ focus: true });
       });
       rail.append(knob);
+      if (held && i === active) knob.focus({ preventScroll: true });
     });
     const stop = stops[active];
     side.textContent = '';
@@ -24701,7 +24852,7 @@ function stopsField({ value, kind, onchange, ondone, pickColor, swatches }) {
       stop[1] = color;
       emit();
       bar.style.setProperty('--stops', `linear-gradient(90deg, ${stops.map((s) => `${css(s)} ${s[0] * 100}%`).join(', ')})`);
-    }, ondone, onclose: draw });
+    }, ondone, onclose: () => draw() });
   };
   rail.addEventListener('pointerdown', (e) => {
     if (e.button || e.target.closest('.wr-stop') || stops.length >= 20) return;
@@ -24715,7 +24866,7 @@ function stopsField({ value, kind, onchange, ondone, pickColor, swatches }) {
     active = index;
     emit();
     ondone?.();
-    draw();
+    draw({ focus: true });
   });
   const set = (next) => {
     const list = (next?.length ? next : kind === 'color' ? [[0, '#ffffff'], [1, '#ffffff']] : [[0, 0], [1, 0]])
@@ -24915,6 +25066,9 @@ const TEXT = 'input, textarea, [contenteditable="true"]';
 let openMenus = [];
 
 /** Closes every open menu. */
+/** Is a menu or a popover open? Then plain keys are meant for it. */
+const menuOpen = exports.menuOpen = () => openMenus.length > 0;
+
 function closeMenus() {
   for (const menu of openMenus.splice(0)) menu.close();
 }
@@ -25237,6 +25391,7 @@ exports.openMenu = openMenu;
 exports.openPopover = openPopover;
 exports.contextMenu = contextMenu;
 exports.openPicker = openPicker;
+exports.menuOpen = menuOpen;
 
   },
 

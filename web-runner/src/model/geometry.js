@@ -49,4 +49,11 @@ export function growAxis(axis, px, whole) {
   return { ...axis, offset: axis.offset + px };
 }
 
+/** A way across the page, turned by an angle. */
+export function turned(x, y, degrees) {
+  if (!degrees) return [x, y];
+  const angle = degrees * Math.PI / 180;
+  return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+}
+
 export { parseUDim, parseUDim2, parseVector2 };

@@ -7,7 +7,7 @@
 
 import { toHexColor, wholeSequence } from '../script_values.js';
 import { h, icon, swapIcon, track } from './dom.js';
-import { openMenu, openPicker } from './menu.js';
+import { closeMenus, openMenu, openPicker } from './menu.js';
 
 const MIXED = 'Mixed';
 
@@ -110,15 +110,19 @@ export function readNumber(text) {
 /**
  * A number. The label in front of it can be dragged sideways to change it.
  * `factor` turns what is stored into what is shown (100 for percent).
+ * A field that stands for different numbers (its value is null) doesn't step from any of them:
+ * `onshift` gets how much to add to each, and without it such a step does nothing.
  */
-export function numberField({ value, label = '', name, step = 1, min = -Infinity, max = Infinity, unit = '', factor = 1, digits = 2, placeholder = '', onchange, ondone }) {
+export function numberField({ value, label = '', name, step = 1, min = -Infinity, max = Infinity, unit = '', factor = 1, digits = 2, placeholder = '', onchange, onshift, ondone }) {
   const input = h('input.wr-number-input', { type: 'text', inputmode: 'decimal', 'aria-label': name ?? label, placeholder, autocomplete: 'off', spellcheck: 'false' });
   const grip = h('span.wr-number-label', null, label);
   const el = h('label.wr-number', { class: label ? '' : 'no-label' }, label && grip, input);
   let current = null;
+  let mixed = false;
   const show = (n) => (n === null || n === '' || !Number.isFinite(Number(n)) ? '' : `${Number((Number(n) * factor).toFixed(digits))}${unit}`);
   const set = (next) => {
     current = next === '' || next === undefined ? null : next;
+    mixed = next === null;
     if (document.activeElement === input) return;
     input.value = show(current);
     input.placeholder = next === null ? MIXED : placeholder;
@@ -127,9 +131,11 @@ export function numberField({ value, label = '', name, step = 1, min = -Infinity
   const change = (shown) => {
     const next = clamp(Number((shown / factor).toFixed(6)));
     current = next;
+    mixed = false;
     onchange(next);
     return next;
   };
+  const shift = (shown) => onshift?.(Number((shown / factor).toFixed(6)));
   const take = () => {
     if (input.value.trim() === show(current)) return;
     const n = readNumber(input.value);
@@ -158,6 +164,10 @@ export function numberField({ value, label = '', name, step = 1, min = -Infinity
       e.preventDefault();
       const from = readNumber(input.value);
       const by = step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1) * (e.key === 'ArrowUp' ? 1 : -1);
+      if (mixed && !Number.isFinite(from)) {
+        shift(by);
+        return;
+      }
       input.value = show(change((Number.isFinite(from) ? from : 0) + by));
       input.select();
     }
@@ -166,15 +176,23 @@ export function numberField({ value, label = '', name, step = 1, min = -Infinity
     if (e.button) return;
     e.preventDefault();
     const start = (Number(current) || 0) * factor;
+    const each = mixed;
+    let shifted = 0;
+    const shiftTo = (by) => {
+      if (by !== shifted) shift(by - shifted);
+      shifted = by;
+    };
     track(e, {
       start: () => document.documentElement.classList.add('is-scrubbing'),
       move: (event, dx) => {
         const by = Math.round(dx / 2) * step * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1);
-        input.value = show(change(start + by));
+        if (each) shiftTo(by);
+        else input.value = show(change(start + by));
       },
       end: (event, moved, cancelled) => {
         document.documentElement.classList.remove('is-scrubbing');
-        if (cancelled && moved) input.value = show(change(start));
+        if (cancelled && moved && each) shiftTo(0);
+        else if (cancelled && moved) input.value = show(change(start));
         if (moved) ondone?.();
         else input.focus();
       }
@@ -325,7 +343,8 @@ export function stopsField({ value, kind, onchange, ondone, pickColor, swatches 
     onchange(list);
   };
 
-  const draw = () => {
+  const draw = ({ focus = false } = {}) => {
+    const held = focus || rail.contains(document.activeElement);
     const sorted = [...stops].sort((a, b) => a[0] - b[0]);
     bar.style.setProperty('--stops', `linear-gradient(90deg, ${sorted.map((stop) => `${css(stop)} ${stop[0] * 100}%`).join(', ')})`);
     rail.querySelectorAll('.wr-stop').forEach((knob) => knob.remove());
@@ -356,23 +375,34 @@ export function stopsField({ value, kind, onchange, ondone, pickColor, swatches 
               emit();
               ondone?.();
             }
-            draw();
+            draw({ focus: true });
             if (!moved && kind === 'color') pick(rail.querySelectorAll('.wr-stop')[active]);
           }
         });
       });
       knob.addEventListener('keydown', (e) => {
-        if ((e.key === 'Delete' || e.key === 'Backspace') && stops.length > 2) {
-          e.preventDefault();
-          e.stopPropagation();
+        const removes = e.key === 'Delete' || e.key === 'Backspace';
+        const by = { ArrowLeft: -0.01, ArrowRight: 0.01 }[e.key];
+        if (!removes && !by) return;
+        // Also with two stops left, or the key would delete the element
+        e.preventDefault();
+        e.stopPropagation();
+        if (removes && stops.length <= 2) return;
+        closeMenus();
+        if (removes) {
           stops.splice(i, 1);
           active = 0;
-          emit();
-          ondone?.();
-          draw();
+        } else {
+          stop[0] = Math.max(0, Math.min(1, Number((stop[0] + by * (e.shiftKey ? 10 : 1)).toFixed(4))));
+          stops.sort((a, b) => a[0] - b[0]);
+          active = stops.indexOf(stop);
         }
+        emit();
+        if (removes) ondone?.();
+        draw({ focus: true });
       });
       rail.append(knob);
+      if (held && i === active) knob.focus({ preventScroll: true });
     });
     const stop = stops[active];
     side.textContent = '';
@@ -386,7 +416,7 @@ export function stopsField({ value, kind, onchange, ondone, pickColor, swatches 
       stop[1] = color;
       emit();
       bar.style.setProperty('--stops', `linear-gradient(90deg, ${stops.map((s) => `${css(s)} ${s[0] * 100}%`).join(', ')})`);
-    }, ondone, onclose: draw });
+    }, ondone, onclose: () => draw() });
   };
   rail.addEventListener('pointerdown', (e) => {
     if (e.button || e.target.closest('.wr-stop') || stops.length >= 20) return;
@@ -400,7 +430,7 @@ export function stopsField({ value, kind, onchange, ondone, pickColor, swatches 
     active = index;
     emit();
     ondone?.();
-    draw();
+    draw({ focus: true });
   });
   const set = (next) => {
     const list = (next?.length ? next : kind === 'color' ? [[0, '#ffffff'], [1, '#ffffff']] : [[0, 0], [1, 0]])

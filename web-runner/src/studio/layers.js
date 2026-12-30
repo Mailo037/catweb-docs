@@ -266,7 +266,7 @@ export class LayersPanel {
 
   /** @private */
   _key(e) {
-    const { selection, store, edit } = this.studio;
+    const { selection, store } = this.studio;
     if (e.target !== this.scroller || e.ctrlKey || e.metaKey) return;
     const i = this.rows.findIndex((row) => row.key === selection.last);
     const row = this.rows[i];
@@ -281,7 +281,6 @@ export class LayersPanel {
       else if (store.index.places.get(row.key).parent) selection.set([store.index.places.get(row.key).parent]);
     } else if ((e.key === 'Enter' || e.key === 'F2') && row) this.rename(row.key);
     else return;
-    void edit;
     e.preventDefault();
     e.stopPropagation();
   }
