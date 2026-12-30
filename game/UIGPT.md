@@ -1,10 +1,10 @@
-# CatWeb UI JSON Specification (v2.18.3.1)
+# CatWeb UI JSON Specification (v2.19.0.0)
 
 ## Overview
 
 CatWeb is a Roblox game where players build 2D websites using JSON-based UI and a visual block-based scripting system. The user interface visually represents a web browser environment.
 
-- **Current Version:** v2.18.3.1 (with Unlimited Update rollouts)  
+- **Current Version:** v2.19.0.0 (with Unlimited Update rollouts)  
 - **TLD:** `.rbx` (CatWeb-specific, not real internet TLD)
 
 ---
@@ -246,12 +246,13 @@ Properties supported across visual elements:
 | `children` | array | Array of child element objects | `[]` | Nested children |
 | `attributes` | array | `[{"name":{"value":"1"},"value":{"value":"499"}}]` | None | Custom data scripts read and write (§5.2) |
 | `mouse_icon` | string | Bare asset ID | None | Cursor while hovering, desktop only |
+| `canvas` | string | `"true"` / `"false"` | None | Cuts children off at the element's edge (most likely what the editor calls Clips Descendants). Worked out from real exports, where it sits on `Frame` and `TextBox`; CatWeb doesn't document it |
 
 ### 5.1 Unknown Keys Fail the Import
 
 Any key not listed for that class (a typo, an invented key, or a key from another class) aborts the import with `[INVALIDATED] default not found for property <key>`.
 
-- CSS-like names don't exist on elements: `padding`, `gap`, `margin`, `border-radius`, `clips`. Use the modifier children in §7.
+- CSS-like names don't exist on elements: `padding`, `gap`, `margin`, `border-radius`, `clips`. Use the modifier children in §7, and `canvas` to cut children off.
 - Text keys (`font`, `wrap`, `align_x` …) don't belong on a `Frame`, and modifiers take no `position`, `size` or `anchor`.
 - `layout_order`, `cell_size` and `anchor_point` are the most common cases (§1).
 
@@ -524,6 +525,15 @@ Image that navigates: `ImageButton` plus `href` and `new_tab`.
 }
 ```
 
+### More image keys
+Optional on `ImageLabel`, `ImageButton` and `ImageButton?link`:
+
+| Key | Values | Notes |
+|---|---|---|
+| `resample_mode` | `"Default"` / `"Pixelated"` | `"Pixelated"` keeps pixel art sharp when it is scaled up |
+| `tile_size` | UDim2, e.g. `"{0.1,0},{0.1,0}"` | Size of one tile, used with `scale_type: "Tile"` |
+| `slice_center` | `"left, top, right, bottom"` in pixels, e.g. `"128, 128, 128, 128"` | The part that stretches, used with `scale_type: "Slice"`. From an older guide; no export with it has been seen, so test it in the game first |
+
 ### Folder
 Organizational container that has no visual representation and takes no layout space.
 ```json
@@ -590,6 +600,14 @@ Adds a border or outline to the parent.
 }
 ```
 *`stroke_mode`:* `"Border"` (outer) or `"Contextual"`.
+
+Optional keys, all seen in real exports:
+
+| Key | Values | Notes |
+|---|---|---|
+| `stroke_type` | `"Round"` / `"Miter"` / `"Bevel"` | Shape of the corners |
+| `stroke_position` | `"Inner"`, `"Center"`, `"Outer"` | Side of the edge the line is drawn on. Only `"Inner"` has been seen in an export |
+| `stroke_sizing_mode` | `"FixedSize"` / `"ScaledSize"` | With `"ScaledSize"`, `stroke_thickness` is a share of the element, e.g. `"0.05"`, instead of pixels |
 
 ### UIShadow
 Drop shadow under the parent. Good for anything that floats (modals, dropdowns, a featured card).

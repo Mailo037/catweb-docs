@@ -1,4 +1,4 @@
-# CatDocs - CatWeb Complete Reference (v2.18.3.1)
+# CatDocs - CatWeb Complete Reference (v2.19.0.0)
 
 ## Table of Contents
 
@@ -18,7 +18,7 @@
 
 **CatWeb** is a Roblox game where players can create 2D websites using JSON-based UI and a visual block-based scripting system. The user interface visually represents a web browser environment.
 
-**Current Version:** v2.18.3.1 (with Unlimited Update rollouts)  
+**Current Version:** v2.19.0.0 (with Unlimited Update rollouts)  
 **TLD:** `.rbx` (CatWeb-specific, not real internet)
 
 ### Cross-References
@@ -69,7 +69,7 @@
 ### Technical Specs
 
 **Color System:**
-- Hex codes (with/without `#`): `#ff0000` or `ff0000`
+- Hex codes: `#ff0000`. Element properties in the JSON need the `#` (except the stops of a `UIGradient`); script values work with and without it (see [JSONScript.md](JSONScript.md))
 - RGB auto-converts to hex: `255,0,0` → `#ff0000`
 
 **Coordinate System:**
@@ -84,8 +84,8 @@
 
 ### Sharing Elements / Pages
 
-**Export via Upload (Default):**
-- Uploads are now the **default option** when exporting or importing elements in the editor.
+**Export via Upload:**
+- Uploads are the default option when exporting or importing elements in the editor (since v2.18.3.0, an experiment that only some players have).
 - Generates a unique 6-character code that can be shared and imported without moderation tagging issues.
 - You can assign a custom name to your upload (max 50 characters).
 - Track usage statistics showing how many times your upload code was imported.
@@ -106,7 +106,7 @@
 
 ## UI Elements
 
-### Element Types (12 total)
+### Element Types (13 total)
 
 **Visual Elements:**
 1. **Frame** - Basic container (`Frame`)
@@ -125,7 +125,7 @@
 12. **Script** - Contains scripting logic (`script`)
 13. **Folder** - Organizational container (not rendered, `Folder`)
 
-### Styling Elements (9 total)
+### Styling Elements (11 total)
 
 Applied to visual elements only:
 1. **Outline** - Border/stroke (`UIStroke`)
@@ -137,6 +137,8 @@ Applied to visual elements only:
 7. **Gradient** - Color gradients (`UIGradient`)
 8. **Padding** - Internal spacing (`UIPadding`)
 9. **Text Size Constraint** - Size limits for text (`UITextSizeConstraint`)
+10. **Flex Item** - How an element grows and shrinks in a flex list (`UIFlexItem`, added in v2.18.0.0)
+11. **Shadow** - Drop shadow (`UIShadow`, added in v2.19.0.0)
 
 **Note:** In the new Cost Limit system, each element (visual, styling, and non-visual) contributes toward the site's overall cost budget.
 
@@ -155,6 +157,7 @@ All visual elements share:
 - Tooltip (supported on interactive/content elements; throws script error if accessed on unsupported elements)
 - Clips Descendants
 - Mouse Icon (custom cursor asset ID or preset displayed when hovering over the element)
+- Attributes (your own name/value pairs on an element, readable and writable by scripts, added in v2.19.0.0)
 
 **Specific Properties:**
 
@@ -213,6 +216,11 @@ All visual elements share:
 - Scrollbar Color
 - Scrollbar Transparency
 - Scrollbar Thickness
+- Top Image, Middle Image, Bottom Image (your own scrollbar art, added in v2.19.0.0)
+
+**Corner:**
+- Radius
+- Top Left Radius, Top Right Radius, Bottom Left Radius, Bottom Right Radius (override Radius for one corner, added in v2.19.0.0)
 
 ---
 
@@ -284,7 +292,7 @@ All visual elements share:
 
 ## Events
 
-### Event Types (9 total)
+### Event Types (16 total)
 
 **🌐 When website loaded**
 - Triggers when site fully loaded
@@ -301,6 +309,9 @@ All visual elements share:
 **⌨️ When `<key>` pressed**
 - PC only (mobile can edit)
 - `<key>` - keyboard key
+
+**⌨️ When any key pressed** (v2.18.0.0+)
+- Triggers on every key
 
 **🖱️ When mouse enters `<object>`**
 - Triggers on mouse enter
@@ -493,10 +504,22 @@ Actions formatted with emojis (see Script Formatting section).
 
 **✨ Duplicate `<object>` → `<variable>`**
 - Clones object to object variable
-- Max 1,000 runtime objects
+- Max 2,000 runtime objects
 
 **✨ Delete `<object>`**
 - Removes object from UI
+
+**✨ Set `<attribute>` of `<object>` to `<any?>`** (v2.19.0.0+)
+- Stores a value of your own on an element
+
+**✨ Get `<attribute>` of `<object>` → `<variable>`** (v2.19.0.0+)
+- Reads a value stored with Set attribute or entered in the editor
+
+**✨ Set mouse icon to `<id?>`** (v2.19.0.0+)
+- Sets the mouse cursor to an image; the ID is optional
+
+**✨ Hide mouse cursor** / **Show mouse cursor** (v2.19.0.0+)
+- Hides the cursor and brings it back
 
 **✨ If dark theme enabled**
 - Conditional execution for dark mode
@@ -725,7 +748,7 @@ Actions formatted with emojis (see Script Formatting section).
 
 ### Cookies
 
-**Requires Cookies Gamepass ($0.35 USD / 35 Robux)**
+**Requires Cookies Gamepass ($0.99 USD / 80 Robux)**
 
 **🍪 Set `<cookie>` to `<any>`**
 - Stores data locally (persistent across visits)
@@ -915,6 +938,7 @@ Actions formatted with emojis (see Script Formatting section).
 
 Properties for Get/Set/Tween actions. Not all properties work with all actions.
 - **Set Property Value Slot:** The `Set property` action accepts an empty `<any>` field (as of v2.18.3.1).
+- **New in v2.19.0.0:** the changelog says that the scroller's Color, Transparency and Thickness can be scripted, but not under which name. The four corner radii and the three scrollbar images are listed as new properties only, so scripting them is not confirmed. Pick all of these from the editor's property list instead of typing them. The validator doesn't know them yet.
 - **Page Properties:** Using `Set property`, `Get property`, or `Tween property` on the Page (`Title`, `Icon`) strictly throws an error if the property does not exist on the Page.
 - **Tooltip Property:** Restricted to supported elements; accessing `Tooltip` via script on an unsupported element throws a script error.
 
@@ -924,7 +948,9 @@ Properties for Get/Set/Tween actions. Not all properties work with all actions.
 - **(Get, Set, Tween)** - All three actions
 - **(Element-specific)** - Limited to certain element types
 
-### Complete Property List
+### Property List
+
+The editor also offers these, but their actions are not written down here yet: Absolute Rotation, Flex Mode, Grow Ratio, Height, Item Line Alignment, List Horizontal Alignment, List Horizontal Flex, List Vertical Alignment, List Vertical Flex, Shrink Ratio, Stroke Offset, Stroke Position, Stroke Sizing Mode, Stroke Type, Width.
 
 | Property | Actions | Notes |
 |----------|---------|-------|
@@ -935,7 +961,10 @@ Properties for Get/Set/Tween actions. Not all properties work with all actions.
 | Automatic Color | (Get, Set) | Boolean - TextButton, ImageButton, Link, ImageLink, Donation, Avatar Item |
 | Background Color | (Get, Set, Tween) | Hex string |
 | Background Transparency | (Get, Set, Tween) | 0-1 |
+| Bottom Image | Not confirmed | Asset ID - ScrollingFrame scrollbar, v2.19.0.0+ |
+| Bottom Left Radius | Not confirmed | UDim - UICorner only, v2.19.0.0+ |
 | Bottom Padding | (Get, Set, Tween) | UDim format |
+| Bottom Right Radius | Not confirmed | UDim - UICorner only, v2.19.0.0+ |
 | Canvas Position | (Get, Set, Tween) | UDim2 - ScrollingFrame only |
 | Canvas Size | (Get, Set, Tween) | UDim2 - ScrollingFrame only |
 | Cell Padding | (Get, Set, Tween) | UDim2 - UIGridLayout only |
@@ -963,6 +992,7 @@ Properties for Get/Set/Tween actions. Not all properties work with all actions.
 | List Padding | (Get, Set, Tween) | UDim - UIListLayout only |
 | Max Visible Graphemes | (Get, Set, Tween) | Integer - text elements |
 | Maximum Size | (Get, Set, Tween) | Vector2 - UISizeConstraint only |
+| Middle Image | Not confirmed | Asset ID - ScrollingFrame scrollbar, v2.19.0.0+ |
 | Minimum Size | (Get, Set, Tween) | Vector2 - UISizeConstraint only |
 | Minimum Text Size | (Get, Set) | Integer - UITextSizeConstraint only |
 | Maximum Text Size | (Get, Set) | Integer - UITextSizeConstraint only |
@@ -1001,7 +1031,10 @@ Properties for Get/Set/Tween actions. Not all properties work with all actions.
 | Tint | (Get, Set, Tween) | Hex - ImageLabel, ImageButton, ImageLink |
 | Title | (Get, Set) | String (Page title) |
 | Tooltip | (Get, Set) | String (supported interactive elements only) |
+| Top Image | Not confirmed | Asset ID - ScrollingFrame scrollbar, v2.19.0.0+ |
+| Top Left Radius | Not confirmed | UDim - UICorner only, v2.19.0.0+ |
 | Top Padding | (Get, Set, Tween) | UDim format |
+| Top Right Radius | Not confirmed | UDim - UICorner only, v2.19.0.0+ |
 | Truncate Text | (Get, Set) | Boolean |
 | Vertical Alignment | (Get, Set) | Top, Center, Bottom |
 | Visible | (Get, Set) | Boolean |
@@ -1059,6 +1092,7 @@ When generating scripts, use emoji formatting for clarity.
 | When `<button>` pressed | 👆 |
 | When `<button>` right clicked | 👆 |
 | When `<key>` pressed | ⌨️ |
+| When any key pressed | ⌨️ |
 | When mouse enters `<object>` | 🖱️ |
 | When mouse leaves `<object>` | 🖱️ |
 | When mouse down on `<button>` | 🖱️ |
@@ -1202,6 +1236,29 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 - 403 (Private Page / Banned)
 - Replaces old overlay system for banned visitors
 
+**Pages built into CatWeb** (type them into the address bar; `Redirect` can't open `catweb://` addresses):
+
+| Address | What it shows |
+|---|---|
+| `catweb://domains` | Your sites |
+| `catweb://domains/welcome` | Start page for new players |
+| `catweb://discover` | Sites to discover |
+| `catweb://settings/appearance` | Settings: appearance |
+| `catweb://settings/cookies` | Settings: stored cookies |
+| `catweb://settings/about` | Settings: version and credits |
+| `catweb://flags` | Experiments, and which ones you have |
+| `catweb://whats-new` | What changed |
+| `catweb://premium` | Premium |
+| `catweb://credits` | Credits |
+| `catweb://version` | Version |
+| `catweb://network-errors` | Network errors |
+| `catweb://crash` | The crash page |
+| `catweb://catweb-urls` | List of these addresses |
+| `catweb.rbx/search?q={query}` | Search results for `{query}` |
+| `catweb.rbx/users/{id or username}` | A player's profile |
+
+Most of them come from the changelog. `discover`, `settings/appearance`, `settings/cookies`, the search address and usernames in profile addresses were seen in the game only, so they may change without a note.
+
 ### Server-Side Scripting
 
 **Developer Statement:**
@@ -1268,7 +1325,7 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 | Broadcast Size | 979 bytes | 979 bytes |
 | Broadcast Rate | 5/2s (page) | 5/2s (page) |
 | Cross-site Broadcast Size | 979 bytes | 979 bytes |
-| Cross-site Broadcast Rate | 5/20s (Uncached) 5/2s (Cached) | 5/20s (Uncached) 5/2s (Cached) |
+| Cross-site Broadcast Rate | 4/20s (Uncached) 5/2s (Cached) | 4/20s (Uncached) 5/2s (Cached) |
 
 *Requires Cookies gamepass (separate purchase)
 
@@ -1289,7 +1346,28 @@ The 500-element figure is a guideline, not a CatWeb limit: pages above it still 
 
 ## Version History
 
-**v2.18.2.3:** `<-- Newest`
+The full changelog is in [guild/changelogs.md](../guild/changelogs.md).
+
+**v2.19.0.0:** `<-- Newest`
+- Added the Shadow element, attributes, one radius per corner, scrollbar images and the Mouse Icon property.
+- Added the actions Set mouse icon, Hide / Show mouse cursor, and Set / Get attribute.
+- Added Analytics (session time, popular pages, reach, demographics).
+- Scripts can hold 90 events with 360 actions each (before: 30 and 120).
+- The Object Limit is being replaced by a Cost Limit (an experiment, not active for everyone).
+- The scroller's Color, Transparency and Thickness can be scripted.
+- "If left mouse button down" also works on mobile and console.
+
+**v2.18.3.1:**
+- New suggestions menu in the Script Editor.
+- "Set property" accepts an empty `<any>` field.
+- Reading or setting a property the Page doesn't have throws an error.
+
+**v2.18.3.0:**
+- Run function variants that stop with an error when the function doesn't exist. The old ones are deprecated.
+- Runtime Object Limit raised to 2,000 (started as an experiment on some sites).
+- Uploads are the default way to export and import (an experiment, not active for everyone).
+
+**v2.18.2.3:**
 - Changed the "Set property" action behaviors and stability.
 - Improvements to Script Compilation performance and reliability.
 - Fixes for donation handling and UI color settings.
@@ -1297,7 +1375,6 @@ The 500-element figure is a guideline, not a CatWeb limit: pages above it still 
 **v2.18.0.0 – v2.18.2.0:**
 - **Script Compilation Full Release:** Scripts are compiled for optimized execution without legacy action limit throttling.
 - Cross-site table broadcasts supported.
-- Analytics portal enhancements.
 
 **v2.17.3.0:**
 - Added Donation element as well as an Avatar Item element.

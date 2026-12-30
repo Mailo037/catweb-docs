@@ -1,4 +1,4 @@
-# CatWeb Assets & Component Library (v2.18.3.1)
+# CatWeb Assets & Component Library (v2.19.0.0)
 
 ## Overview
 

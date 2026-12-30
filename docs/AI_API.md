@@ -5,7 +5,7 @@ This guide explains how AI models, autonomous agents, and external automation to
 > **Live Production Endpoint:**  
 > [**`https://mailo037.github.io/catweb-docs/`**](https://mailo037.github.io/catweb-docs/)
 
-The runner provides an automated **"JSON In $\to$ Error or Image Out"** contract. Given a CatWeb JSON site or component snippet, it will return either:
+The runner provides an automated **"JSON In, Error or Image Out"** contract. Given a CatWeb JSON site or component snippet, it will return either:
 1. **A rendered image (PNG / SVG Data URL)** with full 1920×1080 Roblox GUI canvas emulation, OR
 2. **A structured list of diagnostic validation errors** if the JSON violates schema or semantic rules.
 
