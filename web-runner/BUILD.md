@@ -35,9 +35,11 @@ web-runner/
 
 **Scripts** are blocks, because blocks are what the game imports. Code is a view of them: `code_printer.js` writes blocks as code, `code_parser.js` and `code_compiler.js` make blocks of code, and `code_sync.js` matches the result with the blocks that were there. What didn't change stays the same object, with its ID and place. The printer reads back every line while it writes. If a line wouldn't give the same block again, it writes the block as `block({…})`.
 
+Blocks can't hold comments, empty lines or half a line. `code_source.js` keeps the text of every event beside them, and a text with a mistake as a draft, both under the ID of their site. When blocks and text have changed, `code_sync.js` puts both together event by event, and asks only when the same event has changed on both sides. `ui/text_history.js` undoes text, and the code editor takes the document along with it.
+
 **The page** runs on a copy of the document, since scripts change what they run on. `studio/page_view.js` knows which copy belongs to which node, and draws only what an edit has changed.
 
-**What the browser remembers** is in `localStorage`: the open site under one key, saved with every change, and one key for each of "Your sites". Everything that opens another document goes through `studio/documents.js`, which first puts an edited one into that list. The open site is shared by all windows, so it is checked before it is overwritten. Nothing is deleted to make room: when the browser is full, the app asks.
+**What the browser remembers** is in `localStorage`: the open site under one key, saved with every change, and one key for each of "Your sites". The texts of the code have a key of their own. Everything that opens another document goes through `studio/documents.js`, which first puts an edited one into that list. The open site is shared by all windows, so it is checked before it is overwritten. Nothing is deleted to make room: when the browser is full, the app asks.
 
 ## The bundle
 
