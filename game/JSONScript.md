@@ -94,7 +94,7 @@ Read this once; it explains most "why doesn't my script work" questions.
 3. **Blocks that open a body** — every `If …` (18–21, 37, 38, 44–47, 79–82, 92, 93, 103–105, 108, 125, 126), `Repeat` (22), `Repeat forever` (23) and `Iterate` (113) — run everything up to their matching `end` (25). Bodies can nest; each opener needs its own `end`.
 4. **`else` (112)** sits between an `If` and its `end`. The part before `else` runs when the condition is true, the part after it when it is false.
 5. **`Break` (24)** leaves the innermost loop. **`Return` (115)** leaves the function (or ends the event). **`Error` (2)** logs and ends the current event only.
-6. **`Wait` (3)** pauses this run; other events keep running. A `Repeat forever` needs a `Wait` inside, or it freezes the page.
+6. **`Wait` (3)** pauses this run; other events keep running. A `Repeat forever` needs a `Wait` inside, or it can freeze the page. (The Web Runner goes on once per frame instead and prints a warning.)
 7. **`{…}` in a text field is replaced by a variable's value** (`"Count: {1}"`). Slots marked `<variable>` / `<table>` take the bare name (`"1"`, not `"{1}"`).
 
 ```
@@ -257,7 +257,9 @@ The validator and runtime recognize these variable patterns and do not require t
 Transcribed directly from CatWeb's confirmed block-palette export (16 events, 131 actions). The literal words between slots are fixed text; only the slot objects (`t`, `l`, `assetbrowser`, `href`) are checked, so copy those exactly.
 
 > [!IMPORTANT]
-> **Web Runner coverage.** `tools/validate.js` accepts every ID in this section. IDs marked **†** aren't simulated by the Web Runner: it skips them with a note in the Console. They import and run in the game, so test pages that depend on them in CatWeb itself.
+> **Web Runner coverage.** `tools/validate.js` accepts every ID in this section. IDs marked **†** need Roblox itself: the Web Runner skips them (or runs them only in part) with a note in the Console. They import and run in the game, so test pages that depend on them in CatWeb.
+>
+> Some IDs only turn up in existing sites. The validator accepts them and the runner runs them, but don't generate them: event `4` (When global message received), and actions `6` (Set audio volume), `61` (Iterate with the global variables `index` / `value`), `86` (math function applied to a variable) and `124` (comment).
 
 ### 7.1 Events (Top-Level in `content`)
 
@@ -386,11 +388,11 @@ Transcribed directly from CatWeb's confirmed block-palette export (16 events, 13
 | `49` | Duplicate object | `["Duplicate", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"variable"}]` |
 | `50` | Delete object | `["Delete", {"value":"obj","t":"object"}]` |
 | `58` | Parent object | `["Parent", {"value":"child","t":"object"}, "under", {"value":"parent","t":"object"}]` |
-| `107` † | Set avatar image | `["Set", {"value":"img","t":"object"}, "image to avatar of", {"value":"1","t":"number","l":"userid"}, {"value":"","t":"string","l":"resolution?"}]` |
-| `127` † | Get objects at position | `["Get objects at position", {"value":"100","t":"string","l":"x"}, {"value":"200","t":"string","l":"y"}, "→", {"value":"1","t":"string","l":"array"}]` |
+| `107` | Set avatar image | `["Set", {"value":"img","t":"object"}, "image to avatar of", {"value":"1","t":"number","l":"userid"}, {"value":"","t":"string","l":"resolution?"}]` |
+| `127` | Get objects at position | `["Get objects at position", {"value":"100","t":"string","l":"x"}, {"value":"200","t":"string","l":"y"}, "→", {"value":"1","t":"string","l":"array"}]` |
 | `129` † | Get asset info | `["Get", {"value":"Name","t":"string","l":"info"}, "of asset", {"value":"16944769468","t":"string","l":"id"}, "→", {"value":"1","t":"string","l":"variable"}]` |
-| `138` † | Set attribute | `["Set", {"value":"1","t":"string","l":"attribute"}, "of", {"value":"obj","t":"object"}, "to", {"value":"val","t":"any","l":"any?"}]` |
-| `139` † | Get attribute | `["Get", {"value":"1","t":"string","l":"attribute"}, "of", {"value":"obj","t":"object"}, "→", {"value":"2","t":"string","l":"variable"}]` |
+| `138` | Set attribute | `["Set", {"value":"1","t":"string","l":"attribute"}, "of", {"value":"obj","t":"object"}, "to", {"value":"val","t":"any","l":"any?"}]` |
+| `139` | Get attribute | `["Get", {"value":"1","t":"string","l":"attribute"}, "of", {"value":"obj","t":"object"}, "→", {"value":"2","t":"string","l":"variable"}]` |
 
 > [!NOTE]
 > Attributes are name/value pairs stored on an element (see `attributes` in [UIGPT.md](UIGPT.md)). They let one handler serve many cards: read the card's own ID or price with `139` instead of keeping a lookup table. A third attribute block, `140` †, exists; its shape isn't transcribed here, so don't generate it. `135` † Set mouse icon also exists (id slot shape in §5.2), but its text segments aren't transcribed either.
@@ -401,12 +403,12 @@ Transcribed directly from CatWeb's confirmed block-palette export (16 events, 13
 
 | ID | Action | Exact `text` Array |
 |---|---|---|
-| `97` † | Get parent | `["Get parent of", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"variable"}]` |
-| `99` † | Find child | `["Find child named", {"value":"row1","t":"string"}, "in", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"variable"}]` |
-| `98` † | Find ancestor | `["Find ancestor named", {"value":"card","t":"string"}, "in", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"variable"}]` |
-| `100` † | Find descendant | `["Find descendant named", {"value":"title","t":"string"}, "in", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"variable"}]` |
-| `101` † | Get children | `["Get children of", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"table"}]` |
-| `102` † | Get descendants | `["Get descendants of", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"table"}]` |
+| `97` | Get parent | `["Get parent of", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"variable"}]` |
+| `99` | Find child | `["Find child named", {"value":"row1","t":"string"}, "in", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"variable"}]` |
+| `98` | Find ancestor | `["Find ancestor named", {"value":"card","t":"string"}, "in", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"variable"}]` |
+| `100` | Find descendant | `["Find descendant named", {"value":"title","t":"string"}, "in", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"variable"}]` |
+| `101` | Get children | `["Get children of", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"table"}]` |
+| `102` | Get descendants | `["Get descendants of", {"value":"obj","t":"object"}, "→", {"value":"1","t":"string","l":"table"}]` |
 
 `98`–`100` are the only blocks that match on an element's **alias** (its name); every other object slot takes a `globalid`.
 
@@ -416,15 +418,15 @@ Transcribed directly from CatWeb's confirmed block-palette export (16 events, 13
 |---|---|---|
 | `4` | Redirect | `["Redirect to", {"value":"home.rbx","t":"string","href":"true"}]` |
 | `117` | Get URL | `["Get URL →", {"value":"1","t":"string","l":"variable"}]` |
-| `67` † | Get query parameter | `["Get query string parameter", {"value":"view","t":"string"}, "→", {"value":"1","t":"string","l":"variable"}]` |
+| `67` | Get query parameter | `["Get query string parameter", {"value":"view","t":"string"}, "→", {"value":"1","t":"string","l":"variable"}]` |
 | `32` | Broadcast page | `["Broadcast", {"value":"msg","t":"string","l":"message"}, "across page"]` |
 | `33` | Broadcast site | `["Broadcast", {"value":"msg","t":"string","l":"message"}, "across site"]` |
 | `130` † | Broadcast cross-site | `["Broadcast", {"value":"msg","t":"string","l":"message"}, "cross-site to", {"value":"other.rbx","t":"string","l":"page","href":"true"}]` |
 | `84` | Get viewport size | `["Get viewport size →", {"value":"1","t":"string","l":"x"}, {"value":"2","t":"string","l":"y"}]` |
 | `85` | Get cursor position | `["Get cursor position →", {"value":"1","t":"string","l":"x"}, {"value":"2","t":"string","l":"y"}]` |
-| `51` † | Get username | `["Get local username →", {"value":"1","t":"string","l":"variable"}]` |
-| `53` † | Get display name | `["Get local display name →", {"value":"1","t":"string","l":"variable"}]` |
-| `52` † | Get user ID | `["Get local user ID →", {"value":"1","t":"string","l":"variable"}]` |
+| `51` | Get username | `["Get local username →", {"value":"1","t":"string","l":"variable"}]` |
+| `53` | Get display name | `["Get local display name →", {"value":"1","t":"string","l":"variable"}]` |
+| `52` | Get user ID | `["Get local user ID →", {"value":"1","t":"string","l":"variable"}]` |
 
 `When message received` (event `9`) exposes `{messageContent}`, `{messageSenderName}` and `{messageSenderId}`. Broadcast payloads pass through Roblox's filter, so keep them numeric where you can (see the relay datastore in [CatDocs.md](CatDocs.md)).
 
@@ -435,7 +437,7 @@ Cookie actions require the **Cookies gamepass**.
 | ID | Action | Exact `text` Array |
 |---|---|---|
 | `34` | Set cookie | `["Set", {"value":"ck","t":"string","l":"cookie"}, "to", {"value":"val","t":"any"}]` |
-| `35` † | Increase cookie | `["Increase", {"value":"ck","t":"string","l":"cookie"}, "by", {"value":"1","t":"number"}]` |
+| `35` | Increase cookie | `["Increase", {"value":"ck","t":"string","l":"cookie"}, "by", {"value":"1","t":"number"}]` |
 | `36` | Get cookie | `["Get cookie", {"value":"ck","t":"string","l":"cookie"}, "→", {"value":"1","t":"string","l":"variable"}]` |
 | `62` | Delete cookie | `["Delete cookie", {"value":"ck","t":"string","l":"cookie"}]` |
 
@@ -443,12 +445,12 @@ Cookie actions require the **Cookies gamepass**.
 
 | ID | Action | Exact `text` Array |
 |---|---|---|
-| `68` † | Get unix timestamp | `["Get unix timestamp →", {"value":"1","t":"string","l":"variable"}]` |
-| `116` † | Get server unix timestamp | `["Get server unix timestamp →", {"value":"1","t":"string","l":"variable"}]` |
-| `83` † | Get tick | `["Get tick →", {"value":"1","t":"string","l":"variable"}]` |
-| `118` † | Get timezone | `["Get timezone →", {"value":"1","t":"string","l":"variable"}]` |
-| `71` † | Format current date | `["Format current date/time", {"value":"YYYY-MM-DD","t":"string","l":"format"}, "→", {"value":"1","t":"string","l":"variable"}]` |
-| `72` † | Format from unix | `["Format from unix", {"value":"{1}","t":"number"}, {"value":"YYYY-MM-DD","t":"string","l":"format"}, "→", {"value":"2","t":"string","l":"variable"}]` |
+| `68` | Get unix timestamp | `["Get unix timestamp →", {"value":"1","t":"string","l":"variable"}]` |
+| `116` | Get server unix timestamp | `["Get server unix timestamp →", {"value":"1","t":"string","l":"variable"}]` |
+| `83` | Get tick | `["Get tick →", {"value":"1","t":"string","l":"variable"}]` |
+| `118` | Get timezone | `["Get timezone →", {"value":"1","t":"string","l":"variable"}]` |
+| `71` | Format current date | `["Format current date/time", {"value":"YYYY-MM-DD","t":"string","l":"format"}, "→", {"value":"1","t":"string","l":"variable"}]` |
+| `72` | Format from unix | `["Format from unix", {"value":"{1}","t":"number"}, {"value":"YYYY-MM-DD","t":"string","l":"format"}, "→", {"value":"2","t":"string","l":"variable"}]` |
 
 Format strings follow Roblox [`DateTime:FormatLocalTime`](https://create.roblox.com/docs/reference/engine/datatypes/DateTime).
 
@@ -457,10 +459,10 @@ Format strings follow Roblox [`DateTime:FormatLocalTime`](https://create.roblox.
 | ID | Action | Exact `text` Array |
 |---|---|---|
 | `119` | Hex to RGB | `["Convert", {"value":"ffffff","t":"string","l":"hex"}, "to RGB →", {"value":"1","t":"string","l":"variable"}]` |
-| `120` † | Hex to HSV | `["Convert", {"value":"ffffff","t":"string","l":"hex"}, "to HSV →", {"value":"1","t":"string","l":"variable"}]` |
+| `120` | Hex to HSV | `["Convert", {"value":"ffffff","t":"string","l":"hex"}, "to HSV →", {"value":"1","t":"string","l":"variable"}]` |
 | `121` | RGB to hex | `["Convert", {"value":"255,255,255","t":"string","l":"RGB"}, "to hex →", {"value":"1","t":"string","l":"variable"}]` |
-| `122` † | HSV to hex | `["Convert", {"value":"0,0,1","t":"string","l":"HSV"}, "to hex →", {"value":"1","t":"string","l":"variable"}]` |
-| `123` † | Lerp colour | `["Lerp", {"value":"000000","t":"string","l":"hex"}, "to", {"value":"ffffff","t":"string","l":"hex"}, "by", {"value":"0.5","t":"number","l":"alpha"}, "→", {"value":"1","t":"string","l":"variable"}]` |
+| `122` | HSV to hex | `["Convert", {"value":"0,0,1","t":"string","l":"HSV"}, "to hex →", {"value":"1","t":"string","l":"variable"}]` |
+| `123` | Lerp colour | `["Lerp", {"value":"000000","t":"string","l":"hex"}, "to", {"value":"ffffff","t":"string","l":"hex"}, "by", {"value":"0.5","t":"number","l":"alpha"}, "→", {"value":"1","t":"string","l":"variable"}]` |
 
 ### 7.8b Actions — Audio
 
@@ -468,14 +470,14 @@ Format strings follow Roblox [`DateTime:FormatLocalTime`](https://create.roblox.
 |---|---|---|
 | `5` | Play audio | `["Play audio", {"value":"88442833509532","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}]` |
 | `26` | Play looped audio | `["Play looped audio", {"value":"88442833509532","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}]` |
-| `73` † | Set volume | `["Set volume of", {"value":"1","t":"string","l":"variable"}, "to", {"value":"0.5","t":"number"}]` |
-| `77` † | Set speed | `["Set speed of", {"value":"1","t":"string","l":"variable"}, "to", {"value":"1.2","t":"number"}]` |
-| `74` † | Stop audio | `["Stop audio", {"value":"1","t":"string","l":"variable"}]` |
-| `75` † | Pause audio | `["Pause audio", {"value":"1","t":"string","l":"variable"}]` |
-| `76` † | Resume audio | `["Resume audio", {"value":"1","t":"string","l":"variable"}]` |
-| `7` † | Stop all audio | `["Stop all audio"]` |
-| `94` † | Set audio property | `["Set", {"value":"Volume","t":"string","l":"property"}, "of", {"value":"1","t":"string","l":"variable"}, "to", {"value":"0.5","t":"any"}]` |
-| `95` † | Get audio property | `["Get", {"value":"Volume","t":"string","l":"property"}, "of", {"value":"1","t":"string","l":"variable"}, "→", {"value":"2","t":"string","l":"variable"}]` |
+| `73` | Set volume | `["Set volume of", {"value":"1","t":"string","l":"variable"}, "to", {"value":"0.5","t":"number"}]` |
+| `77` | Set speed | `["Set speed of", {"value":"1","t":"string","l":"variable"}, "to", {"value":"1.2","t":"number"}]` |
+| `74` | Stop audio | `["Stop audio", {"value":"1","t":"string","l":"variable"}]` |
+| `75` | Pause audio | `["Pause audio", {"value":"1","t":"string","l":"variable"}]` |
+| `76` | Resume audio | `["Resume audio", {"value":"1","t":"string","l":"variable"}]` |
+| `7` | Stop all audio | `["Stop all audio"]` |
+| `94` | Set audio property | `["Set", {"value":"Volume","t":"string","l":"property"}, "of", {"value":"1","t":"string","l":"variable"}, "to", {"value":"0.5","t":"any"}]` |
+| `95` | Get audio property | `["Get", {"value":"Volume","t":"string","l":"property"}, "of", {"value":"1","t":"string","l":"variable"}, "→", {"value":"2","t":"string","l":"variable"}]` |
 
 Capture the handle from `5`/`26` in the `variable?` slot to control the sound later. Audio property names follow Roblox's [AudioPlayer](https://create.roblox.com/docs/reference/engine/classes/AudioPlayer#properties).
 
@@ -487,12 +489,12 @@ Capture the handle from `5`/`26` in the `variable?` slot to control the sound la
 | ID | Action | Exact `text` Array |
 |---|---|---|
 | `132` | Run function | `["Run function", {"value":"fn","t":"string","l":"function"}, {"value":[],"t":"tuple"}, "→", {"value":"1","t":"string","l":"variable?"}]` |
-| `133` † | Run in background | `["Run function in background", {"value":"fn","t":"string","l":"function"}, {"value":[],"t":"tuple"}]` |
-| `134` † | Run function protected | `["Run function protected", {"value":"fn","t":"string","l":"function"}, {"value":[],"t":"tuple"}, "→", {"value":"1","t":"string","l":"success_variable?"}, {"value":"2","t":"string","l":"variable?"}]` |
+| `133` | Run in background | `["Run function in background", {"value":"fn","t":"string","l":"function"}, {"value":[],"t":"tuple"}]` |
+| `134` | Run function protected | `["Run function protected", {"value":"fn","t":"string","l":"function"}, {"value":[],"t":"tuple"}, "→", {"value":"1","t":"string","l":"success_variable?"}, {"value":"2","t":"string","l":"variable?"}]` |
 | `115` | Return | `["Return", {"value":"val","t":"string","l":"any"}]` |
-| `131` † | Set entry (function) | `["Set entry", {"value":"key","t":"string","l":"entry"}, "of", {"value":"tbl","t":"string","l":"table"}, "to", {"value":"fn","t":"string","l":"function"}]` |
+| `131` | Set entry (function) | `["Set entry", {"value":"key","t":"string","l":"entry"}, "of", {"value":"tbl","t":"string","l":"table"}, "to", {"value":"fn","t":"string","l":"function"}]` |
 
-**Deprecated:** `87` Run function, `63` † Run in background and `128` † Run function protected have the same shapes as `132` / `133` / `134`, but only warn when the function is missing (Compatibility Mode, see below). They still run, and the validator accepts them. Write `132`–`134`. The Web Runner runs `132` and `87` (both strictly) and skips the background and protected variants.
+**Deprecated:** `87` Run function, `63` Run in background and `128` Run function protected have the same shapes as `132` / `133` / `134`, but only warn when the function is missing (Compatibility Mode, see below). They still run, and the validator accepts them. Write `132`–`134`. The Web Runner follows both modes.
 
 - **Tuples are always explicit arrays**, even empty: `{"value":[],"t":"tuple"}`, never a bare `{"t":"tuple"}`. One argument: `{"value":[{"value":"{40}","t":"string","l":"any"}],"t":"tuple"}`. Max 6 tuple parameters.
 - Your own functions take no arguments (§4), so pass `[]` and set globals first. Arguments are for built-ins and the decoder.

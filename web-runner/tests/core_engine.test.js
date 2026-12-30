@@ -206,7 +206,7 @@ assertEqual(aCenter.transformOrigin, '50% 50%', 'Anchor transformOrigin is 50% 5
 assertEqual(aCenter.transform, 'translate(-50%, -50%) rotate(45deg)', 'Anchor transform combines translation and rotation');
 
 const aTopLeft = anchorToCss('0,0', 0);
-assertEqual(aTopLeft.transformOrigin, '0% 0%', 'Top-left anchor transformOrigin is 0% 0%');
+assertEqual(aTopLeft.transformOrigin, '50% 50%', 'Elements turn around their centre, whatever their anchor');
 assertEqual(aTopLeft.transform, 'none', 'Top-left anchor without rotation has transform: none');
 
 // Stacking / z-index

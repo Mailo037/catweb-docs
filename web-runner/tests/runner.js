@@ -37,6 +37,7 @@ async function main() {
   await import('./tier4_samples.test.js');
   await import('./functions_and_dynamic_objects.test.js');
   await import('./script_engine.test.js');
+  await import('./rendering_and_objects.test.js');
 
   const failures = [];
 

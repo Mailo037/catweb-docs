@@ -184,7 +184,7 @@ applyUIStroke(mockStrokeEl, {
   stroke_color: "#2563eb",
   stroke_mode: "Border"
 });
-assertEqual(mockStrokeEl.style.boxShadow, 'inset 0 0 0 2px #2563eb', 'UIStroke Border mode produces inset box-shadow');
+assertEqual(mockStrokeEl.style.boxShadow, '0 0 0 2px #2563eb', 'UIStroke Border mode draws outside the element, like the game');
 
 applyUIStroke(mockStrokeEl, {
   class: "UIStroke",
@@ -192,7 +192,7 @@ applyUIStroke(mockStrokeEl, {
   stroke_color: "#ffffff",
   stroke_mode: "Contextual"
 });
-assertEqual(mockStrokeEl.style.WebkitTextStroke, '1px #ffffff', 'UIStroke Contextual mode produces -webkit-text-stroke');
+assertEqual(mockStrokeEl.style.WebkitTextStroke, '2px #ffffff', 'UIStroke Contextual mode: text stroke of twice the thickness, its inner half is hidden by the text');
 
 applyUIStroke(mockStrokeEl, {
   class: "UIStroke",
@@ -376,7 +376,7 @@ const textBoxEl = renderElement({
 });
 assertEqual(textBoxEl.getAttribute('placeholder'), 'Enter search terms...', 'TextBox placeholder attribute');
 assertEqual(textBoxEl.getAttribute('readonly'), 'true', 'editable="false" sets readonly attribute');
-assertEqual(textBoxEl.textContent, 'Initial Query', 'Initial text assigned');
+assertEqual(textBoxEl.value, 'Initial Query', 'Initial text assigned');
 textBoxEl.value = 'New Value';
 assertEqual(textBoxEl.value, 'New Value', 'Interactive value mutation supported');
 
@@ -473,7 +473,7 @@ const flexParent = renderElement({
 });
 assertEqual(flexParent.children[0].style.flexGrow, '3', 'Child 1 receives flexGrow: 3');
 assertEqual(flexParent.children[0].style.flexShrink, '0', 'Child 1 receives flexShrink: 0');
-assertEqual(flexParent.children[1].style.flex, '1 1 0%', 'Child 2 receives flex: 1 1 0% for Fill mode');
+assertEqual(flexParent.children[1].style.flex, '1 1 auto', 'Child 2 shares the space left over by the items\' own sizes (Fill mode)');
 
 /* ------------------------------------------------------------
  * 5. REAL-WORLD FIXTURE TREE RENDERING TESTS

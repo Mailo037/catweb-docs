@@ -238,7 +238,7 @@ describe('Script engine: functions & console', () => {
 
   test('calling an undefined function logs an error and stops the event', async () => {
     const { rt, logs } = await run([onLoad(
-      act(87, 'Run function', P('nope', 'string', 'function'), P([], 'tuple'), '→', P('', 'string', 'variable?')),
+      act(132, 'Run function', P('nope', 'string', 'function'), P([], 'tuple'), '→', P('', 'string', 'variable?')),
       setVar('1', 'after')
     )]);
     expect(rt.getVariable('1')).toBe(0);

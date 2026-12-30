@@ -572,6 +572,22 @@ async function runTests() {
     assert(app.diagnosticsDrawer.innerHTML.includes('INVALID_UDIM2'), 'Diagnostics drawer renders INVALID_UDIM2 card');
     assert(app.diagnosticsDrawer.innerHTML.includes('DUPLICATE_GLOBALID'), 'Diagnostics drawer renders DUPLICATE_GLOBALID card');
     assert(app.diagnosticsDrawer.innerHTML.includes('NESTED_CONTROL_FLOW_ACTIONS'), 'Diagnostics drawer renders NESTED_CONTROL_FLOW_ACTIONS card');
+    assert(app.previewCanvas.querySelector('.cw-node'), 'An invalid document is drawn all the same');
+
+    // Scripts work on a copy: the editor, share links and "Reload page" keep the original
+    app.loadDocument([
+      { class: 'TextLabel', globalid: 'lb', text: 'original' },
+      {
+        class: 'script', globalid: 'sc', content: [{
+          id: '0', globalid: 'e1', text: ['When website loaded...'], actions: [{
+            id: '31', globalid: 'a1',
+            text: ['Set', { value: 'Text', t: 'string', l: 'property' }, 'of', { value: 'lb', t: 'object' }, 'to', { value: 'changed', t: 'any' }]
+          }]
+        }]
+      }
+    ]);
+    assertEqual(app.previewCanvas.querySelector('[data-globalid="lb"]').textContent, 'changed', 'The script changes the preview');
+    assertEqual(app.currentDocument[0].text, 'original', 'The script leaves the document alone');
 
     // 4. Zoom Controls
     app.setZoom(0.5);

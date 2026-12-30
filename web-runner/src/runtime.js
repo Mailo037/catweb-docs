@@ -138,6 +138,9 @@ export const EVENT_NAMES = {
 /** `globalid` scripts use for the site itself. */
 const PAGE_ID = 'Page';
 
+/** The older function blocks: calling a missing function is only a warning (compatibility mode). */
+const LENIENT_CALLS = new Set(['87', '63', '128']);
+
 const BREAK = { signal: 'break' };
 const STOP = { signal: 'stop' };
 
@@ -756,7 +759,12 @@ export class CatWebRuntime {
     const p = params(act);
     const name = this._str(p.find((s) => s.l === 'function') ?? p[0], ctx);
     const fn = this._findFunction(name, ctx);
-    if (!fn) throw new ScriptError(`Function "${name}" is not defined (Run function stops the event in strict mode).`, act);
+    if (!fn) {
+      const message = `Function "${name}" is not defined`;
+      if (!LENIENT_CALLS.has(String(act.id))) throw new ScriptError(`${message} (Run function stops the event in strict mode).`, act);
+      this._log('warn', `${message}.`, ctx, act);
+      return undefined;
+    }
 
     const tuple = p.find((s) => s.t === 'tuple');
     const names = Array.isArray(fn.node.variable_overrides) ? fn.node.variable_overrides : [];
