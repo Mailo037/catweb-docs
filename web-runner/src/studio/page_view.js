@@ -10,6 +10,7 @@ import { baseClass } from '../properties.js';
 import { CatWebRuntime } from '../runtime.js';
 import { normalizeCatWeb } from '../parser.js';
 import { isModifier, isScript, keyOf, rootsOf } from '../model/document.js';
+import { actionsOf } from '../scripting/code_printer.js';
 
 /** Keys that don't change how the page looks. */
 const SILENT = new Set(['globalid', 'children', 'content', 'attributes', 'enabled']);
@@ -30,7 +31,7 @@ export class PageView {
     this.audioEnabled = true;
     this.cookies = new Map();
     this._liveOf = new Map();       // key of a document node -> live node
-    this._keyOf = new WeakMap();    // live node -> key of the document node
+    this._keyOf = new WeakMap();    // live node, event or action -> key of the one in the document
     this._elements = new Map();     // key -> DOM element
     this._events = new WeakMap();   // event of the document -> event of the live copy
     this._drawn = null;
@@ -198,6 +199,13 @@ export class PageView {
     return undefined;
   }
 
+  /** Key of the event or action of the document behind one that runs. */
+  keyOfBlock(block) {
+    if (!block) return undefined;
+    const live = this.runtime?.originalOf(block) ?? block;
+    return this._keyOf.get(live) ?? keyOf(live);
+  }
+
   liveNode(key) {
     return this._liveOf.get(key);
   }
@@ -221,11 +229,18 @@ export class PageView {
     visit(rootsOf(doc), rootsOf(live));
   }
 
-  /** @private Many exported events have no ID or share one, so they are matched by place. */
+  /** @private Many exported events and blocks have no ID or share one, so they are matched by place. */
   _linkEvents(script, live) {
     if (!Array.isArray(script.content) || !Array.isArray(live.content)) return;
+    const link = (block, copy) => {
+      if (!block || typeof block !== 'object' || !copy || typeof copy !== 'object') return false;
+      this._keyOf.set(copy, keyOf(block));
+      return true;
+    };
     script.content.forEach((event, i) => {
-      if (event && typeof event === 'object' && live.content[i]) this._events.set(event, live.content[i]);
+      if (!link(event, live.content[i])) return;
+      this._events.set(event, live.content[i]);
+      actionsOf(event).forEach((action, j) => link(action, live.content[i].actions?.[j]));
     });
   }
 

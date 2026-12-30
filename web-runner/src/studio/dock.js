@@ -4,7 +4,7 @@
 
 import { formatValue } from '../script_values.js';
 import { canFix } from '../model/repair.js';
-import { h, icon, storage, track } from '../ui/dom.js';
+import { enter, h, icon, storage, track } from '../ui/dom.js';
 
 const MAX_ENTRIES = 400;
 /** Some scripts print on every frame. */
@@ -19,40 +19,57 @@ export class Dock {
     this.problems = { errors: [], warnings: [] };
     this.tab = 'console';
     this._timer = 0;
-    this._filter = null;
+    this._logRows = new WeakMap();   // entry -> its row
+    this._variableRows = new Map();
+    this._problemRows = null;        // the rows of the problems they were made for
+    this._openGroups = new Set();
     this.count = h('span.wr-count', { hidden: true });
     this.problemCount = h('span.wr-count', { hidden: true });
     this.tabs = TABS.map(([id, name]) => h('button', { role: 'tab', data: { tab: id }, onclick: () => this.open(id) }, name, id === 'console' ? this.count : id === 'problems' ? this.problemCount : null));
-    this.tools = h('div.wr-dock-tools');
+    this.clearButton = h('button.wr-btn.is-quiet', { onclick: () => this.clear() }, 'Clear');
+    this.fixButton = h('button.wr-btn', { onclick: () => this.studio.fixProblems() });
+    this.tools = h('div.wr-dock-tools', null, this.clearButton, this.fixButton,
+      h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'C', 'aria-label': 'Close', onclick: () => this.close() }, icon('x', 16)));
     this.body = h('div.wr-dock-body.wr-scrolls', { tabindex: '0', role: 'log', 'aria-live': 'polite' });
     const grip = h('div.wr-dock-grip', { 'aria-hidden': 'true' });
-    this.el = h('section.wr-dock', { hidden: true, 'aria-label': 'Console' }, grip, h('header', null, h('div.wr-tabs', { role: 'tablist' }, this.tabs), this.tools), this.body);
+    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, h('div.wr-tabs', { role: 'tablist' }, this.tabs), this.tools), this.body);
+    const size = (height) => this.el.style.setProperty('--dock', `${height}px`);
     const height = Number(storage.get(HEIGHT));
-    if (height) this.el.style.height = `${height}px`;
+    if (height) size(height);
     grip.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       const start = this.el.offsetHeight;
+      this.el.classList.add('is-sizing');
       track(e, {
-        move: (event, dx, dy) => { this.el.style.height = `${Math.max(110, Math.min(innerHeight * 0.7, start - dy))}px`; },
-        end: () => storage.set(HEIGHT, String(this.el.offsetHeight))
+        move: (event, dx, dy) => size(Math.max(110, Math.min(innerHeight * 0.7, start - dy))),
+        end: (event, moved, cancelled) => {
+          if (cancelled) size(start);
+          else if (moved) storage.set(HEIGHT, String(this.el.offsetHeight));
+          this.el.classList.remove('is-sizing');
+        }
       });
     });
+    // What is being pressed or marked stays where it is, however much a script prints
+    this.el.addEventListener('pointerdown', (e) => { this._held = e.button === 0; });
+    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { this._held = false; }, true);
   }
 
   get isOpen() {
-    return !this.el.hidden;
+    return !this.el.classList.contains('is-closed');
   }
 
   open(tab = this.tab) {
+    const switches = this.isOpen && tab !== this.tab;
+    this._fresh = !this.isOpen || switches;
     this.tab = tab;
-    this.el.hidden = false;
-    this._filter = null;
-    this.render();
+    this.el.classList.remove('is-closed');
+    this._draw();
+    if (switches) enter(this.body);
     this.studio.onDock?.();
   }
 
   close() {
-    this.el.hidden = true;
+    this.el.classList.add('is-closed');
     this.studio.onDock?.();
   }
 
@@ -64,10 +81,10 @@ export class Dock {
 
   /* ---------------- console ---------------- */
 
-  /** @param {{level: string, message: string, time: number, eventGid?: string, actionGid?: string, eventName?: string}} entry */
+  /** @param {{level: string, message: string, time: number, eventName?: string, block?: number}} entry - `block` is the key of the event or block it is about */
   add(entry) {
     const last = this.entries.at(-1);
-    if (last && last.level === entry.level && last.message === entry.message && last.actionGid === entry.actionGid) {
+    if (last && last.level === entry.level && last.message === entry.message && last.block === entry.block) {
       last.repeat = (last.repeat ?? 1) + 1;
       last.time = entry.time;
     } else {
@@ -79,7 +96,7 @@ export class Dock {
 
   clear() {
     this.entries = [];
-    this._later();
+    this.render();
   }
 
   /** Errors and warnings of the scripts since the last start. */
@@ -116,59 +133,80 @@ export class Dock {
     this.problemCount.textContent = String(problems);
     this.studio.onCounts?.({ error, warn, problems });
     if (!this.isOpen) return;
+    if (this._held) this._later();
+    else this._draw();
+  }
+
+  /** @private Only touches what is new, so a button that has the focus keeps it and marked text stays marked. */
+  _draw() {
     for (const button of this.tabs) button.setAttribute('aria-selected', String(button.dataset.tab === this.tab));
-    const stick = this.body.scrollTop + this.body.clientHeight >= this.body.scrollHeight - 24;
-    const scroll = this.body.scrollTop;
-    this.tools.textContent = '';
-    this.body.textContent = '';
-    this[`_${this.tab}`]();
-    this.tools.append(h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'C', 'aria-label': 'Close', onclick: () => this.close() }, icon('x', 16)));
-    this.body.scrollTop = this.tab === 'console' && stick ? this.body.scrollHeight : scroll;
+    const { body } = this;
+    const fresh = this._fresh;
+    this._fresh = false;
+    const stick = fresh || body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
+    this.clearButton.hidden = this.tab !== 'console' || !this.entries.length;
+    const fixable = this.tab === 'problems' ? this.problems.errors.filter(canFix).length : 0;
+    this.fixButton.hidden = !fixable;
+    say(this.fixButton, `Fix ${fixable === this.problems.errors.length ? 'all' : fixable}`);
+    const rows = this[`_${this.tab}`]();
+    const keep = new Set(rows);
+    for (const old of [...body.children]) if (!keep.has(old)) old.remove();
+    rows.forEach((row, i) => { if (body.children[i] !== row) body.insertBefore(row, body.children[i] ?? null); });
+    if (this.tab === 'console' && stick) body.scrollTop = body.scrollHeight;
+    else if (fresh) body.scrollTop = 0;
   }
 
   /** @private */
   _console() {
-    if (!this.entries.length) {
-      this.body.append(empty('terminal', this.studio.view.running ? 'Nothing printed yet' : 'Run the page to see what its scripts print'));
-      return;
-    }
-    this.tools.append(h('button.wr-btn.is-quiet', { onclick: () => this.clear() }, 'Clear'));
-    for (const entry of this.entries) {
-      const ref = entry.actionGid || entry.eventGid;
-      this.body.append(h('div.wr-log', { class: `is-${entry.level}` },
-        h('time', null, new Date(entry.time).toLocaleTimeString('en-GB', { hour12: false })),
-        h('span.wr-log-text', null, entry.message),
-        entry.repeat > 1 && h('span.wr-count', { 'data-tip': `${entry.repeat} times` }, String(entry.repeat)),
-        ref && h('button.wr-log-where', { 'data-tip': 'Show the block', onclick: () => this.studio.revealBlock(ref) }, entry.eventName || 'Show')));
-    }
+    if (!this.entries.length) return this._empty('terminal', this.studio.view.running ? 'Nothing printed yet' : 'Run the page to see what its scripts print');
+    return this.entries.map((entry) => {
+      if (!this._logRows.has(entry)) this._logRows.set(entry, this._logRow(entry));
+      const row = this._logRows.get(entry);
+      const [time, , count] = row.children;
+      say(time, new Date(entry.time).toLocaleTimeString('en-GB', { hour12: false }));
+      count.hidden = !(entry.repeat > 1);
+      say(count, String(entry.repeat ?? 1));
+      count.dataset.tip = `${entry.repeat} times`;
+      return row;
+    });
+  }
+
+  /** @private */
+  _logRow({ level, message, block, eventName }) {
+    return h('div.wr-log', { class: `is-${level}` }, h('time'), h('span.wr-log-text', null, message), h('span.wr-count'),
+      block !== undefined && h('button.wr-log-where', { 'data-tip': 'Show the block', onclick: () => this.studio.revealBlock(block) }, eventName || 'Show'));
   }
 
   /** @private */
   _variables() {
     const list = this.studio.view.runtime?.listVariables() ?? [];
-    if (!list.length) {
-      this.body.append(empty('variable', this.studio.view.running ? 'No script has set a variable yet' : 'Run the page to see its variables'));
-      return;
-    }
+    if (!list.length) return this._empty('variable', this.studio.view.running ? 'No script has set a variable yet' : 'Run the page to see its variables');
     list.sort((a, b) => a.scope.localeCompare(b.scope) || a.name.localeCompare(b.name, undefined, { numeric: true }));
     const { index } = this.studio.store;
-    for (const { name, value, scope, script } of list) {
+    const before = this._variableRows;
+    this._variableRows = new Map();
+    return list.map(({ name, value, scope, script }) => {
+      const owner = scope === 'object' && (index.byId.get(String(script))?.alias ?? 'script');
+      const id = JSON.stringify([name, script, owner]);
+      const row = before.get(id) ?? h('div.wr-var', null, h('span.wr-var-name', null, name), h('span.wr-var-value'), owner !== false && h('span.wr-row-note', null, owner));
+      this._variableRows.set(id, row);
       const text = formatValue(value);
-      this.body.append(h('div.wr-var', null,
-        h('span.wr-var-name', null, name), h('span.wr-var-value', { class: value && typeof value === 'object' ? 'is-table' : '' }, text.length > 2000 ? `${text.slice(0, 2000)}…` : text),
-        scope === 'object' && h('span.wr-row-note', null, index.byId.get(String(script))?.alias ?? 'script')));
-    }
+      say(row.children[1], text.length > 2000 ? `${text.slice(0, 2000)}…` : text);
+      row.children[1].classList.toggle('is-table', Boolean(value) && typeof value === 'object');
+      return row;
+    });
   }
 
   /** @private */
   _problems() {
     const { errors, warnings } = this.problems;
-    if (!errors.length && !warnings.length) {
-      this.body.append(empty('check', 'No problems. CatWeb can import this.'));
-      return;
-    }
-    const fixable = errors.filter(canFix).length;
-    if (fixable) this.tools.append(h('button.wr-btn', { onclick: () => this.studio.fixProblems() }, `Fix ${fixable === errors.length ? 'all' : fixable}`));
+    if (!errors.length && !warnings.length) return this._empty('check', 'No problems. CatWeb can import this.');
+    if (this._problemRows?.of !== this.problems) this._problemRows = { of: this.problems, rows: this._listProblems(errors, warnings) };
+    return this._problemRows.rows;
+  }
+
+  /** @private */
+  _listProblems(errors, warnings) {
     const row = (problem, kind) => h('button.wr-problem', { class: `is-${kind}`, onclick: () => this.studio.showProblem(problem) },
       icon(kind === 'error' ? 'problems' : 'info', 16),
       h('span', null, h('b', null, problem.message), problem.suggestion && h('small', null, problem.suggestion)),
@@ -179,21 +217,37 @@ export class Dock {
       if (!groups.has(warning.code)) groups.set(warning.code, []);
       groups.get(warning.code).push(warning);
     }
-    this.body.append(...errors.slice(0, 200).map((problem) => row(problem, 'error')));
-    if (errors.length > 200) this.body.append(h('p.wr-hint', null, `And ${errors.length - 200} more`));
+    const rows = errors.slice(0, 200).map((problem) => row(problem, 'error'));
+    if (errors.length > 200) rows.push(h('p.wr-hint', null, `And ${errors.length - 200} more`));
     for (const [code, list] of groups) {
-      if (list.length <= 3 || this._openGroup === code) {
-        this.body.append(...list.slice(0, 300).map((problem) => row(problem, 'warning')));
+      const all = () => h('div', null, list.slice(0, 300).map((problem) => row(problem, 'warning')));
+      if (list.length <= 3 || this._openGroups.has(code)) {
+        rows.push(all());
         continue;
       }
-      this.body.append(h('button.wr-problem.is-warning', { onclick: () => { this._openGroup = code; this.render(); } }, icon('info', 16), h('span', null, h('b', null, `${list.length} × ${groupName(code)}`), h('small', null, list[0].message)), icon('chevron-down', 16)));
+      const at = rows.length;
+      const open = () => {
+        this._openGroups.add(code);
+        rows[at] = all();
+        this._draw();
+        enter(rows[at]);
+      };
+      rows.push(h('button.wr-problem.is-warning', { onclick: open }, icon('info', 16), h('span', null, h('b', null, `${list.length} × ${groupName(code)}`), h('small', null, list[0].message)), icon('chevron-down', 16)));
     }
+    return rows;
+  }
+
+  /** @private Says why there is nothing to see. */
+  _empty(name, text) {
+    if (this._emptyRow?.textContent !== text) this._emptyRow = h('div.wr-empty', null, icon(name, 22), h('span', null, text));
+    return [this._emptyRow];
   }
 }
+
+/** The same text again would take away what is marked in it. */
+const say = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
 const groupName = (code) => {
   const text = String(code ?? 'warning').replace(/_/g, ' ').toLowerCase();
   return { 'potential moderation variable': 'variable name that Roblox may hide', 'duplicate alias': 'name used twice', 'missing root key': 'missing detail of the site' }[text] ?? text;
 };
-
-const empty = (name, text) => h('div.wr-empty', null, icon(name, 22), h('span', null, text));

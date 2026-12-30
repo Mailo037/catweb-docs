@@ -262,6 +262,32 @@ describe('Script engine: functions & console', () => {
     expect(logs.filter((l) => l.level === 'info').length).toBe(1);
   });
 
+  test('a log knows its block, and every block is reported once, also without IDs', async () => {
+    const hide = (id) => ({ id: '9', text: ['Hide', P(id, 'object')] });
+    const first = { id: '0', text: ['When website loaded...'], actions: [hide('no1'), hide('no2'), hide('no1')] };
+    const blocks = [];
+    const rt = new CatWebRuntime(site([first]), null, { onLog: (entry, block) => blocks.push([entry.message.at(-2), block]) });
+    await rt.start();
+    await rt.executeEventNode(first);
+    expect(blocks.map(([name]) => name)).toEqual(['1', '2', '1']);
+    expect(blocks.map(([, block]) => first.actions.indexOf(block))).toEqual([0, 1, 2]);
+    rt.stop();
+  });
+
+  test('the blocks of a duplicated script are the ones it was copied from', async () => {
+    const start = onLoad(act(0, 'Log', P('hi', 'any')), act(9, 'Hide', P('no', 'object')));
+    const box = { class: 'Frame', globalid: 'fr', children: [{ class: 'script', globalid: 'in', enabled: 'true', content: [start] }] };
+    const seen = [];
+    const rt = new CatWebRuntime(site([onLoad(act(49, 'Duplicate', P('fr', 'object'), '→', V('1')), act(49, 'Duplicate', P('{1}', 'object'), '→', V('2')))], [box]), null, {
+      onLog: (entry, block) => seen.push([entry.level, start.actions.indexOf(rt.originalOf(block))])
+    });
+    await rt.start();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(seen.filter(([level]) => level === 'log')).toEqual([['log', 0], ['log', 0], ['log', 0]]);
+    expect(seen.filter(([level]) => level === 'warn')).toEqual([['warn', 1]]);
+    rt.stop();
+  });
+
   test('events closest to the canvas centre start first', async () => {
     const order = [];
     const far = { ...onLoad(act(0, 'Log', P('far', 'any'))), x: '9000', y: '9000' };
