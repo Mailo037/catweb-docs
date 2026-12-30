@@ -111,12 +111,43 @@ describe('Script engine: loops', () => {
     expect(rt.getVariable('2')).toBe('done');
   });
 
-  test('a Repeat forever without Wait is stopped and reported, not frozen', async () => {
-    const { rt, logs } = await run([onLoad(
+  test('a Repeat forever without Wait goes on once per frame and warns', async () => {
+    const logs = [];
+    const rt = new CatWebRuntime(site([onLoad(
       act(23, 'Repeat forever'), act(12, 'Increase', V('1'), 'by', P('1', 'number')), end()
+    )]), null, { onLog: (e) => logs.push(e) });
+    const finished = rt.start();
+    expect(rt.getVariable('1')).toBe(1); // the first round is over, the page isn't frozen
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const rounds = rt.getVariable('1');
+    expect(rounds).toBeGreaterThan(1);
+    expect(rounds < 200).toBe(true);
+    expect(logs.filter((l) => l.level === 'warn' && /without a Wait/.test(l.message)).length).toBe(1);
+    rt.stop();
+    await finished;
+  });
+
+  test('a Repeat forever that looks for its Break runs at full speed', async () => {
+    const { rt, logs } = await run([onLoad(
+      act(23, 'Repeat forever'),
+      act(12, 'Increase', V('1'), 'by', P('1', 'number')),
+      act(20, 'If', ANY('{1}'), 'is greater than', ANY('5000')), act(24, 'Break'), end(),
+      end(),
+      setVar('2', 'done')
     )]);
-    expect(rt.getVariable('1')).toBeGreaterThan(1000);
-    expect(logs.some((l) => l.level === 'error' && /without a Wait/.test(l.message))).toBe(true);
+    expect(rt.getVariable('1')).toBe(5001);
+    expect(rt.getVariable('2')).toBe('done');
+    expect(logs.length).toBe(0);
+  });
+
+  test('long loops finish, however many blocks they run', async () => {
+    const { rt } = await run([onLoad(
+      act(22, 'Repeat', P('60000', 'number'), 'times'),
+      act(12, 'Increase', V('1'), 'by', P('1', 'number')),
+      act(41, V('2'), 'modulo', P('7', 'number')),
+      end()
+    )]);
+    expect(rt.getVariable('1')).toBe(60000);
   });
 
   test('Iterate (113) walks an array with l!index / l!value', async () => {

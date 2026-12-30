@@ -12,6 +12,21 @@ import { UDIM2_REGEX, UDIM_REGEX } from './validator.js';
 
 export const VECTOR2_REGEX = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/;
 
+const NUMBER = String.raw`\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?\s*`;
+/** Loose UDim2: braces are optional, as in the "0.5,0,0.5,-20" scripts produce. */
+const UDIM2_LOOSE = new RegExp(`^\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*,\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*$`, 'i');
+const UDIM_LOOSE = new RegExp(`^\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*$`, 'i');
+
+/** Can this value be read as a UDim2? */
+export function isUDim2(input) {
+  return typeof input === 'string' && UDIM2_LOOSE.test(input);
+}
+
+/** Can this value be read as a UDim? */
+export function isUDim(input) {
+  return typeof input === 'string' && UDIM_LOOSE.test(input);
+}
+
 /**
  * Parses a UDim2 string: "{scaleX, offsetX},{scaleY, offsetY}"
  *
@@ -32,7 +47,7 @@ export function parseUDim2(input) {
     return { scaleX: 0, offsetX: 0, scaleY: 0, offsetY: 0 };
   }
 
-  const match = input.match(UDIM2_REGEX);
+  const match = input.match(UDIM2_REGEX) || input.match(UDIM2_LOOSE);
   if (!match) {
     return { scaleX: 0, offsetX: 0, scaleY: 0, offsetY: 0 };
   }
@@ -63,7 +78,7 @@ export function parseUDim(input) {
     return { scale: 0, offset: 0 };
   }
 
-  const match = input.match(UDIM_REGEX);
+  const match = input.match(UDIM_REGEX) || input.match(UDIM_LOOSE);
   if (!match) {
     return { scale: 0, offset: 0 };
   }
@@ -217,7 +232,7 @@ export function resolveElementSizeCss(sizeStr, widthStr, heightStr) {
 
 /**
  * Computes CSS transform and transform-origin for Roblox AnchorPoint and rotation.
- * In Roblox, rotation rotates strictly around the element's AnchorPoint.
+ * Roblox rotates around the centre of the element; the AnchorPoint only moves it.
  *
  * @param {string|object} [anchorInput="0,0"] - Vector2 anchor "x,y"
  * @param {number|string} [rotationInput=0] - Rotation angle in degrees
@@ -227,7 +242,7 @@ export function anchorToCss(anchorInput, rotationInput = 0) {
   const { x: ax, y: ay } = parseVector2(anchorInput || '0,0');
   const rot = parseFloat(rotationInput) || 0;
 
-  const transformOrigin = `${ax * 100}% ${ay * 100}%`;
+  const transformOrigin = '50% 50%';
 
   // Translate origin by -anchor * 100%
   let transform = '';

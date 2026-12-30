@@ -6,6 +6,8 @@
 import { formatValue } from './runtime.js';
 
 const MAX_ENTRIES = 400;
+/** Redrawing the list is slow, and some scripts log on every frame. */
+const RENDER_INTERVAL_MS = 100;
 
 export class ConsolePanel {
   /**
@@ -22,7 +24,8 @@ export class ConsolePanel {
     this.counts = { error: 0, warn: 0 };
     this.tab = 'console';
     this._getVariables = () => [];
-    this._varFrame = null;
+    this._varTimer = null;
+    this._renderTimer = null;
 
     this.list = root.querySelector('#consoleList');
     this.varsView = root.querySelector('#consoleVars');
@@ -78,14 +81,19 @@ export class ConsolePanel {
     this.refreshVariables();
   }
 
-  /** Re-renders the Variables tab on the next frame (cheap to call often). */
+  /** Re-renders the Variables tab soon (cheap to call often). */
   refreshVariables() {
-    if (this.tab !== 'variables' || !this.isOpen() || this._varFrame) return;
-    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
-    this._varFrame = raf(() => {
-      this._varFrame = null;
-      this._renderVariables();
-    });
+    if (this.tab !== 'variables' || !this.isOpen() || this._varTimer) return;
+    this._varTimer = setTimeout(() => {
+      this._varTimer = null;
+      if (this.tab === 'variables' && this.isOpen()) this._renderVariables();
+    }, RENDER_INTERVAL_MS);
+  }
+
+  /** Call after opening the dock: a closed one isn't kept up to date. */
+  refresh() {
+    this.render();
+    if (this.tab === 'variables') this._renderVariables();
   }
 
   switchTab(tab) {
@@ -99,7 +107,7 @@ export class ConsolePanel {
   }
 
   render() {
-    this._renderEntries();
+    if (this.isOpen()) this._renderEntries();
     if (this.countEl) {
       const n = this.entries.length;
       this.countEl.textContent = n ? String(n) : '';
@@ -108,13 +116,11 @@ export class ConsolePanel {
 
   /** @private */
   _scheduleRender() {
-    if (this._renderPending) return;
-    this._renderPending = true;
-    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
-    raf(() => {
-      this._renderPending = false;
+    if (this._renderTimer) return;
+    this._renderTimer = setTimeout(() => {
+      this._renderTimer = null;
       this.render();
-    });
+    }, RENDER_INTERVAL_MS);
   }
 
   /** @private */

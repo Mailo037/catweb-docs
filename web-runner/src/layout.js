@@ -4,15 +4,13 @@
  * Implements Roblox UIListLayout, UIGridLayout, UIPadding, UIFlexItem,
  * and constraint emulation (UIAspectRatioConstraint, UISizeConstraint).
  *
- * Employs a two-tier container model:
- *   Outer node (.cw-node) handles external positioning/bounds/anchor/rotation.
- *   Inner host (.cw-layout-host) handles layout flow (flex/grid/absolute) and padding insets.
+ * This module only turns modifier nodes into CSS declarations; elements.js applies them.
  *
  * Compatible with modern browsers and Node.js.
  * Zero external dependencies.
  */
 
-import { parseUDim, parseUDim2, parseVector2, udimToCss } from './coordinates.js';
+import { parseUDim, parseUDim2, udimToCss } from './coordinates.js';
 
 export const MODIFIER_CLASSES = new Set([
   'UIListLayout',
@@ -66,6 +64,10 @@ export function isVisualClass(className) {
  *   aspectRatio: object | null,
  *   sizeConstraint: object | null,
  *   textSizeConstraint: object | null,
+ *   corner: object | null,
+ *   gradient: object | null,
+ *   strokes: Array<object>,
+ *   shadows: Array<object>,
  *   visualChildren: Array<object>,
  *   allChildren: Array<object>
  * }}
@@ -79,6 +81,10 @@ export function extractModifiers(elementNode) {
     aspectRatio: null,
     sizeConstraint: null,
     textSizeConstraint: null,
+    corner: null,
+    gradient: null,
+    strokes: [],
+    shadows: [],
     visualChildren: [],
     allChildren: []
   };
@@ -113,6 +119,18 @@ export function extractModifiers(elementNode) {
         break;
       case 'UITextSizeConstraint':
         result.textSizeConstraint = child;
+        break;
+      case 'UICorner':
+        result.corner = child;
+        break;
+      case 'UIGradient':
+        result.gradient = child;
+        break;
+      case 'UIStroke':
+        result.strokes.push(child);
+        break;
+      case 'UIShadow':
+        result.shadows.push(child);
         break;
       default:
         if (isVisualClass(child.class)) {
@@ -176,7 +194,7 @@ export function resolveListLayoutStyles(listLayout) {
   const mapVertToItems = { 'Top': 'flex-start', 'Center': 'center', 'Bottom': 'flex-end' };
 
   let justifyContent = isHorizontal ? (mapHorizToJustify[alignHoriz] || 'flex-start') : (mapVertToJustify[alignVert] || 'flex-start');
-  let alignItems = isHorizontal ? (mapVertToItems[alignVert] || 'flex-start') : (mapHorizToItems[alignHoriz] || 'flex-start');
+  const alignItems = isHorizontal ? (mapVertToItems[alignVert] || 'flex-start') : (mapHorizToItems[alignHoriz] || 'flex-start');
 
   // Flex extensions: horizontal_flex and vertical_flex
   const hFlex = listLayout.horizontal_flex;
@@ -188,22 +206,10 @@ export function resolveListLayoutStyles(listLayout) {
     'SpaceEvenly': 'space-evenly'
   };
 
-  if (isHorizontal) {
-    if (hFlex && flexDistributions[hFlex]) {
-      justifyContent = flexDistributions[hFlex];
-    }
-    if (vFlex === 'Fill') {
-      alignItems = 'stretch';
-    }
-  } else {
-    // Vertical
-    if (vFlex && flexDistributions[vFlex]) {
-      justifyContent = flexDistributions[vFlex];
-    }
-    if (hFlex === 'Fill') {
-      alignItems = 'stretch';
-    }
-  }
+  // Only the flex setting along the list direction distributes children. "Fill" across it
+  // stretches them, which elements.js does through their width / height.
+  const mainFlex = isHorizontal ? hFlex : vFlex;
+  if (flexDistributions[mainFlex]) justifyContent = flexDistributions[mainFlex];
 
   const styles = {
     display: 'flex',
@@ -215,6 +221,8 @@ export function resolveListLayoutStyles(listLayout) {
 
   if (listLayout.wrap_list === 'true') {
     styles['flex-wrap'] = 'wrap';
+    // Lines stay packed together instead of spreading over the whole container.
+    styles['align-content'] = alignItems;
   }
 
   return styles;
@@ -255,7 +263,7 @@ export function resolveGridLayoutStyles(gridLayout) {
   }
 
   // Alignment
-  const alignHoriz = gridLayout.alignment_horizontal || 'Center';
+  const alignHoriz = gridLayout.alignment_horizontal || 'Left';
   const alignVert = gridLayout.alignment_vertical || 'Top';
 
   const mapHorizToJustify = { 'Left': 'start', 'Center': 'center', 'Right': 'end' };
@@ -267,7 +275,7 @@ export function resolveGridLayoutStyles(gridLayout) {
     'grid-auto-rows': cellH,
     'column-gap': gapX,
     'row-gap': gapY,
-    'justify-content': mapHorizToJustify[alignHoriz] || 'center',
+    'justify-content': mapHorizToJustify[alignHoriz] || 'start',
     'align-content': mapVertToAlign[alignVert] || 'start'
   };
 
@@ -276,6 +284,15 @@ export function resolveGridLayoutStyles(gridLayout) {
     if (!isNaN(maxCells) && maxCells > 0) {
       styles['grid-template-columns'] = `repeat(${maxCells}, ${cellW})`;
     }
+  }
+
+  // Cells fill columns first when the grid runs vertically.
+  if (gridLayout.direction === 'Vertical') {
+    styles['grid-auto-flow'] = 'column';
+    styles['grid-template-rows'] = styles['grid-template-columns'].replace(cellW, cellH);
+    styles['grid-auto-columns'] = cellW;
+    delete styles['grid-template-columns'];
+    delete styles['grid-auto-rows'];
   }
 
   return styles;
@@ -313,9 +330,10 @@ export function resolvePaddingStyles(paddingNode) {
  */
 export function resolveFlexItemStyles(flexItem, parentFills = false) {
   const styles = {};
-  const grow = flexItem?.grow_ratio !== undefined ? parseFloat(flexItem.grow_ratio) : (parentFills ? 1 : 0);
-  const shrink = flexItem?.shrink_ratio !== undefined ? parseFloat(flexItem.shrink_ratio) : 1;
-  const mode = flexItem?.flex_mode || (parentFills ? 'Fill' : 'None');
+  const grow = flexItem?.grow_ratio !== undefined ? parseFloat(flexItem.grow_ratio) : 0;
+  const shrink = flexItem?.shrink_ratio !== undefined ? parseFloat(flexItem.shrink_ratio) : 0;
+  // A UIFlexItem opts the child out of the list's own distribution.
+  const mode = flexItem ? (flexItem.flex_mode || 'None') : (parentFills ? 'Fill' : 'None');
 
   switch (mode) {
     case 'Grow':
@@ -329,13 +347,12 @@ export function resolveFlexItemStyles(flexItem, parentFills = false) {
       styles['flex-basis'] = 'auto';
       break;
     case 'Fill':
-      styles['flex-grow'] = String(grow || 1);
-      styles['flex-shrink'] = String(shrink || 1);
-      styles['flex-basis'] = 'auto';
+      styles['flex'] = `${grow || 1} ${shrink || 1} auto`;
       break;
     case 'None':
     default:
-      if (grow > 0 || shrink !== 1) {
+      // Roblox never squeezes children of a list, CSS would by default.
+      if (grow > 0 || shrink > 0) {
         styles['flex-grow'] = String(grow);
         styles['flex-shrink'] = String(shrink);
       } else {
@@ -379,19 +396,24 @@ export function resolveConstraintStyles(aspectRatioNode, sizeConstraintNode) {
     }
   }
 
-  if (sizeConstraintNode) {
-    if (sizeConstraintNode.min_size) {
-      const minVec = parseVector2(sizeConstraintNode.min_size);
-      if (minVec.x > 0) styles['min-width'] = `${minVec.x}px`;
-      if (minVec.y > 0) styles['min-height'] = `${minVec.y}px`;
-    }
-    if (sizeConstraintNode.max_size) {
-      const maxVec = parseVector2(sizeConstraintNode.max_size);
-      if (maxVec.x > 0 && maxVec.x < 100000) styles['max-width'] = `${maxVec.x}px`;
-      if (maxVec.y > 0 && maxVec.y < 100000) styles['max-height'] = `${maxVec.y}px`;
-    }
-  }
+  return Object.assign(styles, resolveSizeConstraintStyles(sizeConstraintNode));
+}
 
+/**
+ * Computes CSS styles for a UISizeConstraint. Either axis may be "inf" (no limit).
+ *
+ * @param {object} [sizeConstraintNode]
+ * @returns {Record<string, string>}
+ */
+export function resolveSizeConstraintStyles(sizeConstraintNode) {
+  const styles = {};
+  const limits = (value) => String(value ?? '').replace(/[{}]/g, '').split(',').map((part) => parseFloat(part));
+  const [minX, minY] = limits(sizeConstraintNode?.min_size);
+  const [maxX, maxY] = limits(sizeConstraintNode?.max_size);
+  if (minX > 0) styles['min-width'] = `${minX}px`;
+  if (minY > 0) styles['min-height'] = `${minY}px`;
+  if (maxX >= 0 && maxX < 100000) styles['max-width'] = `${maxX}px`;
+  if (maxY >= 0 && maxY < 100000) styles['max-height'] = `${maxY}px`;
   return styles;
 }
 
@@ -511,30 +533,4 @@ export function computeChildLayout(childNode, parentLayoutType = 'absolute', par
     childStyles,
     childClasses
   };
-}
-
-/**
- * Helper to apply layout modifier styles directly to DOM container elements.
- *
- * @param {HTMLElement} containerDom - Outer container DOM element
- * @param {HTMLElement} hostDom - Inner layout host DOM element
- * @param {object} containerNode - CatWeb element node
- */
-export function applyLayoutModifiers(containerDom, hostDom, containerNode) {
-  if (!containerDom || !containerNode) return;
-
-  const layout = computeContainerLayout(containerNode);
-
-  for (const [key, val] of Object.entries(layout.containerStyles)) {
-    containerDom.style.setProperty(key, val);
-  }
-
-  if (hostDom) {
-    for (const cls of layout.hostClasses) {
-      hostDom.classList.add(cls);
-    }
-    for (const [key, val] of Object.entries(layout.hostStyles)) {
-      hostDom.style.setProperty(key, val);
-    }
-  }
 }

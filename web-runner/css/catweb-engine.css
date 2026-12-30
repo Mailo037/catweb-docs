@@ -1,202 +1,99 @@
 /**
  * CatWeb Engine Baseline Stylesheet (Roblox GUI Emulation)
  *
- * Implements the baseline styling, two-tier layout containers,
- * Roblox font stack fallbacks, scrollbar metrics, and modifier geometry.
+ * Static rules for the DOM that src/elements.js creates. Everything that depends on an
+ * element's own JSON is an inline style.
  */
 
 /* ============================================================
- * 1. RESET & ROOT CANVAS
+ * 1. NODES
  * ============================================================ */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-.cw-viewport {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #09090b;
-  overflow: hidden;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.cw-root,
-.cw-canvas {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background-color: #0f0f11;
-  color: #ffffff;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* ============================================================
- * 2. TWO-TIER NODE HIERARCHY
- * ============================================================ */
-
-/* Outer visual node: handles absolute bounds, position, anchor, rotation */
+/* Every element is its own stacking context, so z_index only sorts siblings
+   (Roblox ZIndexBehavior.Sibling). */
 .cw-node {
   position: absolute;
+  z-index: 1;
   margin: 0;
   padding: 0;
   border: none;
   outline: none;
-  background-color: transparent;
-  color: inherit;
-  font-family: inherit;
-  line-height: normal;
-  display: block;
-}
-
-/* Children inside UIListLayout or UIGridLayout flow natively in layout */
-.cw-node.cw-node-layout-child {
-  position: relative !important;
-  left: auto !important;
-  top: auto !important;
-  transform: none !important;
-}
-
-/* Inner layout host: handles layout flow (flex, grid) and UIPadding insets */
-.cw-layout-host {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
   box-sizing: border-box;
-}
-
-.cw-layout-host.cw-absolute-layout {
-  position: relative;
+  color: inherit;
   display: block;
+  user-select: none;
+  -webkit-user-select: none;
+  /* Frames, labels and images don't catch the mouse: a button underneath stays clickable. */
+  pointer-events: none;
 }
 
-.cw-layout-host.cw-flex-layout {
-  display: flex;
-}
-
-.cw-layout-host.cw-grid-layout {
-  display: grid;
+.cw-textbutton,
+.cw-imagebutton,
+.cw-textbox,
+.cw-scrollingframe,
+.cw-node.cw-listens,
+.cw-inspect-mode .cw-node {
+  pointer-events: auto;
 }
 
 /* ============================================================
- * 3. VISUAL CONTAINERS & CLIPPING
+ * 2. SCROLLING FRAMES
  * ============================================================ */
 
-.cw-frame {
-  box-sizing: border-box;
+.cw-scrollingframe {
+  overflow: hidden auto;
+  --cw-scrollbar-size: 12px;
+  --cw-scrollbar-color: rgba(0, 0, 0, 0.6);
 }
 
-.cw-clips,
-.cw-frame.cw-clips {
-  overflow: hidden !important;
+.cw-scrollingframe::-webkit-scrollbar {
+  width: var(--cw-scrollbar-size);
+  height: var(--cw-scrollbar-size);
 }
 
-/* ScrollingFrame emulation */
-.cw-scrolling-frame {
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #3f3f46 transparent;
-  box-sizing: border-box;
-}
-
-.cw-scrolling-frame::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.cw-scrolling-frame::-webkit-scrollbar-track {
+.cw-scrollingframe::-webkit-scrollbar-track,
+.cw-scrollingframe::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-.cw-scrolling-frame::-webkit-scrollbar-thumb {
-  background: #3f3f46;
-  border-radius: 3px;
+.cw-scrollingframe::-webkit-scrollbar-thumb {
+  background: var(--cw-scrollbar-color);
+  border-radius: 999px;
 }
 
-.cw-scrolling-frame::-webkit-scrollbar-thumb:hover {
-  background: #52525b;
+/* Firefox has no ::-webkit-scrollbar */
+@supports not selector(::-webkit-scrollbar) {
+  .cw-scrollingframe {
+    scrollbar-color: var(--cw-scrollbar-color) transparent;
+  }
+}
+
+/* Children of a frame with a fixed (UDim2) canvas live in here */
+.cw-scroll-canvas {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 100%;
+  min-height: 100%;
 }
 
 /* ============================================================
- * 4. TYPOGRAPHY & TEXT CONTROLS
+ * 3. TEXT
  * ============================================================ */
-
-/* Font Family Fallbacks for Roblox Font Enums */
-.cw-font-gotham,
-.cw-font-gothambold,
-.cw-font-gothamblack {
-  font-family: "Montserrat", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-
-.cw-font-sourcesans,
-.cw-font-sourcesansbold {
-  font-family: "Source Sans 3", "Source Sans Pro", -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-.cw-font-amaticsc {
-  font-family: "Amatic SC", cursive, sans-serif;
-}
-
-.cw-font-comicsans {
-  font-family: "Comic Sans MS", "Comic Neue", cursive, sans-serif;
-}
-
-.cw-font-roboto {
-  font-family: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-
-.cw-font-buildersans,
-.cw-font-buildersansbold {
-  font-family: "Builder Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-
-/* Weight variants encoded in the Roblox font enum name */
-.cw-font-gothambold,
-.cw-font-sourcesansbold,
-.cw-font-buildersansbold {
-  font-weight: 700;
-}
-
-.cw-font-gothamblack {
-  font-weight: 900;
-}
 
 .cw-text-element {
   display: flex;
-  box-sizing: border-box;
-  text-decoration: none;
+  font-size: 14px;
 }
 
-/* Text Wrapping and Truncation */
-.cw-text-wrap {
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow-wrap: break-word;
+/* Roblox's text size is the line height; glyphs are smaller (TEXT_EM in src/text.js). */
+.cw-text {
+  flex: none;
+  min-width: 0;
+  font-size: 0.82em;
+  line-height: 1.22;
+  white-space: pre;
 }
 
-.cw-text-nowrap {
-  white-space: nowrap;
-}
-
-.cw-text-truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Alignments inside text container */
 .cw-text-align-x-left   { justify-content: flex-start; text-align: left; }
 .cw-text-align-x-center { justify-content: center;     text-align: center; }
 .cw-text-align-x-right  { justify-content: flex-end;   text-align: right; }
@@ -205,99 +102,176 @@
 .cw-text-align-y-center { align-items: center; }
 .cw-text-align-y-bottom { align-items: flex-end; }
 
-/* Text scaled container */
-.cw-text-scaled {
+.cw-text-wrap {
+  flex: 0 1 auto;
   width: 100%;
-  height: 100%;
-  display: flex;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-/* Interactive button controls */
-.cw-interactive {
-  cursor: pointer;
-  transition: filter 0.12s ease-in-out;
+/* Scaled text is sized so that whole words fit */
+[data-text-scaled] > .cw-text-wrap {
+  overflow-wrap: normal;
 }
 
-.cw-interactive:hover {
-  filter: brightness(1.1);
+.cw-text-split {
+  word-break: break-all;
 }
 
-.cw-interactive:active {
-  filter: brightness(0.92);
+.cw-text-truncate {
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* TextBox inputs */
-.cw-text-box-input {
+.cw-text-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
   width: 100%;
-  height: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Text of an element whose children are laid out by a list or grid */
+.cw-text-float {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.cw-text-align-y-top > .cw-text-float {
+  top: 0;
+  transform: none;
+}
+
+.cw-text-align-y-bottom > .cw-text-float {
+  top: auto;
+  bottom: 0;
+  transform: none;
+}
+
+.cw-text-gradient {
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.cw-text-input {
+  flex: 1 1 auto;
+  width: 100%;
+  margin: 0;
+  padding: 0;
   border: none;
   outline: none;
   background: transparent;
   color: inherit;
   font-family: inherit;
-  font-size: inherit;
   font-weight: inherit;
-  padding: 0 8px;
-  box-sizing: border-box;
+  font-style: inherit;
+  text-align: inherit;
+  letter-spacing: inherit;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
-.cw-text-box-input::placeholder {
-  color: #71717a;
+textarea.cw-text-input {
+  align-self: stretch;
+  height: 100%;
+  resize: none;
+  white-space: pre-wrap;
+}
+
+.cw-text-input::placeholder {
+  color: var(--cw-placeholder, #b2b2b2);
+  opacity: 1;
 }
 
 /* ============================================================
- * 5. IMAGES & SVG BADGES
+ * 4. BUTTONS
  * ============================================================ */
 
-.cw-image-element {
-  display: block;
-  overflow: hidden;
-}
-
-.cw-image-img {
-  width: 100%;
-  height: 100%;
-  display: block;
+/* auto_color: the background darkens on hover and more on press. --cw-press follows the
+   background transparency, so an invisible button stays invisible. */
+.cw-auto-color::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #000000;
+  opacity: 0;
   pointer-events: none;
 }
 
-.cw-scale-fit     { object-fit: contain; }
-.cw-scale-crop    { object-fit: cover; }
-.cw-scale-stretch { object-fit: fill; }
-.cw-scale-none    { object-fit: none; }
+.cw-auto-color:hover::before {
+  opacity: calc(var(--cw-press, 0.3) * 0.5);
+  border-radius: inherit; /* only here: with `inherit`, moving the button restyles its children */
+}
 
-/* Asset placeholder badge */
-.cw-asset-badge {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background-color: rgba(39, 39, 42, 0.6);
-  border: 1px dashed rgba(113, 113, 122, 0.4);
-  color: #a1a1aa;
-  font-size: 10px;
-  font-family: monospace;
-  padding: 4px;
-  text-align: center;
+.cw-auto-color:active::before {
+  opacity: var(--cw-press, 0.3);
+}
+
+.cw-imagebutton.cw-auto-color:hover > .cw-image {
+  filter: brightness(0.85);
+}
+
+.cw-imagebutton.cw-auto-color:active > .cw-image {
+  filter: brightness(0.7);
 }
 
 /* ============================================================
- * 6. STYLING MODIFIERS
+ * 5. IMAGES
  * ============================================================ */
 
-/* UICorner: applied via style="border-radius: ..." */
-.cw-rounded {
+.cw-image {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
+  pointer-events: none;
 }
 
-/* UIStroke: Border mode uses inner box-shadow so geometry is preserved */
-.cw-stroke-border {
+.cw-image > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Placeholder for Roblox images, which a browser can't load. It fills the element's box but
+   stays see-through, because the real picture often is; on large images the label moves
+   into the corner so that it doesn't cover the page. */
+.cw-image-badge {
+  --cw-image-alpha: 1;
+  /* No border and no opacity on the box itself: both make large, animated images slow to paint */
+  background: rgba(45, 45, 50, calc(0.5 * var(--cw-image-alpha)));
+}
+
+.cw-image-badge > svg {
+  opacity: calc(0.75 * var(--cw-image-alpha));
+}
+
+.cw-image-large > svg {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 110px;
+  height: 110px;
+  opacity: calc(0.55 * var(--cw-image-alpha));
+}
+
+/* ============================================================
+ * 6. STROKES
+ * ============================================================ */
+
+/* UIStroke with a UIGradient: a ring cut out of a gradient box */
+.cw-stroke-ring {
+  position: absolute;
+  pointer-events: none;
   box-sizing: border-box;
-}
-
-/* UIStroke: Contextual mode on text uses webkit-text-stroke */
-.cw-stroke-text {
-  -webkit-text-stroke: 1px currentColor;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }

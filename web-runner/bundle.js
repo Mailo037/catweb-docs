@@ -32,6 +32,204 @@
   }
 
   const modules = {
+  './dom.js': function(module, exports, require) {
+/**
+ * Small DOM helpers shared by the renderer, runtime, inspector and script workspace.
+ */
+
+/**
+ * Escapes a value for use inside a quoted attribute selector. CatWeb globalids may
+ * hold any printable ASCII character, including quotes and backslashes ('"i', '}L').
+ *
+ * @param {string} s
+ * @returns {string}
+ */
+function cssEscape(s) {
+  if (typeof CSS !== 'undefined' && CSS.escape) return CSS.escape(s);
+  return String(s).replace(/["\\]/g, '\\$&');
+}
+
+/**
+ * Gets the active DOM document instance (supporting browser global, context, or fallback).
+ *
+ * @param {object} [context]
+ * @returns {Document}
+ */
+function getActiveDocument(context = {}) {
+  if (context?.document) return context.document;
+  if (typeof document !== 'undefined') return document;
+  if (typeof globalThis !== 'undefined' && globalThis.document) return globalThis.document;
+
+  // Standalone lightweight Mock Document for bare Node environments without harness
+  return createFallbackMockDocument();
+}
+
+/**
+ * Minimal fallback mock document for standalone Node execution.
+ */
+function createFallbackMockDocument() {
+  class MinimalMockElement {
+    constructor(tagName) {
+      this.tagName = (tagName || 'DIV').toUpperCase();
+      this.children = [];
+      this.parentNode = null;
+      this.attributes = {};
+      this.dataset = {};
+      this.listeners = {};
+      // Mirrors CSSStyleDeclaration: unset properties read as '' and the
+      // setProperty/getPropertyValue/removeProperty helpers exist.
+      this.style = new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'setProperty') return (key, value) => { target[key] = String(value); };
+          if (prop === 'getPropertyValue') return (key) => target[key] ?? '';
+          if (prop === 'removeProperty') return (key) => { delete target[key]; };
+          if (typeof prop !== 'string') return target[prop];
+          return target[prop] ?? '';
+        }
+      });
+      this.classList = {
+        _classes: new Set(),
+        add(...cls) { cls.forEach(c => this._classes.add(c)); },
+        remove(...cls) { cls.forEach(c => this._classes.delete(c)); },
+        contains(c) { return this._classes.has(c); },
+        get value() { return Array.from(this._classes).join(' '); },
+        set value(v) { this._classes = new Set((v || '').split(/\s+/).filter(Boolean)); }
+      };
+      this._textContent = '';
+      this._value = '';
+      this._innerHTML = '';
+    }
+
+    get className() { return this.classList.value; }
+    set className(val) { this.classList.value = val; }
+
+    get textContent() {
+      if (this.children.length === 0) return this._textContent;
+      return this.children.map(c => c.textContent).join('');
+    }
+    set textContent(val) {
+      this._textContent = String(val);
+      this.children = [];
+    }
+
+    get innerHTML() { return this._innerHTML; }
+    set innerHTML(val) { this._innerHTML = String(val); }
+
+    get value() { return this._value; }
+    set value(v) { this._value = String(v); }
+
+    setAttribute(name, val) {
+      this.attributes[name] = String(val);
+      if (name.startsWith('data-')) {
+        const key = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+        this.dataset[key] = String(val);
+      }
+      if (name === 'class') this.className = val;
+    }
+
+    getAttribute(name) {
+      if (name in this.attributes) return this.attributes[name];
+      if (name === 'class') return this.className;
+      return null;
+    }
+
+    hasAttribute(name) {
+      return name in this.attributes || (name === 'class' && Boolean(this.className));
+    }
+
+    removeAttribute(name) {
+      delete this.attributes[name];
+      if (name.startsWith('data-')) {
+        const key = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+        delete this.dataset[key];
+      }
+    }
+
+    appendChild(child) {
+      if (!child) return child;
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      this.children.push(child);
+      return child;
+    }
+
+    removeChild(child) {
+      const idx = this.children.indexOf(child);
+      if (idx !== -1) {
+        this.children.splice(idx, 1);
+        child.parentNode = null;
+      }
+      return child;
+    }
+
+    addEventListener(type, fn) {
+      if (!this.listeners[type]) this.listeners[type] = [];
+      this.listeners[type].push(fn);
+    }
+
+    removeEventListener(type, fn) {
+      if (!this.listeners[type]) return;
+      this.listeners[type] = this.listeners[type].filter(l => l !== fn);
+    }
+
+    dispatchEvent(event) {
+      const type = typeof event === 'string' ? event : event.type;
+      const fns = this.listeners[type] || [];
+      for (const fn of fns) fn(event);
+      return true;
+    }
+
+    click() {
+      this.dispatchEvent({ type: 'click', target: this });
+    }
+
+    querySelector(selector) {
+      const matches = this.querySelectorAll(selector);
+      return matches.length > 0 ? matches[0] : null;
+    }
+
+    querySelectorAll(selector) {
+      const results = [];
+      const match = (el) => {
+        if (!el || typeof el.getAttribute !== 'function') return false;
+        if (selector.startsWith('[data-globalid="') && selector.endsWith('"]')) {
+          const gid = selector.slice(17, -2);
+          return el.getAttribute('data-globalid') === gid;
+        }
+        if (selector.startsWith('[data-alias="') && selector.endsWith('"]')) {
+          const alias = selector.slice(13, -2);
+          return el.getAttribute('data-alias') === alias;
+        }
+        if (selector.startsWith('.')) {
+          return el.classList.contains(selector.slice(1));
+        }
+        return false;
+      };
+
+      const traverse = (node) => {
+        for (const child of node.children) {
+          if (match(child)) results.push(child);
+          traverse(child);
+        }
+      };
+      traverse(this);
+      return results;
+    }
+  }
+
+  return {
+    createElement(tag) {
+      return new MinimalMockElement(tag);
+    }
+  };
+}
+
+/* Module Exports */
+exports.cssEscape = cssEscape;
+exports.getActiveDocument = getActiveDocument;
+
+  },
+
   './parser.js': function(module, exports, require) {
 /**
  * CatWeb JSON Parser & Normalizer Engine
@@ -352,7 +550,7 @@ function normalizeCatWeb(inputData, options = {}) {
 
       // 2. Normalize values on elements
       // Skip deep structures like children, content, actions, text (they have dedicated handlers)
-      if (key === 'children' || key === 'content' || key === 'actions') {
+      if (key === 'webcontent' || key === 'children' || key === 'content' || key === 'actions') {
         output[key] = normalizeNode(val, propPath);
         continue;
       }
@@ -1413,6 +1611,21 @@ const { UDIM2_REGEX, UDIM_REGEX } = require('./validator.js');
 
 const VECTOR2_REGEX = exports.VECTOR2_REGEX = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/;
 
+const NUMBER = String.raw`\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?\s*`;
+/** Loose UDim2: braces are optional, as in the "0.5,0,0.5,-20" scripts produce. */
+const UDIM2_LOOSE = new RegExp(`^\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*,\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*$`, 'i');
+const UDIM_LOOSE = new RegExp(`^\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*$`, 'i');
+
+/** Can this value be read as a UDim2? */
+function isUDim2(input) {
+  return typeof input === 'string' && UDIM2_LOOSE.test(input);
+}
+
+/** Can this value be read as a UDim? */
+function isUDim(input) {
+  return typeof input === 'string' && UDIM_LOOSE.test(input);
+}
+
 /**
  * Parses a UDim2 string: "{scaleX, offsetX},{scaleY, offsetY}"
  *
@@ -1433,7 +1646,7 @@ function parseUDim2(input) {
     return { scaleX: 0, offsetX: 0, scaleY: 0, offsetY: 0 };
   }
 
-  const match = input.match(UDIM2_REGEX);
+  const match = input.match(UDIM2_REGEX) || input.match(UDIM2_LOOSE);
   if (!match) {
     return { scaleX: 0, offsetX: 0, scaleY: 0, offsetY: 0 };
   }
@@ -1464,7 +1677,7 @@ function parseUDim(input) {
     return { scale: 0, offset: 0 };
   }
 
-  const match = input.match(UDIM_REGEX);
+  const match = input.match(UDIM_REGEX) || input.match(UDIM_LOOSE);
   if (!match) {
     return { scale: 0, offset: 0 };
   }
@@ -1618,7 +1831,7 @@ function resolveElementSizeCss(sizeStr, widthStr, heightStr) {
 
 /**
  * Computes CSS transform and transform-origin for Roblox AnchorPoint and rotation.
- * In Roblox, rotation rotates strictly around the element's AnchorPoint.
+ * Roblox rotates around the centre of the element; the AnchorPoint only moves it.
  *
  * @param {string|object} [anchorInput="0,0"] - Vector2 anchor "x,y"
  * @param {number|string} [rotationInput=0] - Rotation angle in degrees
@@ -1628,7 +1841,7 @@ function anchorToCss(anchorInput, rotationInput = 0) {
   const { x: ax, y: ay } = parseVector2(anchorInput || '0,0');
   const rot = parseFloat(rotationInput) || 0;
 
-  const transformOrigin = `${ax * 100}% ${ay * 100}%`;
+  const transformOrigin = '50% 50%';
 
   // Translate origin by -anchor * 100%
   let transform = '';
@@ -1726,6 +1939,8 @@ function formatUDimCss(scale, offset) {
 
 
 /* Module Exports */
+exports.isUDim2 = isUDim2;
+exports.isUDim = isUDim;
 exports.parseUDim2 = parseUDim2;
 exports.parseUDim = parseUDim;
 exports.parseVector2 = parseVector2;
@@ -1740,6 +1955,1145 @@ exports.VECTOR2_REGEX = VECTOR2_REGEX;
 
   },
 
+  './text.js': function(module, exports, require) {
+/**
+ * CatWeb Text Engine
+ *
+ * Everything needed to draw Roblox text in a browser:
+ *   - Font names ("BuilderSansExtraBold", "GothamBlack", asset IDs) → local CSS stacks + weight.
+ *   - Rich text markup → safe HTML.
+ *   - TextScaled: the largest text size (max 100) that fits the box with word wrapping.
+ *
+ * Roblox's text size is the height of one line, not the em size, so glyphs are drawn at
+ * TEXT_EM × size inside a line of exactly `size` pixels.
+ *
+ * Zero external dependencies, zero network requests.
+ */
+
+/** Glyph em size relative to Roblox TextSize (which is the line height). */
+const TEXT_EM = exports.TEXT_EM = 0.82;
+
+/** TextScaled never exceeds this size unless a UITextSizeConstraint says less. */
+const MAX_SCALED_TEXT_SIZE = exports.MAX_SCALED_TEXT_SIZE = 100;
+
+/** TextSize used when an element has no font_size. */
+const DEFAULT_TEXT_SIZE = exports.DEFAULT_TEXT_SIZE = 14;
+
+/** Roblox's default TextColor3, used when an export leaves font_color out. */
+const DEFAULT_TEXT_COLOR = exports.DEFAULT_TEXT_COLOR = '#1b2a35';
+
+const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const SERIF = 'Georgia, "Times New Roman", serif';
+const MONO = 'ui-monospace, "Cascadia Mono", Consolas, "Roboto Mono", Menlo, "DejaVu Sans Mono", monospace';
+const HAND = '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive';
+const ROUND = '"Varela Round", "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif';
+
+/** Font family (lowercase, weight suffix removed) → CSS stack. Only locally installed fonts. */
+const FONT_STACKS = {
+  sourcesans: `"Source Sans 3", "Source Sans Pro", ${SANS}`,
+  buildersans: `"Builder Sans", Inter, ${SANS}`,
+  builderextended: `"Builder Extended", Inter, ${SANS}`,
+  buildermono: `"Builder Mono", ${MONO}`,
+  gotham: `Montserrat, Gotham, Inter, ${SANS}`,
+  montserrat: `Montserrat, Gotham, Inter, ${SANS}`,
+  arial: 'Arial, "Liberation Sans", Helvetica, sans-serif',
+  arimo: 'Arimo, Arial, "Liberation Sans", Helvetica, sans-serif',
+  legacy: 'Arial, "Liberation Sans", Helvetica, sans-serif',
+  legacyarial: 'Arial, "Liberation Sans", Helvetica, sans-serif',
+  roboto: `Roboto, ${SANS}`,
+  robotocondensed: '"Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif',
+  robotomono: `"Roboto Mono", ${MONO}`,
+  robotoslab: `"Roboto Slab", Rockwell, ${SERIF}`,
+  titilliumweb: `"Titillium Web", ${SANS}`,
+  ubuntu: `Ubuntu, ${SANS}`,
+  oswald: 'Oswald, "Arial Narrow", Impact, sans-serif',
+  nunito: `Nunito, ${ROUND}`,
+  josefinsans: `"Josefin Sans", "Century Gothic", ${SANS}`,
+  jura: `Jura, "Century Gothic", ${SANS}`,
+  michroma: `Michroma, "Eurostile Extended", ${SANS}`,
+  highway: `"Highway Gothic", "Arial Narrow", ${SANS}`,
+  scifi: `Zekton, Michroma, "Century Gothic", ${SANS}`,
+  cartoon: '"Comic Neue", "Comic Sans MS", cursive, sans-serif',
+  comicneueangular: '"Comic Neue Angular", "Comic Neue", "Comic Sans MS", cursive, sans-serif',
+  comicsans: '"Comic Sans MS", "Comic Neue", cursive, sans-serif',
+  fredokaone: `"Fredoka One", Fredoka, ${ROUND}`,
+  luckiestguy: '"Luckiest Guy", Impact, "Arial Black", sans-serif',
+  bangers: 'Bangers, Impact, "Arial Black", sans-serif',
+  creepster: 'Creepster, Chiller, Impact, fantasy',
+  denkone: `"Denk One", ${SANS}`,
+  arcade: `"Press Start 2P", ${MONO}`,
+  code: `Inconsolata, ${MONO}`,
+  specialelite: '"Special Elite", "Courier New", monospace',
+  permanentmarker: `"Permanent Marker", "Marker Felt", ${HAND}`,
+  patrickhand: `"Patrick Hand", ${HAND}`,
+  indieflower: `"Indie Flower", ${HAND}`,
+  amaticsc: `"Amatic SC", ${HAND}`,
+  kalam: `Kalam, ${HAND}`,
+  antique: 'Romanesco, "Book Antiqua", Palatino, serif',
+  bodoni: `"Libre Baskerville", "Bodoni MT", ${SERIF}`,
+  garamond: `"EB Garamond", Garamond, ${SERIF}`,
+  merriweather: `Merriweather, ${SERIF}`,
+  fantasy: `"Balthazar", Papyrus, ${SERIF}`,
+  grenzegotisch: `"Grenze Gotisch", "Old English Text MT", ${SERIF}`,
+  sarpanch: `Sarpanch, "Eurostile Extended", ${SANS}`,
+  // Marketplace families, which exports store as an asset ID
+  16658221428: `"Builder Sans", Inter, ${SANS}`,
+  16658237174: `"Builder Extended", Inter, ${SANS}`,
+  16658246179: `"Builder Mono", ${MONO}`,
+  12187365364: `Inter, ${SANS}`,
+  12187370747: `"Noto Sans", ${SANS}`,
+  11598121416: `"Open Sans", ${SANS}`,
+  11598289817: `Lato, ${SANS}`,
+  11702779409: `Poppins, ${SANS}`,
+  11702779517: `Montserrat, ${SANS}`,
+  11702779240: `Raleway, ${SANS}`,
+  16658254058: 'Arimo, Arial, "Liberation Sans", Helvetica, sans-serif',
+  12187365977: `Rubik, ${SANS}`,
+  12187373327: `"Work Sans", ${SANS}`,
+  12187372629: `Mulish, ${SANS}`,
+  12187363368: `"Nunito Sans", ${SANS}`,
+  12187371324: `Quicksand, ${ROUND}`,
+  12187368625: `"Roboto Slab", Rockwell, ${SERIF}`,
+  12187374765: `"Playfair Display", ${SERIF}`,
+  12187365769: `"Libre Baskerville", ${SERIF}`,
+  12187362578: `"Sono Monospace", ${MONO}`,
+  12187374537: `Sono, ${MONO}`,
+  12187371840: `Silkscreen, ${MONO}`,
+  12187375716: `"Finger Paint", ${HAND}`,
+  12187367362: `Pacifico, ${HAND}`,
+  8764312106: `"Dancing Script", ${HAND}`,
+  8836875837: `Lobster, ${HAND}`
+};
+
+/** Weight suffixes in Roblox font names, longest first. */
+const WEIGHT_SUFFIXES = [
+  ['extrabold', 800], ['extralight', 200], ['semibold', 600], ['medium', 500],
+  ['regular', 400], ['black', 900], ['heavy', 900], ['light', 300], ['bold', 700], ['thin', 100]
+];
+
+const WEIGHTS = Object.fromEntries(WEIGHT_SUFFIXES);
+
+/**
+ * Splits a Roblox font name (or asset ID) into a CSS family, weight and style.
+ *
+ * @param {string} [name]
+ * @returns {{ family: string, weight: number|null, italic: boolean }}
+ */
+function resolveFont(name) {
+  let key = String(name || 'SourceSans').toLowerCase().replace(/^rbxasset(id)?:\/\/(fonts\/families\/)?/, '')
+    .replace(/\.json$/, '').replace(/[^a-z0-9]/g, '');
+  let italic = false;
+  let weight = null;
+  if (!FONT_STACKS[key] && key.endsWith('italic')) {
+    italic = true;
+    key = key.slice(0, -6);
+  }
+  if (!FONT_STACKS[key]) {
+    for (const [suffix, value] of WEIGHT_SUFFIXES) {
+      if (key.endsWith(suffix) && key.length > suffix.length) {
+        weight = value;
+        key = key.slice(0, -suffix.length);
+        break;
+      }
+    }
+  }
+  return { family: FONT_STACKS[key] || SANS, weight, italic };
+}
+
+/**
+ * CSS font-weight for a CatWeb font_weight. Names CSS already knows ("Bold") pass through;
+ * the others ("ExtraBold", "Heavy", …) become numbers, which is the only form CSS accepts.
+ * A weight that is part of the font name applies when font_weight is absent or "Regular".
+ *
+ * @param {string} [fontWeight]
+ * @param {number|null} [nameWeight]
+ * @returns {string}
+ */
+function fontWeightToCss(fontWeight, nameWeight = null) {
+  const raw = String(fontWeight ?? '').trim();
+  const known = raw.toLowerCase();
+  if (raw === '' || (known === 'regular' && nameWeight)) return nameWeight ? String(nameWeight) : '';
+  if (known === 'bold') return raw;
+  if (WEIGHTS[known]) return String(WEIGHTS[known]);
+  return /^[1-9]\d{2}$/.test(raw) ? raw : '';
+}
+
+/* ============================================================
+ * RICH TEXT
+ * ============================================================ */
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+const ENTITIES = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+
+function decodeEntities(s) {
+  return s.replace(/&(lt|gt|quot|apos|amp);/gi, (_, name) => ENTITIES[name.toLowerCase()]);
+}
+
+/** Only plain colours reach a style attribute: #hex, rgb(…) or a colour name. */
+function safeColor(value) {
+  const v = decodeEntities(String(value || '')).trim();
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)) return v;
+  if (/^[0-9a-f]{6}$/i.test(v)) return `#${v}`;
+  if (/^rgba?\(\s*[\d.]+%?(\s*,\s*[\d.]+%?){2,3}\s*\)$/i.test(v)) return v;
+  if (/^[a-z]{3,20}$/i.test(v)) return v;
+  return null;
+}
+
+function parseAttributes(src) {
+  const attrs = {};
+  const re = /([a-z]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+  let m;
+  while ((m = re.exec(src)) !== null) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4];
+  return attrs;
+}
+
+function fontStyle(attrs) {
+  const css = [];
+  const color = safeColor(attrs.color);
+  if (color) css.push(`color:${color}`);
+  const size = parseFloat(attrs.size);
+  if (size > 0) css.push(`font-size:${round(size * TEXT_EM)}px`, `line-height:${round(1 / TEXT_EM)}`);
+  const face = attrs.face || (attrs.family ? attrs.family.replace(/^.*\//, '') : '');
+  if (face) {
+    const font = resolveFont(face);
+    css.push(`font-family:${font.family.replace(/"/g, "'")}`);
+    if (font.weight) css.push(`font-weight:${font.weight}`);
+  }
+  const weight = fontWeightToCss(attrs.weight);
+  if (weight) css.push(`font-weight:${weight.toLowerCase()}`);
+  const transparency = parseFloat(attrs.transparency);
+  if (transparency > 0) css.push(`opacity:${round(1 - Math.min(1, transparency))}`);
+  return css.join(';');
+}
+
+function round(n) {
+  return Number(n.toFixed(3));
+}
+
+const RICH_TAGS = {
+  b: () => ['<b>', '</b>'],
+  i: () => ['<i>', '</i>'],
+  u: () => ['<u>', '</u>'],
+  s: () => ['<s>', '</s>'],
+  uc: () => ['<span style="text-transform:uppercase">', '</span>'],
+  uppercase: () => ['<span style="text-transform:uppercase">', '</span>'],
+  sc: () => ['<span style="font-variant:small-caps">', '</span>'],
+  smallcaps: () => ['<span style="font-variant:small-caps">', '</span>'],
+  font: (attrs) => {
+    const css = fontStyle(attrs);
+    return [css ? `<span style="${css}">` : '<span>', '</span>'];
+  },
+  stroke: (attrs) => {
+    const color = safeColor(attrs.color) || '#000000';
+    const width = Math.max(0, parseFloat(attrs.thickness) || 1) * 2;
+    return [`<span style="-webkit-text-stroke:${width}px ${color};paint-order:stroke fill">`, '</span>'];
+  },
+  mark: (attrs) => {
+    const color = safeColor(attrs.color) || '#ffff00';
+    return [`<span style="background:${color}">`, '</span>'];
+  }
+};
+
+/**
+ * Turns Roblox rich text into safe HTML. Everything that isn't a known tag is escaped,
+ * unclosed tags are closed, and stray closing tags are dropped.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function renderRichText(text) {
+  if (!text) return '';
+  const src = String(text).replace(/<!--[\s\S]*?-->/g, '');
+  const open = [];
+  let out = '';
+  let last = 0;
+  const re = /<(\/?)([a-z]+)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))*)\s*(\/?)>/gi;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const name = m[2].toLowerCase();
+    if (name !== 'br' && !Object.prototype.hasOwnProperty.call(RICH_TAGS, name)) continue;
+    out += escapeHtml(decodeEntities(src.slice(last, m.index)));
+    last = re.lastIndex;
+    if (name === 'br') {
+      out += '<br>';
+    } else if (m[1]) {
+      const at = open.map((t) => t.name).lastIndexOf(name);
+      if (at !== -1) for (const t of open.splice(at).reverse()) out += t.close;
+    } else {
+      const [start, close] = RICH_TAGS[name](parseAttributes(m[3]));
+      out += start;
+      if (m[4]) out += close;
+      else open.push({ name, close });
+    }
+  }
+  out += escapeHtml(decodeEntities(src.slice(last)));
+  for (const t of open.reverse()) out += t.close;
+  return out;
+}
+
+/** The characters a rich text string shows, for measuring. */
+function stripRichText(text) {
+  return decodeEntities(String(text ?? '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?(b|i|u|s|uc|uppercase|sc|smallcaps|font|stroke|mark)(\s[^>]*)?>/gi, ''));
+}
+
+/* ============================================================
+ * TEXT SCALED
+ * ============================================================ */
+
+let measureContext;
+const widthCache = new Map();
+
+function getMeasureContext() {
+  if (measureContext !== undefined) return measureContext;
+  measureContext = null;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    try {
+      measureContext = document.createElement('canvas').getContext?.('2d') || null;
+    } catch { /* no canvas in this environment */ }
+  }
+  return measureContext;
+}
+
+/**
+ * Width of `text` in em units for a CSS font ("italic 700 {size} Arial"; {size} is filled in).
+ * Falls back to an average glyph width where there is no canvas (Node).
+ */
+function measureEm(text, font) {
+  if (!text) return 0;
+  const cacheKey = `${font}\u0000${text}`;
+  const cached = widthCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const ctx = getMeasureContext();
+  let em;
+  if (ctx && typeof ctx.measureText === 'function') {
+    ctx.font = font.replace('{size}', '100px');
+    em = ctx.measureText(text).width / 100;
+  } else {
+    em = [...text].length * 0.55;
+  }
+  if (widthCache.size > 20000) widthCache.clear();
+  widthCache.set(cacheKey, em);
+  return em;
+}
+
+/**
+ * Largest whole text size (line height in px) at which `text` fits width × height,
+ * wrapping between words like Roblox's TextScaled.
+ *
+ * @param {string} text - Plain text (use stripRichText first)
+ * @param {number} width
+ * @param {number} height
+ * @param {{ font?: string, minSize?: number, maxSize?: number, lineHeight?: number }} [options]
+ * @returns {number}
+ */
+function fitTextSize(text, width, height, options = {}) {
+  const min = Math.max(1, Math.floor(options.minSize ?? 1));
+  const max = Math.max(min, Math.floor(options.maxSize ?? MAX_SCALED_TEXT_SIZE));
+  if (!(width > 0) || !(height > 0)) return min;
+
+  const font = options.font || `{size} ${SANS}`;
+  const lineHeight = options.lineHeight > 0 ? options.lineHeight : 1;
+  const space = measureEm(' ', font);
+  const paragraphs = String(text || ' ').split('\n').map((line) =>
+    line.split(/[ \t]+/).filter(Boolean).map((word) => measureEm(word, font)));
+  const widest = Math.max(0, ...paragraphs.flat());
+
+  const fits = (size) => {
+    const em = size * TEXT_EM;
+    if (widest * em > width + 0.5) return false;
+    let lines = 0;
+    for (const words of paragraphs) {
+      lines++;
+      let x = 0;
+      for (const w of words) {
+        const next = x === 0 ? w : x + space + w;
+        if (x > 0 && next * em > width + 0.5) {
+          lines++;
+          x = w;
+        } else {
+          x = next;
+        }
+      }
+      if (lines * size * lineHeight > height + 0.5) return false;
+    }
+    return true;
+  };
+
+  let low = min;
+  let high = Math.max(min, Math.min(max, Math.floor(height / lineHeight)));
+  let best = min;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (fits(mid)) {
+      best = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return best;
+}
+
+/* Module Exports */
+exports.resolveFont = resolveFont;
+exports.fontWeightToCss = fontWeightToCss;
+exports.renderRichText = renderRichText;
+exports.stripRichText = stripRichText;
+exports.fitTextSize = fitTextSize;
+exports.TEXT_EM = TEXT_EM;
+exports.MAX_SCALED_TEXT_SIZE = MAX_SCALED_TEXT_SIZE;
+exports.DEFAULT_TEXT_SIZE = DEFAULT_TEXT_SIZE;
+exports.DEFAULT_TEXT_COLOR = DEFAULT_TEXT_COLOR;
+
+  },
+
+  './script_values.js': function(module, exports, require) {
+/**
+ * CatWeb Script Values
+ *
+ * Pure helpers of the scripting engine: templates, comparisons, tables, Luau `math`,
+ * colours, dates and Roblox key names. Nothing in here touches the DOM.
+ *
+ * Zero external dependencies.
+ */
+
+/** Parameter objects of a block's `text`, in order. */
+function params(block) {
+  return Array.isArray(block?.text) ? block.text.filter((t) => t && typeof t === 'object') : [];
+}
+
+function stripBraces(s) {
+  return s.startsWith('{') && s.endsWith('}') ? s.slice(1, -1) : s;
+}
+
+/**
+ * Turns numeric text into a number, but only when the number prints the same again:
+ * "007", "1.50" and very long IDs stay text, so they show up as they were written.
+ */
+function toNumberIfNumeric(str) {
+  if (typeof str !== 'string' || str === '') return str;
+  const n = Number(str);
+  return Number.isFinite(n) && String(n) === str ? n : str;
+}
+
+/** Number behind a value, or 0 when it isn't numeric. */
+function toNumber(value) {
+  if (typeof value === 'number') return Number.isNaN(value) ? 0 : value;
+  if (typeof value !== 'string' || value.trim() === '') return 0;
+  const n = Number(value);
+  return Number.isNaN(n) ? 0 : n;
+}
+
+/** Formats a value the way CatWeb prints it in text. */
+function formatValue(v) {
+  if (v === undefined || v === null) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number') {
+    if (Number.isNaN(v)) return 'nan';
+    if (!Number.isFinite(v)) return v > 0 ? 'inf' : '-inf';
+    return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(14)));
+  }
+  if (typeof v === 'object') {
+    try { return JSON.stringify(v); } catch { return String(v); }
+  }
+  return String(v);
+}
+
+/** AND / OR / NOR / XOR treat empty strings and zeroes as false. */
+function truthy(v) {
+  return !(v === undefined || v === null || v === false || v === 0 || v === '' || v === '0' || v === 'false');
+}
+
+/* ============================================================
+ * COMPARISONS
+ * ============================================================ */
+
+const isNumeric = (v) => (typeof v === 'number' ? !Number.isNaN(v) : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)));
+
+function compare(a, b, op) {
+  const numeric = isNumeric(a) && isNumeric(b);
+  if (op === 'eq') return numeric ? Number(a) === Number(b) : formatValue(a) === formatValue(b);
+  if (op === 'ne') return !compare(a, b, 'eq');
+  if (!numeric) return false; // CatWeb compares order numerically only
+  if (op === 'gt') return Number(a) > Number(b);
+  if (op === 'lt') return Number(a) < Number(b);
+  if (op === 'ge') return Number(a) >= Number(b);
+  if (op === 'le') return Number(a) <= Number(b);
+  return false;
+}
+
+/** Older exports write every comparison as id 18 with the operator in the text. */
+function legacyOperator(act) {
+  if (String(act.id) !== '18') return null;
+  const words = (act.text || []).filter((t) => typeof t === 'string').map((t) => t.trim().toLowerCase());
+  for (const w of words) {
+    if (w === 'is not equal to' || w === '!=' || w === '~=') return 'ne';
+    if (w === 'is greater than' || w === '>') return 'gt';
+    if (w === 'is lower than' || w === 'is less than' || w === '<') return 'lt';
+    if (w.startsWith('is greater') && w.includes('equal') || w === '>=') return 'ge';
+    if ((w.startsWith('is lower') || w.startsWith('is less')) && w.includes('equal') || w === '<=') return 'le';
+  }
+  return null;
+}
+
+/* ============================================================
+ * TEMPLATES
+ * ============================================================ */
+
+/**
+ * Splits a text with {variables} into parts: strings, and for every pair of braces a
+ * nested list of parts, so `{0,{arr.{i}}}` resolves from the inside out.
+ * @returns {Array<string|Array>}
+ */
+function parseTemplate(text) {
+  const root = [];
+  const stack = [root];
+  let buffer = '';
+  const flush = () => {
+    if (buffer) stack[stack.length - 1].push(buffer);
+    buffer = '';
+  };
+  for (const ch of text) {
+    if (ch === '{') {
+      flush();
+      const group = [];
+      stack[stack.length - 1].push(group);
+      stack.push(group);
+    } else if (ch === '}' && stack.length > 1) {
+      flush();
+      stack.pop();
+    } else {
+      buffer += ch;
+    }
+  }
+  flush();
+  // Braces that were never closed are plain text.
+  while (stack.length > 1) {
+    const open = stack.pop();
+    const parent = stack[stack.length - 1];
+    parent.pop();
+    parent.push('{', ...open);
+  }
+  return root;
+}
+
+const ESCAPES = { n: '\n', t: '\t', r: '\r', '\\': '\\', '"': '"', "'": "'" };
+
+/** Escape sequences CatWeb accepts in text: \n, \t, \x41, \u{2605}. */
+function unescapeText(text) {
+  if (!text.includes('\\')) return text;
+  return text.replace(/\\(?:u\{([0-9a-f]{1,6})\}|x([0-7][0-9a-f])|([ntr\\"']))/gi, (match, unicode, hex, simple) => {
+    if (simple) return ESCAPES[simple] ?? match;
+    const code = parseInt(unicode ?? hex, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : match;
+  });
+}
+
+/* ============================================================
+ * TABLES
+ * ============================================================ */
+
+/** Entry of a table or (1-based) array. */
+function getEntry(table, key) {
+  if (Array.isArray(table)) return table[Number(key) - 1];
+  if (table && typeof table === 'object' && Object.prototype.hasOwnProperty.call(table, key)) return table[key];
+  return undefined;
+}
+
+/** Sets an entry and returns the table, which index 1 on an empty table turns into an array. */
+function setEntry(table, key, value) {
+  if (Array.isArray(table)) {
+    const index = Number(key);
+    if (Number.isInteger(index) && index >= 1) table[index - 1] = value; // arrays can't hold keys
+    return table;
+  }
+  if (key === '1' && Object.keys(table).length === 0) return [value];
+  table[key] = value;
+  return table;
+}
+
+/** [key, value] pairs, in order; holes in an array are skipped. */
+function tableEntries(table) {
+  if (Array.isArray(table)) return table.map((v, i) => [i + 1, v]).filter(([, v]) => v !== undefined);
+  return table && typeof table === 'object' ? Object.entries(table) : [];
+}
+
+/* ============================================================
+ * MATH
+ * ============================================================ */
+
+const roundHalfAway = (x) => Math.sign(x) * Math.round(Math.abs(x));
+const randomInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+
+const MATH = {
+  abs: Math.abs, acos: Math.acos, asin: Math.asin, atan: Math.atan, atan2: Math.atan2,
+  ceil: Math.ceil, cos: Math.cos, cosh: Math.cosh, deg: (x) => x * 180 / Math.PI, exp: Math.exp,
+  floor: Math.floor, log: (x, b) => (b ? Math.log(x) / Math.log(b) : Math.log(x)), log10: Math.log10,
+  max: Math.max, min: Math.min, pow: Math.pow, rad: (x) => x * Math.PI / 180, sin: Math.sin,
+  sinh: Math.sinh, sqrt: Math.sqrt, tan: Math.tan, tanh: Math.tanh, sign: Math.sign,
+  round: roundHalfAway,
+  clamp: (x, lo, hi) => Math.min(Math.max(x, lo), hi),
+  fmod: (a, b) => a % b,
+  modf: Math.trunc,
+  ldexp: (m, e) => m * 2 ** e,
+  lerp: (a, b, t) => a + (b - a) * t,
+  map: (x, inMin, inMax, outMin, outMax) => outMin + (x - inMin) * (outMax - outMin) / (inMax - inMin),
+  random: (a, b) => (a === undefined ? Math.random() : (b === undefined ? randomInt(1, a) : randomInt(a, b))),
+  randomseed: () => 0
+};
+
+/** Is this a function of Luau's `math` library that the runner knows? */
+function hasMathFunction(name) {
+  return name === 'pi' || name === 'huge' || Object.prototype.hasOwnProperty.call(MATH, name);
+}
+
+function runMathFunction(name, args) {
+  if (name === 'pi') return Math.PI;
+  if (name === 'huge') return Infinity;
+  return hasMathFunction(name) ? MATH[name](...args) : NaN;
+}
+
+exports.roundHalfAway = roundHalfAway;
+exports.randomInt = randomInt;
+
+/* ============================================================
+ * COLOURS
+ * ============================================================ */
+
+/** "#0af", "00aaff" → [0, 170, 255]; null when it isn't a hex colour. */
+function hexToRgb(hex) {
+  let s = String(hex ?? '').trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(s)) s = [...s].map((c) => c + c).join('');
+  if (!/^[0-9a-f]{6}/i.test(s)) return null;
+  return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16));
+}
+
+/** Three numbers separated by commas, or null. */
+function parseTriple(text) {
+  const parts = String(text ?? '').split(',').map((x) => (x.trim() === '' ? NaN : Number(x)));
+  return parts.length === 3 && parts.every(Number.isFinite) ? parts : null;
+}
+
+function rgbToHex(rgb) {
+  return '#' + rgb.map((x) => Math.max(0, Math.min(255, Math.round(Number(x) || 0))).toString(16).padStart(2, '0')).join('');
+}
+
+/** RGB (0-255) → HSV (each 0-1, like Color3:ToHSV). */
+function rgbToHsv([r, g, b]) {
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = ((g - b) / d + 6) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+  }
+  return [h / 6, max === 0 ? 0 : d / max, max / 255];
+}
+
+/** HSV (each 0-1) → RGB (0-255). */
+function hsvToRgb([h, s, v]) {
+  const channel = (n) => {
+    const k = (n + (((h % 1) + 1) % 1) * 6) % 6;
+    return 255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)));
+  };
+  return [channel(5), channel(3), channel(1)];
+}
+
+/** Colour a script wrote as "#rrggbb", "rrggbb" or "r, g, b", as a CSS hex colour. */
+function toHexColor(text) {
+  const rgb = hexToRgb(text) || parseTriple(text);
+  return rgb ? rgbToHex(rgb) : null;
+}
+
+/* ============================================================
+ * DATES
+ * ============================================================ */
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const LONG_FORMATS = {
+  LTS: 'h:mm:ss A', LT: 'h:mm A', LLLL: 'dddd, MMMM D, YYYY h:mm A', LLL: 'MMMM D, YYYY h:mm A', LL: 'MMMM D, YYYY', L: 'MM/DD/YYYY',
+  llll: 'ddd, MMM D, YYYY h:mm A', lll: 'MMM D, YYYY h:mm A', ll: 'MMM D, YYYY', l: 'M/D/YYYY'
+};
+
+/**
+ * Formats a date with the tokens of Roblox's DateTime:FormatLocalTime (en-us).
+ * @param {Date} date
+ * @param {string} format
+ */
+function formatDate(date, format) {
+  const pad = (n, len = 2) => String(n).padStart(len, '0');
+  const h12 = date.getHours() % 12 || 12;
+  const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'));
+  const zone = (sep) => {
+    const minutes = -date.getTimezoneOffset();
+    const abs = Math.abs(minutes);
+    return `${minutes < 0 ? '-' : '+'}${pad(Math.floor(abs / 60))}${sep}${pad(abs % 60)}`;
+  };
+  const tokens = {
+    YYYY: () => pad(date.getFullYear(), 4), YY: () => pad(date.getFullYear() % 100),
+    MMMM: () => MONTHS[date.getMonth()], MMM: () => MONTHS[date.getMonth()].slice(0, 3), Mo: () => ordinal(date.getMonth() + 1),
+    MM: () => pad(date.getMonth() + 1), M: () => date.getMonth() + 1,
+    Do: () => ordinal(date.getDate()), DD: () => pad(date.getDate()), D: () => date.getDate(),
+    dddd: () => DAYS[date.getDay()], ddd: () => DAYS[date.getDay()].slice(0, 3), dd: () => DAYS[date.getDay()].slice(0, 2), d: () => date.getDay(),
+    HH: () => pad(date.getHours()), H: () => date.getHours(), hh: () => pad(h12), h: () => h12,
+    mm: () => pad(date.getMinutes()), m: () => date.getMinutes(), ss: () => pad(date.getSeconds()), s: () => date.getSeconds(),
+    SSS: () => pad(date.getMilliseconds(), 3), SS: () => pad(Math.floor(date.getMilliseconds() / 10)), S: () => Math.floor(date.getMilliseconds() / 100),
+    A: () => (date.getHours() < 12 ? 'AM' : 'PM'), a: () => (date.getHours() < 12 ? 'am' : 'pm'),
+    ZZ: () => zone(''), Z: () => zone(':'), X: () => Math.floor(date.getTime() / 1000), x: () => date.getTime()
+  };
+  const expanded = String(format).replace(/\[[^\]]*\]|LTS|LT|L{1,4}|l{1,4}/g, (m) => LONG_FORMATS[m] ?? m);
+  return expanded.replace(/\[([^\]]*)\]|YYYY|YY|MMMM|MMM|Mo|MM|M|Do|DD|D|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|SSS|SS|S|A|a|ZZ|Z|X|x/g,
+    (m, literal) => (literal !== undefined ? literal : String(tokens[m]())));
+}
+
+/* ============================================================
+ * KEYS
+ * ============================================================ */
+
+const DIGIT_NAMES = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+const SPECIAL_KEYS = {
+  ' ': 'Space', Enter: 'Return', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
+  Shift: 'LeftShift', Control: 'LeftControl', Alt: 'LeftAlt', Escape: 'Escape', Backspace: 'Backspace', Tab: 'Tab'
+};
+const PUNCTUATION_KEYS = {
+  ',': 'Comma', '.': 'Period', '/': 'Slash', '\\': 'BackSlash', ';': 'Semicolon', "'": 'Quote', '-': 'Minus', '=': 'Equals',
+  '[': 'LeftBracket', ']': 'RightBracket', '`': 'Backquote', '+': 'Plus', '*': 'Asterisk'
+};
+const RIGHT_KEYS = { ShiftRight: 'RightShift', ControlRight: 'RightControl', AltRight: 'RightAlt' };
+
+/** Roblox KeyCode name for a browser key event ("a" → "A", "1" → "One", " " → "Space"). */
+function robloxKeyName(e) {
+  const key = e?.key ?? '';
+  if (RIGHT_KEYS[e?.code]) return RIGHT_KEYS[e.code];
+  if (SPECIAL_KEYS[key]) return SPECIAL_KEYS[key];
+  if (/^[a-z]$/i.test(key)) return key.toUpperCase();
+  if (/^\d$/.test(key)) return DIGIT_NAMES[Number(key)];
+  return PUNCTUATION_KEYS[key] || key;
+}
+
+/** Every lowercase name a key event can be matched by. */
+function keyNames(e) {
+  const names = new Set([String(e?.key ?? '').toLowerCase(), robloxKeyName(e).toLowerCase()]);
+  if (e?.code) names.add(String(e.code).toLowerCase().replace(/^key/, ''));
+  names.delete('');
+  return names;
+}
+
+function keyMatches(wanted, e) {
+  if (wanted === undefined || wanted === null || wanted === '') return true;
+  return keyNames(e).has(String(wanted).trim().toLowerCase());
+}
+
+/* Module Exports */
+exports.params = params;
+exports.stripBraces = stripBraces;
+exports.toNumberIfNumeric = toNumberIfNumeric;
+exports.toNumber = toNumber;
+exports.formatValue = formatValue;
+exports.truthy = truthy;
+exports.compare = compare;
+exports.legacyOperator = legacyOperator;
+exports.parseTemplate = parseTemplate;
+exports.unescapeText = unescapeText;
+exports.getEntry = getEntry;
+exports.setEntry = setEntry;
+exports.tableEntries = tableEntries;
+exports.hasMathFunction = hasMathFunction;
+exports.runMathFunction = runMathFunction;
+exports.hexToRgb = hexToRgb;
+exports.parseTriple = parseTriple;
+exports.rgbToHex = rgbToHex;
+exports.rgbToHsv = rgbToHsv;
+exports.hsvToRgb = hsvToRgb;
+exports.toHexColor = toHexColor;
+exports.formatDate = formatDate;
+exports.robloxKeyName = robloxKeyName;
+exports.keyNames = keyNames;
+exports.keyMatches = keyMatches;
+
+  },
+
+  './properties.js': function(module, exports, require) {
+/**
+ * CatWeb Script Properties
+ *
+ * Maps the names scripts use in Get / Set / Tween property ("Background Color", "Outline
+ * Thickness", …; see game/CatDocs.md, "Properties Reference") to the JSON key they stand
+ * for on each kind of element, with the value type for tweens and the value a missing key
+ * reads as.
+ *
+ * Zero external dependencies.
+ */
+
+const TEXT = ['TextLabel', 'TextButton', 'TextBox'];
+const IMAGE = ['ImageLabel', 'ImageButton'];
+const VISUAL = ['Frame', 'ScrollingFrame', ...TEXT, ...IMAGE];
+const LAYOUTS = ['UIListLayout', 'UIGridLayout'];
+const ANY = null;
+
+/**
+ * [names, classes, JSON key, value type, default]
+ * A name can have several rows; the first one whose classes fit the element wins.
+ * Keys starting with "@" are computed from the drawn element by the runtime.
+ */
+const ROWS = [
+  ['Name, Alias', ANY, 'alias', 'string', ''],
+
+  // Geometry
+  ['Position', VISUAL, 'position', 'udim2', '{0, 0},{0, 0}'],
+  ['Size', VISUAL, 'size', 'udim2', '{0, 0},{0, 0}'],
+  ['Width', VISUAL, 'width', 'udim', '0, 0'],
+  ['Height', VISUAL, 'height', 'udim', '0, 0'],
+  ['Anchor Point, Anchor', VISUAL, 'anchor', 'vector2', '0, 0'],
+  ['Rotation', VISUAL, 'rotation', 'number', '0'],
+  ['Layer, Z Index', VISUAL, 'z_index', 'number', '1'],
+  ['Order, Layout Order', VISUAL, 'order', 'number', '0'],
+  ['Visible', VISUAL, 'visible', 'boolean', 'true'],
+  ['Clips Descendants', VISUAL, 'canvas', 'boolean', 'false'],
+  ['Absolute Position', VISUAL, '@absolutePosition'],
+  ['Absolute Size', VISUAL, '@absoluteSize'],
+  ['Absolute Rotation', VISUAL, '@absoluteRotation'],
+  ['Tooltip', VISUAL, 'tooltip', 'string', ''],
+  ['Mouse Icon', VISUAL, 'mouse_icon', 'string', ''],
+
+  // Paint
+  ['Background Color, Background Color3', VISUAL, 'background_color', 'color', '#ffffff'],
+  ['Background Color, Background Color3', ['Page'], 'background_color', 'color', '#ffffff'],
+  ['Background Transparency, Transparency', VISUAL, 'background_transparency', 'number', '0'],
+  ['Automatic Color', ['TextButton', 'ImageButton'], 'auto_color', 'boolean', 'true'],
+
+  // Text
+  ['Text', TEXT, 'text', 'string', ''],
+  ['Content Text', TEXT, '@contentText'],
+  ['Text Bounds', TEXT, '@textBounds'],
+  ['Text Color, Text Color3, Font Color', TEXT, 'font_color', 'color', '#1b2a35'],
+  ['Text Transparency, Font Transparency', TEXT, 'font_transparency', 'number', '0'],
+  ['Text Size, Font Size', TEXT, 'font_size', 'number', '14'],
+  ['Font', TEXT, 'font', 'string', 'SourceSans'],
+  ['Font Weight', TEXT, 'font_weight', 'string', 'Regular'],
+  ['Font Style', TEXT, 'font_style', 'string', 'Normal'],
+  ['Line Height', TEXT, 'line_height', 'number', '1'],
+  ['Max Visible Graphemes', TEXT, 'max_visible_graphemes', 'number', '-1'],
+  ['Rich', TEXT, 'rich', 'boolean', 'false'],
+  ['Wrap Text', TEXT, 'wrap', 'boolean', 'false'],
+  ['Truncate Text', TEXT, 'truncate', 'truncate', 'false'],
+  ['Horizontal Alignment', TEXT, 'align_x', 'string', 'Center'],
+  ['Vertical Alignment', TEXT, 'align_y', 'string', 'Center'],
+  ['Placeholder', ['TextBox'], 'placeholder', 'string', ''],
+  ['Placeholder Color', ['TextBox'], 'placeholder_color', 'color', '#b2b2b2'],
+  ['Editable', ['TextBox'], 'editable', 'boolean', 'true'],
+  ['Cursor Position', ['TextBox'], '@cursorPosition'],
+  ['Selection Start', ['TextBox'], '@selectionStart', 'number'],
+
+  // Images
+  ['Image ID, Image', IMAGE, 'image_id', 'image', ''],
+  ['Tint, Image Color', IMAGE, 'image_color', 'color', '#ffffff'],
+  ['Image Transparency', IMAGE, 'image_transparency', 'number', '0'],
+  ['Scale Type', IMAGE, 'scale_type', 'string', 'Stretch'],
+  ['Resample Mode', IMAGE, 'resample_mode', 'string', 'Default'],
+  ['Tile Size', IMAGE, 'tile_size', 'udim2', '{1, 0},{1, 0}'],
+  ['Image Rect Offset', IMAGE, 'image_rect_offset', 'vector2', '0, 0'],
+  ['Image Rect Size', IMAGE, 'image_rect_size', 'vector2', '0, 0'],
+  ['Slice Center', IMAGE, 'slice_center', 'string', '0, 0, 0, 0'],
+  ['Slice Scale', IMAGE, 'slice_scale', 'number', '1'],
+  ['Is Loaded', IMAGE, '@isLoaded'],
+
+  // Links and products
+  ['Reference', ['TextButton', 'ImageButton'], 'href', 'string', ''],
+  ['Icon', ['Page'], 'favicon', 'string', ''],
+  ['Icon', VISUAL, 'icon', 'string', ''],
+  ['Title', ['Page'], 'title', 'string', ''],
+  ['Identifier', ['TextButton', 'ImageButton'], 'identifier', 'string', ''],
+  ['Item ID', ['TextButton', 'ImageButton'], 'item_id', 'string', ''],
+  ['Product Type', ['TextButton', 'ImageButton'], 'product_type', 'string', 'Product'],
+  ['Robux Amount', ['TextButton', 'ImageButton'], 'robux_amount', 'number', '50'],
+
+  // Scrolling
+  ['Canvas Size', ['ScrollingFrame'], 'canvassize', 'udim2', '{0, 0},{2, 0}'],
+  ['Canvas Position', ['ScrollingFrame'], '@canvasPosition', 'vector2'],
+
+  // Modifiers
+  ['Radius', ['UICorner'], 'radius', 'udim', '0, 8'],
+  ['Outline Color', ['UIStroke'], 'stroke_color', 'color', '#000000'],
+  ['Outline Thickness', ['UIStroke'], 'stroke_thickness', 'number', '1'],
+  ['Outline Transparency', ['UIStroke'], 'stroke_transparency', 'number', '0'],
+  ['Stroke Mode', ['UIStroke'], 'stroke_mode', 'string', 'Border'],
+  ['Stroke Position', ['UIStroke'], 'stroke_position', 'string', 'Outer'],
+  ['Stroke Offset', ['UIStroke'], 'stroke_offset', 'udim', '0, 0'],
+  ['Stroke Sizing Mode', ['UIStroke'], 'stroke_sizing_mode', 'string', 'FixedSize'],
+  ['Stroke Type', ['UIStroke'], 'stroke_type', 'string', 'Round'],
+  ['Rotation', ['UIGradient'], 'rotation', 'number', '0'],
+  ['Offset', ['UIGradient'], 'offset', 'vector2', '0, 0'],
+  ['Top Padding', ['UIPadding'], 'top', 'udim', '0, 0'],
+  ['Bottom Padding', ['UIPadding'], 'bottom', 'udim', '0, 0'],
+  ['Left Padding', ['UIPadding'], 'left', 'udim', '0, 0'],
+  ['Right Padding', ['UIPadding'], 'right', 'udim', '0, 0'],
+  ['Direction', LAYOUTS, 'direction', 'string', 'Vertical'],
+  ['Sort Order', LAYOUTS, 'sort', 'string', 'LayoutOrder'],
+  ['Horizontal Alignment, List Horizontal Alignment', LAYOUTS, 'alignment_horizontal', 'string', 'Left'],
+  ['Vertical Alignment, List Vertical Alignment', LAYOUTS, 'alignment_vertical', 'string', 'Top'],
+  ['List Padding', ['UIListLayout'], 'padding', 'udim', '0, 0'],
+  ['Wrap List', ['UIListLayout'], 'wrap_list', 'boolean', 'false'],
+  ['List Horizontal Flex', ['UIListLayout'], 'horizontal_flex', 'string', 'None'],
+  ['List Vertical Flex', ['UIListLayout'], 'vertical_flex', 'string', 'None'],
+  ['Cell Size', ['UIGridLayout'], 'size', 'udim2', '{0, 100},{0, 100}'],
+  ['Cell Padding', ['UIGridLayout'], 'padding', 'udim2', '{0, 5},{0, 5}'],
+  ['Ratio', ['UIAspectRatioConstraint'], 'ratio', 'number', '1'],
+  ['Minimum Size', ['UISizeConstraint'], 'min_size', 'vector2', '0, 0'],
+  ['Maximum Size', ['UISizeConstraint'], 'max_size', 'vector2', 'inf, inf'],
+  ['Minimum Text Size', ['UITextSizeConstraint'], 'min_text_size', 'number', '1'],
+  ['Maximum Text Size', ['UITextSizeConstraint'], 'max_text_size', 'number', '100'],
+  ['Flex Mode', ['UIFlexItem'], 'flex_mode', 'string', 'None'],
+  ['Grow Ratio', ['UIFlexItem'], 'grow_ratio', 'number', '0'],
+  ['Shrink Ratio', ['UIFlexItem'], 'shrink_ratio', 'number', '0'],
+  ['Item Line Alignment', ['UIFlexItem'], 'item_line_alignment', 'string', 'Automatic']
+];
+
+const normalize = (name) => String(name ?? '').replace(/[\s_]+/g, '').toLowerCase();
+
+const PROPERTIES = new Map();
+for (const [names, classes, key, type = 'string', fallback = ''] of ROWS) {
+  for (const name of names.split(',')) {
+    const id = normalize(name);
+    if (!PROPERTIES.has(id)) PROPERTIES.set(id, []);
+    PROPERTIES.get(id).push({ classes, key, type, fallback });
+  }
+}
+
+/** Class of an element without its ?link / ?donation subtype. */
+function baseClass(node) {
+  return String(node?.class ?? '').split('?')[0];
+}
+
+/**
+ * Finds what a script property means on an element.
+ *
+ * @param {string} name - Property name as scripts write it
+ * @param {object} node - Element or modifier node
+ * @returns {{ known: boolean, property: { key: string, type: string, fallback: string }|null }}
+ *   `known` is false for names CatWeb doesn't have; `property` is null when this kind of
+ *   element doesn't have the property.
+ */
+function findProperty(name, node) {
+  const variants = PROPERTIES.get(normalize(name));
+  if (!variants) return { known: false, property: null };
+  const cls = baseClass(node);
+  return { known: true, property: variants.find((v) => v.classes === null || v.classes.includes(cls)) || null };
+}
+
+/* Module Exports */
+exports.baseClass = baseClass;
+exports.findProperty = findProperty;
+
+  },
+
+  './tween.js': function(module, exports, require) {
+/**
+ * CatWeb Tweens & Frame Clock
+ *
+ * `FrameClock` wakes waiting scripts and moves tweens once per screen frame, the way the
+ * game's heartbeat does: everything that is due changes in the same frame.
+ * `ease` and `interpolate` implement Roblox's EasingStyle / EasingDirection for the
+ * property types scripts can tween.
+ *
+ * Zero external dependencies.
+ */
+
+const { parseUDim, parseUDim2, parseVector2, isUDim, isUDim2 } = require('./coordinates.js');
+const { hexToRgb, rgbToHex, toHexColor } = require('./script_values.js');
+
+/* ============================================================
+ * EASING
+ * ============================================================ */
+
+/** Easing curves in the "In" direction; "Out" and "InOut" are derived from them. */
+const EASE_IN = {
+  linear: (t) => t,
+  sine: (t) => 1 - Math.cos((t * Math.PI) / 2),
+  quad: (t) => t ** 2,
+  cubic: (t) => t ** 3,
+  quart: (t) => t ** 4,
+  quint: (t) => t ** 5,
+  exponential: (t) => (t === 0 ? 0 : 2 ** (10 * (t - 1))),
+  circular: (t) => 1 - Math.sqrt(1 - t * t),
+  back: (t) => t * t * (2.70158 * t - 1.70158),
+  bounce: (t) => 1 - bounceOut(1 - t),
+  elastic: (t) => (t === 0 || t === 1 ? t : -(2 ** (10 * (t - 1))) * Math.sin(((t - 1.075) * 2 * Math.PI) / 0.3))
+};
+
+function bounceOut(t) {
+  const n = 7.5625;
+  if (t < 1 / 2.75) return n * t * t;
+  if (t < 2 / 2.75) return n * (t - 1.5 / 2.75) ** 2 + 0.75;
+  if (t < 2.5 / 2.75) return n * (t - 2.25 / 2.75) ** 2 + 0.9375;
+  return n * (t - 2.625 / 2.75) ** 2 + 0.984375;
+}
+
+/**
+ * @param {number} t - Progress, 0 to 1
+ * @param {string} [style='Quad']
+ * @param {string} [direction='Out']
+ */
+function ease(t, style = 'Quad', direction = 'Out') {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const curve = EASE_IN[String(style).trim().toLowerCase()] || EASE_IN.quad;
+  const dir = String(direction).trim().toLowerCase();
+  if (dir === 'in') return curve(t);
+  if (dir === 'inout') return t < 0.5 ? curve(2 * t) / 2 : 1 - curve(2 - 2 * t) / 2;
+  return 1 - curve(1 - t);
+}
+
+/* ============================================================
+ * INTERPOLATION
+ * ============================================================ */
+
+const round = (n) => Number(n.toFixed(4));
+const mix = (a, b, t) => round(a + (b - a) * t);
+
+/** Per property type: read a value (null = can't be tweened) and mix two of them. */
+const TYPES = {
+  number: {
+    read: (v) => (String(v ?? '').trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null),
+    mix: (a, b, t) => String(mix(a, b, t))
+  },
+  udim2: {
+    read: (v) => (isUDim2(v) ? parseUDim2(v) : (Number(v) === 0 && String(v ?? '').trim() !== '' ? parseUDim2('0,0,0,0') : null)),
+    mix: (a, b, t) => `{${mix(a.scaleX, b.scaleX, t)}, ${mix(a.offsetX, b.offsetX, t)}},{${mix(a.scaleY, b.scaleY, t)}, ${mix(a.offsetY, b.offsetY, t)}}`
+  },
+  udim: {
+    read: (v) => (isUDim(v) ? parseUDim(v) : null),
+    mix: (a, b, t) => `${mix(a.scale, b.scale, t)}, ${mix(a.offset, b.offset, t)}`
+  },
+  vector2: {
+    read: (v) => (isUDim(v) ? parseVector2(v) : null),
+    mix: (a, b, t) => `${mix(a.x, b.x, t)}, ${mix(a.y, b.y, t)}`
+  },
+  color: {
+    read: (v) => hexToRgb(toHexColor(v)),
+    mix: (a, b, t) => rgbToHex(a.map((c, i) => Math.max(0, Math.min(255, c + (b[i] - c) * t))))
+  }
+};
+
+/**
+ * Prepares the way from one property value to another.
+ * @param {string} type - 'number' | 'udim2' | 'udim' | 'vector2' | 'color'
+ * @returns {((alpha: number) => string)|null} null when one end can't be read
+ */
+function interpolate(type, from, to) {
+  const def = TYPES[type];
+  const a = def?.read(from);
+  const b = def?.read(to);
+  if (a === null || a === undefined || b === null || b === undefined) return null;
+  return (alpha) => def.mix(a, b, alpha);
+}
+
+/* ============================================================
+ * FRAME CLOCK
+ * ============================================================ */
+
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+/** A background tab gets no frames; scripts keep running at this pace instead. */
+const HIDDEN_TAB_INTERVAL_MS = 100;
+
+class FrameClock {
+  constructor() {
+    this._sleepers = [];
+    this._tickers = new Set();
+    this._frame = null;
+    this._timer = null;
+    /** Counts frames, so callers can tell whether they are still in the same one. */
+    this.frame = 0;
+    this._usesFrames = typeof requestAnimationFrame === 'function' && typeof window !== 'undefined';
+  }
+
+  /**
+   * Resolves on the first frame after `seconds`, so at the earliest on the next frame.
+   * @param {number} seconds
+   * @returns {Promise<void>}
+   */
+  wait(seconds) {
+    return new Promise((resolve) => {
+      this._sleepers.push({ due: now() + seconds * 1000, resolve });
+      this._schedule();
+    });
+  }
+
+  /** Calls `fn(time)` every frame until it returns false. */
+  onFrame(fn) {
+    this._tickers.add(fn);
+    this._schedule();
+    return fn;
+  }
+
+  cancel(fn) {
+    this._tickers.delete(fn);
+  }
+
+  /** Drops every tween and releases every waiting script. */
+  stop() {
+    if (this._frame !== null) cancelAnimationFrame(this._frame);
+    clearTimeout(this._timer);
+    this._frame = null;
+    this._timer = null;
+    this._tickers.clear();
+    for (const { resolve } of this._sleepers.splice(0)) resolve();
+  }
+
+  /** @private */
+  _schedule() {
+    if (this._usesFrames) {
+      if (this._frame !== null) return;
+      const run = () => {
+        cancelAnimationFrame(this._frame);
+        clearTimeout(this._timer);
+        this._frame = null;
+        this._tick();
+      };
+      this._frame = requestAnimationFrame(run);
+      this._timer = setTimeout(run, HIDDEN_TAB_INTERVAL_MS);
+      return;
+    }
+    // Without frames (Node): one timer for whatever is due first.
+    clearTimeout(this._timer);
+    const next = this._tickers.size ? now() + 16 : Math.min(...this._sleepers.map((s) => s.due));
+    this._timer = setTimeout(() => this._tick(), Math.max(0, next - now()));
+  }
+
+  /** @private */
+  _tick() {
+    const time = now();
+    this.frame++;
+    for (const fn of [...this._tickers]) {
+      if (this._tickers.has(fn) && fn(time) === false) this._tickers.delete(fn);
+    }
+    const due = [];
+    this._sleepers = this._sleepers.filter((s) => {
+      if (s.due > time + 0.5) return true;
+      due.push(s);
+      return false;
+    });
+    for (const { resolve } of due) resolve();
+    if (this._tickers.size || this._sleepers.length) this._schedule();
+  }
+}
+
+/* Module Exports */
+exports.ease = ease;
+exports.interpolate = interpolate;
+exports.FrameClock = FrameClock;
+
+  },
+
   './layout.js': function(module, exports, require) {
 /**
  * CatWeb Layout Modifier & Container Engine
@@ -1747,15 +3101,13 @@ exports.VECTOR2_REGEX = VECTOR2_REGEX;
  * Implements Roblox UIListLayout, UIGridLayout, UIPadding, UIFlexItem,
  * and constraint emulation (UIAspectRatioConstraint, UISizeConstraint).
  *
- * Employs a two-tier container model:
- *   Outer node (.cw-node) handles external positioning/bounds/anchor/rotation.
- *   Inner host (.cw-layout-host) handles layout flow (flex/grid/absolute) and padding insets.
+ * This module only turns modifier nodes into CSS declarations; elements.js applies them.
  *
  * Compatible with modern browsers and Node.js.
  * Zero external dependencies.
  */
 
-const { parseUDim, parseUDim2, parseVector2, udimToCss } = require('./coordinates.js');
+const { parseUDim, parseUDim2, udimToCss } = require('./coordinates.js');
 
 const MODIFIER_CLASSES = exports.MODIFIER_CLASSES = new Set([
   'UIListLayout',
@@ -1809,6 +3161,10 @@ function isVisualClass(className) {
  *   aspectRatio: object | null,
  *   sizeConstraint: object | null,
  *   textSizeConstraint: object | null,
+ *   corner: object | null,
+ *   gradient: object | null,
+ *   strokes: Array<object>,
+ *   shadows: Array<object>,
  *   visualChildren: Array<object>,
  *   allChildren: Array<object>
  * }}
@@ -1822,6 +3178,10 @@ function extractModifiers(elementNode) {
     aspectRatio: null,
     sizeConstraint: null,
     textSizeConstraint: null,
+    corner: null,
+    gradient: null,
+    strokes: [],
+    shadows: [],
     visualChildren: [],
     allChildren: []
   };
@@ -1856,6 +3216,18 @@ function extractModifiers(elementNode) {
         break;
       case 'UITextSizeConstraint':
         result.textSizeConstraint = child;
+        break;
+      case 'UICorner':
+        result.corner = child;
+        break;
+      case 'UIGradient':
+        result.gradient = child;
+        break;
+      case 'UIStroke':
+        result.strokes.push(child);
+        break;
+      case 'UIShadow':
+        result.shadows.push(child);
         break;
       default:
         if (isVisualClass(child.class)) {
@@ -1919,7 +3291,7 @@ function resolveListLayoutStyles(listLayout) {
   const mapVertToItems = { 'Top': 'flex-start', 'Center': 'center', 'Bottom': 'flex-end' };
 
   let justifyContent = isHorizontal ? (mapHorizToJustify[alignHoriz] || 'flex-start') : (mapVertToJustify[alignVert] || 'flex-start');
-  let alignItems = isHorizontal ? (mapVertToItems[alignVert] || 'flex-start') : (mapHorizToItems[alignHoriz] || 'flex-start');
+  const alignItems = isHorizontal ? (mapVertToItems[alignVert] || 'flex-start') : (mapHorizToItems[alignHoriz] || 'flex-start');
 
   // Flex extensions: horizontal_flex and vertical_flex
   const hFlex = listLayout.horizontal_flex;
@@ -1931,22 +3303,10 @@ function resolveListLayoutStyles(listLayout) {
     'SpaceEvenly': 'space-evenly'
   };
 
-  if (isHorizontal) {
-    if (hFlex && flexDistributions[hFlex]) {
-      justifyContent = flexDistributions[hFlex];
-    }
-    if (vFlex === 'Fill') {
-      alignItems = 'stretch';
-    }
-  } else {
-    // Vertical
-    if (vFlex && flexDistributions[vFlex]) {
-      justifyContent = flexDistributions[vFlex];
-    }
-    if (hFlex === 'Fill') {
-      alignItems = 'stretch';
-    }
-  }
+  // Only the flex setting along the list direction distributes children. "Fill" across it
+  // stretches them, which elements.js does through their width / height.
+  const mainFlex = isHorizontal ? hFlex : vFlex;
+  if (flexDistributions[mainFlex]) justifyContent = flexDistributions[mainFlex];
 
   const styles = {
     display: 'flex',
@@ -1958,6 +3318,8 @@ function resolveListLayoutStyles(listLayout) {
 
   if (listLayout.wrap_list === 'true') {
     styles['flex-wrap'] = 'wrap';
+    // Lines stay packed together instead of spreading over the whole container.
+    styles['align-content'] = alignItems;
   }
 
   return styles;
@@ -1998,7 +3360,7 @@ function resolveGridLayoutStyles(gridLayout) {
   }
 
   // Alignment
-  const alignHoriz = gridLayout.alignment_horizontal || 'Center';
+  const alignHoriz = gridLayout.alignment_horizontal || 'Left';
   const alignVert = gridLayout.alignment_vertical || 'Top';
 
   const mapHorizToJustify = { 'Left': 'start', 'Center': 'center', 'Right': 'end' };
@@ -2010,7 +3372,7 @@ function resolveGridLayoutStyles(gridLayout) {
     'grid-auto-rows': cellH,
     'column-gap': gapX,
     'row-gap': gapY,
-    'justify-content': mapHorizToJustify[alignHoriz] || 'center',
+    'justify-content': mapHorizToJustify[alignHoriz] || 'start',
     'align-content': mapVertToAlign[alignVert] || 'start'
   };
 
@@ -2019,6 +3381,15 @@ function resolveGridLayoutStyles(gridLayout) {
     if (!isNaN(maxCells) && maxCells > 0) {
       styles['grid-template-columns'] = `repeat(${maxCells}, ${cellW})`;
     }
+  }
+
+  // Cells fill columns first when the grid runs vertically.
+  if (gridLayout.direction === 'Vertical') {
+    styles['grid-auto-flow'] = 'column';
+    styles['grid-template-rows'] = styles['grid-template-columns'].replace(cellW, cellH);
+    styles['grid-auto-columns'] = cellW;
+    delete styles['grid-template-columns'];
+    delete styles['grid-auto-rows'];
   }
 
   return styles;
@@ -2056,9 +3427,10 @@ function resolvePaddingStyles(paddingNode) {
  */
 function resolveFlexItemStyles(flexItem, parentFills = false) {
   const styles = {};
-  const grow = flexItem?.grow_ratio !== undefined ? parseFloat(flexItem.grow_ratio) : (parentFills ? 1 : 0);
-  const shrink = flexItem?.shrink_ratio !== undefined ? parseFloat(flexItem.shrink_ratio) : 1;
-  const mode = flexItem?.flex_mode || (parentFills ? 'Fill' : 'None');
+  const grow = flexItem?.grow_ratio !== undefined ? parseFloat(flexItem.grow_ratio) : 0;
+  const shrink = flexItem?.shrink_ratio !== undefined ? parseFloat(flexItem.shrink_ratio) : 0;
+  // A UIFlexItem opts the child out of the list's own distribution.
+  const mode = flexItem ? (flexItem.flex_mode || 'None') : (parentFills ? 'Fill' : 'None');
 
   switch (mode) {
     case 'Grow':
@@ -2072,13 +3444,12 @@ function resolveFlexItemStyles(flexItem, parentFills = false) {
       styles['flex-basis'] = 'auto';
       break;
     case 'Fill':
-      styles['flex-grow'] = String(grow || 1);
-      styles['flex-shrink'] = String(shrink || 1);
-      styles['flex-basis'] = 'auto';
+      styles['flex'] = `${grow || 1} ${shrink || 1} auto`;
       break;
     case 'None':
     default:
-      if (grow > 0 || shrink !== 1) {
+      // Roblox never squeezes children of a list, CSS would by default.
+      if (grow > 0 || shrink > 0) {
         styles['flex-grow'] = String(grow);
         styles['flex-shrink'] = String(shrink);
       } else {
@@ -2122,19 +3493,24 @@ function resolveConstraintStyles(aspectRatioNode, sizeConstraintNode) {
     }
   }
 
-  if (sizeConstraintNode) {
-    if (sizeConstraintNode.min_size) {
-      const minVec = parseVector2(sizeConstraintNode.min_size);
-      if (minVec.x > 0) styles['min-width'] = `${minVec.x}px`;
-      if (minVec.y > 0) styles['min-height'] = `${minVec.y}px`;
-    }
-    if (sizeConstraintNode.max_size) {
-      const maxVec = parseVector2(sizeConstraintNode.max_size);
-      if (maxVec.x > 0 && maxVec.x < 100000) styles['max-width'] = `${maxVec.x}px`;
-      if (maxVec.y > 0 && maxVec.y < 100000) styles['max-height'] = `${maxVec.y}px`;
-    }
-  }
+  return Object.assign(styles, resolveSizeConstraintStyles(sizeConstraintNode));
+}
 
+/**
+ * Computes CSS styles for a UISizeConstraint. Either axis may be "inf" (no limit).
+ *
+ * @param {object} [sizeConstraintNode]
+ * @returns {Record<string, string>}
+ */
+function resolveSizeConstraintStyles(sizeConstraintNode) {
+  const styles = {};
+  const limits = (value) => String(value ?? '').replace(/[{}]/g, '').split(',').map((part) => parseFloat(part));
+  const [minX, minY] = limits(sizeConstraintNode?.min_size);
+  const [maxX, maxY] = limits(sizeConstraintNode?.max_size);
+  if (minX > 0) styles['min-width'] = `${minX}px`;
+  if (minY > 0) styles['min-height'] = `${minY}px`;
+  if (maxX >= 0 && maxX < 100000) styles['max-width'] = `${maxX}px`;
+  if (maxY >= 0 && maxY < 100000) styles['max-height'] = `${maxY}px`;
   return styles;
 }
 
@@ -2256,32 +3632,6 @@ function computeChildLayout(childNode, parentLayoutType = 'absolute', parentModi
   };
 }
 
-/**
- * Helper to apply layout modifier styles directly to DOM container elements.
- *
- * @param {HTMLElement} containerDom - Outer container DOM element
- * @param {HTMLElement} hostDom - Inner layout host DOM element
- * @param {object} containerNode - CatWeb element node
- */
-function applyLayoutModifiers(containerDom, hostDom, containerNode) {
-  if (!containerDom || !containerNode) return;
-
-  const layout = computeContainerLayout(containerNode);
-
-  for (const [key, val] of Object.entries(layout.containerStyles)) {
-    containerDom.style.setProperty(key, val);
-  }
-
-  if (hostDom) {
-    for (const cls of layout.hostClasses) {
-      hostDom.classList.add(cls);
-    }
-    for (const [key, val] of Object.entries(layout.hostStyles)) {
-      hostDom.style.setProperty(key, val);
-    }
-  }
-}
-
 /* Module Exports */
 exports.isModifierClass = isModifierClass;
 exports.isVisualClass = isVisualClass;
@@ -2292,9 +3642,9 @@ exports.resolveGridLayoutStyles = resolveGridLayoutStyles;
 exports.resolvePaddingStyles = resolvePaddingStyles;
 exports.resolveFlexItemStyles = resolveFlexItemStyles;
 exports.resolveConstraintStyles = resolveConstraintStyles;
+exports.resolveSizeConstraintStyles = resolveSizeConstraintStyles;
 exports.computeContainerLayout = computeContainerLayout;
 exports.computeChildLayout = computeChildLayout;
-exports.applyLayoutModifiers = applyLayoutModifiers;
 exports.MODIFIER_CLASSES = MODIFIER_CLASSES;
 exports.NON_VISUAL_CLASSES = NON_VISUAL_CLASSES;
 
@@ -2306,14 +3656,16 @@ exports.NON_VISUAL_CLASSES = NON_VISUAL_CLASSES;
  *
  * Implements Roblox GUI styling modifiers:
  *   - UICorner: border-radius calculation from UDim (pills 9999px, percentage, pixel offsets)
- *   - UIStroke: border and contextual text outlines (inset box-shadow to conform with border-radius)
- *   - UIGradient: linear gradients with ColorSequence/NumberSequence and Roblox-to-CSS angle transformation
+ *   - UIStroke: border and contextual text outlines (box-shadow, so it follows border-radius)
+ *   - UIGradient: linear gradients multiplied with the colour underneath
+ *   - UIShadow: drop shadow
  *
  * Compatible with modern browsers and Node.js.
  * Zero external dependencies.
  */
 
-const { parseUDim } = require('./coordinates.js');
+const { parseUDim, parseUDim2 } = require('./coordinates.js');
+const { DEFAULT_TEXT_COLOR } = require('./text.js');
 
 /**
  * Converts a hex color string to rgba format with the given alpha transparency.
@@ -2400,106 +3752,208 @@ function parseNumberSequence(input) {
   return [];
 }
 
+/** Parses a colour into [r, g, b]; anything unreadable is white (neutral for multiplying). */
+function toRgb(color) {
+  let hex = String(color ?? '').trim().replace(/^#/, '');
+  if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+  if (!/^[0-9a-f]{6}/i.test(hex)) return [255, 255, 255];
+  return [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+}
+
+function toHex(rgb) {
+  return '#' + rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+}
+
+/** CSS length for a corner radius UDim. `minSide` (px) resolves the scale part exactly. */
+function radiusToCss(value, minSide) {
+  const u = parseUDim(value);
+  if (minSide > 0) return `${Number(Math.max(0, u.scale * minSide + u.offset).toFixed(2))}px`;
+  if (u.scale >= 1) return '9999px';
+  if (u.scale > 0 && u.offset === 0) return `${u.scale * 100}%`;
+  if (u.scale > 0) return `calc(${u.scale * 100}% + ${u.offset}px)`;
+  return `${Math.max(0, u.offset)}px`;
+}
+
+/** Does this corner's radius depend on the size of its parent (and so on layout)? */
+function cornerNeedsSize(cornerNode) {
+  return CORNER_KEYS.concat('radius').some((key) => {
+    const { scale } = parseUDim(cornerNode?.[key]);
+    return scale > 0 && scale < 1;
+  });
+}
+
+const CORNER_KEYS = ['radius_top_left', 'radius_top_right', 'radius_bottom_right', 'radius_bottom_left'];
+
 /**
  * Applies Roblox UICorner modifier to a DOM element.
  *
  * Parses UDim radius:
  *   - Scale >= 1: full pill / circle (border-radius: 9999px)
- *   - Scale > 0, Offset == 0: percentage (border-radius: 50%)
- *   - Scale > 0, Offset > 0: calc(scale% + offset px)
+ *   - Scale > 0: percentage (border-radius: 50%), replaced by exact pixels once `minSide`
+ *     is known, because Roblox measures the scale against the shorter side only
  *   - Offset only: pixel value (border-radius: 8px)
+ * radius_top_left / _top_right / _bottom_left / _bottom_right override single corners.
  *
  * @param {HTMLElement} domElement
  * @param {object} cornerNode - UICorner element node
+ * @param {number} [minSide] - Shorter side of the parent in pixels
  */
-function applyUICorner(domElement, cornerNode) {
+function applyUICorner(domElement, cornerNode, minSide = 0) {
   if (!domElement || !cornerNode) return;
-  const radiusVal = cornerNode.radius ?? '0,8';
+  const base = cornerNode.radius ?? '0,8';
+  const corners = CORNER_KEYS.map(key => radiusToCss(cornerNode[key] ?? base, minSide));
+  domElement.style.borderRadius = corners.every(c => c === corners[0]) ? corners[0] : corners.join(' ');
+}
 
-  try {
-    const u = parseUDim(radiusVal);
-
-    if (u.scale >= 1) {
-      domElement.style.borderRadius = '9999px';
-    } else if (u.scale > 0 && u.offset === 0) {
-      domElement.style.borderRadius = `${u.scale * 100}%`;
-    } else if (u.scale > 0 && u.offset > 0) {
-      domElement.style.borderRadius = `calc(${u.scale * 100}% + ${u.offset}px)`;
-    } else {
-      domElement.style.borderRadius = `${u.offset}px`;
-    }
-  } catch {
-    domElement.style.borderRadius = '8px';
+/**
+ * Thickness of a UIStroke in pixels. stroke_sizing_mode "ScaledSize" makes it a fraction of
+ * the parent's shorter side (of the text size for text outlines).
+ *
+ * @param {object} strokeNode
+ * @param {number} [reference] - Shorter side or text size in pixels
+ */
+function strokeThickness(strokeNode, reference = 0) {
+  const raw = parseFloat(strokeNode?.stroke_thickness);
+  const thickness = Number.isFinite(raw) ? Math.max(0, raw) : 1;
+  if (strokeNode?.stroke_sizing_mode === 'ScaledSize') {
+    return Number((thickness * Math.max(0, reference)).toFixed(2));
   }
+  return thickness;
+}
+
+function strokeColor(strokeNode) {
+  const transparency = parseFloat(strokeNode.stroke_transparency) || 0;
+  const color = strokeNode.stroke_color || '#000000';
+  return transparency > 0 ? hexToRgba(color, 1 - transparency) : color;
+}
+
+/**
+ * box-shadow layers that draw a border UIStroke. Roblox strokes sit outside the element
+ * unless stroke_position says "Inner" or "Center"; box-shadow keeps layout untouched and
+ * follows the corner radius.
+ *
+ * @param {object} strokeNode
+ * @param {number} [minSide]
+ * @returns {string[]}
+ */
+function strokeToShadows(strokeNode, minSide = 0) {
+  const t = strokeThickness(strokeNode, minSide);
+  const color = strokeColor(strokeNode);
+  if (strokeNode.stroke_position === 'Inner') return [`inset 0 0 0 ${t}px ${color}`];
+  if (strokeNode.stroke_position === 'Center') return [`0 0 0 ${t / 2}px ${color}`, `inset 0 0 0 ${t / 2}px ${color}`];
+  return [`0 0 0 ${t}px ${color}`];
+}
+
+/**
+ * box-shadow layer for a UIShadow.
+ *
+ * @param {object} shadowNode
+ * @returns {string}
+ */
+function shadowToCss(shadowNode) {
+  const offset = parseUDim2(shadowNode.shadow_offset);
+  const spread = parseUDim2(shadowNode.shadow_spread);
+  const blur = Math.max(0, parseUDim(shadowNode.blur_radius ?? '0,0').offset);
+  const transparency = parseFloat(shadowNode.shadow_transparency) || 0;
+  const color = hexToRgba(shadowNode.shadow_color || '#000000', 1 - transparency);
+  return `${offset.offsetX}px ${offset.offsetY}px ${blur}px ${Math.max(spread.offsetX, spread.offsetY)}px ${color}`;
 }
 
 /**
  * Applies Roblox UIStroke modifier to a DOM element.
  *
- * Supports two stroke modes:
- *   - "Border": Conforms to border-radius without expanding container layout box.
- *     Emulated via `box-shadow: inset 0 0 0 ${thickness}px ${color}`.
- *   - "Contextual": On text elements, applies `-webkit-text-stroke: ${thickness}px ${color}`.
+ *   - "Border": outline around the box (box-shadow, so geometry and corners are kept).
+ *   - "Contextual" on text: outline around the glyphs. CSS centres the stroke on the glyph
+ *     edge, so it is drawn twice as wide and behind the fill, which leaves `thickness`
+ *     pixels visible outside like in Roblox.
  *
  * @param {HTMLElement} domElement
  * @param {object} strokeNode - UIStroke element node
+ * @param {number} [reference] - Shorter side (Border) or text size (Contextual) in pixels
  */
-function applyUIStroke(domElement, strokeNode) {
+function applyUIStroke(domElement, strokeNode, reference = 0) {
   if (!domElement || !strokeNode) return;
-
-  const thickness = parseFloat(strokeNode.stroke_thickness) || 1;
-  const rawColor = strokeNode.stroke_color || '#000000';
-  const transparency = parseFloat(strokeNode.stroke_transparency) || 0;
-  const color = (transparency > 0) ? hexToRgba(rawColor, 1 - transparency) : rawColor;
-  const mode = strokeNode.stroke_mode || 'Border';
-
-  if (mode === 'Border') {
-    domElement.style.boxShadow = `inset 0 0 0 ${thickness}px ${color}`;
-  } else if (mode === 'Contextual') {
-    domElement.style.WebkitTextStroke = `${thickness}px ${color}`;
-    if (domElement.style.setProperty) {
-      domElement.style.setProperty('-webkit-text-stroke', `${thickness}px ${color}`);
-    }
+  if (strokeNode.stroke_mode === 'Contextual') {
+    const value = `${strokeThickness(strokeNode, reference) * 2}px ${strokeColor(strokeNode)}`;
+    domElement.style.WebkitTextStroke = value;
+    domElement.style.paintOrder = 'stroke fill';
+    domElement.style.strokeLinejoin = strokeNode.stroke_type === 'Miter' ? 'miter' : (strokeNode.stroke_type === 'Bevel' ? 'bevel' : 'round');
+  } else {
+    domElement.style.boxShadow = strokeToShadows(strokeNode, reference).join(', ');
   }
 }
 
+/** Value of a [position, value] sequence at `p`, from the left or right side of a hard stop. */
+function sampleSequence(stops, p, side, mix) {
+  const exact = stops.filter(s => s[0] === p);
+  if (exact.length > 0) return side === 'left' ? exact[0][1] : exact[exact.length - 1][1];
+  let before = null;
+  let after = null;
+  for (const s of stops) {
+    if (s[0] < p) before = s;
+    else if (!after) after = s;
+  }
+  if (!before) return after[1];
+  if (!after) return before[1];
+  return mix(before[1], after[1], (p - before[0]) / (after[0] - before[0]));
+}
+
 /**
- * Applies Roblox UIGradient modifier to a DOM element.
+ * CSS linear-gradient for a UIGradient. Roblox multiplies the gradient with the colour it
+ * covers and combines both transparencies, so those are inputs here.
  *
- * Converts Roblox gradient rotation (where 0 deg is horizontal left-to-right)
- * to CSS linear-gradient angle:
- *   theta_css = (theta_roblox + 90) mod 360
+ * Roblox gradient rotation 0° runs left to right; CSS calls that 90°.
+ *
+ * @param {object} gradientNode - UIGradient element node
+ * @param {string} [baseColor="#ffffff"] - Colour under the gradient
+ * @param {number|string} [baseTransparency=0]
+ * @returns {string}
+ */
+function gradientToCss(gradientNode, baseColor = '#ffffff', baseTransparency = 0) {
+  const clean = (stops) => stops
+    .filter(s => Array.isArray(s) && Number.isFinite(Number(s[0])))
+    .map(s => [Math.max(0, Math.min(1, Number(s[0]))), s[1]])
+    .sort((a, b) => a[0] - b[0]);
+  let colors = clean(parseColorSequence(gradientNode?.gradient_color)).map(([p, c]) => [p, toRgb(c)]);
+  let alphas = clean(parseNumberSequence(gradientNode?.gradient_transparency)).map(([p, t]) => [p, Number(t) || 0]);
+  if (colors.length === 0) colors = [[0, [255, 255, 255]]];
+  if (alphas.length === 0) alphas = [[0, 0]];
+
+  const base = toRgb(baseColor || '#ffffff');
+  const baseAlpha = 1 - Math.max(0, Math.min(1, parseFloat(baseTransparency) || 0));
+  const mixNumber = (a, b, t) => a + (b - a) * t;
+  const mixColor = (a, b, t) => a.map((v, i) => mixNumber(v, b[i], t));
+
+  const degrees = parseFloat(gradientNode?.rotation) || 0;
+  const cssAngle = Number(((((degrees + 90) % 360) + 360) % 360).toFixed(2));
+  const [ox, oy] = String(gradientNode?.gradient_offset ?? '0,0').split(',').map(v => parseFloat(v) || 0);
+  const rad = degrees * Math.PI / 180;
+  const shift = (ox * Math.cos(rad) + (oy || 0) * Math.sin(rad)) * 100;
+
+  const positions = [...new Set([0, 1, ...colors.map(s => s[0]), ...alphas.map(s => s[0])])].sort((a, b) => a - b);
+  const stops = [];
+  for (const p of positions) {
+    for (const side of ['left', 'right']) {
+      const rgb = sampleSequence(colors, p, side, mixColor).map((v, i) => v * base[i] / 255);
+      const alpha = (1 - sampleSequence(alphas, p, side, mixNumber)) * baseAlpha;
+      const stop = `${hexToRgba(toHex(rgb), alpha)} ${Number((p * 100 + shift).toFixed(2))}%`;
+      if (stops[stops.length - 1] !== stop) stops.push(stop);
+    }
+  }
+  return `linear-gradient(${cssAngle}deg, ${stops.join(', ')})`;
+}
+
+/**
+ * Applies Roblox UIGradient modifier to a DOM element's background.
  *
  * @param {HTMLElement} domElement
  * @param {object} gradientNode - UIGradient element node
+ * @param {string} [baseColor]
+ * @param {number|string} [baseTransparency]
  */
-function applyUIGradient(domElement, gradientNode) {
-  if (!domElement || !gradientNode || !gradientNode.gradient_color) return;
-
-  try {
-    const colorStops = parseColorSequence(gradientNode.gradient_color);
-    const transparencyStops = parseNumberSequence(gradientNode.gradient_transparency);
-
-    // Roblox 0 deg = horizontal (left to right) -> CSS 90deg
-    // Roblox 90 deg = vertical (top to bottom) -> CSS 180deg
-    const robloxDeg = parseFloat(gradientNode.rotation) || 0;
-    const cssDeg = ((Math.round(robloxDeg) + 90) % 360 + 360) % 360;
-
-    const formattedStops = colorStops.map(([pos, hex]) => {
-      let finalColor = hex.startsWith('#') ? hex : `#${hex}`;
-      if (transparencyStops.length > 0) {
-        // Interpolate transparency if provided
-        const tStop = transparencyStops.find(t => Math.abs(t[0] - pos) < 0.05);
-        if (tStop) {
-          finalColor = hexToRgba(finalColor, 1 - tStop[1]);
-        }
-      }
-      return `${finalColor} ${Math.round(pos * 100)}%`;
-    });
-
-    const gradientCss = `linear-gradient(${cssDeg}deg, ${formattedStops.join(', ')})`;
-    domElement.style.backgroundImage = gradientCss;
-  } catch { /* ignore styling error gracefully */ }
+function applyUIGradient(domElement, gradientNode, baseColor, baseTransparency) {
+  if (!domElement || !gradientNode) return;
+  domElement.style.backgroundImage = gradientToCss(gradientNode, baseColor, baseTransparency);
 }
 
 /**
@@ -2509,7 +3963,7 @@ function applyUIGradient(domElement, gradientNode) {
  * any child elements or child text.
  *
  * @param {HTMLElement} domElement
- * @param {string|undefined} bgColor - Hex or CSS color string
+ * @param {string|undefined} bgColor - Hex or CSS color string (white when left out)
  * @param {string|number|undefined} bgTrans - Transparency scalar (0.0 = opaque, 1.0 = invisible)
  */
 function applyBackgroundStyling(domElement, bgColor, bgTrans) {
@@ -2520,13 +3974,13 @@ function applyBackgroundStyling(domElement, bgColor, bgTrans) {
     if (trans >= 1) {
       domElement.style.backgroundColor = 'transparent';
     } else if (trans <= 0) {
-      domElement.style.backgroundColor = bgColor || '';
+      domElement.style.backgroundColor = bgColor || '#ffffff';
     } else {
       const baseColor = bgColor || '#ffffff';
       domElement.style.backgroundColor = hexToRgba(baseColor, 1 - trans);
     }
-  } else if (bgColor) {
-    domElement.style.backgroundColor = bgColor;
+  } else {
+    domElement.style.backgroundColor = bgColor || '#ffffff';
   }
 }
 
@@ -2547,13 +4001,13 @@ function applyTextStyling(domElement, fontColor, fontTrans) {
     if (trans >= 1) {
       domElement.style.color = 'transparent';
     } else if (trans <= 0) {
-      domElement.style.color = fontColor || '';
+      domElement.style.color = fontColor || DEFAULT_TEXT_COLOR;
     } else {
-      const baseColor = fontColor || '#000000';
+      const baseColor = fontColor || DEFAULT_TEXT_COLOR;
       domElement.style.color = hexToRgba(baseColor, 1 - trans);
     }
-  } else if (fontColor) {
-    domElement.style.color = fontColor;
+  } else {
+    domElement.style.color = fontColor || DEFAULT_TEXT_COLOR;
   }
 }
 
@@ -2588,8 +4042,13 @@ function applyUIPadding(domElement, paddingNode) {
 exports.hexToRgba = hexToRgba;
 exports.parseColorSequence = parseColorSequence;
 exports.parseNumberSequence = parseNumberSequence;
+exports.cornerNeedsSize = cornerNeedsSize;
 exports.applyUICorner = applyUICorner;
+exports.strokeThickness = strokeThickness;
+exports.strokeToShadows = strokeToShadows;
+exports.shadowToCss = shadowToCss;
 exports.applyUIStroke = applyUIStroke;
+exports.gradientToCss = gradientToCss;
 exports.applyUIGradient = applyUIGradient;
 exports.applyBackgroundStyling = applyBackgroundStyling;
 exports.applyTextStyling = applyTextStyling;
@@ -2824,6 +4283,12 @@ function getLucideSvg(iconName, options = {}) {
   return `<svg class="${className}" viewBox="0 0 24 24" width="${width}" height="${height}" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${innerSvg}</svg>`;
 }
 
+/** Stands in for the picture that "Set image to avatar" loads from Roblox. */
+const AVATAR_SVG = `<svg class="cw-asset-avatar" viewBox="0 0 100 100" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <rect x="33" y="14" width="34" height="32" rx="9" fill="#a1a1aa"/>
+    <path d="M16 100 V70 a16 16 0 0 1 16-16 h36 a16 16 0 0 1 16 16 V100 Z" fill="#71717a"/>
+  </svg>`;
+
 /**
  * Generates a procedural SVG fallback badge for unknown/custom Roblox asset IDs.
  * Displays an isometric Roblox asset cube and asset ID badge without network requests.
@@ -2832,7 +4297,7 @@ function getLucideSvg(iconName, options = {}) {
  * @returns {string} SVG HTML string
  */
 function getProceduralAssetBadgeSvg(assetId = '') {
-  const safeId = String(assetId || '').trim();
+  const safeId = String(assetId || '').trim().replace(/[^\w:./ -]/g, '').slice(0, 24);
   if (!safeId) {
     return `<svg class="cw-asset-badge cw-asset-empty" viewBox="0 0 100 100" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
       <rect width="100" height="100" fill="#18181b" rx="6"/>
@@ -2965,6 +4430,9 @@ function playSyntheticAudio(assetStrOrId, options = {}) {
  * }}
  */
 function resolveRobloxAsset(assetStrOrId) {
+  if (String(assetStrOrId ?? '').startsWith('avatar:')) {
+    return { type: 'svg', id: String(assetStrOrId).slice(7), iconName: 'avatar', content: AVATAR_SVG };
+  }
   if (assetStrOrId === null || assetStrOrId === undefined || assetStrOrId === '') {
     return {
       type: 'badge',
@@ -3027,304 +4495,1025 @@ exports.LUCIDE_ICON_SVGS = LUCIDE_ICON_SVGS;
 /**
  * CatWeb Visual Elements Engine & DOM Factory
  *
- * Implements DOM element creation and tree rendering for all CatWeb visual elements:
- *   - Frame (containers with background, opacity, clipping)
- *   - ScrollingFrame (scrollable containers with auto/UDim2 canvas and custom scrollbars)
- *   - TextLabel, TextButton, TextBox (RichText, scaling, alignments, input states)
- *   - Button Subtypes (?link, ?transfer, ?avataritem, ?donation)
- *   - ImageLabel, ImageButton (3-tier asset fallback, tinting, scaling)
- *   - Direct integration with coordinates.js, layout.js, styling.js, and assets.js.
+ * Draws CatWeb elements as DOM nodes with Roblox GUI semantics:
+ *   - Frame, ScrollingFrame (auto or UDim2 canvas), TextLabel, TextButton, TextBox,
+ *     ImageLabel, ImageButton, the ?link / ?transfer / ?avataritem subtypes, and Folder
+ *     (invisible, but its children are drawn).
+ *   - Layout modifiers (list, grid, padding, flex item) and constraints.
+ *   - Styling modifiers (corner, stroke, gradient, shadow).
+ *
+ * Every element is styled by small `update*` passes that read its JSON node and can run
+ * again at any time. Scripts and the inspector change the node and call
+ * `refreshElement(el, key)`, so a live change always looks like a fresh render.
+ *
+ * What CSS can't express (TextScaled, corner radius relative to the shorter side, …) is
+ * finished by one shared ResizeObserver, see "SIZE-DEPENDENT STYLES".
  *
  * Compatible with modern browsers and Node.js (via Mock DOM).
  * Zero external dependencies.
  */
 
+const { getActiveDocument } = require('./dom.js');
+const { parseUDim, parseUDim2, parseVector2, formatUDimCss, anchorToCss, isUDim2, isUDim } = require('./coordinates.js');
 const {
-  parseUDim,
-  parseUDim2,
-  parseVector2,
-  udim2ToCss,
-  formatUDimCss,
-  resolveElementSizeCss,
-  anchorToCss,
-  zIndexToCss
-} = require('./coordinates.js');
-
-const {
-  applyLayoutModifiers: applyLayoutModEngine,
-  computeContainerLayout,
-  computeChildLayout,
   extractModifiers,
-  sortChildrenByLayoutOrder,
+  isVisualClass,
+  resolveListLayoutStyles,
+  resolveGridLayoutStyles,
   resolveFlexItemStyles,
-  resolveConstraintStyles,
-  isModifierClass,
-  isVisualClass
+  resolveSizeConstraintStyles
 } = require('./layout.js');
-
 const {
   applyUICorner,
   applyUIStroke,
-  applyUIGradient,
   applyUIPadding,
   applyBackgroundStyling,
   applyTextStyling,
-  hexToRgba
+  cornerNeedsSize,
+  gradientToCss,
+  hexToRgba,
+  shadowToCss,
+  strokeThickness,
+  strokeToShadows
 } = require('./styling.js');
-
+const { resolveRobloxAsset } = require('./assets.js');
 const {
-  resolveRobloxAsset,
-  KNOWN_LUCIDE_ICONS,
-  KNOWN_AUDIO_ASSETS,
-  getLucideSvg,
-  getProceduralAssetBadgeSvg
-} = require('./assets.js');
+  DEFAULT_TEXT_COLOR,
+  DEFAULT_TEXT_SIZE,
+  MAX_SCALED_TEXT_SIZE,
+  TEXT_EM,
+  fitTextSize,
+  fontWeightToCss,
+  renderRichText,
+  resolveFont,
+  stripRichText
+} = require('./text.js');
+
+exports.getActiveDocument = getActiveDocument;
+exports.renderRichText = renderRichText;
 
 /**
- * Gets the active DOM document instance (supporting browser global, context, or fallback).
- *
- * @param {object} [context]
- * @returns {Document}
+ * What the renderer knows about each DOM element it created:
+ *   node      CatWeb JSON node
+ *   parentEl  element (or page container) it was rendered into
+ *   host      inner canvas that holds the children of a ScrollingFrame with a UDim2 canvas
+ *   textEl    <span> / <input> with the text
+ *   mods      modifiers found in node.children
  */
-function getActiveDocument(context = {}) {
-  if (context?.document) return context.document;
-  if (typeof document !== 'undefined') return document;
-  if (typeof globalThis !== 'undefined' && globalThis.document) return globalThis.document;
+const elementInfo = new WeakMap();
 
-  // Standalone lightweight Mock Document for bare Node environments without harness
-  return createFallbackMockDocument();
+const TEXT_CLASSES = new Set(['TextLabel', 'TextButton', 'TextBox']);
+const IMAGE_CLASSES = new Set(['ImageLabel', 'ImageButton']);
+
+const baseClassOf = (node) => String(node?.class ?? '').trim().split('?')[0];
+const isTrue = (v) => v === 'true' || v === true;
+const isFalse = (v) => v === 'false' || v === false;
+
+/**
+ * JSON node behind a rendered element.
+ * @param {HTMLElement} el
+ * @returns {object|null}
+ */
+function getElementNode(el) {
+  return (el && elementInfo.get(el)?.node) || null;
 }
 
-/**
- * Minimal fallback mock document for standalone Node execution.
- */
-function createFallbackMockDocument() {
-  class MinimalMockElement {
-    constructor(tagName) {
-      this.tagName = (tagName || 'DIV').toUpperCase();
-      this.children = [];
-      this.parentNode = null;
-      this.attributes = {};
-      this.dataset = {};
-      this.listeners = {};
-      // Mirrors CSSStyleDeclaration: unset properties read as '' and the
-      // setProperty/getPropertyValue/removeProperty helpers exist.
-      this.style = new Proxy({}, {
-        get(target, prop) {
-          if (prop === 'setProperty') return (key, value) => { target[key] = String(value); };
-          if (prop === 'getPropertyValue') return (key) => target[key] ?? '';
-          if (prop === 'removeProperty') return (key) => { delete target[key]; };
-          if (typeof prop !== 'string') return target[prop];
-          return target[prop] ?? '';
-        }
-      });
-      this.classList = {
-        _classes: new Set(),
-        add(...cls) { cls.forEach(c => this._classes.add(c)); },
-        remove(...cls) { cls.forEach(c => this._classes.delete(c)); },
-        contains(c) { return this._classes.has(c); },
-        get value() { return Array.from(this._classes).join(' '); },
-        set value(v) { this._classes = new Set((v || '').split(/\s+/).filter(Boolean)); }
-      };
-      this._textContent = '';
-      this._value = '';
-      this._innerHTML = '';
-    }
+/** Element that holds the children of `el`. */
+function getChildHost(el) {
+  return elementInfo.get(el)?.host || el;
+}
 
-    get className() { return this.classList.value; }
-    set className(val) { this.classList.value = val; }
-
-    get textContent() {
-      if (this.children.length === 0) return this._textContent;
-      return this.children.map(c => c.textContent).join('');
-    }
-    set textContent(val) {
-      this._textContent = String(val);
-      this.children = [];
-    }
-
-    get innerHTML() { return this._innerHTML; }
-    set innerHTML(val) { this._innerHTML = String(val); }
-
-    get value() { return this._value; }
-    set value(v) { this._value = String(v); }
-
-    setAttribute(name, val) {
-      this.attributes[name] = String(val);
-      if (name.startsWith('data-')) {
-        const key = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-        this.dataset[key] = String(val);
-      }
-      if (name === 'class') this.className = val;
-    }
-
-    getAttribute(name) {
-      if (name in this.attributes) return this.attributes[name];
-      if (name === 'class') return this.className;
-      return null;
-    }
-
-    hasAttribute(name) {
-      return name in this.attributes || (name === 'class' && Boolean(this.className));
-    }
-
-    removeAttribute(name) {
-      delete this.attributes[name];
-      if (name.startsWith('data-')) {
-        const key = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-        delete this.dataset[key];
-      }
-    }
-
-    appendChild(child) {
-      if (!child) return child;
-      if (child.parentNode) child.parentNode.removeChild(child);
-      child.parentNode = this;
-      this.children.push(child);
-      return child;
-    }
-
-    removeChild(child) {
-      const idx = this.children.indexOf(child);
-      if (idx !== -1) {
-        this.children.splice(idx, 1);
-        child.parentNode = null;
-      }
-      return child;
-    }
-
-    addEventListener(type, fn) {
-      if (!this.listeners[type]) this.listeners[type] = [];
-      this.listeners[type].push(fn);
-    }
-
-    removeEventListener(type, fn) {
-      if (!this.listeners[type]) return;
-      this.listeners[type] = this.listeners[type].filter(l => l !== fn);
-    }
-
-    dispatchEvent(event) {
-      const type = typeof event === 'string' ? event : event.type;
-      const fns = this.listeners[type] || [];
-      for (const fn of fns) fn(event);
-      return true;
-    }
-
-    click() {
-      this.dispatchEvent({ type: 'click', target: this });
-    }
-
-    querySelector(selector) {
-      const matches = this.querySelectorAll(selector);
-      return matches.length > 0 ? matches[0] : null;
-    }
-
-    querySelectorAll(selector) {
-      const results = [];
-      const match = (el) => {
-        if (!el || typeof el.getAttribute !== 'function') return false;
-        if (selector.startsWith('[data-globalid="') && selector.endsWith('"]')) {
-          const gid = selector.slice(17, -2);
-          return el.getAttribute('data-globalid') === gid;
-        }
-        if (selector.startsWith('[data-alias="') && selector.endsWith('"]')) {
-          const alias = selector.slice(13, -2);
-          return el.getAttribute('data-alias') === alias;
-        }
-        if (selector.startsWith('.')) {
-          return el.classList.contains(selector.slice(1));
-        }
-        return false;
-      };
-
-      const traverse = (node) => {
-        for (const child of node.children) {
-          if (match(child)) results.push(child);
-          traverse(child);
-        }
-      };
-      traverse(this);
-      return results;
-    }
+function setStyles(el, styles) {
+  for (const [key, value] of Object.entries(styles)) {
+    el.style[key.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = value;
   }
+}
 
+/* ============================================================
+ * GEOMETRY
+ * ============================================================ */
+
+function autoAxes(size) {
+  const s = String(size ?? '');
   return {
-    createElement(tag) {
-      return new MinimalMockElement(tag);
-    }
+    x: s === 'auto' || s === 'auto_x' || s === 'auto_xy',
+    y: s === 'auto' || s === 'auto_y' || s === 'auto_xy'
   };
 }
 
 /**
- * Sanitizes and renders basic Roblox RichText markup tags.
- * Supports: <b>, <i>, <u>, <s>, and <font color="...">.
- *
- * @param {string} text
- * @returns {string} Safe HTML string
+ * How the parent arranges this element: 'flex' (UIListLayout), 'grid' (UIGridLayout),
+ * 'stack' (auto-sized parent without a layout) or 'absolute'. A Folder in between takes no
+ * part in the layout, and its children ignore the layout of the element around it.
  */
-function renderRichText(text) {
-  if (!text) return '';
-  let safe = String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+function layoutContext(info) {
+  let parentEl = info.parentEl;
+  let inFolder = false;
+  while (parentEl) {
+    const parent = elementInfo.get(parentEl);
+    if (!parent) return { type: 'absolute', parent: null };
+    if (baseClassOf(parent.node) !== 'Folder') {
+      return { type: inFolder ? 'absolute' : (parent.layoutType || 'absolute'), parent, parentEl };
+    }
+    inFolder = true;
+    parentEl = parent.parentEl;
+  }
+  return { type: 'absolute', parent: null };
+}
 
-  safe = safe
-    .replace(/&lt;b&gt;(.*?)&lt;\/b&gt;/gi, '<b>$1</b>')
-    .replace(/&lt;i&gt;(.*?)&lt;\/i&gt;/gi, '<i>$1</i>')
-    .replace(/&lt;u&gt;(.*?)&lt;\/u&gt;/gi, '<u>$1</u>')
-    .replace(/&lt;s&gt;(.*?)&lt;\/s&gt;/gi, '<s>$1</s>')
-    .replace(/&lt;font\s+color=["']?(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)["']?&gt;(.*?)&lt;\/font&gt;/gi, '<span style="color:$1">$2</span>');
+/** UDim2 of an absolute child inside a UIPadding, expressed against the unpadded parent. */
+function insetByPadding(u, padding, isPosition) {
+  if (!padding) return u;
+  const side = (key) => parseUDim(padding[key]);
+  const [l, r, t, b] = [side('left'), side('right'), side('top'), side('bottom')];
+  return {
+    scaleX: (1 - l.scale - r.scale) * u.scaleX + (isPosition ? l.scale : 0),
+    offsetX: u.offsetX - (l.offset + r.offset) * u.scaleX + (isPosition ? l.offset : 0),
+    scaleY: (1 - t.scale - b.scale) * u.scaleY + (isPosition ? t.scale : 0),
+    offsetY: u.offsetY - (t.offset + b.offset) * u.scaleY + (isPosition ? t.offset : 0)
+  };
+}
 
-  return safe;
+/**
+ * Makes the parent a CSS size container, so a child can relate its width to the parent's
+ * height. Not possible on axes where the parent sizes itself after its content.
+ * @returns {boolean} whether both parent axes can be used
+ */
+function useSizeContainer(context, needsHeight) {
+  if (!context.parent) return false;
+  const auto = autoAxes(context.parent.node.size);
+  if (auto.x || (auto.y && needsHeight)) return false;
+  const host = context.parent.host || context.parentEl;
+  if (host.style.containerType !== 'size') host.style.containerType = auto.y ? 'inline-size' : 'size';
+  return true;
+}
+
+function updateSize(el, info, context) {
+  const { node, mods } = info;
+  const { style } = el;
+  const auto = autoAxes(node.size);
+  const cell = context.type === 'grid' ? parseUDim2(context.parent.mods.gridLayout?.size ?? '{0,100},{0,100}') : null;
+
+  style.minHeight = '';
+  style.minWidth = '';
+  style.maxHeight = '';
+  style.maxWidth = '';
+  style.aspectRatio = '';
+
+  if (cell) {
+    style.width = '100%';
+    style.height = '100%';
+  } else if (auto.x || auto.y) {
+    if (auto.x) {
+      style.width = auto.y ? 'fit-content' : 'max-content';
+    } else {
+      const u = isUDim(node.width) ? parseUDim(node.width) : { scale: 1, offset: 0 };
+      const padded = context.type === 'absolute'
+        ? insetByPadding({ scaleX: u.scale, offsetX: u.offset, scaleY: 0, offsetY: 0 }, context.parent?.mods.padding, false)
+        : { scaleX: u.scale, offsetX: u.offset };
+      style.width = formatUDimCss(padded.scaleX, padded.offsetX);
+    }
+    if (auto.y) {
+      style.height = auto.x ? 'fit-content' : 'auto';
+    } else {
+      const u = isUDim(node.height) ? parseUDim(node.height) : null;
+      style.height = u ? formatUDimCss(u.scale, u.offset) : 'auto';
+    }
+  } else if (node.size) {
+    const raw = parseUDim2(node.size);
+    const u = context.type === 'absolute' ? insetByPadding(raw, context.parent?.mods.padding, false) : raw;
+    style.width = formatUDimCss(u.scaleX, u.offsetX);
+    style.height = formatUDimCss(u.scaleY, u.offsetY);
+  }
+
+  // A list that fills across its direction stretches every child on that axis.
+  const list = context.type === 'flex' ? context.parent.mods.listLayout : null;
+  if (list && !mods.flexItem) {
+    const horizontal = list.direction === 'Horizontal';
+    if (!horizontal && list.horizontal_flex === 'Fill') style.width = '100%';
+    if (horizontal && list.vertical_flex === 'Fill') style.height = '100%';
+  }
+
+  if (mods.aspectRatio && !auto.x && !auto.y && (node.size || cell)) {
+    // Largest box with this ratio that fits the element's own size.
+    const ratio = parseFloat(mods.aspectRatio.ratio) > 0 ? parseFloat(mods.aspectRatio.ratio) : 1;
+    const u = cell || parseUDim2(node.size);
+    const inContainer = (scale, offset, unit) => (scale === 0 ? `${offset}px` : `(${scale * 100}${unit} + ${offset}px)`);
+    if ((u.scaleX === 0 && u.scaleY === 0) || useSizeContainer(context, u.scaleY !== 0)) {
+      style.width = `min(${style.width}, calc(${inContainer(u.scaleY, u.offsetY, 'cqh')} * ${ratio}))`;
+      style.height = `min(${style.height}, calc(${inContainer(u.scaleX, u.offsetX, 'cqw')} / ${ratio}))`;
+    } else {
+      style.height = 'auto';
+      style.aspectRatio = String(ratio);
+    }
+  }
+
+  if (mods.sizeConstraint) setStyles(el, resolveSizeConstraintStyles(mods.sizeConstraint));
+}
+
+function updateGeometry(el, info) {
+  const { node, mods } = info;
+  const { style } = el;
+  const context = layoutContext(info);
+  const rotation = parseFloat(node.rotation) || 0;
+
+  if (node.z_index !== undefined) style.zIndex = String(node.z_index);
+  if (node.order !== undefined) el.setAttribute?.('data-order', String(node.order));
+
+  if (info.mock) {
+    // An element this module didn't render (tests, hand-built hosts): only touch what the node says.
+    if (node.size) updateSize(el, info, context);
+    if (node.position) {
+      const u = parseUDim2(node.position);
+      style.left = formatUDimCss(u.scaleX, u.offsetX);
+      style.top = formatUDimCss(u.scaleY, u.offsetY);
+    }
+  } else {
+    updateSize(el, info, context);
+
+    if (context.type === 'flex' || context.type === 'grid') {
+      style.position = 'relative';
+      style.left = '';
+      style.top = '';
+      style.margin = '';
+      style.gridArea = '';
+      style.order = String(info.nameOrder ?? (parseInt(node.order ?? 0, 10) || 0));
+      style.transform = rotation ? `rotate(${rotation}deg)` : '';
+      style.flex = '';
+      if (context.type === 'flex') {
+        const list = context.parent.mods.listLayout;
+        const mainFlex = list?.direction === 'Horizontal' ? list.horizontal_flex : list?.vertical_flex;
+        setStyles(el, resolveFlexItemStyles(mods.flexItem, mainFlex === 'Fill'));
+      }
+    } else {
+      const raw = parseUDim2(node.position);
+      const anchor = anchorToCss(node.anchor, rotation);
+      if (context.type === 'stack') {
+        // In the flow of one shared grid cell, so the parent grows with it.
+        style.position = 'relative';
+        style.gridArea = '1 / 1';
+        style.left = raw.scaleX ? `${raw.scaleX * 100}%` : '';
+        style.top = '';
+        style.margin = `${raw.offsetY}px 0 0 ${raw.offsetX}px`;
+      } else {
+        const u = insetByPadding(raw, context.parent?.mods.padding, true);
+        style.position = 'absolute';
+        style.gridArea = '';
+        style.margin = '';
+        style.left = formatUDimCss(u.scaleX, u.offsetX);
+        style.top = formatUDimCss(u.scaleY, u.offsetY);
+      }
+      style.order = '';
+      style.flex = '';
+      style.transformOrigin = anchor.transform === 'none' ? '' : anchor.transformOrigin;
+      style.transform = anchor.transform === 'none' ? '' : anchor.transform;
+    }
+  }
+
+  if (baseClassOf(node) !== 'ScrollingFrame') style.overflow = isTrue(node.canvas) ? 'hidden' : '';
+  updateDisplay(el, info);
+}
+
+function updateDisplay(el, info) {
+  el.style.display = isFalse(info.node.visible) ? 'none' : (info.display || '');
+}
+
+/* ============================================================
+ * CONTAINER LAYOUT
+ * ============================================================ */
+
+const LAYOUT_STYLE_KEYS = [
+  'flexDirection', 'justifyContent', 'alignItems', 'alignContent', 'justifyItems', 'gap', 'flexWrap',
+  'gridTemplateColumns', 'gridTemplateRows', 'gridAutoRows', 'gridAutoColumns', 'gridAutoFlow'
+];
+
+/** Applies UIListLayout / UIGridLayout / UIPadding of `el` to the element holding its children. */
+function updateContainer(el, info) {
+  const { node, mods } = info;
+  const cls = baseClassOf(node);
+  if (cls === 'ScrollingFrame') updateScrolling(el, info);
+
+  const host = info.host || el;
+  const auto = autoAxes(node.size);
+  let styles = {};
+  info.layoutType = 'absolute';
+  if (mods.gridLayout) {
+    info.layoutType = 'grid';
+    styles = resolveGridLayoutStyles(mods.gridLayout);
+  } else if (mods.listLayout) {
+    info.layoutType = 'flex';
+    styles = resolveListLayoutStyles(mods.listLayout);
+    if (cls === 'ScrollingFrame') {
+      // Without `safe`, centred content that overflows can't be scrolled to its start.
+      for (const key of ['justify-content', 'align-items']) {
+        if (styles[key] === 'center') styles[key] = 'safe center';
+      }
+    }
+  } else if ((auto.x || auto.y) && !TEXT_CLASSES.has(cls) && mods.visualChildren.length > 0) {
+    info.layoutType = 'stack';
+    styles = { display: 'grid', 'justify-items': 'start', 'align-items': 'start' };
+    if (!auto.x) styles['grid-template-columns'] = '100%';
+  }
+
+  const { display = '', ...rest } = styles;
+  for (const key of LAYOUT_STYLE_KEYS) if (host.style[key]) host.style[key] = '';
+  setStyles(host, rest);
+  if (host === el) {
+    info.display = display;
+    updateDisplay(el, info);
+  } else {
+    host.style.display = display;
+  }
+
+  updatePadding(el, info);
+}
+
+const PADDING_SIDES = { top: 'height', bottom: 'height', left: 'width', right: 'width' };
+
+/** Does this UIPadding use scale, which is relative to the element's own size? */
+function paddingNeedsSize(info) {
+  const { padding } = info.mods;
+  return Boolean(padding) && Object.keys(PADDING_SIDES).some((side) => parseUDim(padding[side]).scale !== 0);
+}
+
+/** Padding in pixels for a known element size. */
+function resolvePadding(info, box) {
+  const auto = autoAxes(info.node.size);
+  const px = {};
+  for (const [side, axis] of Object.entries(PADDING_SIDES)) {
+    const u = parseUDim(info.mods.padding?.[side]);
+    const scalable = axis === 'width' ? !auto.x : !auto.y;
+    px[side] = Math.max(0, (scalable ? u.scale * box[axis] : 0) + u.offset);
+  }
+  return px;
+}
+
+function updatePadding(el, info) {
+  const host = info.host || el;
+  if (!info.mods.padding) {
+    if (info.padded) host.style.padding = '';
+    info.padded = false;
+    return;
+  }
+  info.padded = true;
+  if (!paddingNeedsSize(info)) {
+    applyUIPadding(host, info.mods.padding);
+    return;
+  }
+  // CSS percentages would refer to the parent's width, so scale waits for the real size.
+  const px = resolvePadding(info, info.box || { width: 0, height: 0 });
+  for (const side of Object.keys(PADDING_SIDES)) {
+    host.style[`padding${side[0].toUpperCase()}${side.slice(1)}`] = `${Number(px[side].toFixed(2))}px`;
+  }
+}
+
+/** Lists sorted by name order their children alphabetically by alias. */
+function updateNameOrder(info) {
+  const layout = info.mods.listLayout || info.mods.gridLayout;
+  if (layout?.sort !== 'Name') return;
+  const host = info.host || info.el;
+  const children = Array.from(host.children || []).map((c) => elementInfo.get(c)).filter(Boolean);
+  const nameOf = (c) => String(c.node.alias ?? c.node.class ?? '');
+  [...children]
+    .sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : (nameOf(a) > nameOf(b) ? 1 : 0)))
+    .forEach((child, i) => {
+      child.nameOrder = i;
+      child.el.style.order = String(i);
+    });
+}
+
+function updateScrolling(el, info) {
+  const { node } = info;
+  const { style } = el;
+  const canvas = node.canvassize;
+  if (canvas !== undefined) el.setAttribute('data-canvassize', canvas);
+
+  const fixed = isUDim2(canvas) ? parseUDim2(canvas) : null;
+  info.canvas = fixed;
+  if (fixed) {
+    if (!info.host) {
+      info.host = getActiveDocument({ document: el.ownerDocument }).createElement('div');
+      info.host.className = 'cw-scroll-canvas';
+      for (const child of Array.from(el.children || [])) info.host.appendChild(child);
+      el.appendChild(info.host);
+    }
+    // Relative to the frame until the observer knows the parent's size.
+    const size = (scale, offset) => `max(100%, ${formatUDimCss(scale, offset)})`;
+    info.host.style.width = size(fixed.scaleX, fixed.offsetX);
+    info.host.style.height = size(fixed.scaleY, fixed.offsetY);
+    style.overflowX = fixed.scaleX > 0 || fixed.offsetX > 0 ? 'auto' : 'hidden';
+    style.overflowY = fixed.scaleY > 0 || fixed.offsetY > 0 ? 'auto' : 'hidden';
+  } else {
+    if (info.host) {
+      info.host.style.width = '';
+      info.host.style.height = '';
+    }
+    const wide = canvas === 'auto_x' || canvas === 'auto_xy' || canvas === 'auto';
+    style.overflowX = wide ? 'auto' : 'hidden';
+    style.overflowY = canvas === 'auto_x' ? 'hidden' : 'auto';
+  }
+
+  if (node.scrollbar_thickness !== undefined) {
+    const px = Math.max(0, parseFloat(node.scrollbar_thickness) || 0);
+    style.scrollbarWidth = px === 0 ? 'none' : `${px}px`;
+    style.setProperty('--cw-scrollbar-size', `${px}px`);
+  }
+  if (node.scrollbar_color !== undefined || node.scrollbar_transparency !== undefined) {
+    const alpha = 1 - (parseFloat(node.scrollbar_transparency) || 0);
+    style.setProperty('--cw-scrollbar-color', hexToRgba(node.scrollbar_color || '#000000', alpha));
+  }
+}
+
+/* ============================================================
+ * PAINT
+ * ============================================================ */
+
+function updatePaint(el, info) {
+  const { node, mods } = info;
+  const { style } = el;
+  const cls = baseClassOf(node);
+  const isImage = IMAGE_CLASSES.has(cls);
+  const isText = TEXT_CLASSES.has(cls);
+
+  // Real exports leave both background keys out on images that are see-through in the game.
+  const transparency = isImage && node.background_transparency === undefined && node.background_color === undefined
+    ? '1'
+    : node.background_transparency;
+  const opaque = 1 - Math.max(0, Math.min(1, parseFloat(transparency) || 0));
+
+  applyBackgroundStyling(el, node.background_color, transparency);
+  if (mods.gradient && opaque > 0) {
+    style.backgroundImage = gradientToCss(mods.gradient, node.background_color || '#ffffff', transparency);
+    style.backgroundColor = 'transparent';
+  } else if (style.backgroundImage) {
+    style.backgroundImage = '';
+  }
+
+  const minSide = info.box ? Math.min(info.box.width, info.box.height) : 0;
+  if (mods.corner) applyUICorner(el, mods.corner, cornerNeedsSize(mods.corner) ? minSide : 0);
+  else if (style.borderRadius) style.borderRadius = '';
+  // Not `border-radius: inherit`: that would restyle every image whenever its element moves.
+  if (info.imageEl && info.imageEl.style.borderRadius !== style.borderRadius) info.imageEl.style.borderRadius = style.borderRadius || '';
+
+  const shadows = [];
+  for (const stroke of mods.strokes) {
+    if (isText && stroke.stroke_mode === 'Contextual') continue;
+    const gradient = extractModifiers(stroke).gradient;
+    if (gradient) paintGradientStroke(el, info, stroke, gradient, minSide);
+    else shadows.push(...strokeToShadows(stroke, minSide));
+  }
+  if (info.strokeEl && !mods.strokes.some((s) => extractModifiers(s).gradient)) {
+    info.strokeEl.style.display = 'none';
+  }
+  for (const shadow of mods.shadows) shadows.push(shadowToCss(shadow));
+  style.boxShadow = shadows.join(', ');
+
+  if (cls === 'TextButton' || cls === 'ImageButton') {
+    const active = !isFalse(node.auto_color);
+    el.classList[active ? 'add' : 'remove']('cw-auto-color');
+    style.setProperty('--cw-press', String(Number((active ? opaque * 0.3 : 0).toFixed(3))));
+  }
+
+  if (isText) paintText(el, info);
+}
+
+/** A gradient at the root of the document colours the whole page. */
+function paintPage(el, info) {
+  const { gradient } = info.mods;
+  el.style.backgroundImage = gradient ? gradientToCss(gradient, info.node.background_color || '#ffffff') : '';
+}
+
+/** A border whose colour is a gradient: a ring-shaped overlay around the element. */
+function paintGradientStroke(el, info, stroke, gradient, minSide) {
+  if (!info.strokeEl) {
+    info.strokeEl = getActiveDocument({ document: el.ownerDocument }).createElement('div');
+    info.strokeEl.className = 'cw-stroke-ring';
+    el.appendChild(info.strokeEl);
+  }
+  const t = strokeThickness(stroke, minSide);
+  const inset = stroke.stroke_position === 'Inner' ? 0 : (stroke.stroke_position === 'Center' ? -t / 2 : -t);
+  const radius = el.style.borderRadius || '0px';
+  setStyles(info.strokeEl, {
+    display: '',
+    inset: `${inset}px`,
+    padding: `${t}px`,
+    'border-radius': /[ %]/.test(radius) ? radius : `calc(${radius} + ${-inset}px)`,
+    'background-image': gradientToCss(gradient, stroke.stroke_color || '#000000', stroke.stroke_transparency)
+  });
+}
+
+function paintText(el, info) {
+  const { node, mods, textEl } = info;
+  const transparency = node.font_transparency ?? node.text_transparency;
+  applyTextStyling(el, node.font_color, transparency);
+  if (!textEl) return;
+
+  const outline = mods.strokes.find((s) => s.stroke_mode === 'Contextual');
+  if (outline) {
+    applyUIStroke(textEl, outline, info.textSize || DEFAULT_TEXT_SIZE);
+  } else if (textEl.style.WebkitTextStroke) {
+    textEl.style.WebkitTextStroke = '';
+  }
+
+  if (mods.gradient && baseClassOf(node) !== 'TextBox') {
+    textEl.style.backgroundImage = gradientToCss(mods.gradient, node.font_color || DEFAULT_TEXT_COLOR, transparency);
+    textEl.classList.add('cw-text-gradient');
+  } else if (textEl.style.backgroundImage) {
+    textEl.style.backgroundImage = '';
+    textEl.classList.remove('cw-text-gradient');
+  }
+}
+
+/* ============================================================
+ * TEXT
+ * ============================================================ */
+
+function createTextElement(el, info) {
+  const { node } = info;
+  const doc = getActiveDocument({ document: el.ownerDocument });
+  if (baseClassOf(node) !== 'TextBox') {
+    const span = doc.createElement('span');
+    span.className = 'cw-text';
+    return span;
+  }
+
+  const input = doc.createElement(isTrue(node.multiline) ? 'textarea' : 'input');
+  input.className = 'cw-text cw-text-input';
+  input.setAttribute('spellcheck', 'false');
+  input.setAttribute('autocomplete', 'off');
+  if (isTrue(node.multiline)) input.setAttribute('rows', '1');
+  else input.setAttribute('type', 'text');
+  input.addEventListener('input', () => {
+    info.node.text = input.value;
+    el.value = input.value;
+    fitText(el, info);
+  });
+  return input;
+}
+
+function updateText(el, info) {
+  const { node, mods } = info;
+  const { style } = el;
+  const cls = baseClassOf(node);
+  const text = String(node.text ?? '');
+
+  if (info.mock) {
+    // Hand-built element: its own text is the text.
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') el.value = text;
+    else if (isTrue(node.rich)) el.innerHTML = renderRichText(text);
+    else el.textContent = text;
+    if (node.font_size !== undefined && node.font_size !== 'scaled') style.fontSize = `${parseFloat(node.font_size) || DEFAULT_TEXT_SIZE}px`;
+    return;
+  }
+
+  const multiline = cls === 'TextBox' && isTrue(node.multiline);
+  if (!info.textEl || (cls === 'TextBox' && (info.textEl.tagName === 'TEXTAREA') !== multiline)) {
+    const textEl = createTextElement(el, info);
+    if (info.textEl?.parentNode) info.textEl.parentNode.replaceChild(textEl, info.textEl);
+    else if (el.firstChild && el.insertBefore) el.insertBefore(textEl, el.firstChild);
+    else el.appendChild(textEl);
+    info.textEl = textEl;
+  }
+  const { textEl } = info;
+
+  // Content
+  if (cls === 'TextBox') {
+    if (textEl.value !== text) textEl.value = text;
+    el.value = text;
+    if (node.placeholder !== undefined) {
+      el.setAttribute('placeholder', node.placeholder);
+      textEl.setAttribute('placeholder', node.placeholder);
+    }
+    if (node.placeholder_color) style.setProperty('--cw-placeholder', node.placeholder_color);
+    for (const target of [el, textEl]) {
+      if (isFalse(node.editable)) target.setAttribute('readonly', 'true');
+      else target.removeAttribute('readonly');
+    }
+  } else {
+    const shown = parseInt(node.max_visible_graphemes, 10);
+    if (isTrue(node.rich)) {
+      textEl.innerHTML = renderRichText(text);
+    } else if (shown >= 0 && shown < [...text].length) {
+      // Typewriter effects: the hidden rest keeps its place, so nothing reflows.
+      const doc = getActiveDocument({ document: el.ownerDocument });
+      const rest = doc.createElement('span');
+      rest.style.visibility = 'hidden';
+      rest.textContent = [...text].slice(shown).join('');
+      const visible = doc.createElement('span');
+      visible.textContent = [...text].slice(0, shown).join('');
+      textEl.textContent = '';
+      textEl.appendChild(visible);
+      textEl.appendChild(rest);
+    } else if (textEl.children?.length || textEl.textContent !== text) {
+      textEl.textContent = text;
+    }
+    el.value = text;
+  }
+
+  // Font
+  const font = resolveFont(node.font);
+  style.fontFamily = font.family;
+  style.fontWeight = fontWeightToCss(node.font_weight, font.weight);
+  style.fontStyle = font.italic || String(node.font_style).toLowerCase() === 'italic' ? 'italic' : 'normal';
+
+  const alignX = String(node.align_x || 'Center').toLowerCase();
+  const alignY = String(node.align_y || 'Center').toLowerCase();
+  style.textAlign = alignX;
+  for (const [prefix, value] of [['cw-text-align-x-', alignX], ['cw-text-align-y-', alignY]]) {
+    for (const name of prefix.includes('-x-') ? ['left', 'center', 'right'] : ['top', 'center', 'bottom']) {
+      if (name !== value) el.classList.remove(prefix + name);
+    }
+    el.classList.add(prefix + value);
+  }
+
+  // Wrapping. Scaled text always wraps between words.
+  const scaled = node.font_size === 'scaled';
+  const truncated = node.truncate === 'AtEnd' && !scaled;
+  const wraps = isTrue(node.wrap) || scaled;
+  style.whiteSpace = truncated ? 'nowrap' : (isTrue(node.wrap) ? 'normal' : '');
+  style.textOverflow = truncated ? 'ellipsis' : '';
+  style.wordBreak = node.truncate === 'SplitWord' ? 'break-all' : (isTrue(node.wrap) ? 'break-word' : '');
+  if (cls !== 'TextBox') {
+    const clamp = truncated && isTrue(node.wrap);
+    textEl.className = ['cw-text', wraps && !truncated ? 'cw-text-wrap' : '', truncated ? 'cw-text-truncate' : '',
+      clamp ? 'cw-text-clamp' : '', node.truncate === 'SplitWord' ? 'cw-text-split' : '',
+      mods.listLayout || mods.gridLayout ? 'cw-text-float' : '',
+      textEl.classList.contains('cw-text-gradient') ? 'cw-text-gradient' : ''].filter(Boolean).join(' ');
+  }
+
+  const lineHeight = parseFloat(node.line_height);
+  textEl.style.lineHeight = lineHeight > 0 && lineHeight !== 1 ? String(Number((lineHeight / TEXT_EM).toFixed(3))) : '';
+
+  // Size
+  if (scaled) {
+    el.setAttribute('data-text-scaled', 'true');
+    style.fontSize = '';
+  } else {
+    if (el.getAttribute('data-text-scaled')) el.removeAttribute('data-text-scaled');
+    info.textSize = parseFloat(node.font_size) > 0 ? parseFloat(node.font_size) : DEFAULT_TEXT_SIZE;
+    style.fontSize = `${info.textSize}px`;
+    textEl.style.fontSize = '';
+  }
+  if (info.box) fitText(el, info);
+}
+
+/** Finishes text that depends on the element's size: TextScaled and multi-line truncation. */
+function fitText(el, info) {
+  const { node, mods, textEl, box } = info;
+  if (!textEl || !box) return;
+  const pad = resolvePadding(info, box);
+  const contentWidth = box.width - pad.left - pad.right;
+  const contentHeight = box.height - pad.top - pad.bottom;
+
+  if (node.font_size !== 'scaled') {
+    if (textEl.classList?.contains('cw-text-clamp')) {
+      const line = info.textSize * (parseFloat(node.line_height) || 1);
+      textEl.style.setProperty('-webkit-line-clamp', String(Math.max(1, Math.floor(contentHeight / line))));
+    }
+    return;
+  }
+
+  const isInput = baseClassOf(node) === 'TextBox';
+  let text = String(node.text ?? '');
+  if (isTrue(node.rich) && !isInput) text = stripRichText(text);
+  if (isInput && !text) text = String(node.placeholder ?? '');
+  // A single-line input can't wrap, so its spaces count as part of one long word.
+  if (isInput && !isTrue(node.multiline)) text = text.replace(/\s/g, '\u00a0');
+
+  const { style } = el;
+  const size = fitTextSize(text, contentWidth, contentHeight, {
+    font: `${style.fontStyle || 'normal'} ${style.fontWeight || 400} {size} ${style.fontFamily}`,
+    lineHeight: parseFloat(node.line_height) || 1,
+    minSize: parseFloat(mods.textSizeConstraint?.min_text_size) || 1,
+    maxSize: Math.min(parseFloat(mods.textSizeConstraint?.max_text_size) || MAX_SCALED_TEXT_SIZE, MAX_SCALED_TEXT_SIZE)
+  });
+  if (size !== info.textSize || !textEl.style.fontSize) {
+    info.textSize = size;
+    textEl.style.fontSize = `${Number((size * TEXT_EM).toFixed(2))}px`;
+    if (mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize')) paintText(el, info);
+  }
+}
+
+/**
+ * Text size in use: the font_size, or the fitted size of scaled text.
+ * @param {HTMLElement} el
+ * @returns {number}
+ */
+function getTextSize(el) {
+  return elementInfo.get(el)?.textSize || DEFAULT_TEXT_SIZE;
 }
 
 /**
  * Dynamic font scaling calculator for TextScaled elements.
- * Estimates optimal font size fitting bounding container dimensions.
  *
  * @param {string} text
  * @param {number} containerWidth
  * @param {number} containerHeight
- * @param {object} [options]
- * @returns {number} Optimal font size in pixels
+ * @param {{ minSize?: number, maxSize?: number }} [options]
+ * @returns {number} Largest text size (line height in px) that fits
  */
 function computeTextScaledFontSize(text, containerWidth, containerHeight, options = {}) {
-  const minSize = options.minSize || 8;
-  const maxSize = options.maxSize || 120;
-  if (!text || containerWidth <= 0 || containerHeight <= 0) return minSize;
+  return fitTextSize(text, containerWidth, containerHeight, {
+    minSize: options.minSize || 8,
+    maxSize: options.maxSize || 120
+  });
+}
 
-  let low = minSize;
-  let high = maxSize;
-  let optimal = minSize;
+/* ============================================================
+ * IMAGES
+ * ============================================================ */
 
-  while (low <= high) {
-    const mid = Math.floor((low + high) / 2);
-    const charW = mid * 0.55;
-    const lineH = mid * 1.25;
-    const charsPerLine = Math.max(1, Math.floor(containerWidth / charW));
-    const lines = String(text).split('\n');
-    let totalLines = 0;
-    let maxLineW = 0;
+function updateImage(el, info) {
+  const { node } = info;
+  const id = node.image_id || node.image;
+  const resolved = resolveRobloxAsset(id);
+  el.setAttribute?.('data-asset-type', resolved.type);
+  if (node.scale_type) el.setAttribute?.('data-scale-type', node.scale_type);
+  if (node.image_color) el.style.color = node.image_color;
 
-    for (const l of lines) {
-      const len = l.length || 1;
-      maxLineW = Math.max(maxLineW, len * charW);
-      totalLines += Math.ceil(len / charsPerLine);
+  const alpha = 1 - Math.max(0, Math.min(1, parseFloat(node.image_transparency) || 0));
+  const kind = resolved.type === 'svg' ? 'icon' : 'badge';
+  // An image without an ID shows nothing in the game, so it shows nothing here either.
+  const content = String(id ?? '').trim() && resolved.content ? resolved.content : '';
+  // The placeholder takes its alpha as a variable, see catweb-engine.css.
+  const fade = kind === 'badge' ? `--cw-image-alpha:${alpha}` : `opacity:${alpha}`;
+
+  if (!info.imageEl && !el.children?.length) {
+    el.innerHTML = content ? `<div class="cw-image cw-image-${kind}" style="${fade}">${content}</div>` : '';
+    info.imageEl = el.children?.[0] || null;
+  } else if (!info.imageEl && content) {
+    info.imageEl = getActiveDocument({ document: el.ownerDocument }).createElement('div');
+    info.imageEl.innerHTML = content;
+    if (el.firstChild && el.insertBefore) el.insertBefore(info.imageEl, el.firstChild);
+    else el.appendChild(info.imageEl);
+  } else if (info.imageEl && info.imageContent !== content) {
+    info.imageEl.innerHTML = content;
+  }
+  info.imageContent = content;
+
+  const { imageEl } = info;
+  if (!imageEl) return;
+  info.imageKind = kind;
+  imageEl.className = `cw-image cw-image-${kind}`;
+  updateImageSize(info);
+  imageEl.style.opacity = kind === 'badge' ? '' : String(alpha);
+  imageEl.style.setProperty('--cw-image-alpha', String(alpha));
+  imageEl.style.display = alpha === 0 ? 'none' : '';
+  imageEl.style.maskImage = info.mods.gradient?.gradient_transparency
+    ? gradientToCss({ ...info.mods.gradient, gradient_color: undefined }, '#000000', 0)
+    : '';
+}
+
+/** On large images the placeholder's label moves into the corner. */
+function updateImageSize(info) {
+  const large = info.imageKind === 'badge' && info.box && info.box.width >= 260 && info.box.height >= 200;
+  info.imageEl.classList[large ? 'add' : 'remove']('cw-image-large');
+}
+
+/* ============================================================
+ * SIZE-DEPENDENT STYLES
+ * ============================================================ */
+
+let resizeObserver;
+
+function getResizeObserver() {
+  if (resizeObserver !== undefined) return resizeObserver;
+  resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
+    // Read everything first, then write, so the browser lays out only once.
+    const updates = [];
+    for (const entry of entries) {
+      const info = elementInfo.get(entry.target);
+      if (!info) continue;
+      if (!entry.target.isConnected) {
+        resizeObserver.unobserve(entry.target);
+        info.observed = false;
+        continue;
+      }
+      const border = entry.borderBoxSize?.[0];
+      const box = {
+        width: border?.inlineSize ?? entry.target.offsetWidth,
+        height: border?.blockSize ?? entry.target.offsetHeight
+      };
+      const parentBox = info.canvas ? parentSize(info) : null;
+      updates.push([entry.target, info, box, parentBox]);
     }
+    for (const [el, info, box, parentBox] of updates) applyBox(el, info, box, parentBox);
+  });
+  return resizeObserver;
+}
 
-    const fitsW = options.wrap ? true : maxLineW <= containerWidth;
-    const fitsH = (totalLines * lineH) <= containerHeight;
+/** Content size of the element that `info` is laid out in. */
+function parentSize(info) {
+  const { parentEl, parent } = layoutContext(info);
+  const host = parent?.host || parentEl;
+  return host ? { width: host.clientWidth, height: host.clientHeight } : null;
+}
 
-    if (fitsW && fitsH) {
-      optimal = mid;
-      low = mid + 1;
-    } else {
-      high = mid - 1;
+function applyBox(el, info, box, parentBox) {
+  info.box = box;
+  if (paddingNeedsSize(info)) updatePadding(el, info);
+  if (info.textEl) fitText(el, info);
+  if (info.imageEl) updateImageSize(info);
+  if (info.needsPaintSize) updatePaint(el, info);
+  if (info.canvas && info.host && parentBox) {
+    // CanvasSize scales with the parent of the scrolling frame, never below its window.
+    const c = info.canvas;
+    info.host.style.width = `max(100%, ${c.scaleX * parentBox.width + c.offsetX}px)`;
+    info.host.style.height = `max(100%, ${c.scaleY * parentBox.height + c.offsetY}px)`;
+  }
+}
+
+/**
+ * Position and size of an element in page pixels, like AbsolutePosition / AbsoluteSize:
+ * rotation doesn't count. Plain UDim2 elements are calculated, because asking the browser
+ * after every change would lay out the page again and again in games that do this per frame.
+ *
+ * @param {HTMLElement} el
+ * @param {HTMLElement} page - Container of the page
+ * @returns {{ x: number, y: number, width: number, height: number }}
+ */
+function measureElement(el, page) {
+  if (el === page) {
+    const info = elementInfo.get(page);
+    const box = info?.box || { width: page.offsetWidth, height: page.offsetHeight };
+    if (info) info.box = box; // from now on the observer keeps it up to date
+    return { x: 0, y: 0, ...box };
+  }
+  const info = elementInfo.get(el);
+  if (info && !info.mock) {
+    const { node, mods } = info;
+    const context = layoutContext(info);
+    const host = context.parentEl ?? page;
+    const auto = autoAxes(node.size);
+    const outer = context.parent?.node;
+    const plain = context.type === 'absolute' && node.size && !auto.x && !auto.y && !mods.aspectRatio && !mods.sizeConstraint &&
+      baseClassOf(outer) !== 'ScrollingFrame' && !(parseFloat(outer?.rotation) || 0);
+    if (plain) {
+      const parent = measureElement(host, page);
+      const padding = context.parent?.mods.padding;
+      const size = insetByPadding(parseUDim2(node.size), padding, false);
+      const position = insetByPadding(parseUDim2(node.position), padding, true);
+      const anchor = parseVector2(node.anchor);
+      const width = Math.max(0, size.scaleX * parent.width + size.offsetX);
+      const height = Math.max(0, size.scaleY * parent.height + size.offsetY);
+      return {
+        x: parent.x + position.scaleX * parent.width + position.offsetX - anchor.x * width,
+        y: parent.y + position.scaleY * parent.height + position.offsetY - anchor.y * height,
+        width,
+        height
+      };
     }
   }
+  const rect = el?.getBoundingClientRect?.();
+  const root = page?.getBoundingClientRect?.();
+  if (!rect || !root) return { x: 0, y: 0, width: 0, height: 0 };
+  const scale = (page.offsetWidth ? root.width / page.offsetWidth : 1) || 1;
+  const width = el.offsetWidth ?? rect.width / scale;
+  const height = el.offsetHeight ?? rect.height / scale;
+  return {
+    x: ((rect.left + rect.right) / 2 - root.left) / scale - width / 2,
+    y: ((rect.top + rect.bottom) / 2 - root.top) / scale - height / 2,
+    width,
+    height
+  };
+}
 
-  return optimal;
+function observeSize(el, info) {
+  const { node, mods } = info;
+  info.needsPaintSize = Boolean((mods.corner && cornerNeedsSize(mods.corner)) ||
+    mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize' || (extractModifiers(s).gradient && mods.corner)));
+  const needed = info.needsPaintSize || info.canvas || paddingNeedsSize(info) || info.imageKind === 'badge' ||
+    (info.textEl && (node.font_size === 'scaled' || (node.truncate === 'AtEnd' && isTrue(node.wrap))));
+  if (!needed || info.observed) return;
+  const observer = getResizeObserver();
+  if (!observer) return;
+  observer.observe(el, { box: 'border-box' });
+  info.observed = true;
+}
+
+/* ============================================================
+ * RENDERING
+ * ============================================================ */
+
+/** Which update passes a changed JSON key needs. */
+const KEY_PASSES = {
+  position: 'geometry', size: 'geometry container', width: 'geometry container', height: 'geometry container',
+  anchor: 'geometry', rotation: 'geometry', order: 'geometry', visible: 'geometry', z_index: 'geometry', canvas: 'geometry',
+  background_color: 'paint', background_transparency: 'paint', auto_color: 'paint',
+  font_color: 'paint', font_transparency: 'paint', text_transparency: 'paint',
+  text: 'text', rich: 'text', font: 'text', font_size: 'text', font_weight: 'text', font_style: 'text',
+  align_x: 'text', align_y: 'text', line_height: 'text', wrap: 'text', truncate: 'text', max_visible_graphemes: 'text',
+  placeholder: 'text', placeholder_color: 'text', editable: 'text', multiline: 'text',
+  image: 'image', image_id: 'image', image_color: 'image', image_transparency: 'image', scale_type: 'image', resample_mode: 'image',
+  canvassize: 'container children', scrollbar_thickness: 'container', scrollbar_color: 'container', scrollbar_transparency: 'container',
+  alias: 'meta', tooltip: 'meta', href: 'meta', new_tab: 'meta', robux_amount: 'meta', product: 'meta', product_type: 'meta'
+};
+const ALL_PASSES = 'meta container geometry text image paint children';
+
+function updateMeta(el, info) {
+  const { node } = info;
+  const attributes = {
+    'data-globalid': node.globalid, 'data-alias': node.alias, 'data-href': node.href, 'data-new-tab': node.new_tab,
+    'data-robux': node.robux_amount, 'data-product': node.product, 'data-product-type': node.product_type, title: node.tooltip
+  };
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value !== undefined && value !== '') el.setAttribute(name, String(value));
+  }
+  const parent = info.parentEl && elementInfo.get(info.parentEl);
+  if (parent && !info.building) updateNameOrder(parent);
+}
+
+function runPasses(el, info, passes) {
+  const cls = baseClassOf(info.node);
+  const wants = (name) => passes.includes(name);
+  if (cls === 'Folder') {
+    if (wants('meta')) updateMeta(el, info);
+    return;
+  }
+  if (cls === 'Page') {
+    if (wants('container')) updateContainer(el, info);
+    if (wants('paint')) paintPage(el, info);
+    return;
+  }
+  if (wants('meta')) updateMeta(el, info);
+  if (wants('container')) {
+    updateContainer(el, info);
+    if (info.textEl && !wants('text')) fitText(el, info);
+  }
+  if (wants('geometry')) updateGeometry(el, info);
+  if (wants('text') && (TEXT_CLASSES.has(cls) || info.mock && info.node.text !== undefined)) updateText(el, info);
+  if (wants('image') && IMAGE_CLASSES.has(cls)) updateImage(el, info);
+  if (wants('paint')) updatePaint(el, info);
+  observeSize(el, info);
+}
+
+function forEachLaidOutChild(info, visit) {
+  const host = info.host || info.el;
+  const walk = (parent) => {
+    for (const child of Array.from(parent.children || [])) {
+      const childInfo = elementInfo.get(child);
+      if (!childInfo) continue;
+      if (baseClassOf(childInfo.node) === 'Folder') walk(child);
+      else visit(child, childInfo);
+    }
+  };
+  walk(host);
+}
+
+/**
+ * Redraws an element after its JSON node changed.
+ *
+ * @param {HTMLElement} el - Rendered element
+ * @param {string} [key] - Changed key of its node; without one everything is redrawn.
+ *   Pass 'modifiers' after changing one of its UI… children.
+ * @param {object} [node] - The node, for elements this module didn't render
+ */
+function refreshElement(el, key, node = null) {
+  if (!el?.style) return;
+  let info = elementInfo.get(el);
+  if (!info) {
+    if (!node) return;
+    info = { el, node, parentEl: null, mods: extractModifiers(node), mock: true };
+    elementInfo.set(el, info);
+  }
+  const passes = key && key !== 'modifiers' ? (KEY_PASSES[key] || '') : ALL_PASSES;
+  if (passes === ALL_PASSES) info.mods = extractModifiers(info.node);
+  if (info.mock && key === 'modifiers') {
+    if (info.mods.padding) applyUIPadding(el, info.mods.padding);
+    updatePaint(el, info);
+    return;
+  }
+  runPasses(el, info, passes);
+  if (passes.includes('children') && !info.mock) {
+    forEachLaidOutChild(info, (child, childInfo) => updateGeometry(child, childInfo));
+    updateNameOrder(info);
+  }
+}
+
+/**
+ * Moves a rendered element into another one, laid out by its new parent.
+ *
+ * @param {HTMLElement} el
+ * @param {HTMLElement} newParent
+ */
+function moveElement(el, newParent) {
+  if (!el || !newParent || el === newParent || el.contains?.(newParent)) return;
+  const info = elementInfo.get(el);
+  getChildHost(newParent).appendChild(el);
+  if (!info) return;
+  info.parentEl = newParent;
+  info.nameOrder = undefined;
+  const parentInfo = elementInfo.get(newParent);
+  if (parentInfo) {
+    parentInfo.mods = extractModifiers(parentInfo.node);
+    if (baseClassOf(parentInfo.node) !== 'Folder') updateContainer(newParent, parentInfo);
+  }
+  const relayout = (target, targetInfo) => {
+    if (baseClassOf(targetInfo.node) === 'Folder') forEachLaidOutChild(targetInfo, (c, i) => updateGeometry(c, i));
+    else updateGeometry(target, targetInfo);
+  };
+  relayout(el, info);
+  if (parentInfo) updateNameOrder(parentInfo);
 }
 
 /**
@@ -3333,357 +5522,51 @@ function computeTextScaledFontSize(text, containerWidth, containerHeight, option
  * @param {object} elementNode - CatWeb element definition object
  * @param {HTMLElement} [parentDomElement=null] - Optional parent DOM node to append into
  * @param {object} [context={}] - Context containing document or runtime handles
- * @returns {HTMLElement|null} The created DOM element
+ * @returns {HTMLElement|null} The created DOM element (null for scripts and modifiers)
  */
 function renderElement(elementNode, parentDomElement = null, context = {}) {
-  if (!elementNode || !elementNode.class) return null;
-
-  const doc = getActiveDocument(context);
+  if (!elementNode?.class) return null;
   const fullClass = String(elementNode.class).trim();
   const [baseClass, subtype] = fullClass.split('?');
+  const isFolder = baseClass === 'Folder';
+  if (!isFolder && !isVisualClass(baseClass)) return null;
 
-  // Create base element container
-  const el = doc.createElement('div');
-  const classSlug = baseClass.toLowerCase().replace(/[^a-z0-9]/g, '-');
-  el.className = `cw-node cw-${classSlug}`;
-
-  // Preserve core metadata attributes for inspection & scripting
-  if (elementNode.globalid) {
-    el.setAttribute('data-globalid', elementNode.globalid);
-  }
-  if (elementNode.alias) {
-    el.setAttribute('data-alias', elementNode.alias);
-  }
-  if (elementNode.order !== undefined) {
-    el.setAttribute('data-order', String(elementNode.order));
-  }
-
-  // Button subtype handling (?link, ?transfer, ?avataritem, ?donation)
+  const el = getActiveDocument(context).createElement('div');
+  el.className = `cw-node cw-${baseClass.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
   if (subtype) {
     el.setAttribute('data-subtype', subtype);
-    el.classList.add(`cw-subtype-${subtype}`);
-
-    if (elementNode.href) el.setAttribute('data-href', elementNode.href);
-    if (elementNode.new_tab) el.setAttribute('data-new-tab', elementNode.new_tab);
-    if (elementNode.robux_amount) el.setAttribute('data-robux', elementNode.robux_amount);
-    if (elementNode.product) el.setAttribute('data-product', elementNode.product);
-    if (elementNode.product_type) el.setAttribute('data-product-type', elementNode.product_type);
+    el.classList.add(`cw-subtype-${subtype.replace(/[^\w-]/g, '')}`);
   }
 
-  // Positioning via UDim2
-  if (elementNode.position) {
-    const uPos = parseUDim2(elementNode.position);
-    el.style.left = formatUDimCss(uPos.scaleX, uPos.offsetX);
-    el.style.top = formatUDimCss(uPos.scaleY, uPos.offsetY);
-    el.style.position = 'absolute';
+  const info = {
+    el,
+    node: elementNode,
+    parentEl: parentDomElement && elementInfo.has(parentDomElement) ? parentDomElement : null,
+    mods: extractModifiers(elementNode),
+    building: true
+  };
+  elementInfo.set(el, info);
+
+  if (isFolder) {
+    el.style.display = 'contents';
+  } else if (TEXT_CLASSES.has(baseClass)) {
+    el.classList.add('cw-text-element', `cw-font-${String(elementNode.font || 'SourceSans').toLowerCase().replace(/[^a-z0-9]/g, '')}`);
   }
+  if (baseClass === 'TextButton' || baseClass === 'ImageButton') el.style.cursor = 'pointer';
 
-  // Sizing via UDim2 or auto keywords
-  if (elementNode.size) {
-    if (elementNode.size === 'auto') {
-      el.style.width = 'fit-content';
-      el.style.height = 'fit-content';
-    } else if (elementNode.size === 'auto_y') {
-      el.style.height = 'auto';
-      if (elementNode.width) {
-        try {
-          const uW = parseUDim(elementNode.width);
-          el.style.width = formatUDimCss(uW.scale, uW.offset);
-        } catch {
-          el.style.width = '100%';
-        }
-      } else {
-        el.style.width = '100%';
-      }
-    } else if (elementNode.size === 'auto_x') {
-      el.style.width = 'auto';
-      if (elementNode.height) {
-        try {
-          const uH = parseUDim(elementNode.height);
-          el.style.height = formatUDimCss(uH.scale, uH.offset);
-        } catch {
-          el.style.height = 'auto';
-        }
-      } else {
-        el.style.height = 'auto';
-      }
-    } else {
-      const uSz = parseUDim2(elementNode.size);
-      el.style.width = formatUDimCss(uSz.scaleX, uSz.offsetX);
-      el.style.height = formatUDimCss(uSz.scaleY, uSz.offsetY);
-    }
-  }
-
-  // AnchorPoint translation & rotation
-  if (elementNode.anchor || elementNode.rotation) {
-    const a = anchorToCss(elementNode.anchor, elementNode.rotation);
-    el.style.transformOrigin = a.transformOrigin;
-    el.style.transform = a.transform;
-  }
-
-  // Background color & transparency (Roblox GUI semantics: affects ONLY this element, NEVER children)
-  applyBackgroundStyling(el, elementNode.background_color, elementNode.background_transparency);
-
-  // Visibility & Z-Index
-  if (elementNode.visible === 'false') {
-    el.style.display = 'none';
-  }
-  if (elementNode.z_index !== undefined) {
-    el.style.zIndex = String(elementNode.z_index);
-  }
-
-  // Canvas / Clipping
-  if (elementNode.canvas === 'true') {
-    el.style.overflow = 'hidden';
-  }
-
-  // Class-Specific Attributes & Tag specialization
-  if (baseClass === 'ScrollingFrame') {
-    el.style.overflowY = 'auto';
-    el.style.overflowX = 'hidden';
-    if (elementNode.scrollbar_thickness) {
-      el.style.scrollbarWidth = `${elementNode.scrollbar_thickness}px`;
-    }
-    if (elementNode.canvassize) {
-      el.setAttribute('data-canvassize', elementNode.canvassize);
-    }
-  } else if (baseClass === 'TextLabel' || baseClass === 'TextButton' || baseClass === 'TextBox') {
-    if (elementNode.text !== undefined) {
-      el.textContent = elementNode.text;
-      el.value = elementNode.text;
-    }
-    const fontTrans = elementNode.font_transparency !== undefined ? elementNode.font_transparency : elementNode.text_transparency;
-    applyTextStyling(el, elementNode.font_color, fontTrans);
-
-    if (elementNode.font_size) {
-      if (elementNode.font_size === 'scaled') {
-        el.setAttribute('data-text-scaled', 'true');
-      } else {
-        el.style.fontSize = `${elementNode.font_size}px`;
-      }
-    }
-    if (elementNode.font_weight) {
-      el.style.fontWeight = elementNode.font_weight;
-    }
-    if (elementNode.align_x) {
-      el.style.textAlign = elementNode.align_x.toLowerCase();
-    }
-
-    // Roblox text objects default to centered text on both axes. The engine
-    // stylesheet maps these classes onto a flex container, which is what makes
-    // align_y work at all. Truncated text stays a block box because
-    // text-overflow: ellipsis does not apply to flex items.
-    const alignX = String(elementNode.align_x || 'Center').toLowerCase();
-    const alignY = String(elementNode.align_y || 'Center').toLowerCase();
-    if (elementNode.truncate !== 'AtEnd') {
-      el.classList.add('cw-text-element');
-    }
-    el.classList.add(`cw-text-align-x-${alignX}`, `cw-text-align-y-${alignY}`);
-    el.classList.add(`cw-font-${String(elementNode.font || 'SourceSans').toLowerCase().replace(/[^a-z0-9]/g, '')}`);
-
-    if (elementNode.wrap === 'true') {
-      el.style.whiteSpace = 'normal';
-      el.style.wordBreak = 'break-word';
-    }
-
-    if (elementNode.truncate === 'AtEnd') {
-      el.style.textOverflow = 'ellipsis';
-      el.style.overflow = 'hidden';
-      el.style.whiteSpace = 'nowrap';
-    } else if (elementNode.truncate === 'SplitWord') {
-      el.style.wordBreak = 'break-all';
-    }
-
-    if (elementNode.rich === 'true' && elementNode.text) {
-      // Single wrapper so the flex text container sees one item and inline
-      // runs like "Hello <b>World</b>" keep their spacing.
-      el.innerHTML = `<span class="cw-rich-text">${renderRichText(elementNode.text)}</span>`;
-    }
-
-    if (baseClass === 'TextBox') {
-      if (elementNode.placeholder) {
-        el.setAttribute('placeholder', elementNode.placeholder);
-      }
-      if (elementNode.editable === 'false') {
-        el.setAttribute('readonly', 'true');
-      }
-    }
-
-    if (baseClass === 'TextButton') {
-      el.style.cursor = 'pointer';
-      el.style.userSelect = 'none';
-    }
-  } else if (baseClass === 'ImageLabel' || baseClass === 'ImageButton') {
-    const assetId = elementNode.image_id || elementNode.image;
-    const resolved = resolveRobloxAsset(assetId);
-    el.setAttribute('data-asset-type', resolved.type);
-
-    if (resolved.type === 'svg' || resolved.type === 'badge') {
-      el.innerHTML = resolved.content;
-    }
-
-    if (elementNode.scale_type) {
-      el.setAttribute('data-scale-type', elementNode.scale_type);
-    }
-
-    if (elementNode.image_color) {
-      el.style.color = elementNode.image_color;
-    }
-
-    if (elementNode.image_transparency !== undefined) {
-      const itrans = Math.max(0, Math.min(1, parseFloat(elementNode.image_transparency) || 0));
-      const innerImg = el.querySelector?.('svg, img, .cw-asset-badge');
-      if (innerImg && innerImg.style) {
-        innerImg.style.opacity = String(1 - itrans);
-      } else {
-        el.style.opacity = String(1 - itrans);
-      }
-    }
-
-    if (baseClass === 'ImageButton') {
-      el.style.cursor = 'pointer';
-      el.style.userSelect = 'none';
-    }
-  }
-
-  // Modifiers & Children Processing
-  const visualChildren = [];
-  const layoutModifiers = [];
+  runPasses(el, info, ALL_PASSES);
 
   if (Array.isArray(elementNode.children)) {
-    for (const childNode of elementNode.children) {
-      if (!childNode || typeof childNode !== 'object') continue;
-      const childCls = childNode.class;
-
-      if (childCls === 'UICorner') {
-        applyUICorner(el, childNode);
-      } else if (childCls === 'UIStroke') {
-        applyUIStroke(el, childNode);
-      } else if (childCls === 'UIGradient') {
-        applyUIGradient(el, childNode);
-      } else if (childCls === 'UIFlexItem') {
-        // UIFlexItem directly modifies this container when declared as child
-        if (childNode.grow_ratio) el.style.flexGrow = String(childNode.grow_ratio);
-        if (childNode.shrink_ratio) el.style.flexShrink = String(childNode.shrink_ratio);
-        if (childNode.flex_mode === 'Fill') {
-          el.style.flex = '1 1 0%';
-        } else if (childNode.flex_mode === 'Grow') {
-          el.style.flexGrow = '1';
-        } else if (childNode.flex_mode === 'Shrink') {
-          el.style.flexShrink = '1';
-        }
-      } else if (childCls === 'UIAspectRatioConstraint') {
-        if (childNode.ratio) el.style.aspectRatio = String(childNode.ratio);
-      } else if (childCls === 'UISizeConstraint') {
-        if (childNode.min_size) {
-          const min = parseVector2(childNode.min_size);
-          if (min.x > 0) el.style.minWidth = `${min.x}px`;
-          if (min.y > 0) el.style.minHeight = `${min.y}px`;
-        }
-        if (childNode.max_size) {
-          const max = parseVector2(childNode.max_size);
-          if (max.x > 0 && max.x < 100000) el.style.maxWidth = `${max.x}px`;
-          if (max.y > 0 && max.y < 100000) el.style.maxHeight = `${max.y}px`;
-        }
-      } else if (childCls === 'UIListLayout' || childCls === 'UIGridLayout' || childCls === 'UIPadding') {
-        layoutModifiers.push(childNode);
-      } else if (childCls !== 'Folder' && childCls !== 'script') {
-        visualChildren.push(childNode);
-      }
+    for (const child of elementNode.children) {
+      renderElement(child, el, context);
     }
+    updateNameOrder(info);
   }
-
-  // Apply layout modifiers (UIListLayout, UIGridLayout, UIPadding) to container
-  let hasFlexLayout = false;
-  let hasGridLayout = false;
-
-  for (const mod of layoutModifiers) {
-    if (mod.class === 'UIListLayout') {
-      hasFlexLayout = true;
-      const isHoriz = mod.direction === 'Horizontal';
-      el.style.display = 'flex';
-      el.style.flexDirection = isHoriz ? 'row' : 'column';
-
-      if (mod.padding) {
-        try {
-          const p = parseUDim(mod.padding);
-          el.style.gap = `${p.offset}px`;
-        } catch { /* ignore */ }
-      }
-
-      const alignH = mod.alignment_horizontal || 'Left';
-      const alignV = mod.alignment_vertical || 'Top';
-
-      if (isHoriz) {
-        el.style.justifyContent = alignH === 'Center' ? 'center' : (alignH === 'Right' ? 'flex-end' : 'flex-start');
-        el.style.alignItems = alignV === 'Center' ? 'center' : (alignV === 'Bottom' ? 'flex-end' : 'flex-start');
-      } else {
-        el.style.alignItems = alignH === 'Center' ? 'center' : (alignH === 'Right' ? 'flex-end' : 'flex-start');
-        el.style.justifyContent = alignV === 'Center' ? 'center' : (alignV === 'Bottom' ? 'flex-end' : 'flex-start');
-      }
-
-      if (mod.wrap_list === 'true') {
-        el.style.flexWrap = 'wrap';
-      }
-    } else if (mod.class === 'UIGridLayout') {
-      hasGridLayout = true;
-      el.style.display = 'grid';
-
-      let cellW = 100;
-      let cellH = 100;
-      if (mod.size) {
-        try {
-          const s = parseUDim2(mod.size);
-          cellW = s.offsetX || 100;
-          cellH = s.offsetY || 100;
-        } catch { /* ignore */ }
-      }
-
-      let gapX = 0;
-      let gapY = 0;
-      if (mod.padding) {
-        try {
-          if (mod.padding.startsWith('{')) {
-            const p = parseUDim2(mod.padding);
-            gapX = p.offsetX;
-            gapY = p.offsetY;
-          } else {
-            const p = parseUDim(mod.padding);
-            gapX = p.offset;
-            gapY = p.offset;
-          }
-        } catch { /* ignore */ }
-      }
-
-      el.style.gridTemplateColumns = `repeat(auto-fill, minmax(${cellW}px, 1fr))`;
-      el.style.gridAutoRows = `${cellH}px`;
-      el.style.gap = `${gapY}px ${gapX}px`;
-    } else if (mod.class === 'UIPadding') {
-      applyUIPadding(el, mod);
-    }
-  }
-
-  // Render visual children into container
-  for (const childNode of visualChildren) {
-    const renderedChild = renderElement(childNode, el, context);
-    if (renderedChild) {
-      if (hasFlexLayout || hasGridLayout) {
-        renderedChild.style.position = 'relative';
-        const orderVal = parseInt(childNode.order ?? renderedChild.getAttribute?.('data-order') ?? 0, 10) || 0;
-        renderedChild.style.order = String(orderVal);
-
-        if (hasGridLayout) {
-          renderedChild.style.width = '100%';
-          renderedChild.style.height = '100%';
-        }
-      }
-    }
-  }
+  info.building = false;
 
   if (parentDomElement && typeof parentDomElement.appendChild === 'function') {
-    parentDomElement.appendChild(el);
+    getChildHost(parentDomElement).appendChild(el);
   }
-
   return el;
 }
 
@@ -3698,35 +5581,214 @@ function renderElement(elementNode, parentDomElement = null, context = {}) {
 function renderCatWebTree(catWebDoc, targetContainer, context = {}) {
   if (!catWebDoc || !targetContainer) return [];
 
-  const createdRoots = [];
+  const isSnippet = Array.isArray(catWebDoc);
+  const roots = isSnippet ? catWebDoc : (Array.isArray(catWebDoc.webcontent) ? catWebDoc.webcontent : []);
 
-  if (Array.isArray(catWebDoc)) {
-    // Component Snippet: multiple root elements
-    for (const item of catWebDoc) {
-      const el = renderElement(item, targetContainer, context);
-      if (el) createdRoots.push(el);
-    }
-  } else if (catWebDoc && typeof catWebDoc === 'object') {
-    // Full Site: apply background and render webcontent
-    if (catWebDoc.background) {
-      targetContainer.style.backgroundColor = catWebDoc.background;
-    }
-    const webcontent = Array.isArray(catWebDoc.webcontent) ? catWebDoc.webcontent : [];
-    for (const item of webcontent) {
-      const el = renderElement(item, targetContainer, context);
-      if (el) createdRoots.push(el);
-    }
+  // The page behaves like a frame: modifiers at the root lay out and paint the page itself.
+  const pageNode = { class: 'Page', size: '{1,0},{1,0}', children: roots };
+  const page = { el: targetContainer, node: pageNode, parentEl: null, mods: extractModifiers(pageNode) };
+  elementInfo.set(targetContainer, page);
+  // Starts over, because an element that is already observed isn't reported again.
+  getResizeObserver()?.unobserve(targetContainer);
+  getResizeObserver()?.observe(targetContainer, { box: 'border-box' });
+  updateContainer(targetContainer, page);
+  if (!isSnippet && catWebDoc.background) {
+    targetContainer.style.backgroundColor = catWebDoc.background;
   }
+  pageNode.background_color = isSnippet ? undefined : catWebDoc.background;
+  paintPage(targetContainer, page);
 
+  const createdRoots = [];
+  for (const item of roots) {
+    const el = renderElement(item, targetContainer, context);
+    if (el) createdRoots.push(el);
+  }
+  updateNameOrder(page);
   return createdRoots;
 }
 
+/** Perceived brightness (0-255) of a hex colour. */
+function brightness(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(hex || ''));
+  return m ? 0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16) : 0;
+}
+
+/**
+ * Canvas colour for a snippet, which has no page background of its own: dark, or white when
+ * most of the text that isn't on top of a filled element would be unreadable on dark.
+ *
+ * @param {Array<object>} roots
+ * @returns {string}
+ */
+function snippetBackground(roots) {
+  let dark = 0;
+  let light = 0;
+  const visit = (node) => {
+    if (!node || typeof node !== 'object' || isFalse(node.visible)) return;
+    const cls = baseClassOf(node);
+    if (cls !== 'Folder') {
+      if (!isVisualClass(cls) || IMAGE_CLASSES.has(cls)) return;
+      if ((parseFloat(node.background_transparency) || 0) < 0.5) return;
+      if (TEXT_CLASSES.has(cls) && String(node.text || '').trim() && !(parseFloat(node.font_transparency) >= 1)) {
+        if (brightness(node.font_color || DEFAULT_TEXT_COLOR) < 90) dark++;
+        else light++;
+      }
+    }
+    if (Array.isArray(node.children)) node.children.forEach(visit);
+  };
+  if (Array.isArray(roots)) roots.forEach(visit);
+  return dark > light ? '#ffffff' : '#0f0f11';
+}
+
 /* Module Exports */
-exports.getActiveDocument = getActiveDocument;
-exports.renderRichText = renderRichText;
+exports.getElementNode = getElementNode;
+exports.getChildHost = getChildHost;
+exports.getTextSize = getTextSize;
 exports.computeTextScaledFontSize = computeTextScaledFontSize;
+exports.measureElement = measureElement;
+exports.refreshElement = refreshElement;
+exports.moveElement = moveElement;
 exports.renderElement = renderElement;
 exports.renderCatWebTree = renderCatWebTree;
+exports.snippetBackground = snippetBackground;
+
+  },
+
+  './audio_player.js': function(module, exports, require) {
+/**
+ * CatWeb Audio Player
+ *
+ * Keeps track of the sounds scripts started, so volume, speed, pause, stop and "Get audio
+ * property" work like in the game. Roblox audio can't be loaded in a browser, so what is
+ * audible is a short tone (see playSyntheticAudio); looped sounds only count as playing.
+ *
+ * Zero external dependencies.
+ */
+
+const { playSyntheticAudio } = require('./assets.js');
+const { toNumber } = require('./script_values.js');
+
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+/** Length assumed for sounds whose real length isn't known, in seconds. */
+const ASSUMED_LENGTH = 60;
+
+class AudioPlayer {
+  /** @param {{ isAudible: () => boolean, now?: () => number }} options - `now` in seconds */
+  constructor({ isAudible, now = () => Date.now() / 1000 }) {
+    this._isAudible = isAudible;
+    this._now = now;
+    this._sounds = new Map();
+    this._count = 0;
+    this.masterVolume = 1;
+  }
+
+  /**
+   * Starts a sound.
+   * @returns {string} Handle to store in a variable
+   */
+  play(assetId, looped = false) {
+    const handle = `audio:${assetId}:${++this._count}`;
+    const sound = { assetId, looped, volume: 0.5, speed: 1, playing: true, position: 0, since: this._now(), length: ASSUMED_LENGTH };
+    if (this._isAudible()) {
+      const result = playSyntheticAudio(assetId, { volume: clamp(0.25 * this.masterVolume, 0, 1) });
+      if (!looped && result?.duration) sound.length = Math.max(1, result.duration);
+    }
+    this._sounds.set(handle, sound);
+    // Finished sounds would pile up in games that play one per frame.
+    if (this._sounds.size > 150) {
+      for (const [key, s] of this._sounds) {
+        if (this._sounds.size <= 150) break;
+        if (!s.looped) this._sounds.delete(key);
+      }
+    }
+    return handle;
+  }
+
+  /** @private Updates the position of a sound and tells whether it still plays. */
+  _advance(sound) {
+    const time = this._now();
+    if (sound.playing) sound.position += (time - sound.since) * sound.speed;
+    sound.since = time;
+    if (sound.looped) sound.position %= sound.length;
+    else if (sound.position >= sound.length) {
+      sound.position = sound.length;
+      sound.playing = false;
+    }
+    return sound.playing;
+  }
+
+  has(handle) {
+    return this._sounds.has(handle);
+  }
+
+  pause(handle) {
+    const sound = this._sounds.get(handle);
+    if (!sound) return;
+    this._advance(sound);
+    sound.playing = false;
+  }
+
+  resume(handle) {
+    const sound = this._sounds.get(handle);
+    if (!sound) return;
+    this._advance(sound);
+    if (sound.position < sound.length) sound.playing = true;
+  }
+
+  stop(handle) {
+    this._sounds.delete(handle);
+  }
+
+  stopAll() {
+    this._sounds.clear();
+  }
+
+  /** @returns {boolean} false when sounds have no such property */
+  set(handle, property, value) {
+    const sound = this._sounds.get(handle);
+    if (!sound) return true;
+    this._advance(sound);
+    switch (normalize(property)) {
+      case 'volume': sound.volume = clamp(toNumber(value), 0, 10); return true;
+      case 'speed': case 'playbackspeed': sound.speed = clamp(toNumber(value), 0, 20); return true;
+      case 'timeposition': sound.position = clamp(toNumber(value), 0, sound.length); return true;
+      case 'looped': case 'looping': sound.looped = String(value) === 'true'; return true;
+      case 'playing': case 'isplaying': sound.playing = String(value) === 'true'; return true;
+      default: return false;
+    }
+  }
+
+  /** Value of an audio property, or undefined when sounds have no such property. */
+  get(handle, property) {
+    const sound = this._sounds.get(handle);
+    const playing = sound ? this._advance(sound) : false;
+    switch (normalize(property)) {
+      case 'volume': return sound?.volume ?? 0;
+      case 'speed': case 'playbackspeed': return sound?.speed ?? 1;
+      case 'timeposition': return Number((sound?.position ?? 0).toFixed(3));
+      case 'timelength': return sound?.length ?? 0;
+      case 'looped': case 'looping': return String(Boolean(sound?.looped));
+      case 'playing': case 'isplaying': return String(playing);
+      case 'isloaded': case 'isready': return String(Boolean(sound));
+      case 'asset': case 'assetid': case 'audiocontent': return sound?.assetId ?? '';
+      case 'loudness': case 'playbackloudness': {
+        // There is no real signal; a pulse lets visualisers move while the sound "plays".
+        if (!playing) return 0;
+        const t = this._now();
+        return Math.round(clamp(sound.volume, 0, 1) * (260 + 160 * Math.sin(t * 7.5) + 90 * Math.sin(t * 19.3)));
+      }
+      default: return undefined;
+    }
+  }
+}
+
+function normalize(name) {
+  return String(name ?? '').replace(/[\s_]+/g, '').toLowerCase();
+}
+
+/* Module Exports */
+exports.AudioPlayer = AudioPlayer;
 
   },
 
@@ -3734,26 +5796,66 @@ exports.renderCatWebTree = renderCatWebTree;
 /**
  * CatWeb Interactive Scripting Engine
  *
- * Executes CatWeb JSONScript (see game/JSONScript.md) against the rendered DOM:
- *   - Events: 0 loaded, 1 pressed, 2 key pressed, 3 mouse enters, 5 mouse leaves,
- *     6 define function, 8 input submitted, 9 message received, 10 object changed,
- *     11 mouse down, 12 mouse up, 13 right clicked, 16 any key pressed.
- *   - Flat control flow: every If variant, else (112), Repeat (22), Repeat forever (23),
+ * Executes CatWeb JSONScript (see game/JSONScript.md) against the rendered page:
+ *   - Every event except purchases, including objects and scripts duplicated at runtime.
+ *   - Flat control flow: If variants, else (112), Repeat (22), Repeat forever (23),
  *     Iterate (113), Break (24) and end (25) are matched in a pre-pass, so blocks nest
  *     correctly without nested `actions` arrays.
  *   - Variable scopes: global {1}, object {o!1} (per script), local {l!1} (per run),
- *     plus table access {tbl.key} / {arr.1}.
+ *     plus table access {tbl.key} / {arr.1} and nested templates {arr.{i}}.
  *
- * Execution is synchronous until the first Wait, so callers that don't await still see
- * the result of everything before it. Actions the browser can't simulate (purchases,
- * cross-site messaging, …) are skipped and reported once through `onLog`.
+ * How a run is scheduled:
+ *   - It is synchronous until the first Wait, so callers that don't await still see the
+ *     result of everything before it.
+ *   - Waits end on a screen frame (see FrameClock in tween.js), like in the game.
+ *   - Long calculations give the browser a break every few milliseconds, and a Repeat
+ *     forever without a Wait goes on once per frame, so no script can freeze the tab.
+ *
+ * What the browser can't do (purchases, network, asset info, …) is skipped and reported
+ * once through `onLog`.
  *
  * Zero external dependencies.
  */
 
-const { playSyntheticAudio, resolveRobloxAsset } = require('./assets.js');
-const { udim2ToCss } = require('./coordinates.js');
-const { applyBackgroundStyling, applyTextStyling } = require('./styling.js');
+const { cssEscape } = require('./dom.js');
+const { AudioPlayer } = require('./audio_player.js');
+const { getElementNode, getTextSize, measureElement, moveElement, refreshElement, renderElement } = require('./elements.js');
+const { isModifierClass, isVisualClass } = require('./layout.js');
+const { baseClass, findProperty } = require('./properties.js');
+const {
+  compare,
+  formatDate,
+  formatValue,
+  getEntry,
+  hasMathFunction,
+  hexToRgb,
+  hsvToRgb,
+  keyMatches,
+  keyNames,
+  legacyOperator,
+  params,
+  parseTemplate,
+  parseTriple,
+  randomInt,
+  rgbToHex,
+  rgbToHsv,
+  robloxKeyName,
+  roundHalfAway,
+  runMathFunction,
+  setEntry,
+  stripBraces,
+  tableEntries,
+  toHexColor,
+  toNumber,
+  toNumberIfNumeric,
+  truthy,
+  unescapeText
+} = require('./script_values.js');
+const { stripRichText } = require('./text.js');
+const { FrameClock, ease, interpolate } = require('./tween.js');
+const { isUDim, isUDim2 } = require('./coordinates.js');
+
+exports.formatValue = formatValue;
 
 /* ============================================================
  * BLOCK TABLES
@@ -3764,8 +5866,10 @@ const IF_IDS = new Set([
   '18', '19', '20', '21', '125', '126', '37', '38', '92', '93',
   '44', '45', '46', '47', '79', '80', '81', '82', '108', '103', '104', '105'
 ]);
-/** Loop blocks: also closed by `end` (25). */
-const LOOP_IDS = new Set(['22', '23', '113']);
+/** Loop blocks: also closed by `end` (25). 61 is the old Iterate with global variables. */
+const LOOP_IDS = new Set(['22', '23', '61', '113']);
+/** Run function, in background and protected; the first ID of each pair is deprecated. */
+const CALL_IDS = { 87: 'run', 132: 'run', 63: 'background', 133: 'background', 128: 'protected', 134: 'protected' };
 
 /** Events whose first parameter is the object they listen on. */
 const TARGETED_EVENTS = {
@@ -3802,15 +5906,15 @@ const ACTION_NAMES = exports.ACTION_NAMES = {
   '112': 'else', '113': 'Iterate', '114': 'Run math function', '115': 'Return',
   '117': 'Get URL', '119': 'Hex to RGB', '121': 'RGB to hex', '125': 'If greater or equal',
   '126': 'If lower or equal',
-  '7': 'Stop all audio', '35': 'Increase cookie', '51': 'Get username', '52': 'Get user ID',
-  '53': 'Get display name', '63': 'Run function in background', '67': 'Get query parameter',
+  '6': 'Set audio volume', '7': 'Stop all audio', '35': 'Increase cookie', '51': 'Get username', '52': 'Get user ID',
+  '53': 'Get display name', '61': 'Iterate', '63': 'Run function in background', '67': 'Get query parameter',
   '68': 'Get unix timestamp', '71': 'Format current date', '72': 'Format from unix',
   '73': 'Set volume', '74': 'Stop audio', '75': 'Pause audio', '76': 'Resume audio',
   '77': 'Set speed', '83': 'Get tick', '94': 'Set audio property', '95': 'Get audio property',
   '97': 'Get parent', '98': 'Find ancestor', '99': 'Find child', '100': 'Find descendant',
   '101': 'Get children', '102': 'Get descendants', '107': 'Set avatar image',
-  '116': 'Get server unix timestamp', '118': 'Get timezone', '120': 'Hex to HSV',
-  '122': 'HSV to hex', '123': 'Lerp color', '127': 'Get objects at position',
+  '86': 'Run math function', '116': 'Get server unix timestamp', '118': 'Get timezone', '120': 'Hex to HSV',
+  '122': 'HSV to hex', '123': 'Lerp color', '124': 'Comment', '127': 'Get objects at position',
   '128': 'Run function protected', '129': 'Get asset info', '130': 'Broadcast cross-site',
   '131': 'Set entry (function)', '132': 'Run function', '133': 'Run function in background',
   '134': 'Run function protected', '135': 'Set mouse icon', '138': 'Set attribute',
@@ -3826,41 +5930,48 @@ const EVENT_NAMES = exports.EVENT_NAMES = {
   '15': 'When donation completed', '16': 'When any key pressed'
 };
 
-/** Script property names (Title Case) → JSON keys, for Get/Set/Tween. */
-const PROPERTY_KEYS = {
-  text: 'text', contenttext: 'text', textcolor: 'font_color', textcolor3: 'font_color',
-  fontcolor: 'font_color', backgroundcolor: 'background_color', backgroundcolor3: 'background_color',
-  visible: 'visible', position: 'position', size: 'size', rotation: 'rotation',
-  backgroundtransparency: 'background_transparency', transparency: 'background_transparency',
-  texttransparency: 'font_transparency', fonttransparency: 'font_transparency',
-  order: 'order', layoutorder: 'order', zindex: 'z_index', fontsize: 'font_size', textsize: 'font_size',
-  placeholder: 'placeholder', image: 'image_id', imagecolor: 'image_color',
-  imagetransparency: 'image_transparency', anchor: 'anchor', anchorpoint: 'anchor', tooltip: 'tooltip'
-};
-
-const TWEEN_EASINGS = {
-  linear: 'linear',
-  sine: { In: 'cubic-bezier(0.12, 0, 0.39, 0)', Out: 'cubic-bezier(0.61, 1, 0.88, 1)', InOut: 'cubic-bezier(0.37, 0, 0.63, 1)' },
-  quad: { In: 'cubic-bezier(0.11, 0, 0.5, 0)', Out: 'cubic-bezier(0.5, 1, 0.89, 1)', InOut: 'cubic-bezier(0.45, 0, 0.55, 1)' },
-  cubic: { In: 'cubic-bezier(0.32, 0, 0.67, 0)', Out: 'cubic-bezier(0.33, 1, 0.68, 1)', InOut: 'cubic-bezier(0.65, 0, 0.35, 1)' },
-  back: { In: 'cubic-bezier(0.36, 0, 0.66, -0.56)', Out: 'cubic-bezier(0.34, 1.56, 0.64, 1)', InOut: 'cubic-bezier(0.68, -0.6, 0.32, 1.6)' }
-};
+/** `globalid` scripts use for the site itself. */
+const PAGE_ID = 'Page';
 
 const BREAK = { signal: 'break' };
 const STOP = { signal: 'stop' };
 
-/** Synchronous steps allowed before a Repeat loop must Wait, so a runaway loop can't freeze the tab. */
-const MAX_STEPS_WITHOUT_WAIT = 100000;
+/** Blocks between two looks at the clock, and how long scripts may work in one frame. */
+const STEPS_PER_CHECK = 250;
+const SLICE_MS = 12;
+/** Without a new frame (nothing waits or moves), a slice this old belongs to the past. */
+const STALE_SLICE_MS = 50;
+/** Rounds a loop with a Break may spin without a Wait before it is slowed to one per frame. */
+const MAX_FREE_ROUNDS = 100000;
+/** CatWeb's cap for objects created with Duplicate. */
+const MAX_RUNTIME_OBJECTS = 2000;
+const MAX_CALL_DEPTH = 400;
 
-class ScriptError extends Error {}
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+class ScriptError extends Error {
+  constructor(message, action) {
+    super(message);
+    this.action = action;
+  }
+}
 
 /* ============================================================
  * RUNTIME
  * ============================================================ */
 
+/**
+ * State of one run, passed to every block:
+ *   script, event  nodes the block belongs to
+ *   locals         {l!…} variables
+ *   provided       values the event brought along, also readable without "l!"
+ *   run            shared by an event and the functions it calls (see newRun): number of
+ *                  waits, call depth, protected calls around it, functions being called
+ */
 class CatWebRuntime {
   /**
-   * @param {object|Array} documentTree - CatWeb document (Full Site or Snippet array)
+   * @param {object|Array} documentTree - CatWeb document (Full Site or Snippet array).
+   *   Scripts change this object, so pass a copy if the original is still needed.
    * @param {HTMLElement} [domRoot] - Root DOM container where the tree is rendered
    * @param {object} [options]
    * @param {boolean} [options.audioEnabled=true]
@@ -3869,9 +5980,12 @@ class CatWebRuntime {
    * @param {(action: object, event: object) => void} [options.onAction]
    * @param {(assetId: string) => void} [options.onAudio]
    * @param {(gid: string, prop: string, value: any) => void} [options.onPropertyChange]
+   * @param {(key: string, value: string) => void} [options.onPageChange] - Title, icon or background of the page
    * @param {(url: string) => void} [options.onRedirect]
    * @param {Map} [options.cookies] - Cookie jar; pass the same Map to keep cookies across reloads
    * @param {string} [options.url] - Value returned by "Get URL"
+   * @param {{id: number, name: string, displayName: string}} [options.user] - Local player
+   * @param {boolean} [options.darkTheme=true]
    */
   constructor(documentTree, domRoot = null, options = {}) {
     this.tree = documentTree;
@@ -3880,32 +5994,49 @@ class CatWebRuntime {
       audioEnabled: true,
       logActions: false,
       url: 'catweb://site.rbx',
+      user: { id: 1, name: 'Player', displayName: 'Player' },
+      darkTheme: true,
       ...options
     };
 
     this.variables = new Map();          // global scope
     this.objectVariables = new Map();    // script globalid -> Map
     this.cookies = this.options.cookies instanceof Map ? this.options.cookies : new Map();
-    this.elementsByGlobalId = new Map();
-    this.parentByGlobalId = new Map();
+    this.elementsByGlobalId = new Map(); // elements and modifiers, "Page" for the site itself
     this.scripts = [];
-    this.functions = new Map();          // name -> { script, node }
-    this.scriptOfEvent = new Map();      // event node -> script node
+    this.functions = new Map();          // name -> { script, node }, first definition wins
     this.logs = [];
-    this.activeTimeouts = new Set();
     this.domListeners = [];
     this.lastAudioPlayed = null;
     this.isRunning = false;
+    this.audio = new AudioPlayer({ isAudible: () => this.options.audioEnabled });
+    this.clock = new FrameClock();
 
-    this._generation = 0;
-    this._stepsWithoutWait = 0;
+    this._parents = new WeakMap();       // node -> parent node
+    this._scriptOfEvent = new WeakMap(); // event node -> script node
+    this._handlers = new Map();          // event id -> [{ script, event }], canvas order
+    this._ownFunctions = new WeakMap();  // script node -> Map(name -> function)
+    this._deadScripts = new WeakSet();
+    this._polledKeys = new Set();        // keys used by "If <key> down"
+    this._dom = new Map();               // globalid -> element
+    this._boundElements = new WeakSet();
+    this._clones = new Map();            // globalid -> { source, scripts }
+    this._liveClones = new Set();
+    this._dupCounter = 0;
+    this._tweens = new WeakMap();        // node -> Map(key -> frame callback)
+    this._templates = new Map();
+    this._jumpTables = new WeakMap();
     this._reported = new Set();
     this._pressedKeys = new Set();
     this._mouseButtons = new Set();
     this._cursor = { x: 0, y: 0 };
     this._changeDepth = 0;
-    this._jumpTables = new WeakMap();
-    this._dupCounter = 0;
+    this._generation = 0;
+    this._syncDepth = 0;
+    this._steps = 0;
+    this._sliceStart = 0;
+    this._sliceFrame = -1;
+    this._restarts = new Map();          // function node -> argument lists waiting for the next frame
 
     this._indexTree(documentTree);
   }
@@ -3913,43 +6044,60 @@ class CatWebRuntime {
   /* ---------------- lifecycle ---------------- */
 
   /** @private */
-  _indexTree(root) {
-    const traverse = (node, parent) => {
-      if (!node || typeof node !== 'object') return;
-
-      if (node.globalid) {
-        this.elementsByGlobalId.set(node.globalid, node);
-        if (parent?.globalid) this.parentByGlobalId.set(node.globalid, parent.globalid);
-      }
-
-      if (node.class === 'script' && node.enabled !== 'false' && node.enabled !== false) {
-        this.scripts.push(node);
-        for (const block of (Array.isArray(node.content) ? node.content : [])) {
-          if (!block || typeof block !== 'object') continue;
-          this.scriptOfEvent.set(block, node);
-          if (String(block.id) === '6') {
-            const name = params(block)[0]?.value;
-            if (name !== undefined && !this.functions.has(String(name))) {
-              this.functions.set(String(name), { script: node, node: block });
-            }
-          }
-        }
-      }
-
-      if (Array.isArray(node.children)) for (const child of node.children) traverse(child, node);
-      if (Array.isArray(node.webcontent)) for (const child of node.webcontent) traverse(child, null);
+  _indexTree(doc) {
+    const roots = Array.isArray(doc) ? doc : (Array.isArray(doc?.webcontent) ? doc.webcontent : (doc?.class ? [doc] : []));
+    this.page = {
+      class: 'Page', globalid: PAGE_ID, alias: PAGE_ID, children: roots,
+      title: doc?.title, favicon: doc?.favicon, background_color: doc?.background
     };
+    this.elementsByGlobalId.set(PAGE_ID, this.page);
+    for (const node of roots) this._register(node, this.page);
+    this._sortHandlers();
+  }
 
-    if (Array.isArray(root)) {
-      for (const item of root) traverse(item, null);
-    } else {
-      traverse(root, null);
+  /** @private Indexes a node with everything inside it. */
+  _register(node, parent) {
+    if (!node || typeof node !== 'object') return;
+    this._parents.set(node, parent);
+    if (node.class === 'script') this._registerScript(node);
+    else if (node.globalid) this.elementsByGlobalId.set(String(node.globalid), node);
+    if (Array.isArray(node.children)) for (const child of node.children) this._register(child, node);
+  }
+
+  /** @private */
+  _registerScript(script) {
+    if (script.enabled === 'false' || script.enabled === false) return;
+    this.scripts.push(script);
+    const own = new Map();
+    this._ownFunctions.set(script, own);
+    for (const event of (Array.isArray(script.content) ? script.content : [])) {
+      if (!event || typeof event !== 'object') continue;
+      this._scriptOfEvent.set(event, script);
+      const id = String(event.id);
+      if (id === '6') {
+        const name = params(event)[0]?.value;
+        if (name === undefined) continue;
+        const fn = { script, node: event };
+        if (!own.has(String(name))) own.set(String(name), fn);
+        if (!this.functions.has(String(name)) && !String(name).startsWith('o!')) this.functions.set(String(name), fn);
+      } else {
+        if (!this._handlers.has(id)) this._handlers.set(id, []);
+        this._handlers.get(id).push({ script, event });
+      }
+      for (const act of (Array.isArray(event.actions) ? event.actions : [])) {
+        if (String(act?.id) === '82') this._polledKeys.add(params(act)[0]?.value);
+      }
     }
+  }
+
+  /** @private Events that fire together start in canvas order, closest to 5000,5000 first. */
+  _sortHandlers() {
+    for (const list of this._handlers.values()) list.sort((a, b) => distanceToCenter(a.event) - distanceToCenter(b.event));
   }
 
   /**
    * Attaches DOM listeners and fires "When website loaded" (event 0).
-   * @returns {Promise<void>}
+   * @returns {Promise<void>} Settles when every started event has ended
    */
   start() {
     this.isRunning = true;
@@ -3957,12 +6105,12 @@ class CatWebRuntime {
     return this.triggerEvent(null, 0);
   }
 
-  /** Stops every running event, pending Wait and DOM listener. */
+  /** Stops every running event, pending Wait, tween, sound and DOM listener. */
   stop() {
     this.isRunning = false;
     this._generation++;
-    for (const tid of this.activeTimeouts) clearTimeout(tid);
-    this.activeTimeouts.clear();
+    this.clock.stop();
+    this.audio.stopAll();
     this._unbindDomListeners();
   }
 
@@ -3973,6 +6121,8 @@ class CatWebRuntime {
     this.elementsByGlobalId.clear();
     this.scripts = [];
     this.functions.clear();
+    this._handlers.clear();
+    this._dom.clear();
   }
 
   /* ---------------- variables ---------------- */
@@ -4010,74 +6160,92 @@ class CatWebRuntime {
     return out;
   }
 
-  /** @private Returns [store, key] for a variable name like "1", "o!x" or "l!x". */
+  /** @private Returns [store, key, scope] for a variable name like "1", "o!x" or "l!x". */
   _scopeOf(name, ctx) {
-    const raw = stripBraces(String(name ?? ''));
-    if (raw.startsWith('o!')) {
+    if (name.startsWith('o!')) {
       const sid = ctx?.script?.globalid ?? '';
       if (!this.objectVariables.has(sid)) this.objectVariables.set(sid, new Map());
-      return [this.objectVariables.get(sid), raw.slice(2), 'object'];
+      return [this.objectVariables.get(sid), name.slice(2), 'object'];
     }
-    if (raw.startsWith('l!')) {
-      return [ctx?.locals ?? new Map(), raw.slice(2), 'local'];
-    }
-    return [this.variables, raw, 'global'];
+    if (name.startsWith('l!')) return [ctx?.locals ?? new Map(), name.slice(2), 'local'];
+    return [this.variables, name, 'global'];
   }
 
-  /** @private Reads a variable (with table paths) → { found, value }. */
-  _lookup(name, ctx) {
+  /** @private Value of a variable or table entry ("tbl.a.1"); undefined when it doesn't exist. */
+  _get(name, ctx) {
     const raw = stripBraces(String(name ?? ''));
-    const [head, ...path] = splitPath(raw);
-    const [store, key] = this._scopeOf(head, ctx);
-    if (!store.has(key)) return { found: false, value: undefined };
-    let value = store.get(key);
-    for (const seg of path) {
-      if (Array.isArray(value)) {
-        value = value[Number(seg) - 1];
-      } else if (value && typeof value === 'object') {
-        value = value[seg];
-      } else {
-        return { found: false, value: undefined };
-      }
-      if (value === undefined) return { found: false, value: undefined };
+    const [store, key, scope] = this._scopeOf(raw, ctx);
+    if (store.has(key)) return store.get(key);
+    if (key.includes('.')) {
+      const [head, ...path] = key.split('.');
+      let value = store.get(head) ?? (scope === 'global' ? ctx?.provided?.get(head) : undefined);
+      for (const segment of path) value = getEntry(value, segment);
+      return value;
     }
-    return { found: true, value };
-  }
-
-  /** @private */
-  _readVar(name, ctx) {
-    return this._lookup(name, ctx).value;
+    return scope === 'global' ? ctx?.provided?.get(key) : undefined;
   }
 
   /** @private */
   _writeVar(name, value, ctx) {
-    if (name === undefined || name === null || String(name).trim() === '') return;
-    const [store, key, scope] = this._scopeOf(name, ctx);
-    store.set(key, value);
-    if (scope === 'global') this.options.onVariableChange?.(key, value, scope);
-    else if (scope === 'object') this.options.onVariableChange?.(`o!${key}`, value, scope);
+    const raw = stripBraces(String(name ?? ''));
+    if (raw.trim() === '') return;
+    const [store, key, scope] = this._scopeOf(raw, ctx);
+    let target = key;
+    let result = value;
+    if (key.includes('.') && !store.has(key)) {
+      const [head, ...path] = key.split('.');
+      if (store.get(head) && typeof store.get(head) === 'object') {
+        target = head;
+        result = setPath(store.get(head), path, value);
+      }
+    }
+    store.set(target, result);
+    if (scope !== 'local') this.options.onVariableChange?.(scope === 'object' ? `o!${target}` : target, result, scope);
   }
 
   /** @private */
   _deleteVar(name, ctx) {
-    const [store, key, scope] = this._scopeOf(name, ctx);
+    const [store, key, scope] = this._scopeOf(stripBraces(String(name ?? '')), ctx);
     store.delete(key);
     if (scope !== 'local') this.options.onVariableChange?.(scope === 'object' ? `o!${key}` : key, undefined, scope);
   }
 
+  /** @private Parsed form of a text; scripts resolve the same few texts over and over. */
+  _parse(text) {
+    let parts = this._templates.get(text);
+    if (!parts) {
+      if (this._templates.size > 5000) this._templates.clear();
+      parts = parseTemplate(text);
+      this._templates.set(text, parts);
+    }
+    return parts;
+  }
+
+  /** @private */
+  _render(parts, ctx) {
+    let out = '';
+    for (const part of parts) {
+      if (typeof part === 'string') {
+        out += part;
+        continue;
+      }
+      const name = this._render(part, ctx);
+      const value = name && !name.includes(',') ? this._get(name, ctx) : undefined;
+      if (value !== undefined) out += formatValue(value);
+      else out += /^\d+$/.test(name) ? '0' : `{${name}}`;
+    }
+    return out;
+  }
+
   /**
-   * Replaces {var} placeholders in a string. Unset numeric globals read as 0 (like
-   * getVariable); other unknown names stay as written.
+   * Replaces {var} placeholders in a string, from the inside out. Unset numeric globals
+   * read as 0 (like getVariable); other unknown names stay as written.
    * @param {string} text
    * @param {object} [ctx]
    */
   resolveTemplate(text, ctx = null) {
-    if (typeof text !== 'string') return text;
-    return text.replace(/\{([^{}\s,]+)\}/g, (match, name) => {
-      const { found, value } = this._lookup(name, ctx);
-      if (found) return formatValue(value);
-      return /^\d+$/.test(name) ? '0' : match;
-    });
+    if (typeof text !== 'string' || !text.includes('{')) return text;
+    return this._render(this._parse(text), ctx);
   }
 
   /**
@@ -4087,8 +6255,7 @@ class CatWebRuntime {
    * @param {string} compStr
    */
   _evaluateComparison(op1, op2, compStr) {
-    const op = legacyOperator({ id: '18', text: [String(compStr)] }) || 'eq';
-    return compare(toNumberIfNumeric(String(op1)), toNumberIfNumeric(String(op2)), op);
+    return compare(op1, op2, legacyOperator({ id: '18', text: [String(compStr)] }) || 'eq');
   }
 
   /**
@@ -4096,18 +6263,65 @@ class CatWebRuntime {
    * type (so tables and numbers survive); otherwise numeric text becomes a number.
    * @private
    */
-  _resolveAny(raw, ctx) {
-    if (typeof raw !== 'string') return raw;
-    const whole = /^\{([^{}\s,]+)\}$/.exec(raw);
-    if (whole) {
-      const { found, value } = this._lookup(whole[1], ctx);
-      if (found) return value;
+  _any(slot, ctx) {
+    const raw = slot?.value;
+    if (typeof raw !== 'string') return raw ?? '';
+    if (raw.includes('{')) {
+      const parts = this._parse(unescapeText(raw));
+      if (parts.length === 1 && Array.isArray(parts[0])) {
+        const value = this._get(this._render(parts[0], ctx), ctx);
+        if (value !== undefined) return value;
+      }
+      return toNumberIfNumeric(this._render(parts, ctx));
     }
-    const str = this.resolveTemplate(raw, ctx);
-    return toNumberIfNumeric(str);
+    return toNumberIfNumeric(unescapeText(raw));
+  }
+
+  /** @private Resolves a parameter to text. */
+  _str(slot, ctx) {
+    return formatValue(this._any(slot, ctx));
+  }
+
+  /** @private Resolves a parameter to a number (non-numeric → 0). */
+  _num(slot, ctx) {
+    return toNumber(this._any(slot, ctx));
+  }
+
+  /** @private Name in a <variable>, <table> or <array> slot; "{score}" means the variable itself. */
+  _name(slot, ctx) {
+    const raw = String(slot?.value ?? '');
+    if (!raw.includes('{')) return raw;
+    const parts = this._parse(raw);
+    return this._render(parts.length === 1 && Array.isArray(parts[0]) ? parts[0] : parts, ctx);
+  }
+
+  /** @private Table (or array) in a slot; warns when the variable holds something else. */
+  _table(slot, ctx, act, isArray = false) {
+    const name = this._name(slot, ctx);
+    const table = this._get(name, ctx);
+    if (Array.isArray(table)) return table;
+    if (table && typeof table === 'object') {
+      if (!isArray) return table;
+      if (Object.keys(table).length === 0) return [];
+    }
+    this._reportOnce(`table-${act.globalid}-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act, 'warn');
+    return null;
   }
 
   /* ---------------- events ---------------- */
+
+  /** @private Does a handler written for `target` react to the element `gid`? */
+  _targets(handler, gid) {
+    const wanted = params(handler.event)[0]?.value;
+    if (wanted === undefined || wanted === '') return true;
+    const target = this._resolveObjectId(wanted, { script: handler.script });
+    if (target === gid) return true;
+    // Duplicates keep the events of their original, unless they brought their own script.
+    for (let clone = this._clones.get(gid); clone; clone = this._clones.get(clone.source)) {
+      if (clone.source === target && !clone.scripts.has(handler.script)) return true;
+    }
+    return false;
+  }
 
   /**
    * Fires every event block with this ID (and, for targeted events, this object).
@@ -4119,52 +6333,45 @@ class CatWebRuntime {
    * @returns {Promise<void>}
    */
   triggerEvent(targetGlobalId, eventId, eventData = null) {
-    const evtIdStr = String(eventId);
-    const matches = [];
-
-    for (const sc of this.scripts) {
-      for (const evt of (sc.content || [])) {
-        if (!evt || String(evt.id) !== evtIdStr) continue;
-        if (TARGETED_EVENTS[evtIdStr] || evtIdStr === '10') {
-          const target = params(evt)[0]?.value;
-          if (target && targetGlobalId && this._resolveObjectId(target, null) !== targetGlobalId) continue;
-        }
-        if (evtIdStr === '2' && eventData?.key !== undefined) {
-          const wanted = params(evt)[0]?.value;
-          if (!keyMatches(wanted, eventData)) continue;
-        }
-        matches.push({ sc, evt });
-      }
-    }
-
-    matches.sort((a, b) => distanceToCenter(a.evt) - distanceToCenter(b.evt));
-    const runs = matches.map(({ sc, evt }) => {
-      const locals = new Map(Object.entries(eventData?.locals || {}));
-      return this._runEvent(evt, { script: sc, event: evt, locals });
+    const id = String(eventId);
+    const targeted = targetGlobalId && (TARGETED_EVENTS[id] || id === '10');
+    const matches = (this._handlers.get(id) || []).filter((handler) => {
+      if (targeted && !this._targets(handler, targetGlobalId)) return false;
+      if (id === '2' && eventData?.key !== undefined) return keyMatches(params(handler.event)[0]?.value, eventData);
+      return true;
     });
-    return Promise.all(runs).then(() => undefined);
+    return Promise.all(matches.map(({ script, event }) => this._runEvent(event, script, eventData?.locals))).then(() => undefined);
   }
 
   /**
    * Runs one event block on demand (used by the "Run" buttons in the block viewer).
-   * @param {object} eventNode
+   * @param {object} eventNode - The event, or a copy of it with the same globalid
    * @returns {Promise<void>}
    */
   executeEventNode(eventNode) {
     if (!eventNode || !Array.isArray(eventNode.actions)) return Promise.resolve();
-    const script = this.scriptOfEvent.get(eventNode) || null;
-    return this._runEvent(eventNode, { script, event: eventNode, locals: new Map() });
+    let event = eventNode;
+    if (!this._scriptOfEvent.has(event)) {
+      const all = this.scripts.flatMap((script) => script.content || []);
+      event = all.find((e) => e?.globalid === eventNode.globalid && String(e?.id) === String(eventNode.id)) || eventNode;
+    }
+    return this._runEvent(event, this._scriptOfEvent.get(event) || null);
   }
 
   /** @private */
-  _runEvent(evt, ctx) {
-    const actions = Array.isArray(evt.actions) ? evt.actions : [];
-    return this._drive(this._runRange(actions, 0, actions.length, ctx), ctx).catch((err) => {
-      if (err instanceof ScriptError) {
-        this._log('error', err.message, ctx, err.action);
-      } else {
-        this._log('error', `Runtime error: ${err?.message || err}`, ctx);
-      }
+  _runEvent(event, script, provided = null) {
+    const entries = Object.entries(provided || {});
+    return this._run(event.actions, {
+      script, event, locals: new Map(entries), provided: new Map(entries), run: newRun()
+    });
+  }
+
+  /** @private Runs a list of blocks on its own and logs what goes wrong. */
+  _run(actions, ctx) {
+    const list = Array.isArray(actions) ? actions : [];
+    return this._drive(this._runRange(list, 0, list.length, ctx), ctx).catch((err) => {
+      const message = /call stack/i.test(err?.message) ? 'a function calls itself too often without a Wait' : (err?.message || err);
+      this._log('error', err instanceof ScriptError ? err.message : `Runtime error: ${message}`, ctx, err?.action);
     });
   }
 
@@ -4172,55 +6379,75 @@ class CatWebRuntime {
    * Steps a block generator synchronously, pausing only on yielded promises (Wait).
    * @private
    */
-  _drive(gen) {
+  _drive(gen, ctx) {
     const generation = this._generation;
     return new Promise((resolve, reject) => {
       const step = (input, isError) => {
+        if (this._syncDepth++ === 0) this._startSlice();
         try {
-          while (true) {
-            const r = isError ? gen.throw(input) : gen.next(input);
-            isError = false;
-            input = undefined;
-            if (r.done) return resolve(r.value);
-            if (r.value && typeof r.value.then === 'function') {
-              r.value.then(
-                (v) => { if (this._generation === generation) step(v, false); else resolve(STOP); },
-                (e) => step(e, true)
-              );
-              return;
-            }
-          }
+          const r = isError ? gen.throw(input) : gen.next(input);
+          if (r.done) resolve(r.value);
+          else r.value.then(resume, (e) => step(e, true));
         } catch (err) {
           reject(err);
+        } finally {
+          this._syncDepth--;
         }
+      };
+      const resume = (value) => {
+        if (this._generation !== generation || this._deadScripts.has(ctx.script)) resolve(STOP);
+        else step(value, false);
       };
       step(undefined, false);
     });
   }
 
+  /** @private All runs of one frame share the time scripts may take. */
+  _startSlice() {
+    const time = now();
+    if (this._sliceFrame === this.clock.frame && time - this._sliceStart < STALE_SLICE_MS) return;
+    this._sliceFrame = this.clock.frame;
+    this._sliceStart = time;
+  }
+
+  /** @private Waits at least one frame, like Wait in the game. */
+  _sleep(seconds, ctx) {
+    ctx.run.waits++;
+    return this.clock.wait(seconds);
+  }
+
+  /** @private Calls `fn` on the next frame, unless the runtime was stopped until then. */
+  _nextFrame(fn) {
+    const generation = this._generation;
+    this.clock.wait(0).then(() => { if (this._generation === generation) fn(); });
+  }
+
   /* ---------------- control flow ---------------- */
 
-  /** @private Matches every opener with its `end` and `else`. */
+  /**
+   * Matches every opener with its `end` and `else`, and notes which loops can be left.
+   * @private
+   * @returns {{ ids: string[], end: Map, else: Map, exits: Set }}
+   */
   _jumpTable(actions) {
     let table = this._jumpTables.get(actions);
     if (table) return table;
-    table = { end: new Map(), else: new Map() };
+    table = { ids: actions.map((a) => (a && typeof a === 'object' ? String(a.id) : '')), end: new Map(), else: new Map(), exits: new Set() };
     const stack = [];
-    actions.forEach((act, i) => {
-      const id = String(act?.id);
+    table.ids.forEach((id, i) => {
       if (IF_IDS.has(id) || LOOP_IDS.has(id)) {
         stack.push({ i, id });
       } else if (id === '112') {
-        for (let s = stack.length - 1; s >= 0; s--) {
-          if (IF_IDS.has(stack[s].id)) {
-            if (!table.else.has(stack[s].i)) table.else.set(stack[s].i, i);
-            break;
-          }
-          break;
-        }
+        const open = stack[stack.length - 1];
+        if (open && IF_IDS.has(open.id) && !table.else.has(open.i)) table.else.set(open.i, i);
       } else if (id === '25') {
         const open = stack.pop();
         if (open) table.end.set(open.i, i);
+      } else if (id === '24') {
+        const loop = stack.findLast((s) => LOOP_IDS.has(s.id));
+        if (loop) table.exits.add(loop.i);
+      } else if (id === '115' || id === '2') {
+        for (const s of stack) table.exits.add(s.i);
       }
     });
     for (const open of stack) table.end.set(open.i, actions.length);
@@ -4230,114 +6457,189 @@ class CatWebRuntime {
 
   /** @private Runs actions[start, end). Returns BREAK, STOP, {signal:'return'} or undefined. */
   *_runRange(actions, start, end, ctx) {
-    const jt = this._jumpTable(actions);
+    const table = this._jumpTable(actions);
+    const { onAction, logActions } = this.options;
     let i = start;
     while (i < end) {
       const act = actions[i];
-      if (!act || typeof act !== 'object') { i++; continue; }
-      const id = String(act.id);
+      const id = table.ids[i];
+      if (id === '' || id === '25' || id === '112' || id === '124') { i++; continue; }
 
-      if (this.options.logActions) console.log(`[CatWebRuntime] Action ${id} (globalid: ${act.globalid})`);
-      this.options.onAction?.(act, ctx.event);
-
-      if (++this._stepsWithoutWait > MAX_STEPS_WITHOUT_WAIT) {
-        throw new ScriptError(`Stopped: ${MAX_STEPS_WITHOUT_WAIT.toLocaleString('en-US')} blocks ran without a Wait. Add a Wait inside Repeat loops.`, act);
+      if (logActions) console.log(`[CatWebRuntime] Action ${id} (globalid: ${act.globalid})`);
+      if (onAction) onAction(act, ctx.event);
+      if (++this._steps >= STEPS_PER_CHECK) {
+        this._steps = 0;
+        if (now() - this._sliceStart > SLICE_MS) yield this.clock.wait(0);
       }
 
+      let result;
       if (IF_IDS.has(id)) {
-        const blockEnd = Math.min(jt.end.get(i) ?? end, end);
-        const elseAt = jt.else.get(i);
-        const cond = this._evalCondition(act, ctx);
-        let res;
-        if (cond) res = yield* this._runRange(actions, i + 1, elseAt !== undefined && elseAt < blockEnd ? elseAt : blockEnd, ctx);
-        else if (elseAt !== undefined && elseAt < blockEnd) res = yield* this._runRange(actions, elseAt + 1, blockEnd, ctx);
-        if (res) return res;
-        i = blockEnd + 1;
-        continue;
+        const blockEnd = Math.min(table.end.get(i) ?? end, end);
+        const elseAt = Math.min(table.else.get(i) ?? blockEnd, blockEnd);
+        result = this._evalCondition(act, id, ctx)
+          ? yield* this._runRange(actions, i + 1, elseAt, ctx)
+          : yield* this._runRange(actions, elseAt + 1, blockEnd, ctx);
+        i = blockEnd;
+      } else if (LOOP_IDS.has(id)) {
+        const blockEnd = Math.min(table.end.get(i) ?? end, end);
+        result = yield* this._runLoop(act, id, actions, i + 1, blockEnd, table.exits.has(i), ctx);
+        i = blockEnd;
+      } else if (id === '24') {
+        return BREAK;
+      } else if (CALL_IDS[id]) {
+        result = yield* this._callFunction(act, CALL_IDS[id], ctx);
+      } else {
+        result = this._execAction(act, id, ctx);
+        if (result && typeof result.then === 'function') {
+          yield result;
+          result = undefined;
+        }
       }
-
-      if (LOOP_IDS.has(id)) {
-        const blockEnd = Math.min(jt.end.get(i) ?? end, end);
-        const res = yield* this._runLoop(act, id, actions, i + 1, blockEnd, ctx);
-        if (res) return res;
-        i = blockEnd + 1;
-        continue;
-      }
-
-      if (id === '24') return BREAK;
-      if (id === '25' || id === '112') { i++; continue; }
-
-      const res = yield* this._execAction(act, id, ctx);
-      if (res) return res;
+      if (result) return result;
       i++;
     }
     return undefined;
   }
 
   /** @private */
-  *_runLoop(act, id, actions, bodyStart, bodyEnd, ctx) {
+  *_runLoop(act, id, actions, bodyStart, bodyEnd, hasExit, ctx) {
     const p = params(act);
-    const runBody = function* () {
-      const res = yield* this._runRange(actions, bodyStart, bodyEnd, ctx);
-      if (res === BREAK) return 'break';
-      if (res) return res;
-      return undefined;
-    }.bind(this);
 
-    if (id === '22') {
-      const times = Math.floor(this._num(p[0], ctx));
-      for (let n = 0; n < times; n++) {
-        const res = yield* runBody();
-        if (res === 'break') break;
-        if (res) return res;
+    if (id === '61' || id === '113') {
+      const table = this._table(p[0], ctx, act);
+      // Entries can be added or removed inside the loop, so walk a copy.
+      for (const [key, value] of tableEntries(table)) {
+        if (id === '113') {
+          ctx.locals.set('index', key);
+          ctx.locals.set('value', value);
+        } else {
+          this._writeVar('index', key, ctx);
+          this._writeVar('value', value, ctx);
+        }
+        const result = yield* this._runRange(actions, bodyStart, bodyEnd, ctx);
+        if (result === BREAK) break;
+        if (result) return result;
       }
       return undefined;
     }
 
-    if (id === '23') {
-      while (true) {
-        const res = yield* runBody();
-        if (res === 'break') break;
-        if (res) return res;
+    const rounds = id === '22' ? Math.floor(this._num(p[0], ctx)) : Infinity;
+    let withoutWait = 0;
+    for (let n = 0; n < rounds; n++) {
+      const waits = ctx.run.waits;
+      const result = yield* this._runRange(actions, bodyStart, bodyEnd, ctx);
+      if (result === BREAK) break;
+      if (result) return result;
+      if (rounds !== Infinity || ctx.run.waits !== waits) continue;
+      // Many published sites poll in a Repeat forever without a Wait. Those run once per
+      // frame here; a loop that searches for its Break first gets time to find it.
+      if (!hasExit || ++withoutWait > MAX_FREE_ROUNDS) {
+        this._reportOnce(`loop-${act.globalid}`, 'Repeat forever runs without a Wait. The Web Runner goes on once per frame, but in CatWeb such a loop can freeze the page. Add a Wait inside it.', ctx, act, 'warn');
+        yield this._sleep(0, ctx);
       }
-      return undefined;
-    }
-
-    // 113: Iterate through <table> ({l!index},{l!value})
-    const table = this._readVar(p[0]?.value, ctx);
-    const entries = Array.isArray(table)
-      ? table.map((v, idx) => [idx + 1, v])
-      : (table && typeof table === 'object' ? Object.entries(table) : []);
-    for (const [key, value] of entries) {
-      ctx.locals.set('index', key);
-      ctx.locals.set('value', value);
-      const res = yield* runBody();
-      if (res === 'break') break;
-      if (res) return res;
     }
     return undefined;
   }
 
   /** @private */
-  _evalCondition(act, ctx) {
-    const id = String(act.id);
-    const p = params(act);
-    const str = (slot) => String(this._str(slot, ctx));
+  _findFunction(name, ctx) {
+    return this._ownFunctions.get(ctx?.script)?.get(name) ?? this.functions.get(name);
+  }
 
+  /** @private Run function (87/132), in background (63/133) and protected (128/134). */
+  *_callFunction(act, mode, ctx) {
+    const p = params(act);
+    const name = this._str(p.find((s) => s.l === 'function') ?? p[0], ctx);
+    const fn = this._findFunction(name, ctx);
+    if (!fn) throw new ScriptError(`Function "${name}" is not defined (Run function stops the event in strict mode).`, act);
+
+    const tuple = p.find((s) => s.t === 'tuple');
+    const names = Array.isArray(fn.node.variable_overrides) ? fn.node.variable_overrides : [];
+    const locals = new Map();
+    (Array.isArray(tuple?.value) ? tuple.value : []).forEach((arg, i) => {
+      const local = names[i]?.value;
+      if (local !== undefined) locals.set(stripBraces(String(local)).replace(/^l!/, ''), this._any(arg, ctx));
+    });
+    const actions = Array.isArray(fn.node.actions) ? fn.node.actions : [];
+    const inner = { script: fn.script, event: fn.node, locals, provided: ctx.provided, run: ctx.run };
+
+    if (mode === 'background') {
+      const calls = new Set(ctx.run.calls).add(fn.node);
+      const start = () => { this._run(actions, { ...inner, run: newRun(calls) }); };
+      if (ctx.run.calls.has(fn.node)) this._restartNextFrame(fn.node, locals, start);
+      else start();
+      return undefined;
+    }
+
+    if (ctx.run.depth >= MAX_CALL_DEPTH) throw new ScriptError(`Function "${name}" calls itself too often without a Wait.`, act);
+    const output = p.find((s) => s.l === 'variable?' || s.l === 'variable');
+    const isOutermost = !ctx.run.calls.has(fn.node);
+    ctx.run.calls.add(fn.node);
+    ctx.run.depth++;
+    try {
+      if (mode === 'run') {
+        const result = yield* this._runRange(actions, 0, actions.length, inner);
+        if (result?.signal === 'stop') return result;
+        if (output?.value && result?.signal === 'return') this._writeVar(this._name(output, ctx), result.value, ctx);
+        return undefined;
+      }
+
+      const success = p.find((s) => s.l === 'success_variable?' || s.l === 'success_variable');
+      let failure;
+      let value;
+      const depth = ctx.run.depth;
+      ctx.run.guards++;
+      try {
+        const result = yield* this._runRange(actions, 0, actions.length, inner);
+        if (result?.signal === 'stop') failure = result.message ?? '';
+        if (result?.signal === 'return') value = result.value;
+      } catch (err) {
+        failure = err?.message || String(err);
+        ctx.run.depth = depth;
+      } finally {
+        ctx.run.guards--;
+      }
+      if (success?.value) this._writeVar(this._name(success, ctx), failure === undefined ? 'true' : 'false', ctx);
+      if (output?.value && (failure ?? value) !== undefined) this._writeVar(this._name(output, ctx), failure ?? value, ctx);
+      return undefined;
+    } finally {
+      ctx.run.depth--;
+      if (isOutermost) ctx.run.calls.delete(fn.node);
+    }
+  }
+
+  /**
+   * A function that starts itself in the background is a game loop: it goes on in the next
+   * frame. Equal calls count once, or two of them would double the work every frame.
+   * @private
+   */
+  _restartNextFrame(node, locals, start) {
+    const key = formatValue([...locals]);
+    if (!this._restarts.has(node)) this._restarts.set(node, new Set());
+    const waiting = this._restarts.get(node);
+    if (waiting.has(key)) return;
+    waiting.add(key);
+    this._nextFrame(() => {
+      waiting.delete(key);
+      start();
+    });
+  }
+
+  /** @private */
+  _evalCondition(act, id, ctx) {
+    const p = params(act);
     switch (id) {
       case '18': case '19': case '20': case '21': case '125': case '126': {
-        const a = this._resolveAny(p[0]?.value ?? '', ctx);
-        const b = this._resolveAny(p[1]?.value ?? '', ctx);
         const op = { '18': 'eq', '19': 'ne', '20': 'gt', '21': 'lt', '125': 'ge', '126': 'le' }[id];
-        return compare(a, b, legacyOperator(act) || op);
+        return compare(this._any(p[0], ctx), this._any(p[1], ctx), legacyOperator(act) || op);
       }
-      case '37': return str(p[0]).includes(str(p[1]));
-      case '38': return !str(p[0]).includes(str(p[1]));
-      case '92': return this._lookup(p[0]?.value, ctx).found;
-      case '93': return !this._lookup(p[0]?.value, ctx).found;
+      case '37': return this._str(p[0], ctx).includes(this._str(p[1], ctx));
+      case '38': return !this._str(p[0], ctx).includes(this._str(p[1], ctx));
+      case '92': return this._get(this._name(p[0], ctx), ctx) !== undefined;
+      case '93': return this._get(this._name(p[0], ctx), ctx) === undefined;
       case '44': case '45': case '46': case '47': {
-        const a = truthy(this._readVar(p[0]?.value, ctx));
-        const b = truthy(this._readVar(p[1]?.value, ctx));
+        const a = truthy(this._get(this._name(p[0], ctx), ctx));
+        const b = truthy(this._get(this._name(p[1], ctx), ctx));
         if (id === '44') return a && b;
         if (id === '45') return a || b;
         if (id === '46') return !(a || b);
@@ -4346,470 +6648,799 @@ class CatWebRuntime {
       case '79': return this._mouseButtons.has(0);
       case '80': return this._mouseButtons.has(1);
       case '81': return this._mouseButtons.has(2);
-      case '82': {
-        const wanted = String(p[0]?.value ?? '').toLowerCase();
-        for (const k of this._pressedKeys) if (k === wanted) return true;
-        return false;
-      }
-      case '108': return true; // the runner always shows the dark theme
+      case '82': return this._pressedKeys.has(this._str(p[0], ctx).trim().toLowerCase());
+      case '108': return this.options.darkTheme;
       case '103': case '104': case '105': {
-        const a = this._resolveObjectId(p[0]?.value, ctx);
-        const b = this._resolveObjectId(p[1]?.value, ctx);
-        if (id === '104') return this.parentByGlobalId.get(b) === a ? false : this.parentByGlobalId.get(a) === b;
-        if (id === '103') return this._isAncestor(a, b);
-        return this._isAncestor(b, a);
+        const a = this._findObject(p[0]?.value, ctx);
+        const b = this._findObject(p[1]?.value, ctx);
+        if (!a || !b) return false;
+        if (id === '104') return this._parents.get(a) === b;
+        return id === '103' ? this._isInside(b, a) : this._isInside(a, b);
       }
       default:
         return false;
     }
   }
 
-  /** @private Is `ancestorGid` an ancestor of `gid`? */
-  _isAncestor(ancestorGid, gid) {
-    let cur = this.parentByGlobalId.get(gid);
-    let guard = 0;
-    while (cur && guard++ < 10000) {
-      if (cur === ancestorGid) return true;
-      cur = this.parentByGlobalId.get(cur);
-    }
-    return false;
-  }
-
   /* ---------------- actions ---------------- */
 
-  /** @private Executes one non-control action. */
-  *_execAction(act, id, ctx) {
+  /**
+   * Executes one block that isn't control flow.
+   * @private
+   * @returns {undefined|{signal: string}|Promise} A signal ends the event, a promise pauses it
+   */
+  _execAction(act, id, ctx) {
     const p = params(act);
-    const varSlot = p.find((s) => s.l === 'variable' || s.l === 'var');
+    const out = p.find((s) => s.l === 'variable' || s.l === 'var');
+    /** Writes to the block's "→ <variable>" slot. */
+    const write = (value, slot = out ?? p[p.length - 1]) => {
+      const name = this._name(slot, ctx);
+      if (value === undefined) this._deleteVar(name, ctx);
+      else this._writeVar(name, value, ctx);
+    };
+    /** Changes a variable in place: math and string blocks. */
+    const change = (slot, fn) => write(fn(this._get(this._name(slot, ctx), ctx)), slot);
 
     switch (id) {
       // Console
-      case '0': this._log('log', formatValue(this._resolveAny(p[0]?.value ?? '', ctx)), ctx, act); return;
-      case '1': this._log('warn', formatValue(this._resolveAny(p[0]?.value ?? '', ctx)), ctx, act); return;
-      case '2': this._log('error', formatValue(this._resolveAny(p[0]?.value ?? '', ctx)), ctx, act); return STOP;
-
-      // Wait
-      case '3': {
-        const seconds = Math.max(0, this._num(p[0], ctx));
-        yield this._sleep(seconds > 0 ? seconds : 1 / 60);
-        return;
+      case '0': this._log('log', this._str(p[0], ctx), ctx, act); return undefined;
+      case '1': this._log('warn', this._str(p[0], ctx), ctx, act); return undefined;
+      case '2': {
+        const message = this._str(p[0], ctx);
+        if (ctx.run.guards === 0) this._log('error', message, ctx, act);
+        return { ...STOP, message };
       }
+
+      case '3': return this._sleep(Math.max(0, this._num(p[0], ctx)), ctx);
+      case '115': return { signal: 'return', value: this._any(p[0], ctx) };
 
       // Navigation
       case '4': {
         const url = this._str(p[0], ctx);
         this._log('info', `Redirect to "${url}" (not followed in the Web Runner)`, ctx, act);
         this.options.onRedirect?.(url);
-        return;
+        return undefined;
       }
-      case '117': this._writeVar(varSlot?.value ?? p[0]?.value, this.options.url, ctx); return;
+      case '117': write(this.options.url); return undefined;
+      case '67': write(queryParameter(this.options.url, this._str(p[0], ctx))); return undefined;
 
-      // Audio
-      case '5': case '26': {
-        const assetId = String(this._str(p.find((s) => s.l === 'id' || s.assetbrowser === 'audio') ?? p[0], ctx));
-        if (assetId) {
-          this.lastAudioPlayed = assetId;
-          if (this.options.audioEnabled) playSyntheticAudio(assetId);
-          this.options.onAudio?.(assetId);
-          const out = p.find((s) => s.l === 'variable?' || s.l === 'variable');
-          if (out?.value) this._writeVar(out.value, `audio:${assetId}`, ctx);
-          if (id === '26') this._reportOnce('loop-audio', 'Play looped audio plays once in the Web Runner.', ctx, act);
-        }
-        return;
-      }
-
-      // Looks
-      case '8': case '9':
-        this._applyPropertyToElement(this._resolveObjectId(p[0]?.value, ctx), 'Visible', id === '9' ? 'true' : 'false', ctx);
-        return;
-      case '10':
-        this._applyPropertyToElement(this._resolveObjectId(p[0]?.value, ctx), 'Text', this._str(p[1], ctx), ctx);
-        return;
-      case '30': {
-        const gid = this._resolveObjectId(p[0]?.value, ctx);
-        const dom = this._domOf(gid);
-        const text = dom && 'value' in dom ? dom.value : (this.elementsByGlobalId.get(gid)?.text ?? '');
-        this._writeVar(varSlot?.value, toNumberIfNumeric(String(text)), ctx);
-        return;
-      }
-      case '31': case '88': {
-        const prop = p.find((s) => s.l === 'property');
-        const obj = p.find((s) => s.t === 'object' || s.l === 'button' || s.l === 'object' || s.l === 'input');
-        const val = p.find((s) => s !== prop && s !== obj && (s.t === 'any' || s.l === 'any' || s.l === 'value'));
-        if (!prop || !obj) return;
-        const gid = this._resolveObjectId(obj.value, ctx);
-        const value = val ? formatValue(this._resolveAny(val.value, ctx)) : '';
-        if (id === '88') this._prepareTween(gid, p, ctx);
-        this._applyPropertyToElement(gid, String(prop.value), value, ctx);
-        return;
-      }
-      case '39': {
-        const prop = p.find((s) => s.l === 'property');
-        const obj = p.find((s) => s.t === 'object');
-        const node = this.elementsByGlobalId.get(this._resolveObjectId(obj?.value, ctx));
-        const key = propertyKey(prop?.value);
-        const value = node ? (node[key] ?? '') : '';
-        this._writeVar(varSlot?.value, toNumberIfNumeric(String(value)), ctx);
-        return;
-      }
-      case '106': {
-        const gid = this._resolveObjectId(p[0]?.value, ctx);
-        this._applyPropertyToElement(gid, 'Image', this._str(p[1], ctx), ctx);
-        return;
-      }
-      case '49': {
-        const gid = this._resolveObjectId(p[0]?.value, ctx);
-        const newGid = this._duplicate(gid);
-        if (newGid) this._writeVar(varSlot?.value ?? p[1]?.value, newGid, ctx);
-        return;
-      }
-      case '50': {
-        const gid = this._resolveObjectId(p[0]?.value, ctx);
-        this._domOf(gid)?.remove?.();
-        this.elementsByGlobalId.delete(gid);
-        return;
-      }
-      case '58': {
-        const child = this._resolveObjectId(p[0]?.value, ctx);
-        const parent = this._resolveObjectId(p[1]?.value, ctx);
-        const childDom = this._domOf(child);
-        const parentDom = this._domOf(parent);
-        if (childDom && parentDom?.appendChild) parentDom.appendChild(childDom);
-        if (this.elementsByGlobalId.has(child)) this.parentByGlobalId.set(child, parent);
-        return;
-      }
-
-      // Variables & math
-      case '11': this._writeVar(varSlot?.value, this._resolveAny(p.find((s) => s !== varSlot)?.value ?? '', ctx), ctx); return;
-      case '96': this._deleteVar(varSlot?.value ?? p[0]?.value, ctx); return;
+      // Variables and math
+      case '11': write(this._any(p.find((s) => s !== out), ctx)); return undefined;
+      case '96': this._deleteVar(this._name(out ?? p[0], ctx), ctx); return undefined;
       case '12': case '13': case '14': case '15': case '40': case '41': {
-        const target = varSlot ?? p[0];
-        const operand = p.find((s) => s !== target);
-        const a = Number(this._readVar(target?.value, ctx)) || 0;
-        const b = this._num(operand, ctx);
-        const result = {
-          '12': a + b, '13': a - b, '14': a * b, '15': a / b, '40': a ** b,
-          '41': b === 0 ? NaN : a - Math.floor(a / b) * b
-        }[id];
-        this._writeVar(target?.value, result, ctx);
-        return;
-      }
-      case '16': case '17': case '78': {
-        const target = varSlot ?? p[0];
-        const a = Number(this._readVar(target?.value, ctx)) || 0;
-        const fn = { '16': (x) => Math.sign(x) * Math.round(Math.abs(x)), '17': Math.floor, '78': Math.ceil }[id];
-        this._writeVar(target?.value, fn(a), ctx);
-        return;
-      }
-      case '27': {
-        const lo = Math.ceil(this._num(p[1], ctx));
-        const hi = Math.floor(this._num(p[2], ctx));
-        const [min, max] = lo <= hi ? [lo, hi] : [hi, lo];
-        this._writeVar(p[0]?.value, min + Math.floor(Math.random() * (max - min + 1)), ctx);
-        return;
-      }
-      case '114': {
-        const fnName = String(p[0]?.value ?? '').replace(/^math\./, '');
-        const tuple = p.find((s) => s.t === 'tuple');
-        const args = (Array.isArray(tuple?.value) ? tuple.value : []).map((a) => {
-          const v = this._str(a, ctx);
-          return typeof v === 'string' && v.length === 1 && isNaN(Number(v)) ? v.charCodeAt(0) : Number(v);
+        const target = out ?? p[0];
+        const b = this._num(p.find((s) => s !== target), ctx);
+        change(target, (v) => {
+          const a = toNumber(v);
+          if (id === '12') return a + b;
+          if (id === '13') return a - b;
+          if (id === '14') return a * b;
+          if (id === '15') return a / b;
+          if (id === '40') return a ** b;
+          return b === 0 ? NaN : a - Math.floor(a / b) * b;
         });
-        const out = p.filter((s) => s !== tuple && s !== p[0]).pop();
-        this._writeVar(out?.value, runMathFunction(fnName, args), ctx);
-        return;
+        return undefined;
+      }
+      case '16': change(out ?? p[0], (v) => roundHalfAway(toNumber(v))); return undefined;
+      case '17': change(out ?? p[0], (v) => Math.floor(toNumber(v))); return undefined;
+      case '78': change(out ?? p[0], (v) => Math.ceil(toNumber(v))); return undefined;
+      case '27': {
+        const [a, b] = [Math.floor(this._num(p[1], ctx)), Math.floor(this._num(p[2], ctx))];
+        write(randomInt(Math.min(a, b), Math.max(a, b)), p[0]);
+        return undefined;
+      }
+      case '86': case '114': {
+        const name = this._str(p[0], ctx).trim().replace(/^math\./, '');
+        if (!hasMathFunction(name)) this._reportOnce(`math-${name}`, `Math function "${name}" isn't simulated in the Web Runner.`, ctx, act, 'warn');
+        const target = out ?? p[p.length - 1];
+        // 86 is the old block without arguments: it works on the variable itself.
+        if (id === '86') {
+          change(target, (v) => runMathFunction(name, [toNumber(v)]));
+          return undefined;
+        }
+        const tuple = p.find((s) => s.t === 'tuple');
+        const args = (Array.isArray(tuple?.value) ? tuple.value : []).map((slot) => {
+          const v = this._str(slot, ctx);
+          return v.length === 1 && Number.isNaN(Number(v)) ? v.charCodeAt(0) : Number(v);
+        });
+        write(runMathFunction(name, args), target);
+        return undefined;
       }
 
       // Strings
       case '42': {
-        const target = varSlot ?? p[0];
-        const s = String(formatValue(this._readVar(target?.value, ctx) ?? ''));
-        const start = Math.max(1, Math.floor(this._num(p[1], ctx)));
-        const endIdx = Math.floor(this._num(p[2], ctx));
-        this._writeVar(target?.value, s.substring(start - 1, endIdx), ctx);
-        return;
+        const target = out ?? p[0];
+        const [from, to] = [p[1], p[2]].map((slot) => this._str(slot, ctx).trim());
+        change(target, (v) => substring(formatValue(v), from, to));
+        return undefined;
       }
       case '43': {
-        const target = varSlot ?? p[1];
-        const s = String(formatValue(this._readVar(target?.value, ctx) ?? ''));
-        const find = String(this._str(p[0], ctx));
-        const repl = String(this._str(p[2], ctx));
-        this._writeVar(target?.value, find ? s.split(find).join(repl) : s, ctx);
-        return;
+        const [find, replacement] = [this._str(p[0], ctx), this._str(p[2], ctx)];
+        change(out ?? p[1], (v) => (find ? formatValue(v).split(find).join(replacement) : formatValue(v)));
+        return undefined;
       }
-      case '48': {
-        const s = String(this._str(p[0], ctx));
-        const bytes = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(s).length : s.length;
-        this._writeVar(varSlot?.value ?? p[1]?.value, bytes, ctx);
-        return;
-      }
+      case '48': write(byteLength(this._str(p[0], ctx))); return undefined;
       case '57': {
-        const s = String(this._str(p[0], ctx));
-        const sep = String(this._str(p[1], ctx));
-        const out = p.find((s2) => s2.l === 'table') ?? p[2];
-        this._writeVar(out?.value, (sep ? s.split(sep) : [...s]).map(toNumberIfNumeric), ctx);
-        return;
+        const [text, separator] = [this._str(p[0], ctx), this._str(p[1], ctx)];
+        write((separator ? text.split(separator) : [...text]).map(toNumberIfNumeric), p.find((s) => s.l === 'table') ?? p[2]);
+        return undefined;
       }
-      case '69': this._writeVar(varSlot?.value, String(this._str(p[0], ctx)).toLowerCase(), ctx); return;
-      case '70': this._writeVar(varSlot?.value, String(this._str(p[0], ctx)).toUpperCase(), ctx); return;
-      case '109': this._writeVar(varSlot?.value, `${this._str(p[0], ctx)}${this._str(p[1], ctx)}`, ctx); return;
-      case '119': {
-        const hex = String(this._str(p[0], ctx)).replace('#', '');
-        const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex.slice(0, 6);
-        const n = parseInt(full, 16);
-        this._writeVar(varSlot?.value, isNaN(n) ? '' : `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`, ctx);
-        return;
-      }
-      case '121': {
-        const [r, g, b] = String(this._str(p[0], ctx)).split(',').map((x) => Math.max(0, Math.min(255, Math.round(Number(x) || 0))));
-        const hex = '#' + [r, g, b].map((x) => (x ?? 0).toString(16).padStart(2, '0')).join('');
-        this._writeVar(varSlot?.value, hex, ctx);
-        return;
+      case '69': write(this._str(p[0], ctx).toLowerCase()); return undefined;
+      case '70': write(this._str(p[0], ctx).toUpperCase()); return undefined;
+      case '109': write(this._str(p[0], ctx) + this._str(p[1], ctx)); return undefined;
+
+      // Colours
+      case '119': write(hexToRgb(this._str(p[0], ctx))?.join(', ') ?? ''); return undefined;
+      case '120': write(rgbToHsv(hexToRgb(this._str(p[0], ctx)) ?? [0, 0, 0]).map((x) => Number(x.toFixed(4))).join(', ')); return undefined;
+      case '121': write(rgbToHex(parseTriple(this._str(p[0], ctx)) ?? [0, 0, 0])); return undefined;
+      case '122': write(rgbToHex(hsvToRgb(parseTriple(this._str(p[0], ctx)) ?? [0, 0, 0]))); return undefined;
+      case '123': {
+        const a = hexToRgb(this._str(p[0], ctx)) ?? [0, 0, 0];
+        const b = hexToRgb(this._str(p[1], ctx)) ?? [0, 0, 0];
+        const alpha = this._num(p[2], ctx);
+        write(rgbToHex(a.map((c, i) => c + (b[i] - c) * alpha)));
+        return undefined;
       }
 
       // Tables
-      case '54': this._writeVar(p[0]?.value, {}, ctx); return;
-      case '55': case '66': {
-        const table = this._table(p[1]?.value, ctx);
-        if (!table) return;
-        const key = String(this._str(p[0], ctx));
-        const value = id === '66' ? this._resolveObjectId(p[2]?.value, ctx) : this._resolveAny(p[2]?.value ?? '', ctx);
-        this._writeVar(p[1].value, setEntry(table, key, value), ctx);
-        return;
+      case '54': write({}, p[0]); return undefined;
+      case '55': case '66': case '131': {
+        const table = this._table(p[1], ctx, act);
+        if (!table) return undefined;
+        const value = id === '66' ? this._resolveObjectId(p[2]?.value, ctx) : (id === '131' ? this._str(p[2], ctx) : this._any(p[2], ctx));
+        write(setEntry(table, this._str(p[0], ctx), value), p[1]);
+        return undefined;
       }
-      case '56': {
-        const table = this._table(p[1]?.value, ctx);
-        const key = String(this._str(p[0], ctx));
-        const value = table ? (Array.isArray(table) ? table[Number(key) - 1] : table[key]) : undefined;
-        if (value === undefined) this._deleteVar(varSlot?.value ?? p[2]?.value, ctx);
-        else this._writeVar(varSlot?.value ?? p[2]?.value, value, ctx);
-        return;
-      }
+      case '56': write(getEntry(this._table(p[1], ctx, act), this._str(p[0], ctx)), out ?? p[2]); return undefined;
       case '90': {
-        const table = this._table(p[1]?.value, ctx);
-        if (!table) return;
-        const key = String(this._str(p[0], ctx));
-        if (Array.isArray(table)) table.splice(Number(key) - 1, 1);
-        else delete table[key];
-        this._writeVar(p[1].value, table, ctx);
-        return;
+        const table = this._table(p[1], ctx, act);
+        if (!table) return undefined;
+        const key = this._str(p[0], ctx);
+        if (!Array.isArray(table)) delete table[key];
+        else if (Number(key) >= 1) table.splice(Number(key) - 1, 1);
+        write(table, p[1]);
+        return undefined;
       }
       case '89': {
-        const arrSlot = p.find((s) => s.l === 'array') ?? p[2];
-        const arr = this._array(arrSlot?.value, ctx);
-        if (!arr) return;
-        const value = this._resolveAny(p[0]?.value ?? '', ctx);
-        const posRaw = this._str(p[1], ctx);
-        const pos = posRaw === '' ? arr.length + 1 : Math.floor(Number(posRaw)) || arr.length + 1;
-        arr.splice(Math.max(0, Math.min(arr.length, pos - 1)), 0, value);
-        this._writeVar(arrSlot.value, arr, ctx);
-        return;
+        const slot = p.find((s) => s.l === 'array') ?? p[2];
+        const array = this._table(slot, ctx, act, true);
+        if (!array) return undefined;
+        const position = this._str(p[1], ctx);
+        const index = position === '' ? array.length : Math.floor(toNumber(position)) - 1;
+        array.splice(Math.max(0, Math.min(array.length, index)), 0, this._any(p[0], ctx));
+        write(array, slot);
+        return undefined;
       }
       case '91': {
-        const arrSlot = p.find((s) => s.l === 'array') ?? p[1];
-        const arr = this._array(arrSlot?.value, ctx);
-        if (!arr) return;
-        const posRaw = this._str(p[0], ctx);
-        const pos = posRaw === '' ? arr.length : Math.floor(Number(posRaw)) || arr.length;
-        arr.splice(pos - 1, 1);
-        this._writeVar(arrSlot.value, arr, ctx);
-        return;
+        const slot = p.find((s) => s.l === 'array') ?? p[1];
+        const array = this._table(slot, ctx, act, true);
+        if (!array) return undefined;
+        const position = this._str(p[0], ctx);
+        const index = position === '' ? array.length - 1 : Math.floor(toNumber(position)) - 1;
+        if (index >= 0) array.splice(index, 1);
+        write(array, slot);
+        return undefined;
       }
       case '59': {
-        const t = this._readVar(p[0]?.value, ctx);
-        this._writeVar(varSlot?.value ?? p[1]?.value, Array.isArray(t) ? t.length : (t && typeof t === 'object' ? Object.keys(t).length : 0), ctx);
-        return;
+        const table = this._get(this._name(p[0], ctx), ctx);
+        write(tableEntries(table).length, out ?? p[1]);
+        return undefined;
       }
       case '110': {
-        const t = this._readVar(p[0]?.value, ctx);
-        const sep = String(this._str(p[1], ctx));
-        this._writeVar(varSlot?.value ?? p[2]?.value, Array.isArray(t) ? t.map(formatValue).join(sep) : '', ctx);
-        return;
-      }
-
-      // Environment
-      case '84': {
-        const w = this.domRoot?.offsetWidth || this.domRoot?.clientWidth || 1920;
-        const h = this.domRoot?.offsetHeight || this.domRoot?.clientHeight || 1080;
-        this._writeVar(p[0]?.value, w, ctx);
-        this._writeVar(p[1]?.value, h, ctx);
-        return;
-      }
-      case '85':
-        this._writeVar(p[0]?.value, Math.round(this._cursor.x), ctx);
-        this._writeVar(p[1]?.value, Math.round(this._cursor.y), ctx);
-        return;
-      case '32': case '33': {
-        const message = formatValue(this._resolveAny(p[0]?.value ?? '', ctx));
-        this._log('info', `Broadcast "${message}" (delivered to this page only)`, ctx, act);
-        this.triggerEvent(null, 9, { locals: { messageContent: message, messageSenderId: 1, messageSenderName: 'Player' } });
-        return;
+        const array = this._get(this._name(p[0], ctx), ctx);
+        write(Array.isArray(array) ? array.map(formatValue).join(this._str(p[1], ctx)) : '', out ?? p[2]);
+        return undefined;
       }
 
       // Cookies
-      case '34': this.cookies.set(String(this._str(p[0], ctx)), this._resolveAny(p[1]?.value ?? '', ctx)); return;
-      case '36': {
-        const name = String(this._str(p[0], ctx));
-        if (this.cookies.has(name)) this._writeVar(varSlot?.value ?? p[1]?.value, this.cookies.get(name), ctx);
-        else this._deleteVar(varSlot?.value ?? p[1]?.value, ctx);
-        return;
+      case '34': this.cookies.set(this._str(p[0], ctx), this._any(p[1], ctx)); return undefined;
+      case '35': {
+        const name = this._str(p[0], ctx);
+        this.cookies.set(name, toNumber(this.cookies.get(name)) + this._num(p[1], ctx));
+        return undefined;
       }
-      case '62': this.cookies.delete(String(this._str(p[0], ctx))); return;
+      case '36': write(this.cookies.get(this._str(p[0], ctx)), out ?? p[1]); return undefined;
+      case '62': this.cookies.delete(this._str(p[0], ctx)); return undefined;
 
-      // Functions (87 is the deprecated form of 132; both stop the event when the function is missing)
-      case '132':
-      case '87': {
-        const name = String(p.find((s) => s.l === 'function')?.value ?? p[0]?.value ?? '');
-        const fn = this.functions.get(name);
-        if (!fn) throw new ScriptError(`Function "${name}" is not defined (Run function stops the event in strict mode).`, act);
-        const tuple = p.find((s) => s.t === 'tuple');
-        const locals = new Map();
-        const overrides = Array.isArray(fn.node.variable_overrides) ? fn.node.variable_overrides : [];
-        (Array.isArray(tuple?.value) ? tuple.value : []).forEach((arg, idx) => {
-          const name2 = overrides[idx]?.value;
-          if (name2 !== undefined) locals.set(stripBraces(String(name2)).replace(/^l!/, ''), this._resolveAny(arg?.value ?? '', ctx));
-        });
-        const fnActions = Array.isArray(fn.node.actions) ? fn.node.actions : [];
-        const res = yield* this._runRange(fnActions, 0, fnActions.length, { script: fn.script, event: fn.node, locals });
-        if (res === STOP) return STOP;
-        const out = p.find((s) => s.l === 'variable?' || s.l === 'variable');
-        if (out?.value && res?.signal === 'return') this._writeVar(out.value, res.value, ctx);
-        return;
+      // Time
+      case '68': case '116': write(Math.floor(Date.now() / 1000)); return undefined;
+      case '83': write(Date.now() / 1000); return undefined;
+      case '118': write(-new Date().getTimezoneOffset() / 60); return undefined;
+      case '71': write(formatDate(new Date(), this._str(p[0], ctx))); return undefined;
+      case '72': write(formatDate(new Date(this._num(p[0], ctx) * 1000), this._str(p[1], ctx))); return undefined;
+
+      // Player, input and messages
+      case '51': write(this.options.user.name); return undefined;
+      case '52': write(this.options.user.id); return undefined;
+      case '53': write(this.options.user.displayName); return undefined;
+      case '84':
+        write(this.domRoot?.offsetWidth || this.domRoot?.clientWidth || 1920, p[0]);
+        write(this.domRoot?.offsetHeight || this.domRoot?.clientHeight || 1080, p[1]);
+        return undefined;
+      case '85':
+        write(Math.round(this._cursor.x), p[0]);
+        write(Math.round(this._cursor.y), p[1]);
+        return undefined;
+      case '32': case '33': this._broadcast(9, this._str(p[0], ctx), 'delivered to this page only', ctx, act); return undefined;
+      case '130': this._broadcastCrossSite(this._str(p[0], ctx), this._str(p[1], ctx), ctx, act); return undefined;
+
+      // Audio
+      case '5': case '26': {
+        const assetId = this._str(p.find((s) => s.l === 'id' || s.assetbrowser === 'audio') ?? p[0], ctx).trim();
+        if (!assetId) return undefined;
+        this.lastAudioPlayed = assetId;
+        const handle = this.audio.play(assetId, id === '26');
+        this.options.onAudio?.(assetId);
+        const slot = p.find((s) => s.l === 'variable?' || s.l === 'variable');
+        if (slot?.value) write(handle, slot);
+        if (id === '26') this._reportOnce('loop-audio', 'Roblox audio can\'t be loaded in a browser: looped audio plays a short tone once and then only counts as playing.', ctx, act);
+        return undefined;
       }
-      case '115':
-        return { signal: 'return', value: this._resolveAny(p[0]?.value ?? '', ctx) };
+      case '6': this.audio.masterVolume = this._num(p[0], ctx); return undefined;
+      case '7': this.audio.stopAll(); return undefined;
+      case '73': this.audio.set(this._sound(p[0], ctx), 'volume', this._num(p[1], ctx)); return undefined;
+      case '77': this.audio.set(this._sound(p[0], ctx), 'speed', this._num(p[1], ctx)); return undefined;
+      case '74': this.audio.stop(this._sound(p[0], ctx)); return undefined;
+      case '75': this.audio.pause(this._sound(p[0], ctx)); return undefined;
+      case '76': this.audio.resume(this._sound(p[0], ctx)); return undefined;
+      case '94': {
+        const property = this._str(p[0], ctx);
+        if (!this.audio.set(this._sound(p[1], ctx), property, this._any(p[2], ctx))) {
+          this._reportOnce(`audio-${property}`, `Audio property "${property}" isn't simulated in the Web Runner.`, ctx, act);
+        }
+        return undefined;
+      }
+      case '95': {
+        const property = this._str(p[0], ctx);
+        const value = this.audio.get(this._sound(p[1], ctx), property);
+        if (value === undefined) this._reportOnce(`audio-${property}`, `Audio property "${property}" isn't simulated in the Web Runner.`, ctx, act);
+        write(value ?? '', p[2]);
+        return undefined;
+      }
 
-      default:
-        this._reportOnce(`action-${id}`, `${ACTION_NAMES[id] || `Action ${id}`} (id ${id}) isn't simulated in the Web Runner and was skipped.`, ctx, act);
-        return;
+      default: return this._execObjectAction(act, id, p, write, ctx);
     }
   }
 
-  /* ---------------- helpers ---------------- */
+  /** @private Blocks that work with elements. */
+  _execObjectAction(act, id, p, write, ctx) {
+    const objectSlot = p.find((s) => s.t === 'object');
+    /** Runs `fn` with the element in a slot, or reports that there is none. */
+    const withObject = (fn, slot = objectSlot ?? p[0]) => {
+      const node = this._object(slot, ctx, act);
+      if (node) fn(node);
+    };
+    const propertySlot = p.find((s) => s.l === 'property') ?? p[0];
 
-  /** @private Resolves a parameter to a string (templates applied). */
-  _str(slot, ctx) {
-    if (!slot) return '';
-    const v = slot.value;
-    if (typeof v !== 'string') return v ?? '';
-    return this.resolveTemplate(v, ctx);
+    switch (id) {
+      case '8': case '9': withObject((node) => this._setProperty(node, 'Visible', id === '9' ? 'true' : 'false', ctx, act)); return undefined;
+      case '10': withObject((node) => this._setProperty(node, 'Text', this._str(p[1], ctx), ctx, act)); return undefined;
+      case '30': withObject((node) => write(toNumberIfNumeric(String(node.text ?? '')))); return undefined;
+      case '31': case '88': {
+        const target = objectSlot ?? p.find((s) => s !== propertySlot);
+        const valueSlot = p.find((s) => s !== propertySlot && s !== target);
+        withObject((node) => {
+          const name = this._str(propertySlot, ctx);
+          const value = this._any(valueSlot, ctx);
+          if (id === '31') {
+            this._setProperty(node, name, value, ctx, act);
+            return;
+          }
+          const slot = (l, i) => this._str(p.find((s) => s.l === l) ?? p[i], ctx);
+          this._tween(node, name, value, toNumber(slot('time', 3)), slot('style', 4), slot('direction', 5), ctx, act);
+        }, target);
+        return undefined;
+      }
+      case '39': withObject((node) => write(this._getProperty(node, this._str(propertySlot, ctx), ctx, act))); return undefined;
+      case '106': withObject((node) => this._setProperty(node, 'Image ID', this._str(p[1], ctx), ctx, act)); return undefined;
+      case '107': withObject((node) => this._setProperty(node, 'Image ID', `avatar:${this._str(p[1], ctx)}`, ctx, act)); return undefined;
+
+      case '49': withObject((node) => write(this._duplicate(node, act), p.find((s) => s.l === 'variable') ?? p[1])); return undefined;
+      case '50': withObject((node) => this._delete(node)); return undefined;
+      case '58':
+        withObject((child) => withObject((parent) => {
+          if (child === parent || this._isInside(parent, child)) throw new ScriptError('Parent: an object can\'t be moved into itself.', act);
+          this._move(child, parent);
+        }, p[1]), p[0]);
+        return undefined;
+
+      // Hierarchy
+      case '97': withObject((node) => write(this._parents.get(node)?.globalid)); return undefined;
+      case '98': case '99': case '100': {
+        const name = this._str(p[0], ctx);
+        withObject((node) => {
+          let found;
+          if (id === '98') {
+            found = this._parents.get(node);
+            while (found && nameOf(found) !== name) found = this._parents.get(found);
+          } else {
+            found = (id === '99' ? childrenOf(node) : this._descendants(node)).find((n) => nameOf(n) === name);
+          }
+          write(found?.globalid, p[2]);
+        }, p[1]);
+        return undefined;
+      }
+      case '101': withObject((node) => write(childrenOf(node).map((n) => n.globalid), p[1])); return undefined;
+      case '102': withObject((node) => write(this._descendants(node).map((n) => n.globalid), p[1])); return undefined;
+      case '127': write(this._objectsAt(this._num(p[0], ctx), this._num(p[1], ctx)), p[2]); return undefined;
+
+      // Attributes
+      case '138': withObject((node) => {
+        const name = this._str(p[0], ctx);
+        const value = this._str(p[2], ctx);
+        node.attributes = (Array.isArray(node.attributes) ? node.attributes : []).filter((a) => String(a?.name?.value) !== name);
+        node.attributes.push({ name: { value: name }, value: { value } });
+        this._changed(node, name);
+      }); return undefined;
+      case '139': withObject((node) => {
+        const name = this._str(p[0], ctx);
+        const entry = (Array.isArray(node.attributes) ? node.attributes : []).find((a) => String(a?.name?.value) === name);
+        write(entry ? toNumberIfNumeric(String(entry.value?.value ?? '')) : undefined, p[2]);
+      }); return undefined;
+
+      case '129': {
+        const [info, asset] = [this._str(p[0], ctx), this._str(p[1], ctx)];
+        this._reportOnce('asset-info', `Asset info needs Roblox: "${info}" of ${asset} is empty in the Web Runner.`, ctx, act);
+        write('', p[2]);
+        return undefined;
+      }
+
+      default:
+        this._reportOnce(`action-${id}`, `${ACTION_NAMES[id] || `Action ${id}`} (id ${id}) isn't simulated in the Web Runner and was skipped.`, ctx, act);
+        return undefined;
+    }
   }
 
-  /** @private Resolves a parameter to a number (non-numeric → 0). */
-  _num(slot, ctx) {
-    const n = Number(this._resolveAny(slot?.value ?? '', ctx));
-    return Number.isFinite(n) ? n : 0;
+  /** @private Audio handle in a <variable> slot. */
+  _sound(slot, ctx) {
+    return formatValue(this._get(this._name(slot, ctx), ctx));
+  }
+
+  /** @private Messages arrive later, so a script that answers itself can't loop on the spot. */
+  _broadcast(eventId, message, note, ctx, act, extra = {}) {
+    this._log('info', `Broadcast "${message}" (${note})`, ctx, act);
+    const { id, name } = this.options.user;
+    this._nextFrame(() => this.triggerEvent(null, eventId, {
+      locals: { messageContent: message, messageSenderId: id, messageSenderName: name, ...extra }
+    }));
   }
 
   /** @private */
-  _table(name, ctx) {
-    const t = this._readVar(name, ctx);
-    if (t && typeof t === 'object') return t;
-    if (name !== undefined) this._log('warn', `"${name}" is not a table. Create it with "Create table" first.`, ctx);
-    return null;
+  _broadcastCrossSite(message, page, ctx, act) {
+    const own = siteOf(this.options.url);
+    if (siteOf(page) === own) this._broadcast(14, message, 'cross-site to this page', ctx, act, { sourceDomain: own });
+    else this._log('info', `Broadcast "${message}" cross-site to "${page}" (not sent in the Web Runner)`, ctx, act);
   }
 
-  /** @private */
-  _array(name, ctx) {
-    const t = this._readVar(name, ctx);
-    if (Array.isArray(t)) return t;
-    if (t && typeof t === 'object' && Object.keys(t).length === 0) return [];
-    if (name !== undefined) this._log('warn', `"${name}" is not an array.`, ctx);
-    return null;
-  }
+  /* ---------------- objects ---------------- */
 
   /**
-   * Turns an <object> value into a globalid: plain IDs, {variables} holding an ID,
-   * or "(parent)" for the script's parent element.
+   * Turns an <object> value into a globalid: plain IDs, variables holding one ({v}, {{v}}
+   * or just v), "(parent)" for the element the script is in, and "Page" for the site.
    * @private
    */
   _resolveObjectId(value, ctx) {
     if (value === undefined || value === null) return '';
-    const raw = String(value);
-    if (raw === '(parent)') return this.parentByGlobalId.get(ctx?.script?.globalid) ?? '';
-    if (raw.startsWith('{') && raw.endsWith('}')) {
-      const { found, value: v } = this._lookup(raw.slice(1, -1), ctx);
-      return found ? String(v) : raw;
+    let id = String(value);
+    if (this.elementsByGlobalId.has(id)) return id;
+    if (id === '(parent)') return this._parents.get(ctx?.script)?.globalid ?? '';
+    if (/^\(?page\)?$/i.test(id)) return PAGE_ID;
+    if (id.includes('{')) id = formatValue(this._any({ value: id }, ctx));
+    while (!this.elementsByGlobalId.has(id) && id.startsWith('{') && id.endsWith('}')) id = id.slice(1, -1);
+    if (!this.elementsByGlobalId.has(id)) {
+      const held = this._get(id, ctx);
+      if (held !== undefined && this.elementsByGlobalId.has(String(held))) return String(held);
     }
-    if (!this.elementsByGlobalId.has(raw)) {
-      const { found, value: v } = this._lookup(raw, ctx);
-      if (found && this.elementsByGlobalId.has(String(v))) return String(v);
-    }
-    return raw;
+    return id;
+  }
+
+  /** @private Node behind an <object> value, or undefined. */
+  _findObject(value, ctx) {
+    return this.elementsByGlobalId.get(this._resolveObjectId(value, ctx));
+  }
+
+  /** @private Like _findObject, but reports a missing element once per block. */
+  _object(slot, ctx, act) {
+    const node = this._findObject(slot?.value, ctx);
+    if (node) return node;
+    const message = `${ACTION_NAMES[String(act.id)]}: no element with globalid "${this._resolveObjectId(slot?.value, ctx)}"`;
+    if (ctx.run.guards > 0) throw new ScriptError(message, act);
+    this._reportOnce(`object-${act.globalid}`, message, ctx, act, 'warn');
+    return null;
+  }
+
+  /** @private Is `node` somewhere inside `ancestor`? */
+  _isInside(node, ancestor) {
+    for (let cur = this._parents.get(node); cur; cur = this._parents.get(cur)) if (cur === ancestor) return true;
+    return false;
   }
 
   /** @private */
-  _domOf(gid) {
-    if (!gid || !this.domRoot?.querySelector) return null;
+  _descendants(node, out = []) {
+    for (const child of childrenOf(node)) {
+      out.push(child);
+      this._descendants(child, out);
+    }
+    return out;
+  }
+
+  /** @private DOM element of a node; the page itself for "Page". */
+  _elementOf(node) {
+    if (!node || !this.domRoot) return null;
+    if (node === this.page) return this.domRoot;
+    const gid = String(node.globalid);
+    let el = this._dom.get(gid);
+    if (!el && this.domRoot.querySelector) {
+      try { el = this.domRoot.querySelector(`[data-globalid="${cssEscape(gid)}"]`); } catch { el = null; }
+      if (el) this._dom.set(gid, el);
+    }
+    return el || null;
+  }
+
+  /** @private Remembers which element belongs to which globalid. */
+  _collectElements(el) {
+    const gid = el?.getAttribute?.('data-globalid');
+    if (gid) this._dom.set(gid, el);
+    for (const child of el?.querySelectorAll?.('[data-globalid]') || []) this._dom.set(child.getAttribute('data-globalid'), child);
+  }
+
+  /** @private Redraws whatever shows `key` of a node. */
+  _redraw(node, key) {
+    if (node === this.page) {
+      if (key === 'background_color' && this.domRoot?.style) this.domRoot.style.backgroundColor = node.background_color;
+      this.options.onPageChange?.(key, node[key]);
+      return;
+    }
+    if (!isModifierClass(baseClass(node))) {
+      const el = this._elementOf(node);
+      if (el) refreshElement(el, key, node);
+      return;
+    }
+    // A modifier is drawn by the element it is on (a gradient can sit on a stroke).
+    let owner = this._parents.get(node);
+    while (owner && isModifierClass(baseClass(owner))) owner = this._parents.get(owner);
+    const el = this._elementOf(owner);
+    if (el) refreshElement(el, 'modifiers', owner);
+  }
+
+  /** @private Fires "When <object> changed" (event 10). */
+  _changed(node, property) {
+    // The depth guard stops change → set → change loops.
+    if (!this.isRunning || !this._handlers.has('10') || this._changeDepth >= 8) return;
+    this._changeDepth++;
     try {
-      return this.domRoot.querySelector(`[data-globalid="${cssEscape(gid)}"]`);
-    } catch {
-      return null;
+      this.triggerEvent(node.globalid, 10, { locals: { changedProperty: property } });
+    } finally {
+      this._changeDepth--;
+    }
+  }
+
+  /* ---------------- properties ---------------- */
+
+  /** @private Finds a property; scripts fail on properties an element doesn't have, like in the game. */
+  _property(node, name, ctx, act) {
+    const { known, property } = findProperty(name, node);
+    if (property) return property;
+    if (known) throw new ScriptError(`${baseClass(node)} has no property "${name}".`, act);
+    this._reportOnce(`prop-${name}`, `Property "${name}" isn't simulated in the Web Runner.`, ctx, act);
+    return null;
+  }
+
+  /**
+   * Brings a script value into the form the JSON uses.
+   * @private
+   * @returns {string|null} null when the property can't take it
+   */
+  _coerce(property, value) {
+    const text = formatValue(value).trim();
+    const isNumber = text !== '' && Number.isFinite(Number(text));
+    switch (property.type) {
+      case 'boolean': return ['false', '0', ''].includes(text.toLowerCase()) ? 'false' : 'true';
+      case 'truncate': return { true: 'AtEnd', false: 'None' }[text] ?? text;
+      case 'color': return toHexColor(text);
+      case 'image': return text.replace(/^rbxassetid:\/\//, '');
+      case 'number':
+        if (isNumber) return text;
+        return text === '' ? '0' : (property.key === 'font_size' && text === 'scaled' ? text : null);
+      case 'udim2':
+        if (isUDim2(text)) return text;
+        if (isNumber) return `{0, ${text}},{0, ${text}}`;
+        return /^auto(_x|_y|_xy)?$/.test(text) ? text : null;
+      case 'udim': return isUDim(text) ? text : (isNumber ? `0, ${text}` : null);
+      case 'vector2': return isUDim(text) || /inf/.test(text) ? text : (isNumber ? `${text}, ${text}` : null);
+      default: return formatValue(value);
+    }
+  }
+
+  /** @private Set property. */
+  _setProperty(node, name, value, ctx, act) {
+    const property = this._property(node, name, ctx, act);
+    if (!property) return;
+    const coerced = this._coerce(property, value);
+    if (coerced === null) {
+      this._reportOnce(`value-${act?.globalid}-${name}`, `${name}: "${formatValue(value)}" can't be used here. ${VALUE_HINTS[property.type] ?? ''}`.trim(), ctx, act, 'warn');
+      return;
+    }
+    this._write(node, property, name, coerced, ctx, act);
+  }
+
+  /** @private */
+  _write(node, property, name, value, ctx, act) {
+    const { key } = property;
+    if (key.startsWith('@')) {
+      this._writeLive(node, key, value, name, ctx, act);
+      return;
+    }
+    const changed = node[key] !== value;
+    node[key] = value;
+    if (key === 'image_id') node.image = value ? (/^\d+$/.test(value) ? `rbxassetid://${value}` : String(value)) : '';
+    if (key === 'font_transparency' && 'text_transparency' in node) node.text_transparency = value;
+    if (changed) this._redraw(node, key);
+    this.options.onPropertyChange?.(node.globalid, name, value);
+    if (changed) this._changed(node, name);
+  }
+
+  /** @private Properties that live in the drawn element instead of the JSON. */
+  _writeLive(node, key, value, name, ctx, act) {
+    const el = this._elementOf(node);
+    if (key === '@canvasPosition') {
+      const [x, y] = value.split(',').map(toNumber);
+      if (el) { el.scrollLeft = x; el.scrollTop = y; }
+    } else if (key === '@selectionStart') {
+      const input = el?.querySelector?.('input, textarea');
+      input?.setSelectionRange?.(Math.max(0, toNumber(value) - 1), input.selectionEnd);
+    } else {
+      this._reportOnce(`readonly-${key}`, `Property "${name}" can only be read.`, ctx, act, 'warn');
+    }
+  }
+
+  /** @private Get property. */
+  _getProperty(node, name, ctx, act) {
+    const property = this._property(node, name, ctx, act);
+    if (!property) return '';
+    const value = this._read(node, property);
+    if (property.type === 'boolean') return String(value !== 'false' && value !== false);
+    if (property.type === 'truncate') return String(!['false', 'None', ''].includes(String(value)));
+    return toNumberIfNumeric(String(value));
+  }
+
+  /** @private Current value of a property. */
+  _read(node, { key, fallback }) {
+    if (key.startsWith('@')) return this._readLive(node, key);
+    if (key === 'alias') return nameOf(node);
+    if (key === 'font_size' && node.font_size === 'scaled') return getTextSize(this._elementOf(node));
+    const value = node[key] ?? (key === 'font_transparency' ? node.text_transparency : undefined);
+    return value === undefined || value === '' ? fallback : value;
+  }
+
+  /** @private */
+  _readLive(node, key) {
+    const el = this._elementOf(node);
+    switch (key) {
+      case '@absoluteRotation': {
+        let sum = 0;
+        for (let cur = node; cur; cur = this._parents.get(cur)) sum += toNumber(cur.rotation);
+        return sum;
+      }
+      case '@absolutePosition': {
+        const box = this._boxOf(el);
+        return `${round2(box.x)}, ${round2(box.y)}`;
+      }
+      case '@absoluteSize': {
+        const box = this._boxOf(el);
+        return `${round2(box.width)}, ${round2(box.height)}`;
+      }
+      case '@textBounds': {
+        const box = this._boxOf(el?.querySelector?.('.cw-text'));
+        return `${round2(box.width)}, ${round2(box.height)}`;
+      }
+      case '@contentText': return String(node.rich) === 'true' ? stripRichText(String(node.text ?? '')) : String(node.text ?? '');
+      case '@canvasPosition': return `${Math.round(el?.scrollLeft ?? 0)}, ${Math.round(el?.scrollTop ?? 0)}`;
+      case '@cursorPosition': case '@selectionStart': {
+        const input = el?.querySelector?.('input, textarea');
+        const position = key === '@cursorPosition' ? input?.selectionEnd : input?.selectionStart;
+        return input && input === input.ownerDocument?.activeElement ? (position ?? 0) + 1 : -1;
+      }
+      case '@isLoaded': return 'true';
+      default: return '';
     }
   }
 
   /** @private */
-  _duplicate(gid) {
-    const sourceNode = this.elementsByGlobalId.get(gid);
-    if (!sourceNode) return null;
-    let newGid;
-    do {
-      newGid = `~${(this._dupCounter++).toString(36)}`;
-    } while (this.elementsByGlobalId.has(newGid));
-    const clonedNode = JSON.parse(JSON.stringify(sourceNode));
-    clonedNode.globalid = newGid;
-    this.elementsByGlobalId.set(newGid, clonedNode);
-    const parent = this.parentByGlobalId.get(gid);
-    if (parent) this.parentByGlobalId.set(newGid, parent);
-
-    const dom = this._domOf(gid);
-    if (dom?.cloneNode && dom.parentNode) {
-      const copy = dom.cloneNode(true);
-      copy.setAttribute?.('data-globalid', newGid);
-      dom.parentNode.insertBefore(copy, dom.nextSibling);
-      this._rebindClone(gid, newGid, copy);
-    }
-    return newGid;
+  _boxOf(el) {
+    return el && this.domRoot ? measureElement(el, this.domRoot) : { x: 0, y: 0, width: 0, height: 0 };
   }
 
-  /** @private Clones keep working with events written for their source object. */
-  _rebindClone(sourceGid, newGid, domEl) {
-    for (const [evtId, domType] of Object.entries(TARGETED_EVENTS)) {
-      if (domType === 'submit') continue;
-      const listens = this.scripts.some((sc) => (sc.content || []).some((evt) =>
-        String(evt?.id) === evtId && params(evt)[0]?.value === sourceGid));
-      if (!listens) continue;
-      this._listen(domEl, domType, (e) => {
-        if (domType === 'contextmenu') e.preventDefault?.();
-        this.triggerEvent(sourceGid, evtId, { locals: { clone: newGid } });
+  /** @private Globalids of the elements at a point, topmost first. */
+  _objectsAt(x, y) {
+    const found = [];
+    const visit = (node) => {
+      const children = childrenOf(node)
+        .filter((c) => isVisualClass(baseClass(c)) || baseClass(c) === 'Folder')
+        .map((c, i) => ({ c, z: baseClass(c) === 'Folder' ? 0 : toNumber(c.z_index ?? 1), i }))
+        .sort((a, b) => a.z - b.z || a.i - b.i);
+      for (const { c } of children) {
+        if (baseClass(c) !== 'Folder') {
+          if (String(c.visible) === 'false') continue; // hidden, with everything inside
+          const box = this._boxOf(this._elementOf(c));
+          if (x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height) found.push(c.globalid);
+        }
+        visit(c);
+      }
+    };
+    visit(this.page);
+    return found.reverse();
+  }
+
+  /** @private Tween property: moves the value there over time. */
+  _tween(node, name, value, seconds, style, direction, ctx, act) {
+    const property = this._property(node, name, ctx, act);
+    if (!property) return;
+    const target = this._coerce(property, value);
+    const mix = target === null || seconds <= 0 ? null : interpolate(property.type, this._read(node, property), target);
+
+    if (!this._tweens.has(node)) this._tweens.set(node, new Map());
+    const active = this._tweens.get(node);
+    if (active.has(property.key)) this.clock.cancel(active.get(property.key));
+    active.delete(property.key);
+
+    if (!mix) {
+      this._setProperty(node, name, value, ctx, act);
+      return;
+    }
+    const start = now();
+    active.set(property.key, this.clock.onFrame((time) => {
+      const progress = (time - start) / 1000 / seconds;
+      const done = progress >= 1;
+      if (done) active.delete(property.key);
+      this._write(node, property, name, done ? target : mix(ease(progress, style, direction)), ctx, act);
+      return !done;
+    }));
+  }
+
+  /**
+   * Sets a script property (Title Case name) of an element, in its JSON node and on screen.
+   * @private
+   */
+  _applyPropertyToElement(targetGid, name, value) {
+    const node = this._findObject(targetGid, null);
+    if (node) this._setProperty(node, name, value, null, null);
+    else this._log('warn', `Set ${name}: no element with globalid "${targetGid}"`);
+  }
+
+  /* ---------------- duplicate, delete, parent ---------------- */
+
+  /**
+   * Copies an element with everything inside. Every copy gets its own globalid, keeps the
+   * events of its original, and brings its own instance of the scripts inside.
+   * @private
+   * @returns {string} globalid of the copy
+   */
+  _duplicate(source, act) {
+    if (source === this.page) throw new ScriptError('Duplicate: the page can\'t be duplicated.', act);
+    if (this._liveClones.size >= MAX_RUNTIME_OBJECTS) {
+      throw new ScriptError(`Duplicate: a page can only have ${MAX_RUNTIME_OBJECTS.toLocaleString('en-US')} objects created by scripts.`, act);
+    }
+
+    const copy = JSON.parse(JSON.stringify(source));
+    const newIds = new Map();
+    const scripts = [];
+    const originalScripts = new Set();
+    const rename = (node, original) => {
+      if (!node || typeof node !== 'object') return;
+      const oldId = String(node.globalid ?? '');
+      node.globalid = this._newGlobalId();
+      if (node.class === 'script') {
+        scripts.push(node);
+        originalScripts.add(original);
+      } else {
+        newIds.set(oldId, node.globalid);
+        this._clones.set(node.globalid, { source: oldId, scripts: originalScripts });
+      }
+      (Array.isArray(node.children) ? node.children : []).forEach((child, i) => rename(child, original.children[i]));
+    };
+    rename(copy, source);
+    for (const script of scripts) retargetObjects(script.content, newIds);
+
+    const parent = this._parents.get(source);
+    if (Array.isArray(parent?.children)) parent.children.push(copy);
+    this._register(copy, parent);
+    if (scripts.length > 0) this._sortHandlers();
+    this._liveClones.add(copy.globalid);
+    this._show(copy);
+
+    if (scripts.length > 0 && this.isRunning) {
+      // After this frame, so the copy can be moved to its place first.
+      this._nextFrame(() => {
+        const started = (this._handlers.get('0') || []).filter((h) => scripts.includes(h.script) && !this._deadScripts.has(h.script));
+        for (const { script, event } of started) this._runEvent(event, script);
       });
     }
+    return copy.globalid;
   }
 
   /** @private */
-  _prepareTween(gid, p, ctx) {
-    const dom = this._domOf(gid);
-    if (!dom?.style) return;
-    const time = this._num(p.find((s) => s.l === 'time') ?? p.find((s) => s.t === 'number'), ctx) || 0.3;
-    const style = String(p.find((s) => s.l === 'style')?.value ?? 'Quad').toLowerCase();
-    const dir = String(p.find((s) => s.l === 'direction')?.value ?? 'Out');
-    const curve = TWEEN_EASINGS[style];
-    const easing = typeof curve === 'string' ? curve : (curve?.[dir] ?? 'ease');
-    dom.style.transition = `all ${time}s ${easing}`;
+  _newGlobalId() {
+    let id;
+    do id = `~${(this._dupCounter++).toString(36)}`; while (this.elementsByGlobalId.has(id));
+    return id;
+  }
+
+  /** @private Draws a node that isn't on the page yet, in the element of its parent. */
+  _show(node) {
+    if (!this.domRoot) return;
+    if (isModifierClass(baseClass(node))) {
+      this._redraw(node);
+      return;
+    }
+    const el = renderElement(node, this._elementOf(this._parents.get(node)), { document: this.domRoot.ownerDocument });
+    if (!el) return;
+    this._collectElements(el);
+    this._bindElement(node);
+    for (const child of this._descendants(node)) this._bindElement(child);
   }
 
   /** @private */
-  _sleep(seconds) {
-    this._stepsWithoutWait = 0;
-    return new Promise((resolve) => {
-      const tid = setTimeout(() => {
-        this.activeTimeouts.delete(tid);
-        this._stepsWithoutWait = 0;
-        resolve();
-      }, seconds * 1000);
-      this.activeTimeouts.add(tid);
-    });
+  _detach(node) {
+    const parent = this._parents.get(node);
+    if (Array.isArray(parent?.children)) {
+      const index = parent.children.indexOf(node);
+      if (index >= 0) parent.children.splice(index, 1);
+    }
+    return parent;
   }
+
+  /** @private Redraws an element after a modifier on it was added or removed. */
+  _refreshModifiers(owner) {
+    const el = owner && this._elementOf(owner);
+    if (el) refreshElement(el, 'modifiers', owner);
+  }
+
+  /** @private */
+  _move(node, parent) {
+    const isModifier = isModifierClass(baseClass(node));
+    const oldParent = this._detach(node);
+    if (!Array.isArray(parent.children)) parent.children = [];
+    parent.children.push(node);
+    this._parents.set(node, parent);
+
+    if (isModifier) {
+      this._refreshModifiers(oldParent);
+      this._refreshModifiers(parent);
+      return;
+    }
+    const el = this._elementOf(node);
+    const parentEl = this._elementOf(parent);
+    if (!el) this._show(node);
+    else if (parentEl) moveElement(el, parentEl);
+    else el.remove?.();
+  }
+
+  /** @private */
+  _delete(node) {
+    if (node === this.page) return;
+    const el = this._elementOf(node);
+    const parent = this._detach(node);
+    const forget = (n) => {
+      const gid = String(n.globalid);
+      if (n.class === 'script') {
+        this._deadScripts.add(n);
+        this.scripts = this.scripts.filter((s) => s !== n);
+        for (const [id, list] of this._handlers) this._handlers.set(id, list.filter((h) => h.script !== n));
+      } else {
+        this.elementsByGlobalId.delete(gid);
+        this._dom.delete(gid);
+        this._liveClones.delete(gid);
+        for (const tween of this._tweens.get(n)?.values() || []) this.clock.cancel(tween);
+      }
+      if (Array.isArray(n.children)) n.children.forEach((child) => child && forget(child));
+    };
+    forget(node);
+    if (isModifierClass(baseClass(node))) this._refreshModifiers(parent);
+    else el?.remove?.();
+  }
+
+  /* ---------------- console ---------------- */
 
   /** @private */
   _log(level, message, ctx = null, act = null) {
@@ -4828,80 +7459,104 @@ class CatWebRuntime {
   }
 
   /** @private */
-  _reportOnce(key, message, ctx, act) {
+  _reportOnce(key, message, ctx, act, level = 'info') {
     if (this._reported.has(key)) return;
     this._reported.add(key);
-    this._log('info', message, ctx, act);
+    this._log(level, message, ctx, act);
   }
 
   /* ---------------- DOM wiring ---------------- */
 
   /** @private */
-  _listen(el, type, handler) {
+  _listen(el, type, handler, options) {
     if (!el?.addEventListener) return;
-    el.addEventListener(type, handler);
-    this.domListeners.push({ el, type, handler });
+    el.addEventListener(type, handler, options);
+    this.domListeners.push({ el, type, handler, options });
   }
 
-  /**
-   * Binds clicks, hovers, mouse buttons, input submits and keys to their events.
-   * @private
-   */
-  _bindDomListeners() {
-    if (!this.domRoot) return;
-
-    const targets = new Map(); // gid -> Set<eventId>
-    let wantsKeys = false;
-    for (const sc of this.scripts) {
-      for (const evt of (sc.content || [])) {
-        const evtId = String(evt?.id);
-        if (TARGETED_EVENTS[evtId]) {
-          const gid = params(evt)[0]?.value;
-          if (!gid) continue;
-          if (!targets.has(gid)) targets.set(gid, new Set());
-          targets.get(gid).add(evtId);
-        }
-        if (evtId === '2' || evtId === '16') wantsKeys = true;
-      }
-    }
-
-    for (const [gid, evtSet] of targets) {
-      const domEl = this._domOf(gid);
-      if (!domEl) continue;
-      for (const evtId of evtSet) {
-        const type = TARGETED_EVENTS[evtId];
-        if (type === 'submit') {
-          this._listen(domEl, 'keydown', (e) => {
-            if (!this.isRunning || e.key !== 'Enter') return;
-            this.triggerEvent(gid, 8, e);
-          });
-          continue;
-        }
-        this._listen(domEl, type, (e) => {
-          if (!this.isRunning) return;
-          if (type === 'contextmenu') e.preventDefault?.();
-          this.triggerEvent(gid, evtId, e);
+  /** @private Connects an element with the mouse and input events written for it. */
+  _bindElement(node) {
+    const el = this._elementOf(node);
+    if (!el || this._boundElements.has(el)) return;
+    for (const [id, type] of Object.entries(TARGETED_EVENTS)) {
+      const listens = (this._handlers.get(id) || []).some((h) => params(h.event)[0]?.value && this._targets(h, node.globalid));
+      if (!listens) continue;
+      this._boundElements.add(el);
+      const isClone = this._clones.has(node.globalid);
+      const fire = () => {
+        if (this.isRunning) this.triggerEvent(node.globalid, id, isClone ? { locals: { clone: node.globalid } } : null);
+      };
+      if (type === 'submit') {
+        this._listen(el, 'keydown', (e) => {
+          // Enter starts a new line in a multi-line box.
+          if (e.key === 'Enter' && !e.isComposing && String(node.multiline) !== 'true') fire();
         });
+        continue;
+      }
+      el.classList?.add('cw-listens');
+      this._listen(el, type, (e) => {
+        if (type === 'contextmenu') e?.preventDefault?.();
+        fire();
+      });
+    }
+  }
+
+  /** @private */
+  _bindDomListeners() {
+    const root = this.domRoot;
+    if (!root) return;
+    if (root.querySelectorAll) this._collectElements(root);
+
+    for (const id of Object.keys(TARGETED_EVENTS)) {
+      for (const { script, event } of this._handlers.get(id) || []) {
+        const node = this._findObject(params(event)[0]?.value, { script });
+        if (node && node !== this.page) this._bindElement(node);
       }
     }
 
-    // Pointer state for "If mouse button down" and "Get cursor position"
-    this._listen(this.domRoot, 'mousedown', (e) => this._mouseButtons.add(e.button ?? 0));
-    this._listen(this.domRoot, 'mousemove', (e) => {
-      const rect = this.domRoot.getBoundingClientRect?.();
-      if (!rect) return;
-      const scale = this.domRoot.offsetWidth ? rect.width / this.domRoot.offsetWidth : 1;
-      this._cursor = { x: (e.clientX - rect.left) / (scale || 1), y: (e.clientY - rect.top) / (scale || 1) };
+    // Typing changes a text box
+    this._listen(root, 'input', (e) => {
+      const node = getElementNode(e.target?.closest?.('[data-globalid]'));
+      if (node) this._changed(node, 'Text');
     });
-    const doc = this.domRoot.ownerDocument;
+
+    // Links and products lead out of the page
+    this._listen(root, 'click', (e) => {
+      const node = getElementNode(e.target?.closest?.('[data-subtype]'));
+      if (!node || !this.isRunning) return;
+      const kind = String(node.class).split('?')[1];
+      if (kind === 'link') {
+        if (!node.href) return;
+        this._log('info', `Link to "${node.href}" (not followed in the Web Runner)`);
+        this.options.onRedirect?.(String(node.href));
+      } else {
+        this._log('info', `Purchase prompt of "${nameOf(node)}" (nothing is bought in the Web Runner)`);
+      }
+    });
+
+    // Pointer and key state for "If … down" and "Get cursor position"
+    const doc = root.ownerDocument;
     const win = doc?.defaultView;
-    if (win) this._listen(win, 'mouseup', (e) => this._mouseButtons.delete(e.button ?? 0));
+    const press = (e) => this._mouseButtons.add(e.button ?? 0);
+    const release = (e) => this._mouseButtons.delete(e.button ?? 0);
+    const track = (e) => {
+      const box = root.getBoundingClientRect?.();
+      if (!box) return;
+      const scale = (root.offsetWidth ? box.width / root.offsetWidth : 1) || 1;
+      this._cursor = { x: (e.clientX - box.left) / scale, y: (e.clientY - box.top) / scale };
+    };
+    for (const type of ['pointerdown', 'mousedown']) this._listen(root, type, (e) => { track(e); press(e); });
+    for (const type of ['pointermove', 'mousemove']) this._listen(root, type, track);
+    if (win) {
+      for (const type of ['pointerup', 'pointercancel', 'mouseup']) this._listen(win, type, release);
+      this._listen(win, 'blur', () => { this._mouseButtons.clear(); this._pressedKeys.clear(); });
+    }
 
     if (doc) {
       this._listen(doc, 'keydown', (e) => {
         if (!this.isRunning || isTypingTarget(e.target)) return;
         for (const name of keyNames(e)) this._pressedKeys.add(name);
-        if (!wantsKeys || e.repeat) return;
+        if (e.repeat) return;
         this.triggerEvent(null, 2, { key: e.key, code: e.code });
         this.triggerEvent(null, 16, { locals: { key: robloxKeyName(e) } });
       });
@@ -4912,117 +7567,22 @@ class CatWebRuntime {
   }
 
   /**
-   * True when the page has a "When <key> pressed" event for this key, so the app
-   * can leave the key to the site instead of using it as a shortcut.
+   * True when the page uses this key ("When <key> pressed" or "If <key> down"), so the app
+   * can leave it to the site instead of using it as a shortcut.
    * @param {KeyboardEvent} e
    */
   listensForKey(e) {
-    return this.scripts.some((sc) => (sc.content || []).some((evt) =>
-      String(evt?.id) === '2' && keyMatches(params(evt)[0]?.value, e)));
+    return (this._handlers.get('2') || []).some((h) => keyMatches(params(h.event)[0]?.value, e)) ||
+      [...this._polledKeys].some((key) => key && keyMatches(key, e));
   }
 
   /** @private */
   _unbindDomListeners() {
-    for (const { el, type, handler } of this.domListeners) {
-      el?.removeEventListener?.(type, handler);
+    for (const { el, type, handler, options } of this.domListeners) {
+      el?.removeEventListener?.(type, handler, options);
     }
     this.domListeners = [];
-  }
-
-  /**
-   * Applies a script property (Title Case name) to an element's JSON node and DOM.
-   * @private
-   */
-  _applyPropertyToElement(targetGid, propName, resolvedVal, ctx = null) {
-    const actualGid = this._resolveObjectId(targetGid, ctx);
-    const targetNode = this.elementsByGlobalId.get(actualGid);
-    const domEl = this._domOf(actualGid);
-    const normalizedProp = String(propName).replace(/\s+/g, '').toLowerCase();
-    const key = PROPERTY_KEYS[normalizedProp];
-
-    if (!targetNode && !domEl) {
-      this._log('warn', `Set ${propName}: no element with globalid "${actualGid}"`, ctx);
-      return;
-    }
-
-    if (key === 'text') {
-      if (targetNode) targetNode.text = resolvedVal;
-      if (domEl) {
-        if (domEl.tagName === 'INPUT' || domEl.tagName === 'TEXTAREA') domEl.value = resolvedVal;
-        else domEl.textContent = resolvedVal;
-      }
-    } else if (key === 'font_color') {
-      if (targetNode) targetNode.font_color = resolvedVal;
-      if (domEl?.style) applyTextStyling(domEl, resolvedVal, targetNode ? (targetNode.font_transparency ?? targetNode.text_transparency) : undefined);
-    } else if (key === 'background_color') {
-      if (targetNode) targetNode.background_color = resolvedVal;
-      if (domEl?.style) applyBackgroundStyling(domEl, resolvedVal, targetNode ? targetNode.background_transparency : undefined);
-    } else if (key === 'visible') {
-      const isVisible = resolvedVal !== 'false' && resolvedVal !== false;
-      if (targetNode) targetNode.visible = isVisible ? 'true' : 'false';
-      if (domEl?.style) domEl.style.display = isVisible ? '' : 'none';
-    } else if (key === 'position' || key === 'size') {
-      if (targetNode) targetNode[key] = resolvedVal;
-      if (domEl?.style) {
-        try {
-          const css = udim2ToCss(resolvedVal);
-          if (key === 'position') { domEl.style.left = css.left; domEl.style.top = css.top; }
-          else { domEl.style.width = css.width; domEl.style.height = css.height; }
-        } catch {
-          this._log('warn', `${propName}: "${resolvedVal}" is not a UDim2 like {0,0},{0,100}`, ctx);
-        }
-      }
-    } else if (key === 'background_transparency') {
-      if (targetNode) targetNode.background_transparency = resolvedVal;
-      if (domEl?.style) {
-        applyBackgroundStyling(domEl, targetNode ? targetNode.background_color : undefined, resolvedVal);
-        if (domEl.style.opacity) domEl.style.opacity = '';
-      }
-    } else if (key === 'font_transparency') {
-      if (targetNode) {
-        targetNode.font_transparency = resolvedVal;
-        targetNode.text_transparency = resolvedVal;
-      }
-      if (domEl?.style) applyTextStyling(domEl, targetNode ? targetNode.font_color : undefined, resolvedVal);
-    } else if (key === 'order') {
-      if (targetNode) targetNode.order = String(resolvedVal);
-      if (domEl?.style) domEl.style.order = String(resolvedVal);
-    } else if (key === 'rotation') {
-      if (targetNode) targetNode.rotation = String(resolvedVal);
-      if (domEl?.style) domEl.style.rotate = `${Number(resolvedVal) || 0}deg`;
-    } else if (key === 'z_index') {
-      if (targetNode) targetNode.z_index = String(resolvedVal);
-      if (domEl?.style) domEl.style.zIndex = String(resolvedVal);
-    } else if (key === 'font_size') {
-      if (targetNode) targetNode.font_size = String(resolvedVal);
-      if (domEl?.style && !isNaN(Number(resolvedVal))) domEl.style.fontSize = `${Number(resolvedVal)}px`;
-    } else if (key === 'image_id') {
-      const id = String(resolvedVal).replace(/^rbxassetid:\/\//, '');
-      if (targetNode) { targetNode.image_id = id; targetNode.image = `rbxassetid://${id}`; }
-      if (domEl) {
-        const resolved = resolveRobloxAsset(id);
-        domEl.setAttribute?.('data-asset-type', resolved.type);
-        if (resolved.type === 'svg' || resolved.type === 'badge') domEl.innerHTML = resolved.content;
-      }
-    } else if (key && targetNode) {
-      targetNode[key] = resolvedVal;
-      if (key === 'placeholder') domEl?.setAttribute?.('placeholder', resolvedVal);
-      if (key === 'tooltip') domEl?.setAttribute?.('title', resolvedVal);
-    } else {
-      this._reportOnce(`prop-${normalizedProp}`, `Property "${propName}" isn't simulated in the Web Runner.`, ctx);
-    }
-
-    this.options.onPropertyChange?.(actualGid, propName, resolvedVal);
-
-    // "When <object> changed" (event 10); depth guard stops change → set → change loops.
-    if (this._changeDepth < 8 && this.scripts.some((sc) => (sc.content || []).some((e) => String(e?.id) === '10'))) {
-      this._changeDepth++;
-      try {
-        this.triggerEvent(actualGid, 10);
-      } finally {
-        this._changeDepth--;
-      }
-    }
+    this._boundElements = new WeakSet();
   }
 }
 
@@ -5030,90 +7590,17 @@ class CatWebRuntime {
  * PURE HELPERS
  * ============================================================ */
 
-/** Parameter objects of a block's `text`, in order. */
-function params(block) {
-  return Array.isArray(block?.text) ? block.text.filter((t) => t && typeof t === 'object') : [];
+/** Sets a nested entry ("a.b.1") and returns the table. */
+function setPath(table, path, value) {
+  const [key, ...rest] = path;
+  if (rest.length === 0) return setEntry(table, key, value);
+  const child = getEntry(table, key);
+  return child && typeof child === 'object' ? setEntry(table, key, setPath(child, rest, value)) : table;
 }
 
-function stripBraces(s) {
-  return s.startsWith('{') && s.endsWith('}') ? s.slice(1, -1) : s;
-}
-
-/** "tbl.a.1" → ["tbl", "a", "1"], keeping scope prefixes like "l!tbl" intact. */
-function splitPath(name) {
-  return String(name).split('.');
-}
-
-function toNumberIfNumeric(str) {
-  if (typeof str !== 'string') return str;
-  const trimmed = str.trim();
-  if (trimmed === '' || !/^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(trimmed)) return str;
-  const n = Number(trimmed);
-  return Number.isFinite(n) ? n : str;
-}
-
-/** Formats a value the way CatWeb prints it in text. */
-function formatValue(v) {
-  if (v === undefined || v === null) return '';
-  if (typeof v === 'number') {
-    if (Number.isNaN(v)) return 'nan';
-    if (!Number.isFinite(v)) return v > 0 ? 'inf' : '-inf';
-    return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(14)));
-  }
-  if (typeof v === 'boolean') return v ? 'true' : 'false';
-  if (Array.isArray(v) || typeof v === 'object') {
-    try { return JSON.stringify(v); } catch { return String(v); }
-  }
-  return String(v);
-}
-
-function truthy(v) {
-  if (v === undefined || v === null || v === false) return false;
-  if (v === 0 || v === '' || v === '0' || v === 'false') return false;
-  return true;
-}
-
-function compare(a, b, op) {
-  const na = Number(a);
-  const nb = Number(b);
-  const numeric = a !== '' && b !== '' && !Number.isNaN(na) && !Number.isNaN(nb);
-  if (op === 'eq') return numeric ? na === nb : formatValue(a) === formatValue(b);
-  if (op === 'ne') return numeric ? na !== nb : formatValue(a) !== formatValue(b);
-  if (!numeric) return false; // CatWeb compares order numerically only
-  if (op === 'gt') return na > nb;
-  if (op === 'lt') return na < nb;
-  if (op === 'ge') return na >= nb;
-  if (op === 'le') return na <= nb;
-  return false;
-}
-
-/** Older exports write every comparison as id 18 with the operator in the text. */
-function legacyOperator(act) {
-  if (String(act.id) !== '18') return null;
-  const words = (act.text || []).filter((t) => typeof t === 'string').map((t) => t.trim().toLowerCase());
-  for (const w of words) {
-    if (w === 'is not equal to' || w === '!=' || w === '~=') return 'ne';
-    if (w === 'is greater than' || w === '>') return 'gt';
-    if (w === 'is lower than' || w === 'is less than' || w === '<') return 'lt';
-    if (w.startsWith('is greater') && w.includes('equal') || w === '>=') return 'ge';
-    if ((w.startsWith('is lower') || w.startsWith('is less')) && w.includes('equal') || w === '<=') return 'le';
-  }
-  return null;
-}
-
-function setEntry(table, key, value) {
-  if (Array.isArray(table)) {
-    const idx = Number(key);
-    if (Number.isInteger(idx) && idx >= 1) {
-      table[idx - 1] = value;
-      return table;
-    }
-    return table; // arrays can't hold keys
-  }
-  // Setting index 1 on an empty table turns it into an array (see CatDocs "Tables").
-  if (key === '1' && Object.keys(table).length === 0) return [value];
-  table[key] = value;
-  return table;
+/** Shared state of an event and the functions it calls. */
+function newRun(calls = new Set()) {
+  return { waits: 0, depth: 0, guards: 0, calls };
 }
 
 function distanceToCenter(evt) {
@@ -5123,69 +7610,66 @@ function distanceToCenter(evt) {
   return Math.hypot(x - 5000, y - 5000);
 }
 
-function propertyKey(name) {
-  const norm = String(name ?? '').replace(/\s+/g, '').toLowerCase();
-  return PROPERTY_KEYS[norm] || String(name ?? '').trim().toLowerCase().replace(/\s+/g, '_');
-}
-
-function runMathFunction(name, args) {
-  if (name === 'pi') return Math.PI;
-  if (name === 'huge') return Infinity;
-  const fns = {
-    abs: Math.abs, acos: Math.acos, asin: Math.asin, atan: Math.atan, atan2: Math.atan2,
-    ceil: Math.ceil, cos: Math.cos, cosh: Math.cosh, deg: (x) => x * 180 / Math.PI, exp: Math.exp,
-    floor: Math.floor, log: (x, b) => (b ? Math.log(x) / Math.log(b) : Math.log(x)), log10: Math.log10,
-    max: Math.max, min: Math.min, pow: Math.pow, rad: (x) => x * Math.PI / 180, sin: Math.sin,
-    sinh: Math.sinh, sqrt: Math.sqrt, tan: Math.tan, tanh: Math.tanh, sign: Math.sign,
-    round: (x) => Math.sign(x) * Math.round(Math.abs(x)),
-    clamp: (x, lo, hi) => Math.min(Math.max(x, lo), hi),
-    fmod: (a, b) => a % b,
-    random: (a, b) => (a === undefined ? Math.random() : b === undefined ? 1 + Math.floor(Math.random() * a) : a + Math.floor(Math.random() * (b - a + 1)))
-  };
-  const fn = fns[name];
-  return fn ? fn(...args) : NaN;
-}
-
-function cssEscape(s) {
-  if (typeof CSS !== 'undefined' && CSS.escape) return CSS.escape(s);
-  return String(s).replace(/["\\]/g, '\\$&');
-}
-
 function isTypingTarget(t) {
   const tag = t?.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(t?.isContentEditable);
 }
 
-const DIGIT_NAMES = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-const SPECIAL_KEYS = {
-  ' ': 'Space', Enter: 'Return', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
-  Shift: 'LeftShift', Control: 'LeftControl', Alt: 'LeftAlt', Escape: 'Escape', Backspace: 'Backspace', Tab: 'Tab'
+const round2 = (n) => Number(n.toFixed(2));
+
+const nameOf = (node) => String(node.alias || baseClass(node));
+
+/** Children scripts can see: everything but the scripts themselves. */
+const childrenOf = (node) => (Array.isArray(node.children) ? node.children.filter((c) => c && c.class !== 'script' && c.globalid) : []);
+
+/** Luau string.sub with positions as text; an empty end means the end of the text. */
+function substring(text, from, to) {
+  const chars = [...text];
+  const position = (raw, empty) => {
+    if (raw === '') return empty;
+    const n = Math.floor(toNumber(raw));
+    return n < 0 ? chars.length + n + 1 : n;
+  };
+  return chars.slice(Math.max(1, position(from, 1)) - 1, Math.max(0, position(to, chars.length))).join('');
+}
+
+function byteLength(text) {
+  return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(text).length : text.length;
+}
+
+/** Value of ?name=… in a CatWeb address. */
+function queryParameter(url, name) {
+  const query = String(url).split('?').slice(1).join('?').split('#')[0];
+  return new URLSearchParams(query).get(name) ?? undefined;
+}
+
+/** "catweb://shop.rbx/cart?x=1" → "shop.rbx" */
+function siteOf(url) {
+  return String(url).trim().replace(/^\w+:\/\//, '').split(/[/?#]/)[0].toLowerCase();
+}
+
+/** Points the object slots of a duplicated script at the copies made along with it. */
+function retargetObjects(blocks, newIds) {
+  const visit = (value) => {
+    if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === 'object') {
+      if (value.t === 'object' && newIds.has(String(value.value))) value.value = newIds.get(String(value.value));
+      Object.values(value).forEach(visit);
+    }
+  };
+  visit(blocks);
+}
+
+/** What a value for each property type should look like. */
+const VALUE_HINTS = {
+  udim2: 'It takes a UDim2 like {0,0},{0,100}.',
+  udim: 'It takes a UDim like 0,8.',
+  vector2: 'It takes two numbers like 0.5,0.5.',
+  number: 'It takes a number.',
+  color: 'It takes a hex colour like #3b82f6.'
 };
 
-/** Roblox KeyCode name for a browser key event ("a" → "A", "1" → "One", " " → "Space"). */
-function robloxKeyName(e) {
-  const key = e?.key ?? '';
-  if (SPECIAL_KEYS[key]) return SPECIAL_KEYS[key];
-  if (/^[a-z]$/i.test(key)) return key.toUpperCase();
-  if (/^\d$/.test(key)) return DIGIT_NAMES[Number(key)];
-  return key;
-}
-
-/** Every lowercase name a key event can be matched by. */
-function keyNames(e) {
-  const names = new Set([String(e?.key ?? '').toLowerCase(), robloxKeyName(e).toLowerCase()]);
-  if (e?.code) names.add(String(e.code).toLowerCase().replace(/^key/, ''));
-  names.delete('');
-  return names;
-}
-
-function keyMatches(wanted, e) {
-  if (wanted === undefined || wanted === null || wanted === '') return true;
-  return keyNames(e).has(String(wanted).trim().toLowerCase());
-}
-
 /* Module Exports */
-exports.formatValue = formatValue;
 exports.CatWebRuntime = CatWebRuntime;
 exports.ACTION_NAMES = ACTION_NAMES;
 exports.EVENT_NAMES = EVENT_NAMES;
@@ -5651,15 +8135,8 @@ exports.BLOCK_CATEGORIES = BLOCK_CATEGORIES;
  *
  */
 
-const { parseUDim2, formatUDimCss } = require('./coordinates.js');
-const {
-  applyUICorner,
-  applyUIStroke,
-  applyUIPadding,
-  applyUIGradient,
-  applyBackgroundStyling,
-  applyTextStyling
-} = require('./styling.js');
+const { cssEscape } = require('./dom.js');
+const { getElementNode, refreshElement } = require('./elements.js');
 const { renderScriptBlocks } = require('./script_blocks.js');
 
 class CatWebInspector {
@@ -5878,7 +8355,7 @@ class CatWebInspector {
     for (const [gid, { node, modifiers }] of jsonMap.entries()) {
       let domEl = null;
       if (domRoot.querySelector) {
-        domEl = domRoot.querySelector(`[data-globalid="${gid}"]`);
+        domEl = domRoot.querySelector(`[data-globalid="${cssEscape(gid)}"]`);
       }
       this.registry.set(gid, {
         globalid: gid,
@@ -6306,7 +8783,7 @@ class CatWebInspector {
       if (this.treeContainer) {
         const activeRows = this.treeContainer.querySelectorAll('.cw-tree-row.active');
         activeRows.forEach(r => r.classList.remove('active'));
-        const targetRow = this.treeContainer.querySelector(`[data-tree-gid="${globalid}"]`);
+        const targetRow = this.treeContainer.querySelector(`[data-tree-gid="${cssEscape(globalid)}"]`);
         if (targetRow) {
           targetRow.classList.add('active');
         }
@@ -6974,47 +9451,16 @@ class CatWebInspector {
     const node = entry.jsonNode;
     const el = entry.domElement;
     node[property] = value;
+    if (property === 'text_transparency') node.font_transparency = value;
 
     if (el && el.style) {
-      if (property === 'text') {
-        if (el.firstChild && el.firstChild.nodeType === 3) {
-          el.firstChild.nodeValue = value;
-        } else {
-          el.textContent = value;
-        }
-        if (el.value !== undefined) el.value = value;
-      } else if (property === 'background_color') {
-        applyBackgroundStyling(el, value, node.background_transparency);
-      } else if (property === 'background_transparency') {
-        applyBackgroundStyling(el, node.background_color, value);
-        if (el.style.opacity) el.style.opacity = '';
-      } else if (property === 'font_color') {
-        applyTextStyling(el, value, node.font_transparency ?? node.text_transparency);
-      } else if (property === 'font_transparency' || property === 'text_transparency') {
-        node.font_transparency = value;
-        node.text_transparency = value;
-        applyTextStyling(el, node.font_color, value);
-      } else if (property === 'font_size') {
-        el.style.fontSize = `${value}px`;
-      } else if (property === 'visible') {
-        el.style.display = value === 'false' ? 'none' : '';
-      } else if (property === 'position') {
-        try {
-          const uPos = parseUDim2(value);
-          el.style.left = formatUDimCss(uPos.scaleX, uPos.offsetX);
-          el.style.top = formatUDimCss(uPos.scaleY, uPos.offsetY);
-        } catch {}
-      } else if (property === 'size') {
-        try {
-          const uSz = parseUDim2(value);
-          el.style.width = formatUDimCss(uSz.scaleX, uSz.offsetX);
-          el.style.height = formatUDimCss(uSz.scaleY, uSz.offsetY);
-        } catch {}
-      } else if (property === 'z_index') {
-        el.style.zIndex = String(value);
-      } else if (property === 'order') {
-        if (el.setAttribute) el.setAttribute('data-order', String(value));
+      // Scripts run on a copy of the document, which is what the element is drawn from.
+      const live = getElementNode(el);
+      if (live && live !== node) {
+        live[property] = value;
+        if (property === 'text_transparency') live.font_transparency = value;
       }
+      refreshElement(el, property, node);
 
       // Re-align selection box
       this._positionBox(this.selectOverlay, el);
@@ -7022,7 +9468,7 @@ class CatWebInspector {
 
     // Update label in tree if text/alias was changed
     if (this.treeContainer && (property === 'text' || property === 'alias')) {
-      const treeRow = this.treeContainer.querySelector?.(`[data-tree-gid="${gid}"] .cw-tree-name`);
+      const treeRow = this.treeContainer.querySelector?.(`[data-tree-gid="${cssEscape(gid)}"] .cw-tree-name`);
       if (treeRow) {
         treeRow.textContent = node.alias ? `#${node.alias}` : (node.class || 'Element');
       }
@@ -7051,17 +9497,11 @@ class CatWebInspector {
     const el = entry.domElement;
 
     if (el) {
-      if (mod.class === 'UICorner') {
-        applyUICorner(el, mod);
-        this._positionBox(this.selectOverlay, el);
-      } else if (mod.class === 'UIStroke') {
-        applyUIStroke(el, mod);
-      } else if (mod.class === 'UIPadding') {
-        applyUIPadding(el, mod);
-        this._positionBox(this.selectOverlay, el);
-      } else if (mod.class === 'UIGradient') {
-        applyUIGradient(el, mod);
-      }
+      const live = getElementNode(el);
+      const liveMod = live && live !== entry.jsonNode && live.children?.find((c) => c?.globalid === mod.globalid && c.class === mod.class);
+      if (liveMod) liveMod[field] = value;
+      refreshElement(el, 'modifiers', entry.jsonNode);
+      this._positionBox(this.selectOverlay, el);
     }
 
     if (typeof this.options.onDocumentChange === 'function') {
@@ -7117,107 +9557,135 @@ exports.CatWebInspector = CatWebInspector;
 
 const { validateCatWeb } = require('./validator.js');
 
+const CANVAS_WIDTH = 1920;
+const CANVAS_HEIGHT = 1080;
+
+/** Rules of the engine stylesheet; an image can't load it by itself. */
+function engineCss() {
+  if (typeof document === 'undefined') return '';
+  for (const sheet of Array.from(document.styleSheets || [])) {
+    if (!/catweb-engine\.css/.test(sheet.href || '')) continue;
+    try {
+      return Array.from(sheet.cssRules).map((rule) => rule.cssText).join('\n');
+    } catch {
+      return ''; // opened from file://, where a page may not read its stylesheets
+    }
+  }
+  return '';
+}
+
+/**
+ * Markup of the rendered page as it looks right now. Typed text and scroll positions aren't
+ * part of the DOM's markup, so they are written into a copy of it.
+ */
+function serializePage(canvasElement) {
+  if (typeof XMLSerializer === 'undefined' || typeof canvasElement.cloneNode !== 'function' || !canvasElement.querySelectorAll) {
+    return canvasElement.innerHTML || '';
+  }
+  const copy = canvasElement.cloneNode(true);
+  const originals = canvasElement.querySelectorAll('*');
+  const copies = copy.querySelectorAll('*');
+  originals.forEach((el, i) => {
+    const twin = copies[i];
+    if (el.tagName === 'INPUT') twin.setAttribute('value', el.value);
+    else if (el.tagName === 'TEXTAREA') twin.textContent = el.value;
+    if (el.scrollLeft || el.scrollTop) {
+      for (const child of Array.from(twin.children)) child.style.translate = `${-el.scrollLeft}px ${-el.scrollTop}px`;
+    }
+  });
+  copy.querySelectorAll('.cw-empty-note').forEach((el) => el.remove());
+  const serializer = new XMLSerializer();
+  return Array.from(copy.childNodes).map((child) => serializer.serializeToString(child)).join('');
+}
+
+/** Draws an SVG data URL on a canvas. Rejects when the browser can't. */
+function rasterize(svgDataUrl, width, height) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/png'));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => reject(new Error('The browser could not draw the page as an image.'));
+    img.src = svgDataUrl;
+  });
+}
+
 /**
  * Captures the preview canvas DOM element into an image data URL.
  *
- * In browser environments with HTML5 Canvas:
- *   Converts the rendered DOM into an SVG <foreignObject>, renders to canvas,
- *   and outputs a PNG data URL (data:image/png;base64,...).
- * In Node.js / headless mock environments:
- *   Outputs an SVG data URL (data:image/svg+xml;charset=utf-8,...).
+ * The page is wrapped in an SVG <foreignObject> together with the engine stylesheet. In a
+ * browser that SVG is drawn on a canvas and returned as PNG; in Node.js, and when the
+ * browser refuses, the SVG itself is returned.
  *
  * @param {HTMLElement} canvasElement - The CatWeb canvas DOM element (1920x1080)
  * @param {object} [options={}]
- * @param {number} [options.width=1920]
+ * @param {number} [options.width=1920] - The page is scaled to this size
  * @param {number} [options.height=1080]
  * @param {string} [options.format='png'] - 'png' or 'svg'
  * @returns {Promise<{ mime: string, dataUrl: string, width: number, height: number }>}
  */
 async function captureCanvasImage(canvasElement, options = {}) {
-  const width = options.width || 1920;
-  const height = options.height || 1080;
+  const width = options.width || CANVAS_WIDTH;
+  const height = options.height || CANVAS_HEIGHT;
   const format = options.format || 'png';
 
   if (!canvasElement) {
     throw new Error('No canvas element provided for image capture.');
   }
 
-  // Extract HTML and collect critical CSS styling
-  const rawHtml = canvasElement.innerHTML || '';
-  const bgColor = canvasElement.style?.backgroundColor || '#09090b';
+  // A snippet has no background of its own; the stage around it carries the colour.
+  const background = canvasElement.style?.backgroundColor || canvasElement.parentElement?.style?.backgroundColor || '#0f0f11';
+  const pageStyle = [
+    `width:${CANVAS_WIDTH}px`, `height:${CANVAS_HEIGHT}px`, 'position:relative', 'overflow:hidden',
+    `background-color:${background}`,
+    ...['backgroundImage', 'display', 'containerType', 'flexDirection', 'justifyContent', 'alignItems', 'alignContent',
+      'justifyItems', 'gap', 'flexWrap', 'gridTemplateColumns', 'gridTemplateRows', 'gridAutoRows', 'gridAutoColumns',
+      'gridAutoFlow', 'padding']
+      .filter((key) => canvasElement.style?.[key])
+      .map((key) => `${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${canvasElement.style[key]}`)
+  ].join(';');
 
-  // Build self-contained SVG foreignObject wrapper
-  const svgData = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-      <style>
-        * { box-sizing: border-box; }
-        .cw-element { position: absolute; pointer-events: auto; }
-        .cw-class-frame { display: block; }
-        .cw-class-textlabel, .cw-class-textbutton { display: flex; align-items: center; justify-content: center; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-        .cw-class-imagebutton { display: flex; align-items: center; justify-content: center; }
-      </style>
-      <rect width="100%" height="100%" fill="${bgColor}"/>
-      <foreignObject width="${width}" height="${height}">
-        <div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px; height:${height}px; position:relative; overflow:hidden; background-color:${bgColor};">
-          ${rawHtml}
-        </div>
-      </foreignObject>
-    </svg>
-  `.trim();
+  const svgData = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}" style="background:${escapeXml(background)}">`,
+    `<style>*{box-sizing:border-box}\n${escapeXml(engineCss())}</style>`,
+    `<rect width="100%" height="100%" fill="${escapeXml(background)}"/>`,
+    `<foreignObject width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}">`,
+    `<div xmlns="http://www.w3.org/1999/xhtml" style="${escapeXml(pageStyle)}">${serializePage(canvasElement)}</div>`,
+    '</foreignObject></svg>'
+  ].join('\n');
 
   const svgBase64 = typeof btoa === 'function'
     ? btoa(unescape(encodeURIComponent(svgData)))
     : (typeof Buffer !== 'undefined' ? Buffer.from(svgData).toString('base64') : '');
+  const svg = { mime: 'image/svg+xml', dataUrl: `data:image/svg+xml;base64,${svgBase64}`, width, height };
 
-  const svgDataUrl = `data:image/svg+xml;base64,${svgBase64}`;
-
-  // If running in browser and PNG is requested, rasterize via HTML5 Canvas
-  if (format === 'png' && typeof document !== 'undefined' && typeof Image !== 'undefined') {
-    try {
-      const pngDataUrl = await new Promise((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          try {
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) {
-              resolve(svgDataUrl);
-              return;
-            }
-            ctx.fillStyle = bgColor;
-            ctx.fillRect(0, 0, width, height);
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/png'));
-          } catch (canvasErr) {
-            resolve(svgDataUrl);
-          }
-        };
-        img.onerror = () => {
-          resolve(svgDataUrl);
-        };
-        img.src = svgDataUrl;
-      });
-
-      return {
-        mime: 'image/png',
-        dataUrl: pngDataUrl,
-        width,
-        height
-      };
-    } catch {
-      // Fallback to SVG data URL
-    }
+  if (format !== 'png' || typeof document === 'undefined' || typeof Image === 'undefined') return svg;
+  try {
+    return { mime: 'image/png', dataUrl: await rasterize(svg.dataUrl, width, height), width, height };
+  } catch {
+    return svg;
   }
+}
 
-  return {
-    mime: 'image/svg+xml',
-    dataUrl: svgDataUrl,
-    width,
-    height
-  };
+function escapeXml(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Lets a freshly rendered page settle: scaled text and similar are finished a frame later. */
+function nextFrames() {
+  if (typeof requestAnimationFrame !== 'function') return Promise.resolve();
+  return new Promise((resolve) => {
+    setTimeout(resolve, 250); // hidden tabs get no frames
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
 }
 
 /**
@@ -7279,6 +9747,7 @@ async function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
   try {
     if (appInstance && typeof appInstance.loadDocument === 'function') {
       appInstance.loadDocument(parsedJson);
+      await nextFrames();
     }
 
     const canvasEl = appInstance?.previewCanvas || (typeof document !== 'undefined' ? document.getElementById('previewCanvas') : null);
@@ -8436,6 +10905,7 @@ exports.OPENER_IDS = OPENER_IDS;
  * Browser-only (needs a real DOM); the app only creates it when the container exists.
  */
 
+const { cssEscape } = require('./dom.js');
 const {
   CATEGORIES, EVENT_TEMPLATES, ACTION_TEMPLATES, OPENER_IDS,
   actionCategory, eventCategory, cloneText, templateLabel
@@ -8482,6 +10952,7 @@ class ScriptWorkspace {
     this.view = { x: 0, y: 0, scale: 0.8 };
     this._fittedFor = null;
     this._flashTimers = new Map();
+    this._flashedAt = new Map();
     this._errors = new Map();
     this._invalid = new Set();
     this._palette = null;
@@ -8536,6 +11007,10 @@ class ScriptWorkspace {
   /** Briefly highlights a block while the runtime executes it. */
   flash(gid) {
     if (!gid || !this.isOpen()) return;
+    // Loops run the same block many times per frame; once in a while is enough to see it.
+    const time = Date.now();
+    if (time - (this._flashedAt.get(gid) || 0) < 100) return;
+    this._flashedAt.set(gid, time);
     const el = this.world.querySelector(`[data-gid="${cssEscape(gid)}"]`);
     if (!el) return;
     el.classList.add('is-running');
@@ -9177,6 +11652,8 @@ class ScriptWorkspace {
   destroy() {
     this._closePalette();
     for (const t of this._flashTimers.values()) clearTimeout(t);
+    this._flashTimers.clear();
+    this._flashedAt.clear();
     this.root.innerHTML = '';
   }
 }
@@ -9263,11 +11740,6 @@ function clamp(v, lo, hi) {
   return Math.min(hi, Math.max(lo, v));
 }
 
-function cssEscape(s) {
-  if (typeof CSS !== 'undefined' && CSS.escape) return CSS.escape(s);
-  return String(s).replace(/["\\]/g, '\\$&');
-}
-
 function escapeHtml(str) {
   return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -9288,6 +11760,8 @@ exports.ScriptWorkspace = ScriptWorkspace;
 const { formatValue } = require('./runtime.js');
 
 const MAX_ENTRIES = 400;
+/** Redrawing the list is slow, and some scripts log on every frame. */
+const RENDER_INTERVAL_MS = 100;
 
 class ConsolePanel {
   /**
@@ -9304,7 +11778,8 @@ class ConsolePanel {
     this.counts = { error: 0, warn: 0 };
     this.tab = 'console';
     this._getVariables = () => [];
-    this._varFrame = null;
+    this._varTimer = null;
+    this._renderTimer = null;
 
     this.list = root.querySelector('#consoleList');
     this.varsView = root.querySelector('#consoleVars');
@@ -9360,14 +11835,19 @@ class ConsolePanel {
     this.refreshVariables();
   }
 
-  /** Re-renders the Variables tab on the next frame (cheap to call often). */
+  /** Re-renders the Variables tab soon (cheap to call often). */
   refreshVariables() {
-    if (this.tab !== 'variables' || !this.isOpen() || this._varFrame) return;
-    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
-    this._varFrame = raf(() => {
-      this._varFrame = null;
-      this._renderVariables();
-    });
+    if (this.tab !== 'variables' || !this.isOpen() || this._varTimer) return;
+    this._varTimer = setTimeout(() => {
+      this._varTimer = null;
+      if (this.tab === 'variables' && this.isOpen()) this._renderVariables();
+    }, RENDER_INTERVAL_MS);
+  }
+
+  /** Call after opening the dock: a closed one isn't kept up to date. */
+  refresh() {
+    this.render();
+    if (this.tab === 'variables') this._renderVariables();
   }
 
   switchTab(tab) {
@@ -9381,7 +11861,7 @@ class ConsolePanel {
   }
 
   render() {
-    this._renderEntries();
+    if (this.isOpen()) this._renderEntries();
     if (this.countEl) {
       const n = this.entries.length;
       this.countEl.textContent = n ? String(n) : '';
@@ -9390,13 +11870,11 @@ class ConsolePanel {
 
   /** @private */
   _scheduleRender() {
-    if (this._renderPending) return;
-    this._renderPending = true;
-    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
-    raf(() => {
-      this._renderPending = false;
+    if (this._renderTimer) return;
+    this._renderTimer = setTimeout(() => {
+      this._renderTimer = null;
       this.render();
-    });
+    }, RENDER_INTERVAL_MS);
   }
 
   /** @private */
@@ -9494,7 +11972,7 @@ exports.ConsolePanel = ConsolePanel;
 
 const { parseCatWebJson, normalizeCatWeb, detectFormat } = require('./parser.js');
 const { validateCatWeb, VALID_SCRIPT_PROPERTIES } = require('./validator.js');
-const { renderCatWebTree } = require('./elements.js');
+const { renderCatWebTree, snippetBackground } = require('./elements.js');
 const { CatWebRuntime } = require('./runtime.js');
 const { CatWebInspector } = require('./inspector.js');
 const { playSyntheticAudio } = require('./assets.js');
@@ -10396,12 +12874,13 @@ class CatWebRunnerApp {
           if (typeof document !== 'undefined') {
             const a = document.createElement('a');
             a.href = snap.dataUrl;
-            const fileName = (this.currentDocument?.title || 'catweb_render').toLowerCase().replace(/[^a-z0-9]+/g, '_') + '.png';
+            const extension = snap.mime === 'image/png' ? '.png' : '.svg';
+            const fileName = (this.currentDocument?.title || 'catweb_render').toLowerCase().replace(/[^a-z0-9]+/g, '_') + extension;
             a.download = fileName;
             a.click();
           }
           if (this.exportStatusHint) {
-            this.exportStatusHint.textContent = 'PNG downloaded!';
+            this.exportStatusHint.textContent = snap.mime === 'image/png' ? 'PNG downloaded!' : 'Downloaded as SVG (this browser can\'t make a PNG)';
             setTimeout(() => { if (this.exportStatusHint) this.exportStatusHint.textContent = ''; }, 3000);
           }
         } catch (err) {
@@ -10541,19 +13020,25 @@ class CatWebRunnerApp {
     if (!validation.valid) {
       // Coerce/normalize for preview display so user can inspect invalid inputs
       try {
-        renderableData = normalizeCatWeb(parsedData);
+        renderableData = normalizeCatWeb(parsedData).normalized;
       } catch {
         renderableData = parsedData;
       }
     }
 
+    // Scripts change what they run on. A copy keeps those changes out of the editor, share
+    // links and the next reload.
+    const liveData = JSON.parse(JSON.stringify(renderableData));
+
     if (this.previewCanvas) {
-      renderCatWebTree(renderableData, this.previewCanvas);
+      const roots = renderCatWebTree(liveData, this.previewCanvas);
+      const drawsSomething = roots.some((el) => !el.classList.contains('cw-folder') || el.querySelector?.('.cw-node:not(.cw-folder)'));
+      if (!drawsSomething) this._showEmptyNote();
     }
 
     // Initialize & Start Runtime
     if (this.previewCanvas) {
-      this.runtime = new CatWebRuntime(renderableData, this.previewCanvas, {
+      this.runtime = new CatWebRuntime(liveData, this.previewCanvas, {
         audioEnabled: this.audioEnabled,
         cookies: this.cookieJar,
         url: this.urlText?.textContent || 'catweb://site.rbx',
@@ -10562,7 +13047,8 @@ class CatWebRunnerApp {
           if (entry.level === 'error') this.workspace?.markError(entry.actionGid || entry.eventGid, entry.message);
         },
         onAction: (act) => this.workspace?.flash(act?.globalid),
-        onVariableChange: () => this.console?.refreshVariables()
+        onVariableChange: () => this.console?.refreshVariables(),
+        onPageChange: (key, value) => this._updatePage(key, value)
       });
       const runtime = this.runtime;
       this.console?.watchVariables(() => runtime.listVariables());
@@ -10595,6 +13081,18 @@ class CatWebRunnerApp {
   }
 
   /**
+   * Explains an empty canvas: many shared snippets are scripts without any element.
+   * @private
+   */
+  _showEmptyNote() {
+    const doc = this.previewCanvas.ownerDocument || document;
+    const note = doc.createElement('div');
+    note.className = 'cw-empty-note';
+    note.textContent = 'Nothing to draw: this document only contains scripts. Their output is in the console, their blocks are in the Scripts tab.';
+    this.previewCanvas.appendChild(note);
+  }
+
+  /**
    * Updates simulated browser window title, URL bar, and site background.
    * @private
    */
@@ -10618,9 +13116,18 @@ class CatWebRunnerApp {
         this.urlText.textContent = 'catweb://snippet.rbx';
       }
       if (this.canvasStage) {
-        this.canvasStage.style.backgroundColor = '#0f0f11';
+        this.canvasStage.style.backgroundColor = snippetBackground(data);
       }
     }
+  }
+
+  /**
+   * Shows what a script changed on the site itself ("Set Title of Page").
+   * @private
+   */
+  _updatePage(key, value) {
+    if (key === 'title' && this.pageTitle) this.pageTitle.textContent = `${value} — CatWeb`;
+    if (key === 'background_color' && this.canvasStage) this.canvasStage.style.backgroundColor = value;
   }
 
   /**
@@ -10974,7 +13481,7 @@ class CatWebRunnerApp {
       if (next) this.consoleBtn.classList.add('active');
       else this.consoleBtn.classList.remove('active');
     }
-    if (next) this.console?.refreshVariables();
+    if (next) this.console?.refresh();
     this.overflowManager?.renderMenuContent();
     if (this.currentZoom === 'fit') this.setZoom('fit');
   }

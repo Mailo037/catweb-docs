@@ -17,107 +17,135 @@
 
 import { validateCatWeb } from './validator.js';
 
+const CANVAS_WIDTH = 1920;
+const CANVAS_HEIGHT = 1080;
+
+/** Rules of the engine stylesheet; an image can't load it by itself. */
+function engineCss() {
+  if (typeof document === 'undefined') return '';
+  for (const sheet of Array.from(document.styleSheets || [])) {
+    if (!/catweb-engine\.css/.test(sheet.href || '')) continue;
+    try {
+      return Array.from(sheet.cssRules).map((rule) => rule.cssText).join('\n');
+    } catch {
+      return ''; // opened from file://, where a page may not read its stylesheets
+    }
+  }
+  return '';
+}
+
+/**
+ * Markup of the rendered page as it looks right now. Typed text and scroll positions aren't
+ * part of the DOM's markup, so they are written into a copy of it.
+ */
+function serializePage(canvasElement) {
+  if (typeof XMLSerializer === 'undefined' || typeof canvasElement.cloneNode !== 'function' || !canvasElement.querySelectorAll) {
+    return canvasElement.innerHTML || '';
+  }
+  const copy = canvasElement.cloneNode(true);
+  const originals = canvasElement.querySelectorAll('*');
+  const copies = copy.querySelectorAll('*');
+  originals.forEach((el, i) => {
+    const twin = copies[i];
+    if (el.tagName === 'INPUT') twin.setAttribute('value', el.value);
+    else if (el.tagName === 'TEXTAREA') twin.textContent = el.value;
+    if (el.scrollLeft || el.scrollTop) {
+      for (const child of Array.from(twin.children)) child.style.translate = `${-el.scrollLeft}px ${-el.scrollTop}px`;
+    }
+  });
+  copy.querySelectorAll('.cw-empty-note').forEach((el) => el.remove());
+  const serializer = new XMLSerializer();
+  return Array.from(copy.childNodes).map((child) => serializer.serializeToString(child)).join('');
+}
+
+/** Draws an SVG data URL on a canvas. Rejects when the browser can't. */
+function rasterize(svgDataUrl, width, height) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/png'));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => reject(new Error('The browser could not draw the page as an image.'));
+    img.src = svgDataUrl;
+  });
+}
+
 /**
  * Captures the preview canvas DOM element into an image data URL.
  *
- * In browser environments with HTML5 Canvas:
- *   Converts the rendered DOM into an SVG <foreignObject>, renders to canvas,
- *   and outputs a PNG data URL (data:image/png;base64,...).
- * In Node.js / headless mock environments:
- *   Outputs an SVG data URL (data:image/svg+xml;charset=utf-8,...).
+ * The page is wrapped in an SVG <foreignObject> together with the engine stylesheet. In a
+ * browser that SVG is drawn on a canvas and returned as PNG; in Node.js, and when the
+ * browser refuses, the SVG itself is returned.
  *
  * @param {HTMLElement} canvasElement - The CatWeb canvas DOM element (1920x1080)
  * @param {object} [options={}]
- * @param {number} [options.width=1920]
+ * @param {number} [options.width=1920] - The page is scaled to this size
  * @param {number} [options.height=1080]
  * @param {string} [options.format='png'] - 'png' or 'svg'
  * @returns {Promise<{ mime: string, dataUrl: string, width: number, height: number }>}
  */
 export async function captureCanvasImage(canvasElement, options = {}) {
-  const width = options.width || 1920;
-  const height = options.height || 1080;
+  const width = options.width || CANVAS_WIDTH;
+  const height = options.height || CANVAS_HEIGHT;
   const format = options.format || 'png';
 
   if (!canvasElement) {
     throw new Error('No canvas element provided for image capture.');
   }
 
-  // Extract HTML and collect critical CSS styling
-  const rawHtml = canvasElement.innerHTML || '';
-  const bgColor = canvasElement.style?.backgroundColor || '#09090b';
+  // A snippet has no background of its own; the stage around it carries the colour.
+  const background = canvasElement.style?.backgroundColor || canvasElement.parentElement?.style?.backgroundColor || '#0f0f11';
+  const pageStyle = [
+    `width:${CANVAS_WIDTH}px`, `height:${CANVAS_HEIGHT}px`, 'position:relative', 'overflow:hidden',
+    `background-color:${background}`,
+    ...['backgroundImage', 'display', 'containerType', 'flexDirection', 'justifyContent', 'alignItems', 'alignContent',
+      'justifyItems', 'gap', 'flexWrap', 'gridTemplateColumns', 'gridTemplateRows', 'gridAutoRows', 'gridAutoColumns',
+      'gridAutoFlow', 'padding']
+      .filter((key) => canvasElement.style?.[key])
+      .map((key) => `${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${canvasElement.style[key]}`)
+  ].join(';');
 
-  // Build self-contained SVG foreignObject wrapper
-  const svgData = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-      <style>
-        * { box-sizing: border-box; }
-        .cw-element { position: absolute; pointer-events: auto; }
-        .cw-class-frame { display: block; }
-        .cw-class-textlabel, .cw-class-textbutton { display: flex; align-items: center; justify-content: center; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-        .cw-class-imagebutton { display: flex; align-items: center; justify-content: center; }
-      </style>
-      <rect width="100%" height="100%" fill="${bgColor}"/>
-      <foreignObject width="${width}" height="${height}">
-        <div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px; height:${height}px; position:relative; overflow:hidden; background-color:${bgColor};">
-          ${rawHtml}
-        </div>
-      </foreignObject>
-    </svg>
-  `.trim();
+  const svgData = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}" style="background:${escapeXml(background)}">`,
+    `<style>*{box-sizing:border-box}\n${escapeXml(engineCss())}</style>`,
+    `<rect width="100%" height="100%" fill="${escapeXml(background)}"/>`,
+    `<foreignObject width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}">`,
+    `<div xmlns="http://www.w3.org/1999/xhtml" style="${escapeXml(pageStyle)}">${serializePage(canvasElement)}</div>`,
+    '</foreignObject></svg>'
+  ].join('\n');
 
   const svgBase64 = typeof btoa === 'function'
     ? btoa(unescape(encodeURIComponent(svgData)))
     : (typeof Buffer !== 'undefined' ? Buffer.from(svgData).toString('base64') : '');
+  const svg = { mime: 'image/svg+xml', dataUrl: `data:image/svg+xml;base64,${svgBase64}`, width, height };
 
-  const svgDataUrl = `data:image/svg+xml;base64,${svgBase64}`;
-
-  // If running in browser and PNG is requested, rasterize via HTML5 Canvas
-  if (format === 'png' && typeof document !== 'undefined' && typeof Image !== 'undefined') {
-    try {
-      const pngDataUrl = await new Promise((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          try {
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) {
-              resolve(svgDataUrl);
-              return;
-            }
-            ctx.fillStyle = bgColor;
-            ctx.fillRect(0, 0, width, height);
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/png'));
-          } catch (canvasErr) {
-            resolve(svgDataUrl);
-          }
-        };
-        img.onerror = () => {
-          resolve(svgDataUrl);
-        };
-        img.src = svgDataUrl;
-      });
-
-      return {
-        mime: 'image/png',
-        dataUrl: pngDataUrl,
-        width,
-        height
-      };
-    } catch {
-      // Fallback to SVG data URL
-    }
+  if (format !== 'png' || typeof document === 'undefined' || typeof Image === 'undefined') return svg;
+  try {
+    return { mime: 'image/png', dataUrl: await rasterize(svg.dataUrl, width, height), width, height };
+  } catch {
+    return svg;
   }
+}
 
-  return {
-    mime: 'image/svg+xml',
-    dataUrl: svgDataUrl,
-    width,
-    height
-  };
+function escapeXml(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Lets a freshly rendered page settle: scaled text and similar are finished a frame later. */
+function nextFrames() {
+  if (typeof requestAnimationFrame !== 'function') return Promise.resolve();
+  return new Promise((resolve) => {
+    setTimeout(resolve, 250); // hidden tabs get no frames
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
 }
 
 /**
@@ -179,6 +207,7 @@ export async function handleAiRenderRequest(jsonPayload, appInstance, options = 
   try {
     if (appInstance && typeof appInstance.loadDocument === 'function') {
       appInstance.loadDocument(parsedJson);
+      await nextFrames();
     }
 
     const canvasEl = appInstance?.previewCanvas || (typeof document !== 'undefined' ? document.getElementById('previewCanvas') : null);

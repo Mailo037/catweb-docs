@@ -9,13 +9,19 @@ const SRC_DIR = path.resolve(__dirname, '../web-runner/src');
 const OUTPUT_BUNDLE = path.resolve(__dirname, '../web-runner/bundle.js');
 
 const MODULE_FILES = [
+  'dom.js',
   'parser.js',
   'validator.js',
   'coordinates.js',
+  'text.js',
+  'script_values.js',
+  'properties.js',
+  'tween.js',
   'layout.js',
   'styling.js',
   'assets.js',
   'elements.js',
+  'audio_player.js',
   'runtime.js',
   'script_blocks.js',
   'inspector.js',

@@ -317,7 +317,7 @@ export function normalizeCatWeb(inputData, options = {}) {
 
       // 2. Normalize values on elements
       // Skip deep structures like children, content, actions, text (they have dedicated handlers)
-      if (key === 'children' || key === 'content' || key === 'actions') {
+      if (key === 'webcontent' || key === 'children' || key === 'content' || key === 'actions') {
         output[key] = normalizeNode(val, propPath);
         continue;
       }

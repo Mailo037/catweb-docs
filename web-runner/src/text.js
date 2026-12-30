@@ -1,0 +1,383 @@
+/**
+ * CatWeb Text Engine
+ *
+ * Everything needed to draw Roblox text in a browser:
+ *   - Font names ("BuilderSansExtraBold", "GothamBlack", asset IDs) → local CSS stacks + weight.
+ *   - Rich text markup → safe HTML.
+ *   - TextScaled: the largest text size (max 100) that fits the box with word wrapping.
+ *
+ * Roblox's text size is the height of one line, not the em size, so glyphs are drawn at
+ * TEXT_EM × size inside a line of exactly `size` pixels.
+ *
+ * Zero external dependencies, zero network requests.
+ */
+
+/** Glyph em size relative to Roblox TextSize (which is the line height). */
+export const TEXT_EM = 0.82;
+
+/** TextScaled never exceeds this size unless a UITextSizeConstraint says less. */
+export const MAX_SCALED_TEXT_SIZE = 100;
+
+/** TextSize used when an element has no font_size. */
+export const DEFAULT_TEXT_SIZE = 14;
+
+/** Roblox's default TextColor3, used when an export leaves font_color out. */
+export const DEFAULT_TEXT_COLOR = '#1b2a35';
+
+const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const SERIF = 'Georgia, "Times New Roman", serif';
+const MONO = 'ui-monospace, "Cascadia Mono", Consolas, "Roboto Mono", Menlo, "DejaVu Sans Mono", monospace';
+const HAND = '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive';
+const ROUND = '"Varela Round", "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif';
+
+/** Font family (lowercase, weight suffix removed) → CSS stack. Only locally installed fonts. */
+const FONT_STACKS = {
+  sourcesans: `"Source Sans 3", "Source Sans Pro", ${SANS}`,
+  buildersans: `"Builder Sans", Inter, ${SANS}`,
+  builderextended: `"Builder Extended", Inter, ${SANS}`,
+  buildermono: `"Builder Mono", ${MONO}`,
+  gotham: `Montserrat, Gotham, Inter, ${SANS}`,
+  montserrat: `Montserrat, Gotham, Inter, ${SANS}`,
+  arial: 'Arial, "Liberation Sans", Helvetica, sans-serif',
+  arimo: 'Arimo, Arial, "Liberation Sans", Helvetica, sans-serif',
+  legacy: 'Arial, "Liberation Sans", Helvetica, sans-serif',
+  legacyarial: 'Arial, "Liberation Sans", Helvetica, sans-serif',
+  roboto: `Roboto, ${SANS}`,
+  robotocondensed: '"Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif',
+  robotomono: `"Roboto Mono", ${MONO}`,
+  robotoslab: `"Roboto Slab", Rockwell, ${SERIF}`,
+  titilliumweb: `"Titillium Web", ${SANS}`,
+  ubuntu: `Ubuntu, ${SANS}`,
+  oswald: 'Oswald, "Arial Narrow", Impact, sans-serif',
+  nunito: `Nunito, ${ROUND}`,
+  josefinsans: `"Josefin Sans", "Century Gothic", ${SANS}`,
+  jura: `Jura, "Century Gothic", ${SANS}`,
+  michroma: `Michroma, "Eurostile Extended", ${SANS}`,
+  highway: `"Highway Gothic", "Arial Narrow", ${SANS}`,
+  scifi: `Zekton, Michroma, "Century Gothic", ${SANS}`,
+  cartoon: '"Comic Neue", "Comic Sans MS", cursive, sans-serif',
+  comicneueangular: '"Comic Neue Angular", "Comic Neue", "Comic Sans MS", cursive, sans-serif',
+  comicsans: '"Comic Sans MS", "Comic Neue", cursive, sans-serif',
+  fredokaone: `"Fredoka One", Fredoka, ${ROUND}`,
+  luckiestguy: '"Luckiest Guy", Impact, "Arial Black", sans-serif',
+  bangers: 'Bangers, Impact, "Arial Black", sans-serif',
+  creepster: 'Creepster, Chiller, Impact, fantasy',
+  denkone: `"Denk One", ${SANS}`,
+  arcade: `"Press Start 2P", ${MONO}`,
+  code: `Inconsolata, ${MONO}`,
+  specialelite: '"Special Elite", "Courier New", monospace',
+  permanentmarker: `"Permanent Marker", "Marker Felt", ${HAND}`,
+  patrickhand: `"Patrick Hand", ${HAND}`,
+  indieflower: `"Indie Flower", ${HAND}`,
+  amaticsc: `"Amatic SC", ${HAND}`,
+  kalam: `Kalam, ${HAND}`,
+  antique: 'Romanesco, "Book Antiqua", Palatino, serif',
+  bodoni: `"Libre Baskerville", "Bodoni MT", ${SERIF}`,
+  garamond: `"EB Garamond", Garamond, ${SERIF}`,
+  merriweather: `Merriweather, ${SERIF}`,
+  fantasy: `"Balthazar", Papyrus, ${SERIF}`,
+  grenzegotisch: `"Grenze Gotisch", "Old English Text MT", ${SERIF}`,
+  sarpanch: `Sarpanch, "Eurostile Extended", ${SANS}`,
+  // Marketplace families, which exports store as an asset ID
+  16658221428: `"Builder Sans", Inter, ${SANS}`,
+  16658237174: `"Builder Extended", Inter, ${SANS}`,
+  16658246179: `"Builder Mono", ${MONO}`,
+  12187365364: `Inter, ${SANS}`,
+  12187370747: `"Noto Sans", ${SANS}`,
+  11598121416: `"Open Sans", ${SANS}`,
+  11598289817: `Lato, ${SANS}`,
+  11702779409: `Poppins, ${SANS}`,
+  11702779517: `Montserrat, ${SANS}`,
+  11702779240: `Raleway, ${SANS}`,
+  16658254058: 'Arimo, Arial, "Liberation Sans", Helvetica, sans-serif',
+  12187365977: `Rubik, ${SANS}`,
+  12187373327: `"Work Sans", ${SANS}`,
+  12187372629: `Mulish, ${SANS}`,
+  12187363368: `"Nunito Sans", ${SANS}`,
+  12187371324: `Quicksand, ${ROUND}`,
+  12187368625: `"Roboto Slab", Rockwell, ${SERIF}`,
+  12187374765: `"Playfair Display", ${SERIF}`,
+  12187365769: `"Libre Baskerville", ${SERIF}`,
+  12187362578: `"Sono Monospace", ${MONO}`,
+  12187374537: `Sono, ${MONO}`,
+  12187371840: `Silkscreen, ${MONO}`,
+  12187375716: `"Finger Paint", ${HAND}`,
+  12187367362: `Pacifico, ${HAND}`,
+  8764312106: `"Dancing Script", ${HAND}`,
+  8836875837: `Lobster, ${HAND}`
+};
+
+/** Weight suffixes in Roblox font names, longest first. */
+const WEIGHT_SUFFIXES = [
+  ['extrabold', 800], ['extralight', 200], ['semibold', 600], ['medium', 500],
+  ['regular', 400], ['black', 900], ['heavy', 900], ['light', 300], ['bold', 700], ['thin', 100]
+];
+
+const WEIGHTS = Object.fromEntries(WEIGHT_SUFFIXES);
+
+/**
+ * Splits a Roblox font name (or asset ID) into a CSS family, weight and style.
+ *
+ * @param {string} [name]
+ * @returns {{ family: string, weight: number|null, italic: boolean }}
+ */
+export function resolveFont(name) {
+  let key = String(name || 'SourceSans').toLowerCase().replace(/^rbxasset(id)?:\/\/(fonts\/families\/)?/, '')
+    .replace(/\.json$/, '').replace(/[^a-z0-9]/g, '');
+  let italic = false;
+  let weight = null;
+  if (!FONT_STACKS[key] && key.endsWith('italic')) {
+    italic = true;
+    key = key.slice(0, -6);
+  }
+  if (!FONT_STACKS[key]) {
+    for (const [suffix, value] of WEIGHT_SUFFIXES) {
+      if (key.endsWith(suffix) && key.length > suffix.length) {
+        weight = value;
+        key = key.slice(0, -suffix.length);
+        break;
+      }
+    }
+  }
+  return { family: FONT_STACKS[key] || SANS, weight, italic };
+}
+
+/**
+ * CSS font-weight for a CatWeb font_weight. Names CSS already knows ("Bold") pass through;
+ * the others ("ExtraBold", "Heavy", …) become numbers, which is the only form CSS accepts.
+ * A weight that is part of the font name applies when font_weight is absent or "Regular".
+ *
+ * @param {string} [fontWeight]
+ * @param {number|null} [nameWeight]
+ * @returns {string}
+ */
+export function fontWeightToCss(fontWeight, nameWeight = null) {
+  const raw = String(fontWeight ?? '').trim();
+  const known = raw.toLowerCase();
+  if (raw === '' || (known === 'regular' && nameWeight)) return nameWeight ? String(nameWeight) : '';
+  if (known === 'bold') return raw;
+  if (WEIGHTS[known]) return String(WEIGHTS[known]);
+  return /^[1-9]\d{2}$/.test(raw) ? raw : '';
+}
+
+/* ============================================================
+ * RICH TEXT
+ * ============================================================ */
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+const ENTITIES = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+
+function decodeEntities(s) {
+  return s.replace(/&(lt|gt|quot|apos|amp);/gi, (_, name) => ENTITIES[name.toLowerCase()]);
+}
+
+/** Only plain colours reach a style attribute: #hex, rgb(…) or a colour name. */
+function safeColor(value) {
+  const v = decodeEntities(String(value || '')).trim();
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)) return v;
+  if (/^[0-9a-f]{6}$/i.test(v)) return `#${v}`;
+  if (/^rgba?\(\s*[\d.]+%?(\s*,\s*[\d.]+%?){2,3}\s*\)$/i.test(v)) return v;
+  if (/^[a-z]{3,20}$/i.test(v)) return v;
+  return null;
+}
+
+function parseAttributes(src) {
+  const attrs = {};
+  const re = /([a-z]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+  let m;
+  while ((m = re.exec(src)) !== null) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4];
+  return attrs;
+}
+
+function fontStyle(attrs) {
+  const css = [];
+  const color = safeColor(attrs.color);
+  if (color) css.push(`color:${color}`);
+  const size = parseFloat(attrs.size);
+  if (size > 0) css.push(`font-size:${round(size * TEXT_EM)}px`, `line-height:${round(1 / TEXT_EM)}`);
+  const face = attrs.face || (attrs.family ? attrs.family.replace(/^.*\//, '') : '');
+  if (face) {
+    const font = resolveFont(face);
+    css.push(`font-family:${font.family.replace(/"/g, "'")}`);
+    if (font.weight) css.push(`font-weight:${font.weight}`);
+  }
+  const weight = fontWeightToCss(attrs.weight);
+  if (weight) css.push(`font-weight:${weight.toLowerCase()}`);
+  const transparency = parseFloat(attrs.transparency);
+  if (transparency > 0) css.push(`opacity:${round(1 - Math.min(1, transparency))}`);
+  return css.join(';');
+}
+
+function round(n) {
+  return Number(n.toFixed(3));
+}
+
+const RICH_TAGS = {
+  b: () => ['<b>', '</b>'],
+  i: () => ['<i>', '</i>'],
+  u: () => ['<u>', '</u>'],
+  s: () => ['<s>', '</s>'],
+  uc: () => ['<span style="text-transform:uppercase">', '</span>'],
+  uppercase: () => ['<span style="text-transform:uppercase">', '</span>'],
+  sc: () => ['<span style="font-variant:small-caps">', '</span>'],
+  smallcaps: () => ['<span style="font-variant:small-caps">', '</span>'],
+  font: (attrs) => {
+    const css = fontStyle(attrs);
+    return [css ? `<span style="${css}">` : '<span>', '</span>'];
+  },
+  stroke: (attrs) => {
+    const color = safeColor(attrs.color) || '#000000';
+    const width = Math.max(0, parseFloat(attrs.thickness) || 1) * 2;
+    return [`<span style="-webkit-text-stroke:${width}px ${color};paint-order:stroke fill">`, '</span>'];
+  },
+  mark: (attrs) => {
+    const color = safeColor(attrs.color) || '#ffff00';
+    return [`<span style="background:${color}">`, '</span>'];
+  }
+};
+
+/**
+ * Turns Roblox rich text into safe HTML. Everything that isn't a known tag is escaped,
+ * unclosed tags are closed, and stray closing tags are dropped.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function renderRichText(text) {
+  if (!text) return '';
+  const src = String(text).replace(/<!--[\s\S]*?-->/g, '');
+  const open = [];
+  let out = '';
+  let last = 0;
+  const re = /<(\/?)([a-z]+)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))*)\s*(\/?)>/gi;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const name = m[2].toLowerCase();
+    if (name !== 'br' && !Object.prototype.hasOwnProperty.call(RICH_TAGS, name)) continue;
+    out += escapeHtml(decodeEntities(src.slice(last, m.index)));
+    last = re.lastIndex;
+    if (name === 'br') {
+      out += '<br>';
+    } else if (m[1]) {
+      const at = open.map((t) => t.name).lastIndexOf(name);
+      if (at !== -1) for (const t of open.splice(at).reverse()) out += t.close;
+    } else {
+      const [start, close] = RICH_TAGS[name](parseAttributes(m[3]));
+      out += start;
+      if (m[4]) out += close;
+      else open.push({ name, close });
+    }
+  }
+  out += escapeHtml(decodeEntities(src.slice(last)));
+  for (const t of open.reverse()) out += t.close;
+  return out;
+}
+
+/** The characters a rich text string shows, for measuring. */
+export function stripRichText(text) {
+  return decodeEntities(String(text ?? '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?(b|i|u|s|uc|uppercase|sc|smallcaps|font|stroke|mark)(\s[^>]*)?>/gi, ''));
+}
+
+/* ============================================================
+ * TEXT SCALED
+ * ============================================================ */
+
+let measureContext;
+const widthCache = new Map();
+
+function getMeasureContext() {
+  if (measureContext !== undefined) return measureContext;
+  measureContext = null;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    try {
+      measureContext = document.createElement('canvas').getContext?.('2d') || null;
+    } catch { /* no canvas in this environment */ }
+  }
+  return measureContext;
+}
+
+/**
+ * Width of `text` in em units for a CSS font ("italic 700 {size} Arial"; {size} is filled in).
+ * Falls back to an average glyph width where there is no canvas (Node).
+ */
+function measureEm(text, font) {
+  if (!text) return 0;
+  const cacheKey = `${font}\u0000${text}`;
+  const cached = widthCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const ctx = getMeasureContext();
+  let em;
+  if (ctx && typeof ctx.measureText === 'function') {
+    ctx.font = font.replace('{size}', '100px');
+    em = ctx.measureText(text).width / 100;
+  } else {
+    em = [...text].length * 0.55;
+  }
+  if (widthCache.size > 20000) widthCache.clear();
+  widthCache.set(cacheKey, em);
+  return em;
+}
+
+/**
+ * Largest whole text size (line height in px) at which `text` fits width × height,
+ * wrapping between words like Roblox's TextScaled.
+ *
+ * @param {string} text - Plain text (use stripRichText first)
+ * @param {number} width
+ * @param {number} height
+ * @param {{ font?: string, minSize?: number, maxSize?: number, lineHeight?: number }} [options]
+ * @returns {number}
+ */
+export function fitTextSize(text, width, height, options = {}) {
+  const min = Math.max(1, Math.floor(options.minSize ?? 1));
+  const max = Math.max(min, Math.floor(options.maxSize ?? MAX_SCALED_TEXT_SIZE));
+  if (!(width > 0) || !(height > 0)) return min;
+
+  const font = options.font || `{size} ${SANS}`;
+  const lineHeight = options.lineHeight > 0 ? options.lineHeight : 1;
+  const space = measureEm(' ', font);
+  const paragraphs = String(text || ' ').split('\n').map((line) =>
+    line.split(/[ \t]+/).filter(Boolean).map((word) => measureEm(word, font)));
+  const widest = Math.max(0, ...paragraphs.flat());
+
+  const fits = (size) => {
+    const em = size * TEXT_EM;
+    if (widest * em > width + 0.5) return false;
+    let lines = 0;
+    for (const words of paragraphs) {
+      lines++;
+      let x = 0;
+      for (const w of words) {
+        const next = x === 0 ? w : x + space + w;
+        if (x > 0 && next * em > width + 0.5) {
+          lines++;
+          x = w;
+        } else {
+          x = next;
+        }
+      }
+      if (lines * size * lineHeight > height + 0.5) return false;
+    }
+    return true;
+  };
+
+  let low = min;
+  let high = Math.max(min, Math.min(max, Math.floor(height / lineHeight)));
+  let best = min;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (fits(mid)) {
+      best = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return best;
+}

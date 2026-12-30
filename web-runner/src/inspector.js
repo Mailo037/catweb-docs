@@ -10,15 +10,8 @@
  *
  */
 
-import { parseUDim2, formatUDimCss } from './coordinates.js';
-import {
-  applyUICorner,
-  applyUIStroke,
-  applyUIPadding,
-  applyUIGradient,
-  applyBackgroundStyling,
-  applyTextStyling
-} from './styling.js';
+import { cssEscape } from './dom.js';
+import { getElementNode, refreshElement } from './elements.js';
 import { renderScriptBlocks } from './script_blocks.js';
 
 export class CatWebInspector {
@@ -237,7 +230,7 @@ export class CatWebInspector {
     for (const [gid, { node, modifiers }] of jsonMap.entries()) {
       let domEl = null;
       if (domRoot.querySelector) {
-        domEl = domRoot.querySelector(`[data-globalid="${gid}"]`);
+        domEl = domRoot.querySelector(`[data-globalid="${cssEscape(gid)}"]`);
       }
       this.registry.set(gid, {
         globalid: gid,
@@ -665,7 +658,7 @@ export class CatWebInspector {
       if (this.treeContainer) {
         const activeRows = this.treeContainer.querySelectorAll('.cw-tree-row.active');
         activeRows.forEach(r => r.classList.remove('active'));
-        const targetRow = this.treeContainer.querySelector(`[data-tree-gid="${globalid}"]`);
+        const targetRow = this.treeContainer.querySelector(`[data-tree-gid="${cssEscape(globalid)}"]`);
         if (targetRow) {
           targetRow.classList.add('active');
         }
@@ -1333,47 +1326,16 @@ export class CatWebInspector {
     const node = entry.jsonNode;
     const el = entry.domElement;
     node[property] = value;
+    if (property === 'text_transparency') node.font_transparency = value;
 
     if (el && el.style) {
-      if (property === 'text') {
-        if (el.firstChild && el.firstChild.nodeType === 3) {
-          el.firstChild.nodeValue = value;
-        } else {
-          el.textContent = value;
-        }
-        if (el.value !== undefined) el.value = value;
-      } else if (property === 'background_color') {
-        applyBackgroundStyling(el, value, node.background_transparency);
-      } else if (property === 'background_transparency') {
-        applyBackgroundStyling(el, node.background_color, value);
-        if (el.style.opacity) el.style.opacity = '';
-      } else if (property === 'font_color') {
-        applyTextStyling(el, value, node.font_transparency ?? node.text_transparency);
-      } else if (property === 'font_transparency' || property === 'text_transparency') {
-        node.font_transparency = value;
-        node.text_transparency = value;
-        applyTextStyling(el, node.font_color, value);
-      } else if (property === 'font_size') {
-        el.style.fontSize = `${value}px`;
-      } else if (property === 'visible') {
-        el.style.display = value === 'false' ? 'none' : '';
-      } else if (property === 'position') {
-        try {
-          const uPos = parseUDim2(value);
-          el.style.left = formatUDimCss(uPos.scaleX, uPos.offsetX);
-          el.style.top = formatUDimCss(uPos.scaleY, uPos.offsetY);
-        } catch {}
-      } else if (property === 'size') {
-        try {
-          const uSz = parseUDim2(value);
-          el.style.width = formatUDimCss(uSz.scaleX, uSz.offsetX);
-          el.style.height = formatUDimCss(uSz.scaleY, uSz.offsetY);
-        } catch {}
-      } else if (property === 'z_index') {
-        el.style.zIndex = String(value);
-      } else if (property === 'order') {
-        if (el.setAttribute) el.setAttribute('data-order', String(value));
+      // Scripts run on a copy of the document, which is what the element is drawn from.
+      const live = getElementNode(el);
+      if (live && live !== node) {
+        live[property] = value;
+        if (property === 'text_transparency') live.font_transparency = value;
       }
+      refreshElement(el, property, node);
 
       // Re-align selection box
       this._positionBox(this.selectOverlay, el);
@@ -1381,7 +1343,7 @@ export class CatWebInspector {
 
     // Update label in tree if text/alias was changed
     if (this.treeContainer && (property === 'text' || property === 'alias')) {
-      const treeRow = this.treeContainer.querySelector?.(`[data-tree-gid="${gid}"] .cw-tree-name`);
+      const treeRow = this.treeContainer.querySelector?.(`[data-tree-gid="${cssEscape(gid)}"] .cw-tree-name`);
       if (treeRow) {
         treeRow.textContent = node.alias ? `#${node.alias}` : (node.class || 'Element');
       }
@@ -1410,17 +1372,11 @@ export class CatWebInspector {
     const el = entry.domElement;
 
     if (el) {
-      if (mod.class === 'UICorner') {
-        applyUICorner(el, mod);
-        this._positionBox(this.selectOverlay, el);
-      } else if (mod.class === 'UIStroke') {
-        applyUIStroke(el, mod);
-      } else if (mod.class === 'UIPadding') {
-        applyUIPadding(el, mod);
-        this._positionBox(this.selectOverlay, el);
-      } else if (mod.class === 'UIGradient') {
-        applyUIGradient(el, mod);
-      }
+      const live = getElementNode(el);
+      const liveMod = live && live !== entry.jsonNode && live.children?.find((c) => c?.globalid === mod.globalid && c.class === mod.class);
+      if (liveMod) liveMod[field] = value;
+      refreshElement(el, 'modifiers', entry.jsonNode);
+      this._positionBox(this.selectOverlay, el);
     }
 
     if (typeof this.options.onDocumentChange === 'function') {

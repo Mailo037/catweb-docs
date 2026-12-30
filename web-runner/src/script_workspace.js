@@ -10,6 +10,7 @@
  * Browser-only (needs a real DOM); the app only creates it when the container exists.
  */
 
+import { cssEscape } from './dom.js';
 import {
   CATEGORIES, EVENT_TEMPLATES, ACTION_TEMPLATES, OPENER_IDS,
   actionCategory, eventCategory, cloneText, templateLabel
@@ -56,6 +57,7 @@ export class ScriptWorkspace {
     this.view = { x: 0, y: 0, scale: 0.8 };
     this._fittedFor = null;
     this._flashTimers = new Map();
+    this._flashedAt = new Map();
     this._errors = new Map();
     this._invalid = new Set();
     this._palette = null;
@@ -110,6 +112,10 @@ export class ScriptWorkspace {
   /** Briefly highlights a block while the runtime executes it. */
   flash(gid) {
     if (!gid || !this.isOpen()) return;
+    // Loops run the same block many times per frame; once in a while is enough to see it.
+    const time = Date.now();
+    if (time - (this._flashedAt.get(gid) || 0) < 100) return;
+    this._flashedAt.set(gid, time);
     const el = this.world.querySelector(`[data-gid="${cssEscape(gid)}"]`);
     if (!el) return;
     el.classList.add('is-running');
@@ -751,6 +757,8 @@ export class ScriptWorkspace {
   destroy() {
     this._closePalette();
     for (const t of this._flashTimers.values()) clearTimeout(t);
+    this._flashTimers.clear();
+    this._flashedAt.clear();
     this.root.innerHTML = '';
   }
 }
@@ -835,11 +843,6 @@ function finiteOr(v, fallback) {
 
 function clamp(v, lo, hi) {
   return Math.min(hi, Math.max(lo, v));
-}
-
-function cssEscape(s) {
-  if (typeof CSS !== 'undefined' && CSS.escape) return CSS.escape(s);
-  return String(s).replace(/["\\]/g, '\\$&');
 }
 
 function escapeHtml(str) {

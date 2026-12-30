@@ -10,7 +10,7 @@
 
 import { parseCatWebJson, normalizeCatWeb, detectFormat } from './parser.js';
 import { validateCatWeb, VALID_SCRIPT_PROPERTIES } from './validator.js';
-import { renderCatWebTree } from './elements.js';
+import { renderCatWebTree, snippetBackground } from './elements.js';
 import { CatWebRuntime } from './runtime.js';
 import { CatWebInspector } from './inspector.js';
 import { playSyntheticAudio } from './assets.js';
@@ -912,12 +912,13 @@ export class CatWebRunnerApp {
           if (typeof document !== 'undefined') {
             const a = document.createElement('a');
             a.href = snap.dataUrl;
-            const fileName = (this.currentDocument?.title || 'catweb_render').toLowerCase().replace(/[^a-z0-9]+/g, '_') + '.png';
+            const extension = snap.mime === 'image/png' ? '.png' : '.svg';
+            const fileName = (this.currentDocument?.title || 'catweb_render').toLowerCase().replace(/[^a-z0-9]+/g, '_') + extension;
             a.download = fileName;
             a.click();
           }
           if (this.exportStatusHint) {
-            this.exportStatusHint.textContent = 'PNG downloaded!';
+            this.exportStatusHint.textContent = snap.mime === 'image/png' ? 'PNG downloaded!' : 'Downloaded as SVG (this browser can\'t make a PNG)';
             setTimeout(() => { if (this.exportStatusHint) this.exportStatusHint.textContent = ''; }, 3000);
           }
         } catch (err) {
@@ -1057,19 +1058,25 @@ export class CatWebRunnerApp {
     if (!validation.valid) {
       // Coerce/normalize for preview display so user can inspect invalid inputs
       try {
-        renderableData = normalizeCatWeb(parsedData);
+        renderableData = normalizeCatWeb(parsedData).normalized;
       } catch {
         renderableData = parsedData;
       }
     }
 
+    // Scripts change what they run on. A copy keeps those changes out of the editor, share
+    // links and the next reload.
+    const liveData = JSON.parse(JSON.stringify(renderableData));
+
     if (this.previewCanvas) {
-      renderCatWebTree(renderableData, this.previewCanvas);
+      const roots = renderCatWebTree(liveData, this.previewCanvas);
+      const drawsSomething = roots.some((el) => !el.classList.contains('cw-folder') || el.querySelector?.('.cw-node:not(.cw-folder)'));
+      if (!drawsSomething) this._showEmptyNote();
     }
 
     // Initialize & Start Runtime
     if (this.previewCanvas) {
-      this.runtime = new CatWebRuntime(renderableData, this.previewCanvas, {
+      this.runtime = new CatWebRuntime(liveData, this.previewCanvas, {
         audioEnabled: this.audioEnabled,
         cookies: this.cookieJar,
         url: this.urlText?.textContent || 'catweb://site.rbx',
@@ -1078,7 +1085,8 @@ export class CatWebRunnerApp {
           if (entry.level === 'error') this.workspace?.markError(entry.actionGid || entry.eventGid, entry.message);
         },
         onAction: (act) => this.workspace?.flash(act?.globalid),
-        onVariableChange: () => this.console?.refreshVariables()
+        onVariableChange: () => this.console?.refreshVariables(),
+        onPageChange: (key, value) => this._updatePage(key, value)
       });
       const runtime = this.runtime;
       this.console?.watchVariables(() => runtime.listVariables());
@@ -1111,6 +1119,18 @@ export class CatWebRunnerApp {
   }
 
   /**
+   * Explains an empty canvas: many shared snippets are scripts without any element.
+   * @private
+   */
+  _showEmptyNote() {
+    const doc = this.previewCanvas.ownerDocument || document;
+    const note = doc.createElement('div');
+    note.className = 'cw-empty-note';
+    note.textContent = 'Nothing to draw: this document only contains scripts. Their output is in the console, their blocks are in the Scripts tab.';
+    this.previewCanvas.appendChild(note);
+  }
+
+  /**
    * Updates simulated browser window title, URL bar, and site background.
    * @private
    */
@@ -1134,9 +1154,18 @@ export class CatWebRunnerApp {
         this.urlText.textContent = 'catweb://snippet.rbx';
       }
       if (this.canvasStage) {
-        this.canvasStage.style.backgroundColor = '#0f0f11';
+        this.canvasStage.style.backgroundColor = snippetBackground(data);
       }
     }
+  }
+
+  /**
+   * Shows what a script changed on the site itself ("Set Title of Page").
+   * @private
+   */
+  _updatePage(key, value) {
+    if (key === 'title' && this.pageTitle) this.pageTitle.textContent = `${value} — CatWeb`;
+    if (key === 'background_color' && this.canvasStage) this.canvasStage.style.backgroundColor = value;
   }
 
   /**
@@ -1490,7 +1519,7 @@ export class CatWebRunnerApp {
       if (next) this.consoleBtn.classList.add('active');
       else this.consoleBtn.classList.remove('active');
     }
-    if (next) this.console?.refreshVariables();
+    if (next) this.console?.refresh();
     this.overflowManager?.renderMenuContent();
     if (this.currentZoom === 'fit') this.setZoom('fit');
   }
