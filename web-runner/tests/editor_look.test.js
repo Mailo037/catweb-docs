@@ -308,6 +308,92 @@ describe('The look', () => {
       await inApp((app) => app.toggleRun(false));
       expect(await field()).toBe(-1);
     });
+
+    /** What has the focus: "Grid in Content" */
+    const focused = () => page.run(() => {
+      const el = document.activeElement;
+      return [el.getAttribute('aria-label') ?? el.textContent, el.closest('.wr-prop-section')?.querySelector('.wr-prop-title').textContent].filter(Boolean).join(' in ');
+    });
+    const whole = 'panel(title go) column(one two three)';
+
+    works('2.8 the focus stays on a control of the properties when they are drawn again', async () => {
+      await load(layoutPage());
+      await inApp((app) => app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a1'))]));
+      await page.frames();
+      await page.keys('Tab');
+      const use = async (selector, text) => {
+        await focus(`.wr-props ${selector}`, text);
+        await page.keys('Enter');
+        await page.frames();
+        const now = await focused();
+        await page.keys('Backspace', 'Delete');
+        expect(await tree()).toBe(whole);
+        return now;
+      };
+      expect(await use('.wr-segmented button', 'Grid')).toBe('Grid in Content');
+      expect(await inApp((app) => app.store.index.byId.get('a1').children.map((node) => node.class))).toContain('UIGridLayout');
+      await page.keys('Tab');
+      expect(await focused()).toContain('in Content');
+      expect(await use('[aria-label="Height fits the content"]')).toBe('Height fits the content in Layout');
+      // What is gone hands it to its section
+      expect(await use('.wr-prop-section button.is-quiet', 'Add')).toBe('Content in Content');
+      expect(await use('[aria-label="Remove padding"]')).toBe('Content in Content');
+      await focus('.wr-prop-title', 'Attributes');
+      await page.keys('Enter');
+      for (const count of [1, 2]) {
+        expect(await use('button', 'Add an attribute')).toBe('Add an attribute in Attributes');
+        expect(await inApp((app) => app.store.index.byId.get('a1').attributes.length)).toBe(count);
+      }
+      expect(await use('[aria-label="Remove the attribute"]')).toBe('Remove the attribute in Attributes');
+      await focus('.wr-props [aria-label="Kind"]');
+      await page.keys('Enter', 'ArrowDown', 'Enter');
+      await page.frames();
+      expect([await focused(), (await element('panel')).class]).toEqual(['Kind', 'ScrollingFrame']);
+      await page.keys('Backspace');
+      expect(await tree()).toBe(whole);
+      await focus('.wr-prop-title', 'Attributes');
+      await page.keys('Enter');
+    });
+
+    works('2.9 after a click in the properties the arrows move the element, but nothing there deletes it', async () => {
+      await load(layoutPage());
+      await inApp((app) => app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a1'))]));
+      await page.click('.wr-props .wr-segmented button', 'List');
+      await page.frames();
+      expect(await focused()).toBe('List in Content');
+      await page.keys('ArrowRight', 'Backspace', 'Delete');
+      expect((await element('panel')).position).toBe('{0, 101},{0, 100}');
+      expect(await tree()).toBe(whole);
+      await page.click(await middle('panel'));
+      await page.keys('Delete');
+      expect(await tree()).toBe('column(one two three)');
+    });
+
+    works('2.10 the focus goes on when its button closes, hides or is used up', async () => {
+      await load(layoutPage());
+      await inApp((app) => { app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a3'))]); app.dock.open('console'); app.dock.add({ level: 'log', message: 'Hello', time: 0 }); });
+      await page.where('.wr-dock-tools button', 'Clear');
+      await page.keys('Tab');
+      await focus('.wr-dock-tools button', 'Clear');
+      await page.keys('Enter');
+      expect(await page.run(() => document.activeElement.className)).toContain('wr-dock-body');
+      await focus('.wr-dock [aria-label="Close"]');
+      await page.keys('Enter');
+      expect([await focused(), await shown('.wr-dock :focus')]).toEqual(['Console', false]);
+      await page.keys('Backspace');
+      expect(await tree()).toBe(whole);
+      await inApp((app) => app.edit.nudge(5, 0));
+      await page.frames();
+      await focus('[aria-label="Undo"]');
+      await page.keys('Enter');
+      expect(await focused()).toBe('Redo');
+      await page.keys('Enter');
+      expect([await focused(), (await element('go')).position]).toEqual(['Undo', '{0, 25},{0, 100}']);
+      // With the mouse the keys still belong to the page
+      await page.click('[aria-label="Undo"]');
+      await page.keys('ArrowRight');
+      expect((await element('go')).position).toBe('{0, 21},{0, 100}');
+    });
   });
 
   describe('3. Narrow windows', () => {

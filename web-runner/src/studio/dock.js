@@ -34,7 +34,7 @@ export class Dock {
       h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'C', 'aria-label': 'Close', onclick: () => this.close() }, icon('x', 16)));
     this.body = h('div.wr-dock-body.wr-scrolls', { tabindex: '0', role: 'log', 'aria-live': 'polite' });
     const grip = h('div.wr-dock-grip', { 'aria-hidden': 'true' });
-    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, h('div.wr-tabs', { role: 'tablist' }, this.tabs), this.tools), scrollFrame(this.body));
+    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, scrollFrame(h('div.wr-tabs', { role: 'tablist' }, this.tabs), { sideways: true }), this.tools), scrollFrame(this.body));
     contextMenu(this.body, (e) => this._menu(e.target), 'Console');
     const size = (height) => this.el.style.setProperty('--dock', `${height}px`);
     const height = Number(storage.get(HEIGHT));
@@ -67,13 +67,28 @@ export class Dock {
     this.tab = tab;
     this.el.classList.remove('is-closed');
     this._draw();
+    this._showTab();
     if (switches) enter(this.body);
     this.studio.onDock?.();
   }
 
+  /** @private In a narrow window the tabs scroll, and the open one is in the middle where it can be. */
+  _showTab() {
+    const tab = this.tabs.find((one) => one.dataset.tab === this.tab);
+    const list = tab.parentElement;
+    list.scrollLeft = tab.offsetLeft - list.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2;
+  }
+
   close() {
+    const focused = this._focused;
     this.el.classList.add('is-closed');
-    this.studio.onDock?.();
+    this.studio.onDock?.(focused);
+  }
+
+  /** @private What has the focus in here, or null */
+  get _focused() {
+    const el = document.activeElement;
+    return this.el.contains(el) ? el : null;
   }
 
   /** The same key opens a tab and closes it. */
@@ -144,6 +159,7 @@ export class Dock {
   _draw() {
     for (const button of this.tabs) button.setAttribute('aria-selected', String(button.dataset.tab === this.tab));
     const { body } = this;
+    const focused = this._focused;
     const fresh = this._fresh;
     this._fresh = false;
     const stick = fresh || body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
@@ -155,6 +171,8 @@ export class Dock {
     const keep = new Set(rows);
     for (const old of [...body.children]) if (!keep.has(old)) old.remove();
     rows.forEach((row, i) => { if (body.children[i] !== row) body.insertBefore(row, body.children[i] ?? null); });
+    // "Clear" and "Fix" are gone after they were pressed, and so is a group that was opened
+    if (focused && !focused.offsetParent) this.studio.passFocus(body, focused);
     if (this.tab === 'console' && stick) body.scrollTop = body.scrollHeight;
     else if (fresh) body.scrollTop = 0;
   }

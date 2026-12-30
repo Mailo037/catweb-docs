@@ -538,7 +538,8 @@
 @media (max-width: 760px) {
   .wr-top { grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; padding: 0 6px; }
   .wr-logo, .wr-rail, .wr-side-button, .wr-app .wr-divider { display: none; }
-  .wr-top-side.is-end > :is([aria-label="Undo"], [aria-label="Redo"]) { display: none; }
+  /* The menu has the first two, and the button of the console says how many problems there are */
+  .wr-top-side.is-end > :is([aria-label="Undo"], [aria-label="Redo"], .is-problems) { display: none; }
   .wr-phone-only { display: inline-flex; }
   .wr-run { min-width: 0; width: var(--control); padding: 0 !important; }
   .wr-run span:not(.wr-icon) { display: none; }
@@ -566,8 +567,10 @@
   .has-properties :is(.wr-dock, .wr-stage-bar) { display: none; }
   .wr-phone-bar { position: relative; display: flex; flex: none; height: var(--phone-bar); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: var(--main-1); }
   .wr-phone-bar .wr-bin { flex-direction: row; border-radius: 0; background: var(--main-1); }
-  .wr-phone-bar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 48px; border-radius: var(--radius-sm); color: var(--text-3); font-size: var(--fs-xs); line-height: 1; }
+  .wr-phone-bar button { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 48px; border-radius: var(--radius-sm); color: var(--text-3); font-size: var(--fs-xs); line-height: 1; }
   .wr-phone-bar button[aria-pressed="true"] { color: var(--text); background: var(--main-2); }
+  .wr-phone-bar :is(.wr-badge, .wr-count) { left: calc(50% + 6px); right: auto; }
+  .wr-phone-bar .wr-count { position: absolute; top: 1px; background: var(--warn); color: var(--warn-ink); }
   .wr-app:not([data-mode="page"]) .wr-phone-bar [data-panel="properties"] { display: none; }
   .wr-dock { border-radius: 0; max-height: 50%; }
   .wr-var-name { flex-basis: 110px; }

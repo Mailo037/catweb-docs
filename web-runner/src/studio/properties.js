@@ -64,7 +64,7 @@ export class PropertiesPanel {
       ? nodes.map((node) => {
         const key = keyOf(node);
         const inner = (node.children ?? []).filter((child) => child && isModifier(child));
-        const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => fieldOf(item, k).when?.(item)).join());
+        const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => comesAndGoes(item, k)).join());
         const extra = Object.keys(node).filter((k) => !HANDLED.has(k) && !keysOf(node.class).includes(k)).join();
         return [key, node.class, extra, conditional, keyOf(placedBy(index, key) ?? node), layoutKind(index, key), readSize(node).x.hug, readSize(node).y.hug, inner.map((child) => keyOf(child)).join(), Array.isArray(node.attributes) ? node.attributes.length : 0, isScript(node) ? eventsOf(node).map((event) => `${eventLabel(event, index)}${actionsOf(event).length}`).join() : usesOf(doc, node.globalid).map((use) => `${use.listens}${use.blocks}${keyOf(use.event)}`).join()].join(':');
       }).join('|')
@@ -80,6 +80,7 @@ export class PropertiesPanel {
   /** @private */
   _build() {
     const scroll = this.body.scrollTop;
+    const focus = this._focusPlace();
     this._sync = [];
     this.head.textContent = '';
     this.body.textContent = '';
@@ -93,6 +94,33 @@ export class PropertiesPanel {
     }
     this.head.append(h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.studio.toggleProperties(false) }, icon('x')));
     this.body.scrollTop = scroll;
+    if (focus) this._focusAgain(focus);
+  }
+
+  /** @private Controls with this name in a section of the panel, or beside the sections. */
+  _controls(name, section) {
+    return [...this.el.querySelectorAll('button, input, textarea')].filter((el) => controlName(el) === name && sectionName(el) === section);
+  }
+
+  /** @private Which control has the focus, in words that still fit after the panel was built again. */
+  _focusPlace() {
+    const el = document.activeElement;
+    if (!this.el.contains(el)) return null;
+    const name = controlName(el);
+    const section = sectionName(el);
+    return { el, name, section, number: this._controls(name, section).indexOf(el) };
+  }
+
+  /**
+   * @private
+   * The same control has the focus again. When it is gone, the title of its section gets it:
+   * without the focus, the next key would change the element instead of the panel.
+   */
+  _focusAgain({ el, name, section, number }) {
+    const alike = this._controls(name, section);
+    const titles = [...this.body.querySelectorAll('.wr-prop-title')];
+    const next = alike[number] ?? alike.at(-1) ?? titles.find((title) => sectionName(title) === section) ?? titles[0] ?? this.head.querySelector('button');
+    this.studio.passFocus(next, el);
   }
 
   /* ============================================================
@@ -352,7 +380,7 @@ export class PropertiesPanel {
     const read = () => this._common(nodes, (node) => (/^auto/.test(valueOf(node, key)) ? (valueOf(node, key) === 'auto' ? 'auto_xy' : valueOf(node, key)) : 'fixed'));
     const select = selectField({
       value: read(), options: Object.keys(kinds), names: kinds, label: 'Content size',
-      onchange: (kind) => { this._set(nodes, { [key]: kind === 'fixed' ? '{0, 0},{2, 0}' : kind }, 'Change the content size'); this._shape = ''; this.refresh(); }
+      onchange: (kind) => this._set(nodes, { [key]: kind === 'fixed' ? '{0, 0},{2, 0}' : kind }, 'Change the content size')
     });
     const el = h('div.wr-prop-stack', null, this._bind(select, read));
     if (read() === 'fixed') el.append(this._udim2(nodes, key, { label: 'Content size' }));
@@ -596,11 +624,7 @@ export class PropertiesPanel {
     const some = corners.some((name) => node[name] !== undefined);
     const more = corners.length > 0 && h('button.wr-icon-btn', {
       'data-tip': 'Every corner on its own', 'aria-label': 'Every corner on its own', 'aria-pressed': String(some),
-      onclick: () => {
-        studio.edit.set(Object.fromEntries(corners.map((name) => [name, some ? undefined : valueOf(node, 'radius')])), { keys: [keyOf(node)], label: 'Change corners' });
-        this._shape = '';
-        this.refresh();
-      }
+      onclick: () => studio.edit.set(Object.fromEntries(corners.map((name) => [name, some ? undefined : valueOf(node, 'radius')])), { keys: [keyOf(node)], label: 'Change corners' })
     }, icon('corner', 16));
     return h('div.wr-effect', null,
       h('div.wr-prop-sub', null, icon(spec?.icon ?? 'frame', 16), h('span', null, spec?.name ?? node.class), more || null,
@@ -638,17 +662,15 @@ export class PropertiesPanel {
     const read = () => (Array.isArray(this._fresh([node])[0].attributes) ? this._fresh([node])[0].attributes : []);
     const write = (list, merge) => studio.edit.set({ attributes: list.length ? list : undefined }, { keys: [keyOf(node)], label: 'Change attributes', merge });
     const change = (i, part, value) => write(read().map((entry, at) => (at === i ? { ...entry, [part]: { ...entry?.[part], value } } : entry)), `attribute-${i}-${part}`);
-    const rebuild = () => { this._shape = ''; this.refresh(); };
     this._section('Attributes', read().map((entry, i) => h('div.wr-attribute', null,
       this._bind(textField({ value: String(entry?.name?.value ?? ''), label: 'Name', placeholder: 'Name', onchange: (text) => change(i, 'name', text), ondone: () => this._done() }), () => String(read()[i]?.name?.value ?? '')),
       this._bind(textField({ value: String(entry?.value?.value ?? ''), label: 'Value', placeholder: 'Value', onchange: (text) => change(i, 'value', text), ondone: () => this._done() }), () => String(read()[i]?.value?.value ?? '')),
-      h('button.wr-icon-btn', { 'data-tip': 'Remove', 'aria-label': 'Remove the attribute', onclick: () => { write(read().filter((_, at) => at !== i)); rebuild(); } }, icon('x', 16)))),
+      h('button.wr-icon-btn', { 'data-tip': 'Remove', 'aria-label': 'Remove the attribute', onclick: () => write(read().filter((_, at) => at !== i)) }, icon('x', 16)))),
     h('button.wr-btn.is-quiet.wr-prop-add', { onclick: () => {
       const names = read().map((other) => String(other?.name?.value));
       let n = 1;
       while (names.includes(String(n))) n++;
       write([...read(), { name: { value: String(n) }, value: { value: '' } }]);
-      rebuild();
     } }, icon('plus', 16), 'Add an attribute'));
   }
 
@@ -735,6 +757,16 @@ export class PropertiesPanel {
     void index;
     void copyText;
   }
+}
+
+const controlName = (el) => el.getAttribute('aria-label') ?? el.textContent;
+const sectionName = (el) => el.closest('.wr-prop-section')?.querySelector('.wr-prop-title').textContent;
+
+/** Is this one of the fields that are only there for some values, and does it have one of them? */
+function comesAndGoes(node, key) {
+  const { type, optional, when } = fieldOf(node, key);
+  if (type === 'canvas') return !/^auto/.test(valueOf(node, key));
+  return optional ? node[key] !== undefined : Boolean(when?.(node));
 }
 
 const same = (values) => (values.every((value) => value === values[0]) ? values[0] : null);
