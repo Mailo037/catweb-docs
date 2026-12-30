@@ -567,6 +567,7 @@ const { nodeAtPath, repair } = require('./model/repair.js');
 const { PRELOADED_SAMPLES } = require('./model/samples.js');
 const { DocumentStore } = require('./model/store.js');
 const { COMPONENTS, ELEMENTS, LAYOUTS } = require('./model/templates.js');
+const { limitOf } = require('./scripting/block_edit.js');
 const { makeEvent } = require('./scripting/blocks.js');
 const { freePlace, SourceCache } = require('./scripting/code_sync.js');
 const { namedVariables, variablesOf } = require('./scripting/variables.js');
@@ -587,9 +588,9 @@ const { ScriptsPanel } = require('./studio/scripts_panel.js');
 const { Selection } = require('./studio/selection.js');
 const { Stage } = require('./studio/stage.js');
 const { restsIn, takeTyped } = require('./ui/fields.js');
-const { copyText, debounce, h, icon, isPhone, isTyping, perFrame, storage, swapIcon, track } = require('./ui/dom.js');
+const { copyText, debounce, enter, h, icon, isNarrow, isPhone, isTyping, perFrame, storage, swapIcon, track } = require('./ui/dom.js');
 const { confirm, dialogOpen, toast } = require('./ui/dialog.js');
-const { closeMenus, openMenu } = require('./ui/menu.js');
+const { closeMenus, contextMenu, openMenu } = require('./ui/menu.js');
 const { initTooltips } = require('./ui/tooltip.js');
 const { validateCatWeb } = require('./validator.js');
 
@@ -604,6 +605,9 @@ const MODE_ICONS = { page: 'page', blocks: 'blocks', code: 'code', json: 'json' 
 const PANELS = { insert: ['Insert', 'insert'], layers: ['Layers', 'layers'], scripts: ['Scripts', 'script'] };
 const RESTART_DELAY = 500;
 const CHECK_DELAY = 250;
+/** What takes keys itself when it was reached with the keyboard. The layers and the blocks have shortcuts of their own. */
+const CONTROLS = 'button, a[href], [tabindex]:not(.wr-tree, .wr-blocks)';
+const CONTROL_KEYS = ['Enter', ' ', 'Delete', 'Backspace', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 
 class CatWebRunnerApp {
   /**
@@ -619,7 +623,7 @@ class CatWebRunnerApp {
     this.edit = new Editing(this);
     this.documents = new Documents(this);
     this.sources = new SourceCache({
-      load: () => JSON.parse(storage.get(SOURCES) ?? '[]'),
+      load: () => JSON.parse(storage.get(SOURCES) ?? '{}'),
       save: (entries) => storage.set(SOURCES, JSON.stringify(entries))
     });
     this.mode = 'page';
@@ -629,7 +633,11 @@ class CatWebRunnerApp {
     this.validationResult = null;
     this.currentFormat = 'site';
     this.audioEnabled = true;
-    this._window = { sidebar: true, preview: true, theme: 'system', ...readJson(WINDOW) };
+    this._window = { sidebar: true, properties: true, preview: true, theme: 'system', ...readJson(WINDOW) };
+    /** The one panel beside the work in a narrow window. */
+    this._sideOf = { page: 'right', blocks: 'left', code: 'left', json: 'left' };
+    /** Controls that have the focus because they were clicked. */
+    this._clicked = new WeakSet();
     /** Should the scripts run? */
     this.wantsRun = true;
     this._listeners = [];
@@ -658,8 +666,8 @@ class CatWebRunnerApp {
     this.view = new PageView(this.stage.canvas, this.stage.canvasStage, {
       runtime: () => ({
         url: this.stage.url.textContent || 'catweb://site.rbx',
-        onLog: (entry) => this._log(entry),
-        onAction: (action, event) => this._ran(action, event),
+        onLog: (entry, block) => this._log(entry, block),
+        onAction: (action) => this._ran(action),
         onVariableChange: () => this.dock.variablesChanged(),
         onPageChange: (key, value) => this._pageChanged(key, value)
       }),
@@ -682,11 +690,16 @@ class CatWebRunnerApp {
     this.selection.subscribe((origin) => this._selected(origin));
 
     this._on(document, 'keydown', (e) => this._key(e));
+    this._followFocus();
     this._on(document, 'keyup', (e) => { if (e.key === ' ') this.stage.setPanning(false); this.editors.blocks.onKeyUp(e); });
     this._on(document, 'paste', (e) => this.documents.onPaste(e));
     this._on(window, 'resize', () => this._resized());
     this._on(window, 'pagehide', () => this.documents.leave());
     this.documents.listenForDrops((type, listener) => this._on(document, type, listener), this.dropHint);
+    this._on(matchMedia('(prefers-color-scheme: light)'), 'change', () => this._applyTheme());
+    // Lists and the page have menus of their own, further inside
+    contextMenu(this.top, (e) => (e.target.closest('.wr-doc') ? this.documentMenu() : this.appMenu()), 'Web Runner');
+    contextMenu(this.rail, () => this.appMenu(), 'Web Runner');
     this.setMode('page');
     this._findPages();
     initAiProtocol(this);
@@ -734,16 +747,17 @@ class CatWebRunnerApp {
     this.problemButton = h('button.wr-btn.is-problems', { hidden: true, 'data-tip': 'Problems', 'data-keys': 'D', onclick: () => this.dock.toggle('problems') }, icon('problems'), h('span'));
     this.runButton = h('button.wr-btn.is-main.wr-run', { 'data-keys': 'Mod+Enter', 'data-tip': 'Run', onclick: () => this.toggleRun() }, icon('play'), h('span', null, 'Run'));
     this.moreButton = button('more', 'More', '', () => openMenu(this.moreButton, this.appMenu(), { align: 'end', title: 'Web Runner' }));
+    this.sideButton = h('button.wr-icon-btn.wr-side-button', { 'data-keys': 'Mod+Shift+B', onclick: () => this._setSide('right') });
     this.top = h('header.wr-top', null,
       h('div.wr-top-side', null,
         h('span.wr-logo', { role: 'img', 'aria-label': 'CatWeb Web Runner' }, icon('logo', 24)), this.titleButton),
       h('div.wr-tabs.wr-modes', { role: 'tablist' }, this.tabs),
-      h('div.wr-top-side.is-end', null, this.undoButton, this.redoButton, this.problemButton, this.runButton, this.moreButton));
+      h('div.wr-top-side.is-end', null, this.undoButton, this.redoButton, this.problemButton, this.runButton, this.sideButton, this.moreButton));
 
     this.railButtons = Object.entries(PANELS).map(([id, [name, shape]]) => h('button.wr-icon-btn', {
       data: { panel: id }, 'data-tip': name, 'data-tip-side': 'right', 'aria-label': name, onclick: () => this.openPanel(id, true)
     }, icon(shape, 20)));
-    this.sidebarButton = h('button.wr-icon-btn', { 'data-tip': 'Hide the sidebar', 'data-keys': 'Mod+B', 'data-tip-side': 'right', 'aria-label': 'Hide the sidebar', onclick: () => this.toggleSidebar() }, icon('panel-left', 20));
+    this.sidebarButton = h('button.wr-icon-btn', { 'data-keys': 'Mod+B', 'data-tip-side': 'right', onclick: () => this.toggleSidebar() });
     this.consoleButton = h('button.wr-icon-btn', { 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', 'aria-label': 'Console', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span.wr-badge', { hidden: true }));
     this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.railButtons, h('span.wr-rail-gap'), this.consoleButton,
       h('button.wr-icon-btn', { 'data-tip': 'Shortcuts', 'data-keys': '?', 'data-tip-side': 'right', 'aria-label': 'Shortcuts', onclick: () => openShortcuts() }, icon('help', 20)), this.sidebarButton);
@@ -773,8 +787,6 @@ class CatWebRunnerApp {
     this.dropHint = h('div.wr-drop-hint', { hidden: true }, icon('open', 28), h('b', null, 'Drop a CatWeb file here'), h('span', null, 'A whole site or a snippet'));
     this.app = h('div.wr-app', { id: 'appContainer' }, this.top, this.main, this.phoneBar, this.shade, this.dropHint);
     this.root.append(this.app);
-    this.app.classList.toggle('no-sidebar', !this._window.sidebar);
-    this.app.classList.toggle('no-preview', !this._window.preview);
   }
 
   /** @private */
@@ -792,6 +804,9 @@ class CatWebRunnerApp {
     for (const tab of this.tabs) tab.setAttribute('aria-selected', String(tab.dataset.mode === mode));
     const pane = this.editors[mode];
     this.editorBox.replaceChildren(...(pane ? [pane.el] : []));
+    if (isPhone()) this.app.classList.remove('has-properties');
+    this._showSides();
+    if (mode !== before) for (const el of [pane?.el, this.stage.el, this.properties.el]) if (el?.offsetParent) enter(el);
     if ((mode === 'blocks' || mode === 'code') && this.store.doc) this._pickScript(before);
     this._showPanel();
     this._refreshEditor();
@@ -849,34 +864,73 @@ class CatWebRunnerApp {
     }
     const panel = this.panel === 'insert' ? insert : this.panels[this.panel];
     this.sideTitle.textContent = this.panel === 'insert' ? { page: 'Insert', blocks: 'Blocks', code: 'Commands' }[this.mode] : PANELS[this.panel][0];
-    if (this.sideBody.firstElementChild !== panel.el) this.sideBody.replaceChildren(panel.el);
+    if (this.sideBody.firstElementChild !== panel.el) {
+      this.sideBody.replaceChildren(panel.el);
+      enter(panel.el);
+    }
     panel.render?.();
     this._shownPanel = panel;
   }
 
-  _sidebarOpen() {
-    return isPhone() ? this.app.classList.contains('has-drawer') : !this.app.classList.contains('no-sidebar');
+  /**
+   * @private
+   * Which panels are open beside the work: insert, layers and scripts on the left, the
+   * properties or the preview on the right.
+   */
+  _sides() {
+    const { classList } = this.app;
+    if (isPhone()) return { left: classList.contains('has-drawer'), right: classList.contains('has-properties') };
+    if (isNarrow()) return { left: this._sideOf[this.mode] === 'left', right: this._sideOf[this.mode] === 'right' };
+    return { left: this._window.sidebar, right: this._window[this.mode === 'page' ? 'properties' : 'preview'] };
   }
 
-  toggleSidebar(open = !this._sidebarOpen()) {
+  /** @private @param {'left'|'right'} side */
+  _setSide(side, open = !this._sides()[side]) {
     if (isPhone()) {
-      this.app.classList.toggle('has-drawer', open);
-      this.app.classList.remove('has-properties');
+      this.app.classList.toggle('has-drawer', side === 'left' && open);
+      this.app.classList.toggle('has-properties', side === 'right' && open);
+    } else if (isNarrow()) {
+      // There is only space for one of them
+      if (open || this._sides()[side]) this._sideOf[this.mode] = open ? side : null;
     } else {
-      this.app.classList.toggle('no-sidebar', !open);
-      this._window.sidebar = open;
+      this._window[side === 'left' ? 'sidebar' : this.mode === 'page' ? 'properties' : 'preview'] = open;
       this._saveWindow();
     }
-    this.sidebarButton.dataset.tip = open ? 'Hide the sidebar' : 'Show the sidebar';
-    this.sidebarButton.setAttribute('aria-label', this.sidebarButton.dataset.tip);
+    this._showSides();
     this._showPanel();
   }
 
-  toggleProperties(open = !this.app.classList.contains('has-properties')) {
-    this.app.classList.toggle('has-properties', open);
-    this.app.classList.remove('has-drawer');
+  /** @private */
+  _showSides() {
+    const { left, right } = this._sides();
+    const page = this.mode === 'page';
+    this.app.classList.toggle('no-sidebar', !left);
+    this.app.classList.toggle('no-properties', page && !right);
+    this.app.classList.toggle('no-preview', !page && !right);
+    const show = (button, open, name, shape, size) => {
+      button.dataset.tip = `${open ? 'Hide' : 'Show'} the ${name}`;
+      button.setAttribute('aria-label', button.dataset.tip);
+      swapIcon(button, open ? `${shape}-on` : shape, size);
+    };
+    show(this.sidebarButton, left, 'sidebar', 'panel-left', 20);
+    show(this.sideButton, right, page ? 'properties' : 'preview', 'panel-right', 18);
+  }
+
+  _sidebarOpen() {
+    return this._sides().left;
+  }
+
+  toggleSidebar(open) {
+    this._setSide('left', open);
+  }
+
+  toggleProperties(open) {
+    this._setSide('right', open);
     this.properties.refresh();
-    this._showPanel();
+  }
+
+  togglePreview(open) {
+    this._setSide('right', open);
   }
 
   /** @private */
@@ -885,14 +939,10 @@ class CatWebRunnerApp {
     this._showPanel();
   }
 
-  togglePreview(open = this.app.classList.contains('no-preview')) {
-    this.app.classList.toggle('no-preview', !open);
-    this._window.preview = open;
-    this._saveWindow();
-  }
-
   /** @private */
   _resized() {
+    this._showSides();
+    this._showPanel();
     if (this.stage.zoom === 'fit') this.stage.setZoom('fit');
   }
 
@@ -1175,33 +1225,31 @@ class CatWebRunnerApp {
   }
 
   /** @private */
-  _log(entry) {
-    this.dock.add(entry);
-    if (entry.level === 'error' && this.mode === 'blocks') this.editors.blocks.markError(entry.actionGid || entry.eventGid, entry.message);
+  _log(entry, running) {
+    const block = this.view.keyOfBlock(running);
+    this.dock.add({ ...entry, block });
+    if (entry.level === 'error' && block !== undefined) this.editors.blocks.markError(block, entry.message);
   }
 
   /** @private A block has just run. */
-  _ran(action, event) {
+  _ran(action) {
     const pane = this.editors[this.mode];
-    if (!pane?.flash) return;
-    const block = this._blockOf(action?.globalid);
-    if (block) pane.flash(block);
-    void event;
+    const place = pane?.flash && this._blockOf(this.view.keyOfBlock(action));
+    if (place) pane.flash(place.block);
   }
 
-  /** @private Block of the document with this ID. */
-  _blockOf(id) {
-    if (!id) return null;
+  /** @private Where the document has the event or block with this key: { block, script, event }. */
+  _blockOf(key) {
     if (this._blocksOf !== this.store.doc) {
       this._blocksOf = this.store.doc;
       this._blocks = new Map();
       for (const script of this.store.index.scripts) {
         for (const event of eventsOf(script)) {
-          for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) if (block?.globalid && !this._blocks.has(block.globalid)) this._blocks.set(block.globalid, { block, script, event });
+          for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) if (block && typeof block === 'object') this._blocks.set(keyOf(block), { block, script, event });
         }
       }
     }
-    return this._blocks.get(id)?.block ?? null;
+    return this._blocks.get(key) ?? null;
   }
 
   /** @private Scripts can change the title and the background of the page. */
@@ -1230,9 +1278,15 @@ class CatWebRunnerApp {
     this.editors[this.mode].reveal?.(action ?? event);
   }
 
-  revealBlock(id) {
-    if (!this._blockOf(id)) return;
-    const { block, script, event } = this._blocks.get(id);
+  /** @param {number} key - keyOf() an event or a block */
+  revealBlock(key) {
+    this.flush();
+    const place = this._blockOf(key);
+    if (!place) {
+      toast('This block is not there any more');
+      return;
+    }
+    const { block, script, event } = place;
     this.openEvent(keyOf(script), event, block === event ? null : block);
   }
 
@@ -1257,6 +1311,11 @@ class CatWebRunnerApp {
     const events = eventsOf(script);
     const event = makeEvent(id, newId(used), [node.globalid], {});
     Object.assign(event, freePlace(events));
+    const limit = limitOf(events, [...events, event]);
+    if (limit) {
+      toast(limit, { kind: 'problem' });
+      return;
+    }
     const next = patched(script, { content: [...events, event] });
     const place = new index.constructor(doc);
     this.store.commit(replaceNode(doc, place, keyOf(script), next), { label: 'Add an event' });
@@ -1322,7 +1381,7 @@ class CatWebRunnerApp {
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
       { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this.documents.fileName) },
       'line',
-      { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); if (isPhone()) this.toggleProperties(true); } }
+      { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); this.toggleProperties(true); } }
     ];
   }
 
@@ -1338,10 +1397,18 @@ class CatWebRunnerApp {
   }
 
   appMenu() {
+    const { store } = this;
+    const preview = this._sides().right;
     return [
+      // The bar of a phone has no space for them
+      ...(isPhone() ? [
+        { label: 'Undo', icon: 'undo', hint: store.undoLabel, disabled: !store.canUndo, action: () => this.undo() },
+        { label: 'Redo', icon: 'redo', hint: store.redoLabel, disabled: !store.canRedo, action: () => this.redo() },
+        'line'
+      ] : []),
       { label: this.audioEnabled ? 'Turn the sound off' : 'Turn the sound on', icon: this.audioEnabled ? 'sound' : 'sound-off', keys: 'M', action: () => this.toggleAudio() },
       { label: 'Run from the start', icon: 'restart', keys: 'R', action: () => this.restart() },
-      this.mode !== 'page' && { label: this.app.classList.contains('no-preview') ? 'Show the preview' : 'Hide the preview', icon: 'eye', action: () => this.togglePreview() },
+      this.mode !== 'page' && !isPhone() && { label: preview ? 'Hide the preview' : 'Show the preview', icon: 'eye', keys: 'Mod+Shift+B', action: () => this.togglePreview() },
       'line',
       { label: 'Theme', icon: document.documentElement.dataset.theme === 'light' ? 'sun' : 'moon', items: ['system', 'dark', 'light'].map((theme) => ({ label: { system: 'Like the system', dark: 'Dark', light: 'Light' }[theme], checked: this._window.theme === theme, action: () => this.setTheme(theme) })) },
       { label: 'Shortcuts', icon: 'keyboard', keys: '?', action: () => openShortcuts() },
@@ -1438,6 +1505,23 @@ class CatWebRunnerApp {
     if (this.store.redo()) this._chrome();
   }
 
+  /**
+   * @private
+   * Keys belong to the control with the focus, but only when somebody went there with the
+   * keyboard. After a click on a button, the keys still move and delete what is selected.
+   */
+  _followFocus() {
+    let pressing = false;
+    this._on(document, 'pointerdown', () => { pressing = true; }, true);
+    this._on(document, 'keydown', () => { pressing = false; }, true);
+    this._on(window, 'click', () => { pressing = false; });
+    this._on(document, 'focusin', (e) => {
+      if (pressing) this._clicked.add(e.target);
+      // A menu gives the focus back to the button that was clicked
+      else if (!e.relatedTarget?.closest?.('.wr-menu')) this._clicked.delete(e.target);
+    });
+  }
+
   /** @private */
   _key(e) {
     if (e.defaultPrevented || dialogOpen()) return;
@@ -1448,7 +1532,7 @@ class CatWebRunnerApp {
     // These work everywhere
     if (mod && !e.altKey) {
       const everywhere = {
-        s: () => this.documents.saveFile(), b: () => this.toggleSidebar(), Enter: () => (this.mode === 'json' && this.editors.json.isDirty ? this.editors.json.apply() : this.toggleRun())
+        s: () => this.documents.saveFile(), b: () => this._setSide(e.shiftKey ? 'right' : 'left'), Enter: () => (this.mode === 'json' && this.editors.json.isDirty ? this.editors.json.apply() : this.toggleRun())
       }[key];
       if (everywhere) {
         e.preventDefault();
@@ -1460,8 +1544,13 @@ class CatWebRunnerApp {
       if (!mod || !['z', 'y'].includes(key) || !restsIn(e.target)) return;
       e.target.blur();
     }
-    // A page that listens for a key gets it
-    if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) return;
+    const control = e.target.closest?.(CONTROLS);
+    if (!mod && control && CONTROL_KEYS.includes(e.key) && !this._clicked.has(control)) return;
+    // A page that listens for a key gets it, and not the button that was clicked before
+    if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) {
+      if (control) e.preventDefault();
+      return;
+    }
     if (this.mode === 'blocks' && this.editors.blocks.onKey(e)) {
       e.preventDefault();
       return;
@@ -7510,7 +7599,8 @@ class CatWebRuntime {
    * @param {HTMLElement} [domRoot] - Root DOM container where the tree is rendered
    * @param {object} [options]
    * @param {boolean} [options.audioEnabled=true]
-   * @param {(entry: {level: string, message: string, time: number, eventGid?: string, actionGid?: string, scriptGid?: string}) => void} [options.onLog]
+   * @param {(entry: {level: string, message: string, time: number, eventGid?: string, actionGid?: string, scriptGid?: string}, block: object|null) => void} [options.onLog] -
+   *   `block` is the action or event the entry is about. Many have no ID of their own, or share one
    * @param {(name: string, value: any, scope: string) => void} [options.onVariableChange]
    * @param {(action: object, event: object) => void} [options.onAction]
    * @param {(assetId: string) => void} [options.onAudio]
@@ -7563,6 +7653,8 @@ class CatWebRuntime {
     this._templates = new Map();
     this._jumpTables = new WeakMap();
     this._reported = new Set();
+    this._warned = new WeakMap();        // action -> what was already said about it
+    this._originals = new WeakMap();     // event or action of a duplicated script -> the one it was copied from
     this._heldKeys = new Map();          // key code -> names of the key
     this._touchedAt = -Infinity;
     this._touchPath = null;              // what the last touch started on, from the inside out
@@ -7855,7 +7947,7 @@ class CatWebRuntime {
       if (keys.length === 0) return replaceTable(table, []);
       if (keys.every((key) => /^[1-9]\d*$/.test(key))) return table;
     }
-    this._reportOnce(`table-${act.globalid}-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act, 'warn');
+    this._warnOnce(`table-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act);
     return null;
   }
 
@@ -8189,7 +8281,7 @@ class CatWebRuntime {
       // Many published sites poll in a Repeat forever without a Wait. Those run once per
       // frame here; a loop that searches for its Break first gets time to find it.
       if (!hasExit || ++withoutWait > MAX_FREE_ROUNDS) {
-        this._reportOnce(`loop-${act.globalid}`, 'Repeat forever runs without a Wait. The Web Runner goes on once per frame, but in CatWeb such a loop can freeze the page. Add a Wait inside it.', ctx, act, 'warn');
+        this._warnOnce('loop', 'Repeat forever runs without a Wait. The Web Runner goes on once per frame, but in CatWeb such a loop can freeze the page. Add a Wait inside it.', ctx, act);
         yield this._sleep(0, ctx);
       }
     }
@@ -8231,7 +8323,7 @@ class CatWebRuntime {
       if (!canSpin) start({ changes, burst });
       else if (!isConditional) this._restartNextFrame(fn, formatValue([...locals]), start);
       else if (++chain.runs > MAX_BACKGROUND_RUNS) {
-        this._reportOnce(`background-${act.globalid}`, `Function "${name}" keeps starting itself in the background without a Wait. The Web Runner goes on once per frame. Add a Wait inside it.`, ctx, act, 'warn');
+        this._warnOnce('background', `Function "${name}" keeps starting itself in the background without a Wait. The Web Runner goes on once per frame. Add a Wait inside it.`, ctx, act);
         this._restartNextFrame(fn, formatValue([...locals]), () => start({ chain }));
       } else if (nested < MAX_BACKGROUND_DEPTH) start({ changes, burst, chain, nested: nested + 1 });
       else this._startFirst(() => start({ changes, burst, chain }));
@@ -8719,7 +8811,7 @@ class CatWebRuntime {
     if (node) return node;
     const message = `${ACTION_NAMES[String(act.id)]}: no element with globalid "${this._resolveObjectId(slot?.value, ctx)}"`;
     if (ctx.run.guards > 0) throw new ScriptError(message, act);
-    this._reportOnce(`object-${act.globalid}`, message, ctx, act, 'warn');
+    this._warnOnce('object', message, ctx, act);
     return null;
   }
 
@@ -8828,7 +8920,7 @@ class CatWebRuntime {
     if (!property) return;
     const coerced = this._coerce(property, value);
     if (coerced === null) {
-      this._reportOnce(`value-${act?.globalid}-${name}`, `${name}: "${formatValue(value)}" can't be used here. ${VALUE_HINTS[property.type] ?? ''}`.trim(), ctx, act, 'warn');
+      this._warnOnce(`value-${name}`, `${name}: "${formatValue(value)}" can't be used here. ${VALUE_HINTS[property.type] ?? ''}`.trim(), ctx, act);
       return;
     }
     this._write(node, property, name, coerced, ctx, act);
@@ -9004,6 +9096,7 @@ class CatWebRuntime {
       if (node.class === 'script') {
         scripts.push(node);
         originalScripts.add(original);
+        this._linkOriginals(node, original);
       } else {
         this._clones.set(node.globalid, { source: oldId, scripts: originalScripts, uses: 0, deleted: false });
         if (this._clones.has(oldId)) this._clones.get(oldId).uses++;
@@ -9029,6 +9122,23 @@ class CatWebRuntime {
       });
     }
     return copy.globalid;
+  }
+
+  /** The event or action as it was written. A duplicated script has its own ones. */
+  originalOf(block) {
+    return this._originals.get(block) ?? block;
+  }
+
+  /** @private */
+  _linkOriginals(script, original) {
+    const link = (copies, blocks, inside) => {
+      if (Array.isArray(copies)) copies.forEach((copy, i) => {
+        if (!copy || typeof copy !== 'object') return;
+        this._originals.set(copy, this.originalOf(blocks[i]));
+        inside?.(copy, blocks[i]);
+      });
+    };
+    link(script.content, original.content, (event, old) => link(event.actions, old.actions));
   }
 
   /** @private */
@@ -9147,7 +9257,7 @@ class CatWebRuntime {
     };
     this.logs.push(entry);
     if (this.logs.length > 500) this.logs.shift();
-    this.options.onLog?.(entry);
+    this.options.onLog?.(entry, act ?? ctx?.event ?? null);
   }
 
   /** @private */
@@ -9155,6 +9265,15 @@ class CatWebRuntime {
     if (this._reported.has(key)) return;
     this._reported.add(key);
     this._log(level, message, ctx, act);
+  }
+
+  /** @private A warning about one block, once for each of them. */
+  _warnOnce(kind, message, ctx, act) {
+    const block = this.originalOf(act) ?? this;
+    const said = this._warned.get(block) ?? new Set();
+    if (said.has(kind)) return;
+    this._warned.set(block, said.add(kind));
+    this._log('warn', message, ctx, act);
   }
 
   /* ---------------- DOM wiring ---------------- */
@@ -9937,19 +10056,28 @@ exports.keyMatches = keyMatches;
  */
 
 const { MAX_ACTIONS, MAX_EVENTS } = require('./allowed_values.js');
-const { cloneJson, eventsOf, newId, patched } = require('./model/document.js');
+const { cloneJson, eventsOf, keyOf, newId, patched } = require('./model/document.js');
 const {
-  ACTION_BY_ID, ELSE_ID, END_ID, isCondition, isElse, isEnd, makeAction, opens, toTree
+  ACTION_BY_ID, ELSE_ID, END_ID, isCondition, isElse, isEnd, makeAction, opens, slotsOf, toTree
 } = require('./scripting/blocks.js');
 const { actionsOf } = require('./scripting/code_printer.js');
 
 exports.actionsOf = actionsOf;
 exports.eventsOf = eventsOf;
-exports.MAX_ACTIONS = MAX_ACTIONS;
-exports.MAX_EVENTS = MAX_EVENTS;
 
 /** How many values a function takes. */
 const MAX_ARGUMENTS = exports.MAX_ARGUMENTS = 6;
+
+/**
+ * Why the game would refuse the events of a script after an edit, or null. Only what grows
+ * counts: a script that is too large already can still be changed and made smaller.
+ */
+function limitOf(before, after) {
+  if (after.length > MAX_EVENTS && after.length > before.length) return `CatWeb allows ${MAX_EVENTS} events in one script. Add another script.`;
+  const large = after.filter((event) => actionsOf(event).length > MAX_ACTIONS);
+  const grows = (event) => actionsOf(event).length > actionsOf(before.find((old) => old && typeof old === 'object' && keyOf(old) === keyOf(event))).length;
+  return large.some(grows) ? `CatWeb allows ${MAX_ACTIONS} blocks in one event. Move some into a function.` : null;
+}
 
 /**
  * The tree of toTree() with the place of every block in the flat list:
@@ -10014,9 +10142,10 @@ function closed(actions, used) {
   return missing.length ? [...actions, ...missing.map(() => makeAction(END_ID, newId(used)))] : actions;
 }
 
+/** Puts blocks into an event. `index` counts the ends that closed() adds as well. */
 function insertAt(event, index, blocks, used) {
   const actions = closed(actionsOf(event), used);
-  return patched(event, { actions: [...actions.slice(0, index), ...blocks, ...actions.slice(index)] });
+  return patched(event, { actions: [...actions.slice(0, index), ...closed(blocks, used), ...actions.slice(index)] });
 }
 
 function removeRange(event, from, to) {
@@ -10066,7 +10195,7 @@ function copyBlocks(blocks, used) {
 function wrapRange(event, from, to, id, used) {
   const actions = actionsOf(event);
   const [head, ...rest] = makeBlocks(id, used);
-  return patched(event, { actions: [...actions.slice(0, from), head, ...actions.slice(from, to), ...rest, ...actions.slice(to)] });
+  return patched(event, { actions: [...actions.slice(0, from), head, ...closed(actions.slice(from, to), used), ...rest, ...actions.slice(to)] });
 }
 
 /** Takes away an If or a loop, but keeps what is inside. */
@@ -10079,11 +10208,11 @@ function unwrapBlock(event, index) {
 
 /** Adds an else to an If, or takes it away with what is in it. */
 function toggleElse(event, index, used) {
-  const actions = actionsOf(event);
+  const actions = closed(actionsOf(event), used);
   const node = findNode(placedTree(actions), index);
   if (!node?.body || !isCondition(node.action)) return event;
-  if (node.otherwise) return removeRange(event, node.elseIndex, node.endIndex ?? actions.length);
-  return insertAt(event, node.endIndex ?? actions.length, [makeAction(ELSE_ID, newId(used))], used);
+  if (node.otherwise) return removeRange(event, node.elseIndex, Math.min(node.endIndex, actionsOf(event).length));
+  return insertAt(event, node.endIndex, [makeAction(ELSE_ID, newId(used))], used);
 }
 
 function findNode(tree, index) {
@@ -10106,16 +10235,20 @@ function familyOf(block, isEvent = false) {
 
 /** The same block as another one of its family. Values stay where the slots match. */
 function turnBlock(block, spec) {
-  const values = (Array.isArray(block.text) ? block.text : []).filter((part) => part && typeof part === 'object');
-  const left = [...values];
-  const text = spec.text.map((part) => {
-    if (typeof part === 'string') return part;
-    const named = part.l === 'variable' ? left.findIndex((old) => old.l === 'variable') : -1;
-    const at = named >= 0 ? named : left.findIndex((old) => (old.t === 'tuple') === (part.t === 'tuple') && (old.t === part.t || part.t !== 'object'));
-    if (at < 0) return { ...part };
-    const [old] = left.splice(at, 1);
-    return old.value === undefined ? { ...part } : { ...part, value: old.value };
-  });
+  const left = slotsOf(block);
+  const wanted = spec.text.filter((part) => typeof part !== 'string');
+  const found = new Map();
+  const take = (test) => {
+    for (const part of wanted) {
+      const at = found.has(part) ? -1 : left.findIndex((old) => test(old, part));
+      if (at >= 0) found.set(part, left.splice(at, 1)[0].value);
+    }
+  };
+  // Slots for the same thing first, then what can hold the value too. Whether a function worked out is nothing any other slot asks for.
+  const alone = (slot) => slot.l === 'success_variable?';
+  take((old, part) => old.t === part.t && old.l === part.l);
+  take((old, part) => !alone(old) && !alone(part) && (old.t === 'tuple') === (part.t === 'tuple') && (old.t === part.t || part.t !== 'object'));
+  const text = spec.text.map((part) => (typeof part === 'string' ? part : { ...part, value: found.get(part) ?? part.value }));
   return patched(block, { id: spec.id, text });
 }
 
@@ -10154,6 +10287,7 @@ function readBlocks(text) {
 const isKnown = exports.isKnown = (block) => ACTION_BY_ID.has(String(block?.id));
 
 /* Module Exports */
+exports.limitOf = limitOf;
 exports.placedTree = placedTree;
 exports.listOf = listOf;
 exports.rangeOf = rangeOf;
@@ -10183,6 +10317,8 @@ exports.isKnown = isKnown;
  * The block editor builds its palette from these tables, the code editor translates to and
  * from them, and both make new blocks with `makeEvent` / `makeAction`.
  */
+
+const { patched } = require('./model/document.js');
 
 const CATEGORIES = exports.CATEGORIES = {
   events:     { name: 'Events' },
@@ -10499,17 +10635,34 @@ function fill(text, values) {
   });
 }
 
-/** The same block with another value in one slot (counted without the words between). */
-function withSlot(block, slotIndex, value) {
+/**
+ * A block with other slots. `change(slot, i)` gets every slot, counted without the words
+ * between, and returns it or a new one. Nothing changed: the block itself comes back.
+ */
+function mapSlots(block, change) {
   let i = -1;
-  return {
-    ...block,
-    text: block.text.map((part) => {
-      if (!part || typeof part !== 'object') return part;
-      i++;
-      return i === slotIndex ? { ...part, value } : part;
-    })
-  };
+  let same = true;
+  const text = [];
+  for (const part of Array.isArray(block?.text) ? block.text : []) {
+    const next = part && typeof part === 'object' ? change(part, ++i) : part;
+    if (next !== part) {
+      same = false;
+      const words = text.at(-1);
+      if (typeof words === 'string') text[text.length - 1] = wordsFor(words, part, next);
+    }
+    text.push(next);
+  }
+  return same ? block : patched(block, { text });
+}
+
+/** Words can repeat the value behind them, "to (10)" (JSONScript.md §3.4). The game writes the name of an element there. */
+function wordsFor(words, slot, next) {
+  const copy = Array.isArray(slot.value) ? null : `(${slot.value})`;
+  if (copy && words.endsWith(copy)) {
+    const rest = words.slice(0, -copy.length);
+    return next.value === '' ? rest.trimEnd() : `${rest}(${next.value})`;
+  }
+  return slot.t === 'object' ? words.replace(/\s*\(Object "[^"]*"\)$/, '') : words;
 }
 
 /* ============================================================
@@ -10625,7 +10778,7 @@ exports.slotsOf = slotsOf;
 exports.labelOf = labelOf;
 exports.makeEvent = makeEvent;
 exports.makeAction = makeAction;
-exports.withSlot = withSlot;
+exports.mapSlots = mapSlots;
 exports.slotKind = slotKind;
 exports.toTree = toTree;
 exports.fromTree = fromTree;
@@ -10732,6 +10885,11 @@ const COMMANDS = exports.COMMANDS = new Map(Object.entries({
 /** Other spellings people try first. */
 const COMMAND_ALIASES = exports.COMMAND_ALIASES = { print: 'log', sleep: 'wait', substring: 'sub', concatenate: 'concat', lerp_color: 'mix_colors' };
 
+/** Commands whose result is a text, so "+" puts it together with what stands beside it. */
+const GIVES_TEXT = exports.GIVES_TEXT = new Set(['upper', 'lower', 'sub', 'replace', 'join', 'concat', 'username', 'display_name']);
+/** Commands and functions of elements that give a table. */
+const GIVES_TABLE = exports.GIVES_TABLE = new Set(['split', 'objects_at', 'get_children', 'get_descendants']);
+
 /** Calls the compiler knows itself. A function with such a name has to be run with call("…"). */
 const BUILT_IN = exports.BUILT_IN = new Set([
   ...COMMANDS.keys(), ...Object.keys(COMMAND_ALIASES),
@@ -10831,6 +10989,8 @@ const byId = exports.byId = (table) => {
 /* Module Exports */
 exports.COMMANDS = COMMANDS;
 exports.COMMAND_ALIASES = COMMAND_ALIASES;
+exports.GIVES_TEXT = GIVES_TEXT;
+exports.GIVES_TABLE = GIVES_TABLE;
 exports.BUILT_IN = BUILT_IN;
 exports.METHODS = METHODS;
 exports.CHECKS = CHECKS;
@@ -10857,11 +11017,11 @@ exports.byId = byId;
 
 const { ACTION_BY_ID, FUNCTION_ID, makeAction, makeEvent, slotKind, slotsOf } = require('./scripting/blocks.js');
 const {
-  ASSIGN_IDS, BUILT_IN, CHECKS, COMMANDS, COMMAND_ALIASES, COMPARE_IDS, ELEMENT_TRIGGERS, GATE_IDS, METHODS, METHOD_CHECKS,
-  MOUSE_BUTTONS, OPPOSITE, TRIGGERS
+  ASSIGN_IDS, BUILT_IN, CHECKS, COMMANDS, COMMAND_ALIASES, COMPARE_IDS, ELEMENT_TRIGGERS, GATE_IDS, GIVES_TABLE, GIVES_TEXT, METHODS,
+  METHOD_CHECKS, MOUSE_BUTTONS, OPPOSITE, TRIGGERS
 } = require('./scripting/code_commands.js');
 const {
-  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, propertyFromCode, quote, textFromCode
+  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, textFromCode
 } = require('./scripting/code_names.js');
 const { CodeError, parseCode } = require('./scripting/code_parser.js');
 const { DocumentIndex } = require('./model/document.js');
@@ -10877,13 +11037,17 @@ const FLAGS = new Set(['Visible', 'Editable', 'Rich', 'Wrap Text', 'Automatic Co
  * @param {DocumentIndex} [options.index] - Places of the elements the code talks about
  * @param {Set<string>} [options.functions] - Functions of the other scripts
  * @returns {{
- *   events: Array<{event: object, lines: Map<object, {from: number, to: number}>, from: number, to: number}>,
- *   errors: CodeError[], warnings: CodeError[], notes: number
- * }} Events and actions have no `globalid` yet, see code_sync.js
+ *   events: Array<{event: object, lines: Map<object, {from: number, to: number}>, from: number, to: number,
+ *     node: object, statements: Array<{node: object, first: number, end: number}>, bodies: Map<object[], number[]>}>,
+ *   parts: Array<{from: number, to: number}>, errors: CodeError[], warnings: CodeError[], notes: number
+ * }} Events and actions have no `globalid` yet, see code_sync.js. `statements` and `bodies` tell
+ *   which of the actions a piece of the syntax tree has become, `parts` are the places of all
+ *   events, also of those with a mistake in their first line
  */
 function compileCode(text, options = {}) {
   const tree = parseCode(text);
   const compiler = new Compiler(options, tree);
+  compiler.survey(tree.events);
   const events = [];
   for (const node of tree.events) {
     const compiled = compiler.event(node);
@@ -10892,6 +11056,7 @@ function compileCode(text, options = {}) {
   const all = [...tree.errors, ...compiler.problems].sort((a, b) => a.from - b.from);
   return {
     events,
+    parts: tree.parts,
     errors: all.filter((problem) => problem.severity === 'error'),
     warnings: all.filter((problem) => problem.severity === 'warning'),
     notes: tree.notes
@@ -10900,7 +11065,9 @@ function compileCode(text, options = {}) {
 
 /** Compiles one line without the event around it. Used to check the printer. */
 function compileActions(text, options = {}, params = []) {
-  const result = compileCode(`def "f"(${params.map(quote).join(', ')}):\n  ${text}`, options);
+  // As JSON, because a site can have parameters that "def" refuses
+  const head = JSON.stringify({ id: FUNCTION_ID, text: [], variable_overrides: params.map((value) => ({ value })) });
+  const result = compileCode(`when event(${head}):\n  ${text}`, options);
   return result.errors.length ? null : result.events[0]?.event.actions ?? null;
 }
 
@@ -10913,6 +11080,10 @@ class Compiler {
     this.functions = new Set(options.functions ?? []);
     for (const node of tree.events) if (node.type === 'def') this.functions.add(functionName(node.name));
     this.known = new Set();
+    this.warned = new Set();
+    /** Values that stand in two places of a line, and what they were worked out to */
+    this.shared = new Map();
+    this.kinds = new Map();
     this.actions = [];
     this.lines = new Map();
     this.at = { from: 0, to: 0 };
@@ -10926,6 +11097,9 @@ class Compiler {
   }
 
   warn(message, node) {
+    const key = `${node.from} ${message}`;
+    if (this.warned.has(key)) return;
+    this.warned.add(key);
     this.problems.push(new CodeError(message, node.from, node.to, 'warning'));
   }
 
@@ -10945,13 +11119,57 @@ class Compiler {
   event(node) {
     this.actions = [];
     this.lines = new Map();
+    this.statements = [];
+    this.bodies = new Map();
     this.scope = NO_PARAMS;
+    this.current = node;
     const event = this.guard(() => (node.type === 'def' ? this.definition(node) : this.trigger(node)));
-    const statements = node.body;
-    this.block(statements);
+    this.block(node.body);
     this.scope = NO_PARAMS;
     if (!event) return null;
-    return { event: { ...event, actions: this.actions }, lines: this.lines, from: node.from, to: node.to, headTo: node.headTo };
+    const { lines, statements, bodies } = this;
+    return { event: { ...event, actions: this.actions }, lines, from: node.from, to: node.to, headTo: node.headTo, node, statements, bodies };
+  }
+
+  /**
+   * Notes what the script puts into its variables: text, numbers or tables. The game has no
+   * types, so this is only good enough for hints.
+   */
+  survey(events) {
+    const visit = (nodes) => {
+      for (const node of nodes) {
+        if (node.type === 'assign' && node.targets.length === 1 && node.values.length === 1) this.note(node.targets[0], kindOf(node.values[0]));
+        if (node.type === 'change' && !isText(node.value)) this.note(node.target, node.op === '+=' ? null : 'number');
+        if (node.type === 'expression' && ['append', 'insert'].includes(node.value.callee?.name)) this.note(node.value.callee.object, 'table');
+        if (node.body) visit(node.body);
+        if (node.otherwise) visit(node.otherwise);
+      }
+    };
+    for (const event of events) {
+      this.current = event;
+      this.scope = event.type === 'def' ? new Scope(event.params.map((param) => (param.quoted ? param.value : nameFromCode(param.value)))) : NO_PARAMS;
+      visit(event.body);
+    }
+    this.scope = NO_PARAMS;
+  }
+
+  /** @private */
+  note(target, kind) {
+    const key = kind && this.kindKey(target);
+    if (key) this.kinds.set(key, (this.kinds.get(key) ?? new Set()).add(kind));
+  }
+
+  /** Local variables belong to their event. */
+  kindKey(node) {
+    if (node.type !== 'name' || RESERVED.has(node.name)) return null;
+    const name = nameFromCode(node.name, this.scope);
+    return name.startsWith('l!') ? `${this.current.from} ${name}` : name;
+  }
+
+  /** True when a variable gets nothing but this kind of value. */
+  holds(node, kind) {
+    const kinds = this.kinds.get(this.kindKey(node));
+    return kinds?.size === 1 && kinds.has(kind);
   }
 
   definition(node) {
@@ -10974,6 +11192,7 @@ class Compiler {
   trigger(node) {
     if (node.raw !== undefined) {
       if (!Array.isArray(node.raw?.text)) throw this.error('This event has no text', node);
+      this.scope = new Scope(paramsOf(node.raw));
       return { ...node.raw };
     }
     const { trigger } = node;
@@ -11021,7 +11240,13 @@ class Compiler {
   /* ---------------- statements ---------------- */
 
   block(statements) {
-    for (const node of statements) this.guard(() => this.statement(node));
+    const from = this.actions.length;
+    for (const node of statements) {
+      const first = this.actions.length;
+      this.guard(() => this.statement(node));
+      this.statements.push({ node, first, end: this.actions.length });
+    }
+    this.bodies.set(statements, [from, this.actions.length]);
   }
 
   statement(node) {
@@ -11138,12 +11363,8 @@ class Compiler {
       return;
     }
     let table;
-    if (['list', 'table', 'call'].includes(source.type) && !isVar(source)) {
-      table = this.temp();
-      this.into(table, source);
-    } else {
-      table = this.tableName(source);
-    }
+    if (['list', 'table', 'call'].includes(source.type) && !isVar(source)) table = this.helper(source);
+    else table = this.tableName(source);
     const at = this.at;
     this.emit('113', [table]);
     const from = names.length === 2 ? ['l!index', 'l!value'] : ['l!value'];
@@ -11151,9 +11372,17 @@ class Compiler {
       const variable = this.variableName(name);
       if (variable !== from[i] && variable !== '_') this.emit('11', [variable, `{${from[i]}}`]);
     });
-    this.block(node.body);
+    this.holding(node.body);
     this.at = at;
     this.emit('25');
+  }
+
+  /** The body of a loop that still needs its helper variables. */
+  holding(body) {
+    const { held } = this;
+    this.held = this.temps;
+    this.block(body);
+    this.held = held;
   }
 
   /** for i in range(…): Repeat has no counter, so the variable counts along. */
@@ -11173,8 +11402,7 @@ class Compiler {
     } else if (literal[0] === 0 && literal[2] === 1) {
       count = this.value(stop);
     } else {
-      const temp = this.temp();
-      this.into(temp, stop);
+      const temp = this.helper(stop);
       if (literal[0] !== 0) this.emit('13', [temp, this.value(start)]);
       if (literal[2] !== 1) {
         this.emit('15', [temp, this.value(step)]);
@@ -11196,10 +11424,7 @@ class Compiler {
     const at = this.at;
     this.emit('22', [count]);
     this.emit('12', [variable, by]);
-    const { held } = this;
-    this.held = this.temps;
-    this.block(node.body);
-    this.held = held;
+    this.holding(node.body);
     this.at = at;
     this.emit('25');
   }
@@ -11220,9 +11445,7 @@ class Compiler {
     // a, b = b, a: read everything before writing anything
     const texts = values.map((value) => {
       if (value.type === 'number' || value.type === 'bool' || (value.type === 'string' && !value.value.includes('{'))) return value;
-      const temp = this.temp();
-      this.into(temp, value);
-      return { type: 'raw-value', text: `{${temp}}`, from: value.from, to: value.to };
+      return { type: 'raw-value', text: `{${this.helper(value)}}`, from: value.from, to: value.to };
     });
     targets.forEach((target, i) => this.store(target, texts[i]));
   }
@@ -11244,6 +11467,7 @@ class Compiler {
     });
     if (value.type === 'try') {
       const { name, args } = this.functionCall(value.call);
+      if (later.length && names[1]) this.emit('11', [names[1], '']);
       this.emit('134', [name, args, ...names.map((out) => out ?? '')]);
     } else {
       this.command(spec, value, names);
@@ -11279,9 +11503,7 @@ class Compiler {
       const key = this.value(target.key);
       const table = this.tableName(object);
       if (value.type === 'list' || value.type === 'table') {
-        const temp = this.temp();
-        this.into(temp, value);
-        this.emit('55', [key, table, `{${temp}}`]);
+        this.emit('55', [key, table, `{${this.helper(value)}}`]);
         return;
       }
       const name = value.type === 'call' && value.callee.type === 'name' && value.callee.name === 'function' ? value.args[0] : null;
@@ -11325,13 +11547,13 @@ class Compiler {
         this.emit('11', [variable, `{${variable}}${this.value(value)}`]);
         return;
       }
+      if (op === '+=') this.warnAboutTexts(target, value, node);
       this.emit(id, [variable, this.value(value)]);
       return;
     }
     // Properties and entries: read, calculate, write
     const amount = this.value(value);
-    const temp = this.temp();
-    this.into(temp, target);
+    const temp = this.helper(target);
     if (op === '+=' && isText(value)) this.emit('11', [temp, `{${temp}}${amount}`]);
     else this.emit(id, [temp, amount]);
     this.store(target, { type: 'raw-value', text: `{${temp}}`, from: value.from, to: value.to });
@@ -11405,8 +11627,7 @@ class Compiler {
       }
       if (name === 'range') throw this.error('range belongs into a loop: for i in range(10):', node);
       if (name === 'function' || name === 'legacy') throw this.error(`${name}(…) does not work here`, node);
-      const { name: fn, args } = this.functionCall(node);
-      this.emit('132', [fn, args, out ?? '']);
+      this.run(node, out);
       return true;
     }
     if (callee.type === 'attribute') {
@@ -11425,6 +11646,13 @@ class Compiler {
       throw this.error(`There is no function called ${callee.name}.${suggest(callee.name, [...METHODS.keys(), ...METHOD_CHECKS.keys()])}`, { from: callee.nameFrom, to: callee.to });
     }
     throw this.error('This cannot be called', callee);
+  }
+
+  /** Runs a function somebody defined. `clear` empties the variable for the result first. */
+  run(node, out, clear = false) {
+    const { name, args } = this.functionCall(node);
+    if (clear) this.emit('11', [out, '']);
+    this.emit('132', [name, args, out ?? '']);
   }
 
   command(spec, node, outs) {
@@ -11567,12 +11795,27 @@ class Compiler {
 
   /** Text for a slot. Everything that isn't a plain value is worked out in front of the block. */
   value(node) {
-    const plain = this.plain(node);
-    if (plain !== null) return plain;
-    if (node.type === 'none') return '';
+    if (this.shared.has(node)) return this.shared.get(node);
+    const text = this.plain(node) ?? `{${this.helper(node)}}`;
+    if (node.shared) this.shared.set(node, text);
+    return text;
+  }
+
+  /**
+   * Works a value out into a variable of its own and gives back its name. A function that
+   * returns nothing leaves the variable alone, so what an earlier call gave has to go first.
+   */
+  helper(node) {
     const temp = this.temp();
-    this.into(temp, node);
-    return `{${temp}}`;
+    if (isOwnCall(node)) this.run(node, temp, true);
+    else this.into(temp, node);
+    return temp;
+  }
+
+  /** The first part of something bigger is worked out right in the variable for the result. */
+  begin(target, node) {
+    if (isOwnCall(node)) this.emit('11', [target, this.value(node)]);
+    else this.into(target, node, true);
   }
 
   /** Text of a value that needs no block of its own, or null. */
@@ -11581,7 +11824,9 @@ class Compiler {
       case 'number': return node.text;
       case 'bool': return node.value;
       case 'none': return '';
-      case 'string': return textFromCode(node.value, this.scope);
+      case 'string':
+        this.checkBraces(node);
+        return textFromCode(node.value, this.scope);
       case 'json': return typeof node.value === 'string' ? node.value : JSON.stringify(node.value);
       case 'raw-value': return node.text;
       case 'name':
@@ -11589,7 +11834,8 @@ class Compiler {
         if (RESERVED.has(node.name)) throw this.error(`"${node.name}" cannot be used as a name`, node);
         return `{${nameFromCode(node.name, this.scope)}}`;
       case 'call':
-        return isVar(node) ? `{${this.variableName(node)}}` : null;
+        if (isVar(node)) return `{${this.variableName(node)}}`;
+        return isStr(node) ? this.plain(node.args[0]) : null;
       case 'index': {
         const path = this.entryPath(node);
         return path === null ? null : `{${path}}`;
@@ -11602,6 +11848,22 @@ class Compiler {
         return right === null ? null : left + right;
       }
       default: return null;
+    }
+  }
+
+  /** Only variables and entries fit into braces. Anything else would be shown as it is written. */
+  checkBraces(node) {
+    let text = node.value;
+    // From the inside out: {t.{i}} is an entry whose name is in a variable
+    for (let found = true; found;) {
+      found = false;
+      text = text.replace(/\{([^{}]*)\}/g, (match, inner) => {
+        found = true;
+        const [, table, entry] = /^\s*([\p{L}_][\p{L}\p{N}_]*)\[(?:"|')?([\p{L}\p{N}_ ]+)(?:"|')?\]\s*$/u.exec(inner) ?? [];
+        if (table) this.warn(`Write "{${table}.${entry}}" for an entry of a table`, node);
+        else if (node.format ? !isReference(inner) : LOOKS_LIKE_CODE.test(inner)) this.warn('Only variables fit into the braces of a text. Put the result into one first', node);
+        return 'x';
+      });
     }
   }
 
@@ -11662,7 +11924,7 @@ class Compiler {
     switch (node.type) {
       case 'binary': this.calculate(target, node); return;
       case 'negative':
-        this.into(target, node.value, true);
+        this.begin(target, node.value);
         this.emit('14', [target, '-1']);
         return;
       case 'attribute': {
@@ -11693,9 +11955,9 @@ class Compiler {
       case 'choice': {
         const result = this.mentions(node.test, target) || this.mentions(node.otherwise, target) ? this.temp() : target;
         this.condition(node.test);
-        this.into(result, node.value);
+        this.begin(result, node.value);
         this.emit('112');
-        this.into(result, node.otherwise);
+        this.begin(result, node.otherwise);
         this.emit('25');
         if (result !== target) this.emit('11', [target, `{${result}}`]);
         return;
@@ -11748,15 +12010,19 @@ class Compiler {
       this.emit('11', [target, a + b]);
       return;
     }
+    if (op === '+') this.warnAboutTexts(left, right, node);
     // The right side is worked out first if it needs the old value of the target
-    let amount = null;
-    if (this.mentions(right, target)) {
-      const temp = this.temp();
-      this.into(temp, right);
-      amount = `{${temp}}`;
-    }
-    this.into(target, left, true);
+    const amount = this.mentions(right, target) ? `{${this.helper(right)}}` : null;
+    this.begin(target, left);
     this.emit(ASSIGN_IDS[`${op}=`], [target, amount ?? this.value(right)]);
+  }
+
+  /** Nobody can tell two variables with text from two with numbers, so the block adds them. */
+  warnAboutTexts(left, right, place) {
+    // Adding a number is meant: `text += 0` turns a text into one
+    if ([left, right].some((node) => kindOf(node) === 'number') || ![left, right].some((node) => this.holds(node, 'text'))) return;
+    const [a, b] = [left, right].map((node) => (node.type === 'name' ? node.name : '…'));
+    this.warn(`"+" adds numbers here. Texts are put together like this: "{${a}}{${b}}"`, place);
   }
 
   /** An element as the value of a variable. Only tables can take one, so it goes through one. */
@@ -11776,12 +12042,8 @@ class Compiler {
     if (node.type === 'string') return textFromCode(node.value, this.scope).includes(`{${root}`);
     if (node.type === 'raw-value') return node.text.includes(`{${root}`);
     // A function may read every variable that isn't local
-    if (node.type === 'call' && !variable.startsWith('l!') && this.isOwnFunction(node)) return true;
+    if (isOwnCall(node) && !variable.startsWith('l!')) return true;
     return Object.values(node).some((value) => typeof value === 'object' && this.mentions(value, variable));
-  }
-
-  isOwnFunction(node) {
-    return node.callee.type === 'name' && !COMMANDS.has(node.callee.name) && !COMMAND_ALIASES[node.callee.name] && !CHECKS.has(node.callee.name);
   }
 
   /* ---------------- conditions ---------------- */
@@ -11802,11 +12064,39 @@ class Compiler {
   truth(target, node) {
     const result = this.mentions(node, target) ? this.temp() : target;
     this.emit('11', [result, 'false']);
-    this.whenTrue(node, () => this.emit('11', [result, 'true']));
+    this.raise(result, node);
     if (result !== target) this.emit('11', [target, `{${result}}`]);
   }
 
-  /** Blocks that run `then` when the test is true. It may be written more than once. */
+  /** Sets a variable that is false to true if the test is. */
+  raise(result, node) {
+    if (node.type !== 'gate' || node.op !== 'or' || this.isGate(node)) {
+      this.whenTrue(node, () => this.emit('11', [result, 'true']));
+      return;
+    }
+    this.raise(result, node.left);
+    // The right side only counts, and may only run a function, if the left one was false
+    const right = this.apart(() => this.raise(result, node.right));
+    // For a plain comparison (If, Set, end) that makes no difference
+    const needed = right.length > 3;
+    if (needed) this.emit('18', [`{${result}}`, 'false']);
+    this.actions.push(...right);
+    if (needed) this.emit('25');
+  }
+
+  /** The blocks that `work` writes, without adding them. */
+  apart(work) {
+    const { actions } = this;
+    this.actions = [];
+    try {
+      work();
+      return this.actions;
+    } finally {
+      this.actions = actions;
+    }
+  }
+
+  /** Blocks that run `then` when the test is true. It is written once, whatever the test is. */
   whenTrue(node, then) {
     if (node.type === 'gate' && !this.isGate(node)) {
       if (node.op === 'and') {
@@ -11814,8 +12104,11 @@ class Compiler {
         return;
       }
       if (node.op === 'or') {
-        this.whenTrue(node.left, then);
-        this.whenTrue(node.right, then);
+        const either = this.temp();
+        this.truth(either, node);
+        this.emit('18', [`{${either}}`, 'true']);
+        then();
+        this.emit('25');
         return;
       }
       const [a, b] = [this.temp(), this.temp()];
@@ -11861,6 +12154,9 @@ class Compiler {
     if (node.type === 'not') return this.simpleCondition(node.value, !opposite, probe);
     if (node.type === 'compare') {
       if (node.op === 'in' || node.op === 'not in') return turned(node.op === 'in' ? '37' : '38', () => {
+        if (kindOf(node.right) === 'table' || this.holds(node.right, 'table')) {
+          this.warn(`"in" looks for a part of a text. Go through a table with "for item in ${node.right.name ?? 'table'}:"`, node);
+        }
         const part = this.value(node.left);
         return [this.value(node.right), part];
       });
@@ -11894,8 +12190,7 @@ class Compiler {
     }
     // Any other value: true when it is not 0, empty or false
     if (probe) return { id: '44', values: [] };
-    const temp = this.temp();
-    this.into(temp, node);
+    const temp = this.helper(node);
     return { id: opposite ? '46' : '44', values: [temp, temp] };
   }
 
@@ -11932,9 +12227,7 @@ class Compiler {
   /** Name of a variable that holds the value. Slots for a name can't take an entry of a table. */
   readable(node) {
     if (node.type === 'name' || isVar(node)) return this.variableName(node);
-    const temp = this.temp();
-    this.into(temp, node);
-    return temp;
+    return this.helper(node);
   }
 
   tableName(node) {
@@ -11959,11 +12252,7 @@ class Compiler {
   element(node) {
     const value = this.elementValue(node);
     if (value !== null) return value;
-    if (node.type === 'call' || node.type === 'choice') {
-      const temp = this.temp();
-      this.into(temp, node);
-      return `{${temp}}`;
-    }
+    if (node.type === 'call' || node.type === 'choice') return `{${this.helper(node)}}`;
     throw this.error('Expected an element, for example page.title', node);
   }
 
@@ -12039,10 +12328,41 @@ class Compiler {
 
 const isVar = (node) => node.type === 'call' && node.callee.type === 'name' && node.callee.name === 'var';
 
-/** A literal that can only be text, so "+" puts it together instead of adding. */
+const isStr = (node) => node.type === 'call' && node.callee.type === 'name' && node.callee.name === 'str' && node.args.length === 1;
+
+/** A call of a function that somebody defined. */
+const isOwnCall = (node) => node.type === 'call' && node.callee.type === 'name' && (node.callee.name === 'call' || !BUILT_IN.has(node.callee.name));
+
+/** The command a call stands for, also when it is written in another way. */
+const commandOf = (node) => (node.type === 'call' && node.callee.type === 'name' ? COMMAND_ALIASES[node.callee.name] ?? node.callee.name : null);
+
+/** Something that can only be text, so "+" puts it together instead of adding. */
 function isText(node) {
-  if (node.type === 'string') return !isBareValue(node.value) && !/^-\{[^{}]+\}$/.test(node.value);
-  return node.type === 'binary' && node.op === '+' && (isText(node.left) || isText(node.right));
+  // "-{x}" with quotes is how the block "Increase by -{x}" looks
+  if (node.type === 'string') return !/^-\{[^{}]+\}$/.test(node.value);
+  if (node.type === 'binary') return node.op === '+' && (isText(node.left) || isText(node.right));
+  return isStr(node) || GIVES_TEXT.has(commandOf(node));
+}
+
+/** What a value is, as far as it can be seen: 'text', 'number', 'table' or null. */
+function kindOf(node) {
+  if (node.type === 'string') {
+    if (isBareValue(node.value)) return 'number';
+    return node.value === '' || node.value.replace(/\{[^{}]*\}/g, '') !== '' ? 'text' : null;
+  }
+  if (node.type === 'list' || node.type === 'table' || GIVES_TABLE.has(commandOf(node)) || (node.type === 'call' && GIVES_TABLE.has(node.callee.name))) return 'table';
+  if (isText(node)) return 'text';
+  return ['number', 'negative', 'binary', 'bool'].includes(node.type) ? 'number' : null;
+}
+
+/** A name with an operator, a call or an entry behind it, such as `a + 1` or `len(t)` */
+const LOOKS_LIKE_CODE = /^\s*(?:[lo]!)?[\p{L}_][\p{L}\p{N}_]*(?:\s*\(.*\)|\s+[-+*/%]\s+.+|[+*/%].+)\s*$/u;
+
+/** Is this a variable or an entry, or a position such as {0.5, 0}? */
+function isReference(inner) {
+  if (/^-?[\d.]+\s*,\s*-?[\w.]+$/.test(inner.trim())) return true;
+  const [, root] = /^((?:[lo]!)?[\p{L}\p{N}_]+)(?:\.[^.]+)*$/u.exec(inner) ?? [];
+  return root !== undefined && !RESERVED.has(root);
 }
 
 function conjunction(node) {
@@ -12146,6 +12466,8 @@ const SNIPPETS = {
   line: [
     ['if …:', 'if |:\n    ', 'Only when something is true'],
     ['if … else …', 'if |:\n    \nelse:\n    ', 'One or the other'],
+    ['elif …:', 'elif |:\n    ', 'Another try, when the if above was not true'],
+    ['else:', 'else:\n    |', 'When the if above was not true'],
     ['for … in …:', 'for item in |:\n    ', 'Once per entry of a table'],
     ['for i in range(…):', 'for i in range(|):\n    ', 'Counts along'],
     ['repeat …:', 'repeat |:\n    ', 'A number of times'],
@@ -12153,6 +12475,7 @@ const SNIPPETS = {
     ['forever:', 'forever:\n    |\n    wait(1)', 'Until break'],
     ['return', 'return |', 'Gives a value back'],
     ['break', 'break', 'Leaves the loop'],
+    ['pass', 'pass', 'Does nothing, for a block that stays empty'],
     ['spawn …()', 'spawn |()', 'Runs a function in the background'],
     ['del …', 'del |', 'Removes a variable']
   ]
@@ -12204,10 +12527,12 @@ function variablesIn(text, except = -1) {
  * @param {Map<string, string[]>} [context.functions] - Name -> parameters
  * @param {Iterable<string>} [context.variables] - Names from the other scripts
  * @param {(node: object) => string[]} [context.propertiesOf] - Script properties an element has
- * @returns {{from: number, to: number, items: object[]}|null} Best match first. `|` in
- *   `insert` marks the place for the caret
+ * @param {boolean} [context.asked] - Show what there is, also behind a word that is complete
+ * @returns {{from: number, to: number, items: object[], sure: boolean}|null} Best match first. `|`
+ *   in `insert` marks the place for the caret. Only when `sure`, the first one is likely to be
+ *   what is being typed
  */
-function complete(text, pos, { index, functions = new Map(), variables = [], propertiesOf } = {}) {
+function complete(text, pos, { index, functions = new Map(), variables = [], propertiesOf, asked = false } = {}) {
   const lineStart = text.lastIndexOf('\n', pos - 1) + 1;
   const line = text.slice(lineStart, pos);
   const place = placeOf(line);
@@ -12215,9 +12540,12 @@ function complete(text, pos, { index, functions = new Map(), variables = [], pro
   const word = /(?:[lo]!)?[\p{L}\p{N}_]*$/u.exec(line)[0];
   const from = pos - word.length;
   const before = line.slice(0, line.length - word.length);
-  const result = (items, start = from, typed = word) => {
+  const result = (items, start = from, typed = word, letters = 1) => {
+    if (!asked && items.some((item) => isWritten(item, typed))) return null;
     const found = rank(items, typed);
-    return found.length ? { from: start, to: pos, items: found } : null;
+    if (!found.length) return null;
+    const sure = !typed || (typed.length >= letters && found[0].name.toLowerCase().startsWith(typed.toLowerCase()));
+    return { from: start, to: pos, items: found, sure };
   };
   const elements = () => [...index.byAlias].map(([alias, nodes]) => ({
     label: alias,
@@ -12311,7 +12639,8 @@ function complete(text, pos, { index, functions = new Map(), variables = [], pro
   ];
   const words = isStart ? [] : ['true', 'false', 'none', 'and', 'or', 'not', 'in'].map((name) => ({ label: name, name, insert: name, kind: 'keyword', detail: '' }));
   const commands = COMMAND_ITEMS.filter((item) => (isStart ? true : COMMANDS.get(item.name).outs.length || COMMANDS.get(item.name).inPlace !== undefined));
-  return result([...(isStart ? SNIPPETS.line.map(snippet) : CHECK_ITEMS), ...variableItems(), ...functionItems, ...roots, ...commands, ...words]);
+  // One letter can always be the name of a new variable
+  return result([...(isStart ? SNIPPETS.line.map(snippet) : CHECK_ITEMS), ...variableItems(), ...functionItems, ...roots, ...commands, ...words], from, word, 2);
 }
 
 /** Is the caret in a text or a comment? `quote` is where the open text starts. */
@@ -12336,6 +12665,12 @@ function elementBefore(before, index) {
   return index.byAlias.get(name)?.[0] ?? index.byId.get(name) ?? null;
 }
 
+/** Is there nothing left to add? `size` is a property, even if `absolute_size` is one too. */
+function isWritten({ name, insert, kind }, typed) {
+  if (kind === 'keyword') return name === typed.toLowerCase();
+  return name === typed && insert !== null && insert.replace('|', '').trim() === typed;
+}
+
 function rank(items, typed) {
   const wanted = typed.toLowerCase();
   const scored = [];
@@ -12346,7 +12681,7 @@ function rank(items, typed) {
     else if (name.startsWith(wanted)) score = 3;
     else if (name.includes(wanted)) score = 2;
     else if (wanted.length > 1 && isSubsequence(wanted, name)) score = 1;
-    if (score < 0 || (item.name === typed && item.insert === typed)) return;
+    if (score < 0 || isWritten(item, typed)) return;
     scored.push({ item, score, order });
   });
   scored.sort((a, b) => b.score - a.score || a.order - b.order);
@@ -12415,6 +12750,7 @@ const flow = () => [
   entry('if a == b:', 'if | == :\n    ', 'Runs the lines below only when it is true. Also != > >= < <=, and, or, not'),
   entry('elif …: / else:', 'if | == :\n    \nelse:\n    ', 'Runs when the if above it was not true'),
   entry('if "a" in text:', 'if "|" in text:\n    ', 'Is a text part of another one?'),
+  entry('if a in [1, 2, 3]:', 'if | in []:\n    ', 'Is a value one of several?'),
   ...[...CHECKS].map(([name, spec]) => entry(`if ${signature(name, spec)}:`, `if ${name}${name === 'mouse_down' ? '("left|")' : holes(spec)}:\n    `, hint(spec.id))),
   ...[...METHOD_CHECKS].map(([name, spec]) => entry(`if page.box.${signature(name, spec)}:`, `if page.|.${name}():\n    `, hint(spec.id))),
   entry('wait(seconds)', 'wait(|1)', hint('3'))
@@ -12667,6 +13003,12 @@ class Scope {
 
 const NO_PARAMS = exports.NO_PARAMS = new Scope();
 
+/** Names of the parameters of a function. */
+function paramsOf(event) {
+  if (!Array.isArray(event?.variable_overrides)) return [];
+  return event.variable_overrides.map((param) => String((typeof param === 'object' ? param?.value : param) ?? ''));
+}
+
 /** `1` -> `v1`, `count` -> `count`, null when there is no short form. */
 function plainName(raw) {
   if (/^\d+$/.test(raw)) return `v${raw}`;
@@ -12862,6 +13204,7 @@ class ElementNames {
 }
 
 /* Module Exports */
+exports.paramsOf = paramsOf;
 exports.nameToCode = nameToCode;
 exports.nameFromCode = nameFromCode;
 exports.textToCode = textToCode;
@@ -12914,6 +13257,10 @@ const NUMBER = /\d+(?:\.\d+)?|\.\d+/y;
 /** These take plain JSON between their parentheses. */
 const JSON_CALLS = new Set(['block', 'event', 'json']);
 const TAB = 4;
+/** Words that stand between or behind values, so a line can start with them inside of brackets. */
+const JOINTS = new Set(['if', 'else', 'and', 'or', 'nor', 'xor', 'in', 'not']);
+/** Words that only start a statement. */
+const STARTS = new Set(['when', 'def', 'if', 'elif', 'else', 'for', 'while', 'forever', 'repeat', 'return', 'break', 'pass', 'del', 'spawn']);
 
 /* ============================================================
  * TOKENS
@@ -12929,6 +13276,7 @@ function tokenize(text) {
   const indents = [0];
   let pos = 0;
   let depth = 0;       // open brackets; a line may go on inside of them
+  let unclosed = false; // one of them has no end
   let lineStart = true;
 
   const add = (type, from, to, value) => tokens.push({ type, from, to, value });
@@ -12969,11 +13317,15 @@ function tokenize(text) {
 
     const ch = text[pos];
     if (ch === '\n' || ch === '\r') {
+      const after = pos + (ch === '\r' && text[pos + 1] === '\n' ? 2 : 1);
+      // A forgotten ")" is a mistake of this line, not of everything below it
+      if (unclosed && !goesOn(text, after, tokens.at(-1))) depth = 0;
       if (depth === 0) {
         add('newline', pos, pos + 1);
         lineStart = true;
+        unclosed = false;
       }
-      pos += ch === '\r' && text[pos + 1] === '\n' ? 2 : 1;
+      pos = after;
       continue;
     }
     if (ch === ' ' || ch === '\t') {
@@ -12999,6 +13351,7 @@ function tokenize(text) {
       const read = readString(text, pos);
       if (read.error) errors.push(new CodeError('This text has no closing quote', from, read.to));
       add('string', from, read.to, read.value);
+      if (prefixed) tokens.at(-1).format = true;
       pos = read.to;
       continue;
     }
@@ -13046,8 +13399,10 @@ function tokenize(text) {
       pos += symbol.length;
       continue;
     }
-    if ('([{'.includes(op)) depth++;
-    else if (')]}'.includes(op)) depth = Math.max(0, depth - 1);
+    if ('([{'.includes(op)) {
+      depth++;
+      unclosed ||= !isClosed(text, pos + 1);
+    } else if (')]}'.includes(op)) depth = Math.max(0, depth - 1);
     add('op', pos, pos + op.length, op);
     pos += op.length;
   }
@@ -13064,6 +13419,29 @@ function tokenize(text) {
 function lineEnd(text, pos) {
   const end = text.indexOf('\n', pos);
   return end < 0 ? text.length : end;
+}
+
+/** Is there an end for a bracket, before the next event starts? `pos` is behind the bracket. */
+function isClosed(text, pos) {
+  let depth = 0;
+  for (let i = pos; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'") i = readString(text, i).to - 1;
+    else if (ch === '#') i = lineEnd(text, i) - 1;
+    else if (ch === '\n' && /^(?:when|def)\b/.test(text.slice(i + 1, i + 6))) return false;
+    else if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch) && depth-- === 0) return true;
+  }
+  return false;
+}
+
+/** Can the next line belong to what is still open at the end of this one? */
+function goesOn(text, pos, last) {
+  const ahead = /^(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]*(?:([\p{L}_]\w*)|(["'])|(\d)|(\S))?/u.exec(text.slice(pos));
+  const [, word, quote, digit, sign] = ahead;
+  const isValue = ['number', 'string', 'json'].includes(last.type) || (last.type === 'name' && !JOINTS.has(last.value)) || (last.type === 'op' && ')]}'.includes(last.value));
+  if (!isValue) return Boolean(sign || quote || digit || (word && !STARTS.has(word)));
+  return Boolean(sign || JOINTS.has(word) || (quote && last.type === 'string'));
 }
 
 /** Reads a literal. Only the quote itself can be escaped, everything else is for CatWeb. */
@@ -13128,8 +13506,9 @@ const HINTS = {
 
 /**
  * @param {string} text
- * @returns {{ events: object[], errors: CodeError[], notes: number }} `notes` counts the
- *   comments that no block can hold
+ * @returns {{ events: object[], parts: Array<{from: number, to: number}>, errors: CodeError[], notes: number }}
+ *   `parts` are the places of all events, also of those that can't be read. `notes` counts
+ *   the comments that no block can hold
  */
 function parseCode(text) {
   const { tokens, errors } = tokenize(text);
@@ -13198,6 +13577,7 @@ class Parser {
 
   program() {
     const events = [];
+    const parts = [];
     while (!this.is('end')) {
       if (this.take('newline') || this.take('indent') || this.take('dedent')) continue;
       if (this.take('comment')) {
@@ -13212,8 +13592,9 @@ class Parser {
       } catch (error) {
         this.recover(error, start);
       }
+      parts.push({ from: start.from, to: this.lastTo() });
     }
-    return { events, errors: this.errors, notes: this.notes };
+    return { events, parts, errors: this.errors, notes: this.notes };
   }
 
   /** Notes a mistake and skips the rest of the line with everything indented below it. */
@@ -13285,11 +13666,16 @@ class Parser {
     return 0;
   }
 
-  /** `:` and the indented lines after it, or one statement on the same line. */
+  /** `:` and the indented lines after it, or statements on the same line. */
   block() {
     this.expect(':', `Expected ":" ${this.where()}`);
     const colon = this.tokens[this.pos - 1];
-    if (!this.is('newline')) return [this.statement()].filter(Boolean);
+    if (!this.is('newline')) {
+      const line = [];
+      do line.push(this.statement());
+      while (this.tokens[this.pos - 1].value === ';' && !this.take('newline') && !this.is('end'));
+      return line.filter(Boolean);
+    }
     this.next();
     // Comments above the first line belong to the block, also if there is nothing else in it
     const body = [];
@@ -13366,8 +13752,10 @@ class Parser {
         this.endLine();
         return done({ type: 'raw', block: token.value.json });
       }
+      const headTo = this.lastTo();
       const body = this.block();
-      return done({ type: 'raw', block: token.value.json, body, otherwise: this.take('name', 'else') ? this.block() : null });
+      const elseFrom = this.word('else') ? this.next().from : null;
+      return done({ type: 'raw', block: token.value.json, headTo, body, elseFrom, otherwise: elseFrom === null ? null : this.block() });
     }
 
     if (this.token.type === 'name') {
@@ -13381,14 +13769,13 @@ class Parser {
         }
         case 'forever':
           this.next();
-          return done({ type: 'forever', body: this.loopBody() });
+          return done({ type: 'forever', headTo: this.lastTo(), body: this.loopBody() });
         case 'repeat': {
           this.next();
-          if (this.op(':')) return done({ type: 'forever', body: this.loopBody() });
-          if (this.take('name', 'forever')) return done({ type: 'forever', body: this.loopBody() });
+          if (this.op(':') || this.take('name', 'forever')) return done({ type: 'forever', headTo: this.lastTo(), body: this.loopBody() });
           const count = this.expression();
           this.take('name', 'times');
-          return done({ type: 'repeat', count, body: this.loopBody() });
+          return done({ type: 'repeat', count, headTo: this.lastTo(), body: this.loopBody() });
         }
         case 'for': return done(this.forStatement());
         case 'break':
@@ -13510,7 +13897,7 @@ class Parser {
     if (!this.take('name', 'in')) this.fail('Expected "in", for example "for item in items:"');
     const source = this.expression();
     if (names.length > 2) throw new CodeError('A loop has at most two variables: the key and the value', names[2].from, names.at(-1).to);
-    return { type: 'for', names, source, body: this.loopBody() };
+    return { type: 'for', names, source, headTo: this.lastTo(), body: this.loopBody() };
   }
 
   /* ---------------- expressions ---------------- */
@@ -13576,7 +13963,11 @@ class Parser {
         op = 'not in';
       } else break;
       const right = this.sum();
-      const part = { type: 'compare', op, left, right, from: left.from, to: right.to };
+      // In a < b < c, the b stands in two comparisons, but it is worked out once
+      if (result) left.shared = true;
+      const part = op.endsWith('in') && ['list', 'table'].includes(right.type)
+        ? oneOf(left, right, op === 'not in')
+        : { type: 'compare', op, left, right, from: left.from, to: right.to };
       result = result ? { type: 'gate', op: 'and', left: result, right: part, from: result.from, to: right.to } : part;
       left = right;
     }
@@ -13674,13 +14065,13 @@ class Parser {
     }
     if (token.type === 'string') {
       this.next();
-      let { value } = token;
-      let { to } = token;
+      let { value, to, format } = token;
       while (this.is('string')) {
+        format ||= this.token.format;
         value += this.token.value;
         to = this.next().to;
       }
-      return { type: 'string', value, from: token.from, to };
+      return { type: 'string', value, format, from: token.from, to };
     }
     if (token.type === 'json') {
       if (token.value.call !== 'json') this.fail(`${token.value.call}(…) has to stand on a line of its own`);
@@ -13731,10 +14122,349 @@ class Parser {
   }
 }
 
+/** `x in [1, 2]` is `x == 1 or x == 2`. The block "contains" only looks into texts. */
+function oneOf(left, right, contrary) {
+  const place = { from: left.from, to: right.to };
+  left.shared = true;
+  const tests = (right.items ?? right.entries.map((entry) => entry.key)).map((item) => ({ type: 'compare', op: '==', left, right: item, ...place }));
+  const test = tests.length ? tests.reduce((a, b) => ({ type: 'gate', op: 'or', left: a, right: b, ...place })) : { type: 'bool', value: 'false', ...place };
+  return contrary ? { type: 'not', value: test, ...place } : test;
+}
+
 /* Module Exports */
 exports.tokenize = tokenize;
 exports.parseCode = parseCode;
 exports.CodeError = CodeError;
+
+  },
+
+  './scripting/code_patch.js': function(module, exports, require) {
+/**
+ * Writes changed blocks into the text somebody wrote for them.
+ *
+ * Only the lines of the changed blocks are printed. All others are copied with their
+ * formulas, comments and empty lines, and a comment behind a changed line stays there too.
+ */
+
+const { isCondition, toTree } = require('./scripting/blocks.js');
+const { compileCode } = require('./scripting/code_compiler.js');
+const { quote } = require('./scripting/code_names.js');
+const { INDENT, Printer, actionKey, actionsOf, eventKey, valuesOf } = require('./scripting/code_printer.js');
+const { noteBehind } = require('./scripting/code_source.js');
+
+/**
+ * @param {string} source - The text of one event, with the comments around it
+ * @param {object} event - What it should say
+ * @param {string[]} ids - The IDs of the actions that the text was written for
+ * @param {{ index: object, functions?: Set<string> }} options
+ * @returns {string|null} The text itself if nothing has to change, null if it is not the text of an event
+ */
+function patchSource(source, event, ids, options) {
+  let text = source;
+  let entry = readEvent(text, options);
+  if (!entry) return null;
+  if (says(entry, event)) return source;
+  const patcher = new Patcher(options);
+  patcher.open(event);
+  if (eventKey(entry.event) !== eventKey(event)) {
+    // First of all, because parameters decide what the names in the lines below stand for
+    text = text.slice(0, entry.from) + patcher.firstLine(event).slice(0, -1) + text.slice(entry.headTo);
+    entry = readEvent(text, options);
+  }
+  if (entry) {
+    const written = patcher.write(text, entry, ids);
+    const result = readEvent(written, options);
+    if (result && says(result, event)) return written;
+  }
+  const { from, to } = readEvent(source, options);
+  return source.slice(0, from) + new Printer(options).event(event) + source.slice(to + noteBehind(source, to).length);
+}
+
+function readEvent(text, options) {
+  const { events, errors } = compileCode(text, options);
+  return !errors.length && events.length === 1 ? events[0] : null;
+}
+
+/** Does a compiled event do the same as another one? */
+function says(entry, event) {
+  const a = entry.event.actions;
+  const b = actionsOf(event);
+  return eventKey(entry.event) === eventKey(event) && a.length === b.length && a.every((action, i) => actionKey(action) === actionKey(b[i]));
+}
+
+/** A printer that copies the lines of `text` as long as they still say what it has to print. */
+class Patcher extends Printer {
+  write(text, entry, ids) {
+    this.text = text;
+    this.entry = entry;
+    this.old = entry.event.actions;
+    this.new = actionsOf(this.wanted);
+    /** Index of a new action -> index of the old one it was */
+    this.partner = partners(this.old, this.new, ids);
+    this.statementAt = new Map(entry.statements.map((statement) => [statement.first, statement]));
+    /** Index of an action -> its node in the tree, and the index behind it */
+    this.nodeAt = new Map();
+    this.at = new Map();
+    this.place(toTree(this.new), 0);
+    this.used = new Set();
+
+    const { node } = entry;
+    const colon = text.indexOf(':', entry.headTo) + 1;
+    this.out.push(text.slice(node.from, colon) + noteBehind(text, colon));
+    this.lines(0, this.new.length, this.inner(node.body, '', ''));
+    return text.slice(0, node.from) + this.out.join('\n') + text.slice(node.to + noteBehind(text, node.to).length);
+  }
+
+  open(event) {
+    super.open(event);
+    this.wanted = event;
+  }
+
+  /** @private Notes where the nodes are. Returns the index behind them. */
+  place(nodes, index) {
+    let i = index;
+    for (const node of nodes) {
+      const from = i++;
+      if (node.body) {
+        i = this.place(node.body, i);
+        if (node.otherwise) i = this.place(node.body2, i + 1);
+        if (node.end) i++;
+      }
+      this.at.set(node, from);
+      this.nodeAt.set(from, { node, end: i });
+    }
+    return i;
+  }
+
+  /** The printer comes here with everything that is inside of a block it has written. */
+  body(nodes, pad) {
+    if (!nodes.length) super.body(nodes, pad);
+    else this.lines(this.at.get(nodes[0]), this.nodeAt.get(this.at.get(nodes.at(-1))).end, pad);
+  }
+
+  /** @private Writes the actions from `from` up to `to`. Returns how many statements they are. */
+  lines(from, to, pad) {
+    if (from === to) this.line(pad, 'pass');
+    let count = 0;
+    for (let i = from; i < to; count++) i = this.next(i, to, pad);
+    return count;
+  }
+
+  /** @private Writes what starts with action `i`. Returns the index behind it. */
+  next(i, to, pad) {
+    const { node, end } = this.nodeAt.get(i);
+    const old = this.partner.get(i);
+    const statement = this.statementAt.get(old);
+    if (statement) {
+      const size = statement.end - statement.first;
+      if (i + size <= to && this.equal(statement.first, i, size) && this.fits(statement, pad)) {
+        this.copy(statement, pad);
+        return i + size;
+      }
+      const match = statement.node.body && (this.branches(statement, i) ?? this.regions(statement, i));
+      if (match) {
+        this.compound(statement, match, pad);
+        return match.end;
+      }
+    }
+    const owner = old === undefined ? null : this.entry.statements.find((other) => other.first <= old && old < other.end);
+    const isFirst = owner && !this.used.has(owner);
+    if (isFirst) this.gap(owner);
+    const line = this.out.length;
+    super.node(node, pad);
+    const note = isFirst ? this.note(owner) : '';
+    // "# text" would swallow the comment behind it
+    if (note && this.out[line].startsWith(`${pad}#`)) this.out[line] = `${pad}comment(${quote(valuesOf(node.action)[0])})`;
+    this.out[line] += note;
+    return end;
+  }
+
+  /** @private */
+  equal(first, i, size) {
+    for (let n = 0; n < size; n++) if (!this.new[i + n] || actionKey(this.old[first + n]) !== actionKey(this.new[i + n])) return false;
+    return true;
+  }
+
+  /* ---------------- lines of the text ---------------- */
+
+  /** @private What is in front of a statement in its line. */
+  before({ node }) {
+    return this.text.slice(this.text.lastIndexOf('\n', node.from - 1) + 1, node.from);
+  }
+
+  /** @private The empty lines above a statement. */
+  gap(statement) {
+    this.used.add(statement);
+    const before = this.before(statement);
+    if (before.trim()) return;
+    const above = this.text.slice(0, statement.node.from - before.length);
+    const lines = /(?:^|\n)((?:[ \t]*\n)*)$/.exec(above)[1].split('\n').length - 1;
+    for (let i = 0; i < lines; i++) this.out.push('');
+  }
+
+  /** @private The comment behind a statement, or behind the first line of a block. */
+  note({ node }) {
+    const end = node.headTo === undefined ? node.to : this.text.indexOf(':', node.headTo) + 1;
+    return noteBehind(this.text, end);
+  }
+
+  /** @private A text over several lines can't be moved to the side without changing it. */
+  fits(statement, pad) {
+    return this.before(statement) === pad || !/"""|'''/.test(this.text.slice(statement.node.from, statement.node.to));
+  }
+
+  /** @private */
+  copy(statement, pad) {
+    this.gap(statement);
+    const { from, to, elif } = statement.node;
+    const [first, ...rest] = (this.text.slice(elif ? from + 2 : from, to) + noteBehind(this.text, to)).split('\n');
+    const old = /^[ \t]*/.exec(this.before(statement))[0];
+    this.line(pad, first);
+    for (const line of rest) this.out.push(line.startsWith(old) ? pad + line.slice(old.length) : line);
+  }
+
+  /** @private How far in the lines inside of a block start. */
+  inner(body, old, pad) {
+    const [first] = body;
+    const space = first ? this.before({ node: first }) : '';
+    return first && !space.trim() && space.length > old.length && space.startsWith(old) ? pad + space.slice(old.length) : pad + INDENT;
+  }
+
+  /* ---------------- blocks with a body ---------------- */
+
+  /** @private An If of the text that is still one. Its condition may be another one, and "else" may have come or gone. */
+  branches({ node, first }, i) {
+    const place = this.nodeAt.get(i);
+    const { bodies } = this.entry;
+    const plain = ['if', 'raw'].includes(node.type) && isCondition(this.old[first]) && bodies.get(node.body)?.[0] === first + 1;
+    if (!plain || !place.node.body || !place.node.end || !isCondition(this.new[i]) || (node.otherwise && !bodies.has(node.otherwise))) return null;
+    const middle = place.node.otherwise ? this.new.indexOf(place.node.otherwise, i) : place.end - 1;
+    return {
+      same: this.equal(first, i, 1), end: place.end, action: place.node.action,
+      body: [i + 1, middle], otherwise: place.node.otherwise ? [middle + 1, place.end - 1] : null
+    };
+  }
+
+  /** @private Any other block: everything but the lines inside of it has to be the same. */
+  regions({ node, first, end }, i) {
+    const { bodies } = this.entry;
+    const lists = [node.body, node.otherwise].filter(Boolean);
+    if (!lists.every((list) => bodies.has(list))) return null;
+    const found = new Map();
+    let old = first;
+    let at = i;
+    for (const list of lists.sort((a, b) => bodies.get(a)[0] - bodies.get(b)[0])) {
+      const [from, to] = bodies.get(list);
+      if (!this.equal(old, at, from - old)) return null;
+      at += from - old;
+      const start = at;
+      while (this.nodeAt.has(at)) at = this.nodeAt.get(at).end;
+      found.set(list, [start, at]);
+      old = to;
+    }
+    if (!this.equal(old, at, end - old)) return null;
+    return { same: true, end: at + end - old, body: found.get(node.body), otherwise: found.get(node.otherwise) ?? null };
+  }
+
+  /** @private */
+  compound(statement, match, pad) {
+    const { text } = this;
+    const { node } = statement;
+    this.gap(statement);
+    const old = /^[ \t]*/.exec(this.before(statement))[0];
+    const head = match.same ? text.slice(node.elif ? node.from + 2 : node.from, text.indexOf(':', node.headTo) + 1) : this.condition(match.action);
+    this.line(pad, head + this.note(statement));
+    this.lines(...match.body, this.inner(node.body, old, pad));
+    if (!match.otherwise) return;
+
+    const elif = node.otherwise?.[0]?.elif;
+    if (elif || !node.otherwise) {
+      const start = this.out.length;
+      const alone = this.lines(...match.otherwise, pad) === 1;
+      const line = this.out.findIndex((written, i) => i >= start && written);
+      if (alone && this.out[line].startsWith(`${pad}if `)) {
+        this.out[line] = `${pad}el${this.out[line].slice(pad.length)}`;
+        return;
+      }
+      this.out.length = start;
+      for (const other of this.entry.statements) if (other.first > statement.first && other.end <= statement.end) this.used.delete(other);
+    }
+    const colon = elif || !node.otherwise ? 0 : text.indexOf(':', node.elseFrom) + 1;
+    this.line(pad, `else:${colon ? noteBehind(text, colon) : ''}`);
+    this.lines(...match.otherwise, colon ? this.inner(node.otherwise, old, pad) : pad + INDENT);
+  }
+
+  /** @private The first line of an If. */
+  condition(action) {
+    const { out } = this;
+    this.out = [];
+    super.block({ action, body: [] }, '');
+    const [head] = this.out;
+    this.out = out;
+    return head;
+  }
+}
+
+/** Finds the old action of every new one: by its ID, by what it does, or as the only change between two others. */
+function partners(before, after, ids) {
+  const partner = new Map();
+  const taken = new Set();
+  const pair = (i, old) => {
+    partner.set(i, old);
+    taken.add(old);
+  };
+  if (ids.length === before.length) {
+    const news = after.map((action) => String(action?.globalid ?? ''));
+    news.forEach((id, i) => {
+      const old = ids.indexOf(id);
+      if (id && old >= 0 && old === ids.lastIndexOf(id) && i === news.lastIndexOf(id) && i === news.indexOf(id)) pair(i, old);
+    });
+  }
+  const free = (count, isFree) => Array.from({ length: count }, (_, i) => i).filter(isFree);
+  for (const [i, old] of align(free(after.length, (i) => !partner.has(i)), free(before.length, (i) => !taken.has(i)), (i) => actionKey(after[i]), (i) => actionKey(before[i]))) pair(i, old);
+  for (const i of free(after.length, (n) => !partner.has(n))) {
+    const old = i ? (partner.get(i - 1) ?? -2) + 1 : 0;
+    if (before[old] && !taken.has(old) && String(before[old].id) === String(after[i]?.id)) pair(i, old);
+  }
+  return partner;
+}
+
+/** Longest common subsequence as pairs [a, b], in order. */
+function align(a, b, keyOf, keyOfB = keyOf) {
+  const x = a.map(keyOf);
+  const y = b.map(keyOfB);
+  const pairs = [];
+  let start = 0;
+  while (start < x.length && start < y.length && x[start] === y[start]) pairs.push([a[start], b[start++]]);
+  let endX = x.length;
+  let endY = y.length;
+  const tail = [];
+  while (endX > start && endY > start && x[endX - 1] === y[endY - 1]) tail.push([a[--endX], b[--endY]]);
+  const n = endX - start;
+  const m = endY - start;
+  if (n && m) {
+    const width = m + 1;
+    const length = new Uint16Array((n + 1) * width);
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        length[i * width + j] = x[start + i] === y[start + j]
+          ? length[(i + 1) * width + j + 1] + 1
+          : Math.max(length[(i + 1) * width + j], length[i * width + j + 1]);
+      }
+    }
+    for (let i = 0, j = 0; i < n && j < m;) {
+      if (x[start + i] === y[start + j]) pairs.push([a[start + i++], b[start + j++]]);
+      else if (length[(i + 1) * width + j] >= length[i * width + j + 1]) i++;
+      else j++;
+    }
+  }
+  return [...pairs, ...tail.reverse()];
+}
+
+/* Module Exports */
+exports.patchSource = patchSource;
+exports.says = says;
+exports.align = align;
 
   },
 
@@ -13755,10 +14485,12 @@ const {
   OPPOSITE, TRIGGERS, byId
 } = require('./scripting/code_commands.js');
 const {
-  ElementNames, Scope, isIdentifier, propertyToCode, quote, textToCode, valueToCode, variableToCode
+  ElementNames, Scope, isIdentifier, paramsOf, propertyToCode, quote, textToCode, valueToCode, variableToCode
 } = require('./scripting/code_names.js');
 const { compileActions, compileCode, functionCode } = require('./scripting/code_compiler.js');
 const { DocumentIndex } = require('./model/document.js');
+
+exports.paramsOf = paramsOf;
 
 const COMMAND_OF = byId(COMMANDS);
 const METHOD_OF = byId(METHODS);
@@ -13775,7 +14507,7 @@ const IN_PLACE = new Set([...COMMANDS].filter(([, spec]) => spec.inPlace !== und
 /** Blocks that change a variable by a value */
 const CHANGES = new Set(Object.values(ASSIGN_IDS));
 
-const INDENT = '    ';
+const INDENT = exports.INDENT = '    ';
 
 /* ============================================================
  * COMPARING
@@ -13841,11 +14573,6 @@ function eventKey(event) {
   return JSON.stringify([id, values ?? event?.text, paramsOf(event)]);
 }
 
-function paramsOf(event) {
-  if (!Array.isArray(event?.variable_overrides)) return [];
-  return event.variable_overrides.map((param) => String((typeof param === 'object' ? param?.value : param) ?? ''));
-}
-
 const actionsOf = exports.actionsOf = (event) => (Array.isArray(event?.actions) ? event.actions : []);
 
 const sameActions = (a, b) => Boolean(a) && a.length === b.length && a.every((action, i) => actionKey(action) === actionKey(b[i]));
@@ -13864,6 +14591,7 @@ function printEvent(event, options = {}) {
   return new Printer(options).event(event);
 }
 
+/** The body of an event is written with `pad` in front of every line. */
 class Printer {
   constructor({ index = new DocumentIndex([]) } = {}) {
     this.options = { index };
@@ -13871,15 +14599,21 @@ class Printer {
   }
 
   event(event) {
+    this.open(event);
+    this.out.push(this.firstLine(event));
+    this.body(toTree(actionsOf(event)), INDENT);
+    return this.out.join('\n');
+  }
+
+  open(event) {
     this.params = paramsOf(event);
     this.scope = new Scope(this.params);
     this.out = [];
-    const heads = [() => this.head(event), () => `when event(${raw(event)}):`];
-    const wanted = eventKey(event);
-    const head = heads.map((write) => write()).find((line) => line && this.readsAs(line, wanted));
-    this.out.push(head ?? `when event(${raw(event)}):`);
-    this.body(toTree(actionsOf(event)), 1);
-    return this.out.join('\n');
+  }
+
+  firstLine(event) {
+    const head = this.head(event);
+    return head && this.readsAs(head, eventKey(event)) ? head : `when event(${raw(event)}):`;
   }
 
   readsAs(head, key) {
@@ -13901,19 +14635,18 @@ class Printer {
     return null;
   }
 
-  line(depth, text) {
-    this.out.push(INDENT.repeat(depth) + text);
+  line(pad, text) {
+    this.out.push(pad + text);
   }
 
-  body(nodes, depth) {
-    if (!nodes.length) {
-      this.line(depth, 'pass');
-      return;
-    }
-    for (const node of nodes) {
-      if (node.body) this.block(node, depth);
-      else this.line(depth, this.statement(node.action));
-    }
+  body(nodes, pad) {
+    if (!nodes.length) this.line(pad, 'pass');
+    for (const node of nodes) this.node(node, pad);
+  }
+
+  node(node, pad) {
+    if (node.body) this.block(node, pad);
+    else this.line(pad, this.statement(node.action));
   }
 
   /** First of the candidates that gives exactly these actions when it is read back. */
@@ -13933,7 +14666,7 @@ class Printer {
 
   /* ---------------- blocks with a body ---------------- */
 
-  block(node, depth) {
+  block(node, pad) {
     const { action } = node;
     const id = String(action.id);
     const close = { id: END_ID, text: ['end'] };
@@ -13941,18 +14674,18 @@ class Printer {
     if (id === '23') {
       const test = this.whileTest(node);
       if (test) {
-        this.line(depth, `while ${test}:`);
-        this.body(node.body.slice(1), depth + 1);
+        this.line(pad, `while ${test}:`);
+        this.body(node.body.slice(1), pad + INDENT);
         return;
       }
-      this.line(depth, 'forever:');
-      this.body(node.body, depth + 1);
+      this.line(pad, 'forever:');
+      this.body(node.body, pad + INDENT);
       return;
     }
     if (id === '113') {
       const { head, skip } = this.iterate(node, close);
-      this.line(depth, head);
-      this.body(node.body.slice(skip), depth + 1);
+      this.line(pad, head);
+      this.body(node.body.slice(skip), pad + INDENT);
       return;
     }
 
@@ -13961,8 +14694,8 @@ class Printer {
       const head = values && this.pick([
         id === '22' ? `repeat ${valueToCode(values[0], this.scope)}:` : `for index, value in legacy(${variableToCode(values[0], this.scope)}):`
       ], [action, close], ' pass');
-      this.line(depth, head ?? `block(${raw(action)}):`);
-      this.body(node.body, depth + 1);
+      this.line(pad, head ?? `block(${raw(action)}):`);
+      this.body(node.body, pad + INDENT);
       return;
     }
 
@@ -13975,21 +14708,21 @@ class Printer {
       body = body2;
       otherwise = null;
     }
-    this.line(depth, test ? `if ${test}:` : `block(${raw(action)}):`);
-    this.body(body, depth + 1);
+    this.line(pad, test ? `if ${test}:` : `block(${raw(action)}):`);
+    this.body(body, pad + INDENT);
     while (otherwise) {
       const [only] = body2;
       const chained = body2.length === 1 && only.body && !['22', '23', '61', '113'].includes(String(only.action.id)) && test;
       const inner = chained ? valuesOf(only.action) : null;
       const next = inner && this.test(String(only.action.id), inner);
       if (!next || !this.pick([`if ${next}:`], [only.action, close], ' pass')) break;
-      this.line(depth, `elif ${next}:`);
-      this.body(only.body, depth + 1);
+      this.line(pad, `elif ${next}:`);
+      this.body(only.body, pad + INDENT);
       ({ otherwise, body2 } = only);
     }
     if (!otherwise) return;
-    this.line(depth, 'else:');
-    this.body(body2, depth + 1);
+    this.line(pad, 'else:');
+    this.body(body2, pad + INDENT);
   }
 
   /** `while …` for "Repeat forever" that starts with "If … Break". */
@@ -14187,19 +14920,315 @@ class Printer {
   }
 }
 
-/** The JSON of a block that has no code of its own. */
+/** The JSON of a block that has no code of its own. A function keeps its parameters. */
 function raw(block) {
   const text = block?.text ?? [];
-  return JSON.stringify({ id: String(block?.id), text });
+  return JSON.stringify({ id: String(block?.id), text, ...(paramsOf(block).length ? { variable_overrides: block.variable_overrides } : {}) });
 }
 
 /* Module Exports */
 exports.valuesOf = valuesOf;
 exports.actionKey = actionKey;
 exports.eventKey = eventKey;
-exports.paramsOf = paramsOf;
 exports.printEvent = printEvent;
+exports.Printer = Printer;
+exports.INDENT = INDENT;
 exports.actionsOf = actionsOf;
+
+  },
+
+  './scripting/code_source.js': function(module, exports, require) {
+/**
+ * What somebody wrote, as text.
+ *
+ * Blocks can't hold comments between events, empty lines or `a + b * 2` instead of five
+ * blocks. So the text of an event is kept beside them, together with the blocks it was
+ * written for, and so is a text that can't be turned into blocks yet.
+ */
+
+const { keyOf } = require('./model/document.js');
+const { ElementNames } = require('./scripting/code_names.js');
+const { tokenize } = require('./scripting/code_parser.js');
+const { actionKey, actionsOf, eventKey } = require('./scripting/code_printer.js');
+
+const MAX_SOURCES = 400;
+const MAX_PLAIN = 2000;
+const MAX_DRAFTS = 40;
+
+/** The text of an event and the blocks it stands for. */
+const sourceOf = exports.sourceOf = (text, event) => ({ text, id: idOf(event), hash: hashOf(event), ids: actionsOf(event).map(idOf) });
+
+const idOf = (block) => String(block?.globalid ?? '');
+
+/** Equal for two events that do the same. */
+function hashOf(event) {
+  const text = [eventKey(event), ...actionsOf(event).map(actionKey)].join('\n');
+  // cyrb53, short and good enough to tell a few hundred events apart
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+
+/**
+ * The pieces of a text, one for each event, with the comments above it and behind it. One
+ * empty line between two events goes without saying, more of them belong to the second one.
+ * @param {string} text
+ * @param {Array<{from: number, to: number}>} parts - From compileCode()
+ * @returns {Array<{from: number, to: number, text: string}>}
+ */
+function cutEvents(text, parts) {
+  let last = 0;
+  return parts.map((part, i) => {
+    const from = i ? last + /^(?:[ \t]*\r?\n){0,2}/.exec(text.slice(last))[0].length : 0;
+    last = i === parts.length - 1 ? text.trimEnd().length : part.to + noteBehind(text, part.to).length;
+    return { from, to: last, text: text.slice(from, last) };
+  });
+}
+
+/** The comment behind the last word of a line, "" if something else follows. */
+function noteBehind(text, pos) {
+  const end = text.indexOf('\n', pos);
+  const rest = text.slice(pos, end < 0 ? undefined : end).trimEnd();
+  return /^\s*(#.*)?$/.test(rest) ? rest : '';
+}
+
+/* ============================================================
+ * NAMES OF ELEMENTS
+ * ============================================================ */
+
+/** Every page.name and page["name"] in a text. `key` tells the two apart. */
+function references(text) {
+  const { tokens } = tokenize(text);
+  const found = [];
+  tokens.forEach((page, i) => {
+    if (page.type !== 'name' || page.value !== 'page' || tokens[i - 1]?.value === '.') return;
+    const [mark, name, close] = tokens.slice(i + 1, i + 4);
+    if (mark?.value === '.' && name?.type === 'name') found.push({ key: `.${name.value}`, name: name.value, from: page.from, to: name.to });
+    if (mark?.value === '[' && name?.type === 'string' && close?.value === ']') found.push({ key: `"${name.value}"`, name: name.value, from: page.from, to: close.to });
+  });
+  return found;
+}
+
+/** The ID a reference stands for, or null. */
+function resolve(key, name, index) {
+  if (key[0] === '"') return new ElementNames(index).find(name);
+  const node = index.byAlias.get(name)?.[0];
+  return node ? idOf(node) : null;
+}
+
+/**
+ * What the names in a text stand for, as [key, ID]. The ID is null for page["…"] when there is
+ * no such element: then the name may be the ID of one that comes back.
+ */
+function namesIn(text, index) {
+  const names = new Map();
+  for (const { key, name } of references(text)) {
+    const id = resolve(key, name, index);
+    if (id || (id === null && key[0] === '"')) names.set(key, id);
+  }
+  return [...names];
+}
+
+/** The same for all names that stand for something else than before. */
+function movedNames(before, after) {
+  const names = [];
+  for (const alias of before.byAlias.keys()) {
+    for (const key of [`.${alias}`, `"${alias}"`]) {
+      const id = resolve(key, alias, before);
+      if (id && resolve(key, alias, after) !== id) names.push([key, id]);
+    }
+  }
+  for (const id of after.byId.keys()) if (!before.byId.has(id)) names.push([`"${id}"`, null]);
+  return names;
+}
+
+/**
+ * Writes the names the elements have now. They may have been renamed, or deleted: then only the
+ * ID is left. Everything else in the text stays, also mistakes.
+ */
+function followNames(text, names, index) {
+  const stoodFor = new Map([...names].filter(([key]) => text.includes(key) || (key[0] === '"' && text.includes(`'${key.slice(1, -1)}'`))));
+  if (!stoodFor.size) return text;
+  const elements = new ElementNames(index);
+  let out = '';
+  let at = 0;
+  for (const { key, name, from, to } of references(text)) {
+    if (!stoodFor.has(key)) continue;
+    const id = stoodFor.get(key);
+    if (id === null ? !index.byId.has(name) : resolve(key, name, index) === id) continue;
+    out += text.slice(at, from) + elements.toCode(id ?? name);
+    at = to;
+  }
+  return out + text.slice(at);
+}
+
+/* ============================================================
+ * WHAT IS KEPT
+ * ============================================================ */
+
+const KINDS = ['sources', 'plain', 'drafts'];
+
+/** The key of an entry of a Map or a Set. */
+const placeOf = (entry) => (Array.isArray(entry) ? entry[0] : entry);
+
+/**
+ * Keeps the texts of events and unfinished scripts. A text is found by the IDs of its site,
+ * script and event, or by what the event does: so it comes along with a copy.
+ */
+class SourceCache {
+  /** @param {{ load?: () => object, save?: (saved: object) => void }} [storage] */
+  constructor(storage = {}) {
+    this.storage = storage;
+    /** ID of the open site. Copies of a site have the same IDs for everything else. */
+    this.site = '';
+    this.sources = new Map();
+    /** Events that look the way they are printed: they have no use for the text of an equal one */
+    this.plain = new Set();
+    this.drafts = new Map();
+    try {
+      this._read(storage.load?.() ?? {});
+    } catch {
+      // Not what this class has written: start with nothing
+    }
+  }
+
+  /** @private */
+  _read(saved) {
+    for (const [key, source] of saved.sources ?? []) this.sources.set(key, source);
+    for (const key of saved.plain ?? []) this.plain.add(key);
+    for (const [key, draft] of saved.drafts ?? []) this.drafts.set(key, draft);
+  }
+
+  /** Writes everything down, if there is anything new. */
+  save() {
+    if (!this._changed) return;
+    this._changed = false;
+    this._meetOthers();
+    trim(this.sources, MAX_SOURCES);
+    trim(this.plain, MAX_PLAIN);
+    trim(this.drafts, MAX_DRAFTS);
+    this.storage.save?.({ sources: [...this.sources], plain: [...this.plain], drafts: [...this.drafts] });
+  }
+
+  /** @private Other windows write here as well. What is about other sites is theirs. */
+  _meetOthers() {
+    const saved = new SourceCache({ load: this.storage.load });
+    if (KINDS.every((kind) => !saved[kind].size)) return;
+    const isOwn = (entry) => placeOf(entry).startsWith(`${this.site}/`);
+    for (const kind of KINDS) {
+      const all = [...[...saved[kind]].filter((entry) => !isOwn(entry)), ...[...this[kind]].filter(isOwn)];
+      this[kind] = kind === 'plain' ? new Set(all) : new Map(all);
+    }
+  }
+
+  /** The open site goes on under another ID and takes its texts along. */
+  moveTo(site) {
+    const from = `${this.site}/`;
+    for (const kind of KINDS) {
+      for (const entry of [...this[kind]]) {
+        const place = placeOf(entry);
+        if (!place.startsWith(from)) continue;
+        const next = `${site}/${place.slice(from.length)}`;
+        if (kind === 'plain') this.plain.add(next);
+        else this[kind].set(next, entry[1]);
+      }
+    }
+    this.site = site;
+    this._changed = true;
+    this.save();
+  }
+
+  /** Where the texts of these events are kept; null without an ID, or when it is there twice. */
+  keysOf(script, events, index) {
+    const id = ownId(script, index);
+    const ids = events.map(idOf);
+    return ids.map((event) => (id && event && ids.indexOf(event) === ids.lastIndexOf(event) ? `${this.site}/${id}/${event}` : null));
+  }
+
+  /** @returns {{text: string, hash: string, ids: string[], names: Array}|null} */
+  find(key, event) {
+    const hash = hashOf(event);
+    const own = this.sources.get(key);
+    if (own) {
+      // Something else can have got these IDs since then
+      const ids = actionsOf(event).map(idOf);
+      return own.hash === hash || !ids.length || !own.ids.length || own.ids.some((id) => id && ids.includes(id)) ? own : null;
+    }
+    if (this.plain.has(key)) return null;
+    return this.sources.get(`#${hash}`) ?? [...this.sources.values()].find((source) => source.hash === hash) ?? null;
+  }
+
+  /** `source` is null when the event looks the way it would be printed anyway. */
+  keep(key, event, source) {
+    const place = key ?? `#${hashOf(event)}`;
+    if (!source) {
+      if (this.sources.delete(place)) this._changed = true;
+      if (key && !this.plain.has(key)) {
+        this.plain.add(key);
+        this._changed = true;
+      }
+      return;
+    }
+    const old = this.sources.get(place);
+    if (old && old.text === source.text && old.hash === source.hash && String(old.ids) === String(source.ids)) return;
+    this.plain.delete(key);
+    this.sources.delete(place);
+    this.sources.set(place, source);
+    this._changed = true;
+  }
+
+  /**
+   * The text of a script that isn't in its blocks yet, or null.
+   * @returns {{text: string, base: object[], names: Array, count: number}|null}
+   *   `base` are the events it was written from, `count` is the number of mistakes
+   */
+  draft(script, index) {
+    return this.drafts.get(this._draftKey(script, index)) ?? null;
+  }
+
+  keepDraft(script, index, draft) {
+    const key = this._draftKey(script, index);
+    if (this.drafts.delete(key) || draft) this._changed = true;
+    if (draft) this.drafts.set(key, draft);
+  }
+
+  /** @private */
+  _draftKey(script, index) {
+    return `${this.site}/${ownId(script, index) ?? `~${index.scripts.findIndex((other) => keyOf(other) === keyOf(script))}`}`;
+  }
+}
+
+/** The ID of a script, null when it has none or when another node has the same one. */
+function ownId(script, index) {
+  const id = idOf(script);
+  const holder = index?.byId.get(id);
+  return id && (!holder || keyOf(holder) === keyOf(script)) ? id : null;
+}
+
+/** Drops the oldest entries of a Map or Set. */
+function trim(entries, most) {
+  for (const key of entries.keys()) {
+    if (entries.size <= most) return;
+    entries.delete(key);
+  }
+}
+
+/* Module Exports */
+exports.hashOf = hashOf;
+exports.cutEvents = cutEvents;
+exports.noteBehind = noteBehind;
+exports.namesIn = namesIn;
+exports.movedNames = movedNames;
+exports.followNames = followNames;
+exports.SourceCache = SourceCache;
+exports.sourceOf = sourceOf;
 
   },
 
@@ -14212,18 +15241,24 @@ exports.actionsOf = actionsOf;
  * same object, with its ID, its place and every oddity of the original export. Only what
  * really changed is written anew.
  *
- * What blocks can't hold (comments between events, empty lines, `a + b * 2` instead of five
- * blocks) is kept beside them as source text per event, for as long as it still says the
- * same as the blocks.
+ * The other way round only the lines of changed blocks are written again (code_patch.js). What
+ * somebody wrote is kept beside the blocks (code_source.js), and text that isn't blocks yet
+ * is merged with changes in the blocks event by event.
  */
 
 const { FUNCTION_ID, slotsOf } = require('./scripting/blocks.js');
 const { compileCode } = require('./scripting/code_compiler.js');
+const { parseCode } = require('./scripting/code_parser.js');
+const { align, patchSource, says } = require('./scripting/code_patch.js');
 const { actionKey, actionsOf, eventKey, paramsOf, printEvent } = require('./scripting/code_printer.js');
+const { SourceCache, cutEvents, followNames, hashOf, namesIn, sourceOf } = require('./scripting/code_source.js');
 const { eventsOf, newId, patched } = require('./model/document.js');
 
+exports.SourceCache = SourceCache;
+
 const COLUMN_GAP = 40;
-const MAX_SOURCES = 400;
+/** Between two events */
+const GAP = '\n\n';
 
 /** Names of the functions in some scripts. */
 function functionNames(scripts) {
@@ -14252,95 +15287,176 @@ function functionTable(scripts) {
 }
 
 /* ============================================================
- * SOURCE TEXTS
- * ============================================================ */
-
-/** Remembers how somebody wrote an event. Found by what the event does, not by its ID. */
-class SourceCache {
-  /** @param {{ load?: () => Array<[string, string]>, save?: (entries: Array<[string, string]>) => void }} [storage] */
-  constructor(storage = {}) {
-    this.storage = storage;
-    this.entries = new Map();
-    try {
-      for (const [key, text] of storage.load?.() ?? []) this.entries.set(String(key), String(text));
-    } catch {
-      this.entries.clear();
-    }
-  }
-
-  get(event) {
-    return this.entries.get(hashOf(event)) ?? null;
-  }
-
-  /** `text` is null when the event looks the way it would be printed anyway. */
-  set(event, text) {
-    const key = hashOf(event);
-    if (text === null) {
-      if (!this.entries.delete(key)) return;
-    } else {
-      if (this.entries.get(key) === text) return;
-      this.entries.delete(key);
-      this.entries.set(key, text);
-      while (this.entries.size > MAX_SOURCES) this.entries.delete(this.entries.keys().next().value);
-    }
-    this.storage.save?.([...this.entries]);
-  }
-}
-
-function hashOf(event) {
-  const text = [eventKey(event), ...actionsOf(event).map(actionKey)].join('\n');
-  // cyrb53, short and good enough to tell a few hundred events apart
-  let a = 0xdeadbeef;
-  let b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    a = Math.imul(a ^ code, 2654435761);
-    b = Math.imul(b ^ code, 1597334677);
-  }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
-}
-
-/* ============================================================
  * BLOCKS -> CODE
  * ============================================================ */
 
 /**
  * @param {object} script
  * @param {{ index: import('../model/document.js').DocumentIndex, functions?: Set<string>, cache?: SourceCache }} options
- * @returns {{ text: string, places: Map<object, {from: number, to: number}> }} `places` tells
- *   where every event and action is in the text
+ * @returns {{ text: string, base: object[] }} `base` has the text of every event together with
+ *   what its blocks do, see updateCode()
  */
-function scriptToCode(script, { index, functions, cache }) {
+function scriptToCode(script, options) {
   const events = eventsOf(script);
-  const parts = events.map((event) => {
-    const source = cache?.get(event);
-    if (source && saysTheSame(source, event, { index, functions })) return source;
-    return printEvent(event, { index });
-  });
-  const text = parts.length ? `${parts.join('\n\n')}\n` : '';
-  return { text, places: placesOf(compileCode(text, { index, functions }).events, events) };
+  const keys = options.cache?.keysOf(script, events, options.index);
+  const base = events.map((event, i) => sourceOf(textOf(event, options.cache?.find(keys[i], event), options), event));
+  return { text: base.length ? `${base.map((entry) => entry.text).join(GAP)}\n` : '', base };
 }
 
-function saysTheSame(source, event, options) {
-  const { events, errors } = compileCode(source, options);
-  if (errors.length || events.length !== 1 || eventKey(events[0].event) !== eventKey(event)) return false;
-  const a = events[0].event.actions;
-  const b = actionsOf(event);
-  return a.length === b.length && a.every((action, i) => actionKey(action) === actionKey(b[i]));
+/** An event as code, with everything from `source` that still fits. */
+function textOf(event, source, options) {
+  const text = source && patchSource(followNames(source.text, source.names ?? [], options.index), event, source.ids, options);
+  return text ?? printEvent(event, options);
 }
 
-/** Finds the lines of the blocks. `compiled` and `events` are in the same order. */
+/** Where the blocks are in the text. `events` has the event of the script for every compiled one, or null. */
 function placesOf(compiled, events) {
   const places = new Map();
-  events.forEach((event, i) => {
-    const part = compiled[i];
-    if (!part) return;
+  compiled.forEach((part, i) => {
+    const event = events[i];
+    if (!event) return;
     places.set(event, { from: part.from, to: part.headTo ?? part.to });
     for (const [a, b] of align(part.event.actions, actionsOf(event), actionKey)) places.set(b, part.lines.get(a));
   });
   return places;
+}
+
+/**
+ * Brings a text up to date after its blocks have changed. The text can hold changes of its
+ * own that aren't blocks yet, also with mistakes in them.
+ * @param {string} text
+ * @param {object[]} base - What text and blocks had in common the last time, see scriptToCode()
+ * @param {object} script - The script as it is now
+ * @param {object} options - Like in codeToScript(), and
+ * @param {'code'|'blocks'} [options.prefer] - What to take when both have changed the same event
+ * @returns {{ text: string, base: object[], conflicts: string[] }} `conflicts` are the first
+ *   lines of the events that both have changed. They stay until somebody decides with `prefer`
+ */
+function updateCode(text, base, script, options) {
+  const events = eventsOf(script);
+  const { pieces, rest } = piecesOf(text);
+  const entryOf = pairUp(base.map((entry) => shapeOf(entry.text)), pieces.map((piece) => shapeOf(piece.text)));
+  const eventOf = eventsBehind(base, events);
+  pieces.forEach((piece, i) => { piece.event = eventOf.get(base[entryOf[i]]) ?? null; });
+  /** Events that are only in the text */
+  const typed = pieces.filter((_, i) => entryOf[i] < 0);
+  const entries = new Map();
+  const undecided = [];
+  const conflicts = [];
+
+  base.forEach((entry, i) => {
+    const piece = pieces[entryOf.indexOf(i)];
+    const event = eventOf.get(entry) ?? null;
+    const merged = mergeTexts(entry, piece?.text ?? null, event, options);
+    if (!merged) {
+      conflicts.push(shapeOf(entry.text).head);
+      if (!event) undecided.push(entry);
+    }
+    if (event) entries.set(event, merged ? merged.entry : entry);
+    if (!merged || merged.text === (piece?.text ?? null)) return;
+    if (!piece) insertPiece(pieces, merged.text, event, events);
+    else if (merged.text === null) pieces.splice(pieces.indexOf(piece), 1);
+    else Object.assign(piece, { text: merged.text, tail: '' });
+  });
+  if (entries.size < events.length) {
+    // New on both sides
+    for (const piece of typed) {
+      const { events: [now], errors } = compileCode(piece.text, options);
+      const twin = now && !errors.length && events.find((event) => !entries.has(event) && says(now, event));
+      if (!twin) continue;
+      piece.event = twin;
+      entries.set(twin, sourceOf(piece.text, twin));
+    }
+  }
+  const keys = options.cache?.keysOf(script, events, options.index);
+  events.forEach((event, i) => {
+    if (entries.has(event)) return;
+    const added = textOf(event, options.cache?.find(keys[i], event), options);
+    entries.set(event, sourceOf(added, event));
+    insertPiece(pieces, added, event, events);
+  });
+  followOrder(pieces, base.map((entry) => events.indexOf(eventOf.get(entry))).filter((at) => at >= 0), events);
+  return {
+    text: pieces.length ? pieces.map((piece, i) => (i ? piece.gap : '') + piece.text + piece.tail).join('') + rest : '',
+    base: [...events.map((event) => entries.get(event)), ...undecided],
+    conflicts
+  };
+}
+
+/**
+ * One event that may have changed in the text, in the blocks or in both.
+ * @param {object} entry - What they had in common
+ * @param {string|null} text - Null when it is no longer there
+ * @param {object|null} event - Null when it is no longer there
+ * @returns {{ text: string|null, entry: object }|null} Null when somebody has to decide
+ */
+function mergeTexts(entry, text, event, options) {
+  if (event && hashOf(event) === entry.hash) return { text, entry };
+  if (text === null && !event) return { text, entry };
+  const take = (source) => {
+    const next = event && textOf(event, { ...entry, text: source }, options);
+    return { text: next, entry: event && sourceOf(next, event) };
+  };
+  if (text === entry.text) return take(text);
+  const { events: [now], errors } = compileCode(text ?? '', options);
+  const isRead = now && !errors.length;
+  if (isRead && event && says(now, event)) return { text, entry: sourceOf(text, event) };
+  // Nothing but comments, or the way it is written
+  if (isRead && hashOf(now.event) === entry.hash) return take(text);
+  if (options.prefer === 'blocks') return take(isRead ? text : entry.text);
+  if (options.prefer === 'code') return { text, entry: event && sourceOf(entry.text, event) };
+  return null;
+}
+
+/** The events of a text with what is between them. Together they are the whole text again. */
+function piecesOf(text) {
+  const cuts = cutEvents(text, parseCode(text).parts);
+  // Nothing but comments
+  if (!cuts.length && text.trim()) cuts.push({ from: 0, to: text.trimEnd().length, text: text.trimEnd() });
+  const pieces = cuts.map((cut, i) => {
+    // Spaces at the end of its last line, where somebody may be typing
+    const [tail] = /^[ \t]*/.exec(text.slice(cut.to));
+    const gap = text.slice(cut.to + tail.length, cuts[i + 1]?.from);
+    return { text: cut.text, tail, gap, event: null };
+  });
+  // Every piece has the gap above it
+  const rest = pieces.at(-1)?.gap ?? '\n';
+  for (let i = pieces.length - 1; i >= 0; i--) pieces[i].gap = pieces[i - 1]?.gap ?? GAP;
+  return { pieces, rest };
+}
+
+/** Puts a new event behind the one it follows in the blocks. */
+function insertPiece(pieces, text, event, events) {
+  const above = events.slice(0, events.indexOf(event));
+  let at = pieces.findLastIndex((piece) => above.includes(piece.event)) + 1;
+  if (!at) at = pieces.findIndex((piece) => piece.event);
+  pieces.splice(at < 0 ? pieces.length : at, 0, { text, tail: '', gap: GAP, event });
+}
+
+/** Sorts the events like the blocks if somebody has moved them there. `order` is where they are now. */
+function followOrder(pieces, order, events) {
+  if (order.every((at, i) => !i || at > order[i - 1])) return;
+  const known = pieces.filter((piece) => piece.event).sort((a, b) => events.indexOf(a.event) - events.indexOf(b.event));
+  pieces.forEach((piece, i) => { if (piece.event) pieces[i] = known.shift(); });
+}
+
+/** Which event an entry of `base` stands for. */
+function eventsBehind(base, events) {
+  const found = new Map();
+  const free = new Set(events);
+  const join = (test) => {
+    for (const entry of base) {
+      const event = !found.has(entry) && [...free].find((other) => test(entry, other));
+      if (!event) continue;
+      found.set(entry, event);
+      free.delete(event);
+    }
+  };
+  const sameId = (entry, event) => entry.id !== '' && entry.id === String(event?.globalid);
+  join((entry, event) => sameId(entry, event) && entry.hash === hashOf(event));
+  join(sameId);
+  join((entry, event) => entry.hash === hashOf(event));
+  return found;
 }
 
 /* ============================================================
@@ -14350,29 +15466,30 @@ function placesOf(compiled, events) {
 /**
  * @param {string} text
  * @param {object} script - The script as it is now
- * @param {{ index: object, functions?: Set<string>, cache?: SourceCache, used?: Set<string> }} options
- *   `used` are the IDs that are taken
- * @returns {{ script: object|null, errors: object[], warnings: object[], places: Map }} The
- *   script is null while the code has mistakes, and the same object if nothing changed
+ * @param {{ index: object, functions?: Set<string>, cache?: SourceCache, used?: Set<string>, base?: object[] }} options
+ *   `used` are the IDs that are taken, `base` is what this function returned the last time
+ * @returns {{ script: object|null, errors: object[], warnings: object[], places: Map, base: object[]|null }}
+ *   The script is null while the code has mistakes, and the same object if nothing changed
  */
 function codeToScript(text, script, options) {
-  const { events, errors, warnings } = compileCode(text, options);
-  if (errors.length) return { script: null, errors, warnings, places: new Map() };
+  const { events, parts, errors, warnings } = compileCode(text, options);
   const before = eventsOf(script);
-  const merged = mergeEvents(before, events.map((entry) => entry.event), options.used ?? new Set());
+  const after = events.map((entry) => entry.event);
+  if (errors.length) return { script: null, errors, warnings, places: placesOf(events, pairEvents(before, after)), base: null };
+  const merged = mergeEvents(before, after, options.used ?? new Set());
   const same = merged.length === before.length && merged.every((event, i) => event === before[i]);
   const result = same ? script : patched(script, { content: merged });
+  const base = cutEvents(text, parts).map((cut, i) => sourceOf(cut.text, merged[i]));
 
   if (options.cache) {
-    let start = 0;
-    events.forEach((entry, i) => {
-      const end = i === events.length - 1 ? text.length : entry.to;
-      const source = text.slice(start, end).replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd();
-      start = entry.to;
-      options.cache.set(merged[i], source === printEvent(merged[i], options) ? null : source);
+    const keys = options.cache.keysOf(result, merged, options.index);
+    base.forEach((entry, i) => {
+      const old = options.base?.find((other) => other.text === entry.text && other.hash === entry.hash);
+      entry.plain = old?.plain ?? entry.text === printEvent(merged[i], options);
+      options.cache.keep(keys[i], merged[i], entry.plain ? null : { ...entry, names: namesIn(entry.text, options.index) });
     });
   }
-  return { script: result, errors, warnings, places: placesOf(events, merged) };
+  return { script: result, errors, warnings, places: placesOf(events, merged), base };
 }
 
 /** New events in the clothes of the old ones: IDs, places and unchanged blocks are kept. */
@@ -14399,48 +15516,54 @@ function mergeEvents(before, after, used) {
   });
 }
 
-/** Which old event a new one was. */
+/** Which old event a new one was, or null. */
 function pairEvents(before, after) {
-  const partner = after.map(() => null);
-  const free = new Set(before);
-  const join = (test) => {
-    after.forEach((event, i) => {
-      if (partner[i]) return;
-      for (const old of free) {
-        if (!test(old, event, i)) continue;
-        partner[i] = old;
-        free.delete(old);
-        return;
-      }
-    });
+  const shape = (event) => ({ head: eventKey(event), body: actionsOf(event).map(actionKey), kind: String(event.id) });
+  return pairUp(before.map(shape), after.map(shape)).map((old) => before[old] ?? null);
+}
+
+/** The same for the text of an event. */
+function shapeOf(text) {
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+  const at = lines.findIndex((line) => /^(when|def)\b/.test(line));
+  const [head = ''] = at < 0 ? [] : lines.splice(at, 1);
+  return { head, body: lines, kind: head.slice(0, 3) };
+}
+
+/**
+ * Finds the events that belong together in two versions of a script.
+ * @param {Array<{head: string, body: string[], kind: string}>} before
+ * @param {Array<{head: string, body: string[], kind: string}>} after
+ * @returns {number[]} For each one in `after` the index in `before`, or -1
+ */
+function pairUp(before, after) {
+  const partner = after.map(() => -1);
+  const free = new Set(before.keys());
+  const take = (i, old) => {
+    if (partner[i] >= 0 || !free.has(old)) return;
+    partner[i] = old;
+    free.delete(old);
   };
-  const body = new Map([...before, ...after].map((event) => [event, actionsOf(event).map(actionKey)]));
-  const head = new Map([...before, ...after].map((event) => [event, eventKey(event)]));
-  const equalBody = (a, b) => body.get(a).length === body.get(b).length && body.get(a).every((key, i) => key === body.get(b)[i]);
-  join((old, event) => head.get(old) === head.get(event) && equalBody(old, event));
+  const equal = (a, b) => a.head === b.head && a.body.length === b.body.length && a.body.every((key, i) => key === b.body[i]);
+  after.forEach((event, i) => take(i, [...free].find((old) => equal(before[old], event))));
   // Several events can have the same head: the most alike ones belong together
   const alike = (old, event) => {
-    const keys = new Set(body.get(old));
-    const shared = body.get(event).filter((key) => keys.has(key)).length;
-    return shared / Math.max(1, body.get(old).length, body.get(event).length);
+    const keys = new Set(old.body);
+    return event.body.filter((key) => keys.has(key)).length / Math.max(1, old.body.length, event.body.length);
   };
   const best = (test, minimum) => {
     const pairs = [];
     after.forEach((event, i) => {
-      if (partner[i]) return;
-      for (const old of free) if (test(old, event)) pairs.push({ i, old, score: alike(old, event) });
+      if (partner[i] >= 0) return;
+      for (const old of free) if (test(before[old], event)) pairs.push({ i, old, score: alike(before[old], event) });
     });
     pairs.sort((a, b) => b.score - a.score);
-    for (const { i, old, score } of pairs) {
-      if (score < minimum || partner[i] || !free.has(old)) continue;
-      partner[i] = old;
-      free.delete(old);
-    }
+    for (const { i, old, score } of pairs) if (score >= minimum) take(i, old);
   };
-  best((old, event) => head.get(old) === head.get(event), 0);
-  best((old, event) => body.get(old).length > 0 && body.get(event).length > 0, 0.5);
+  best((old, event) => old.head === event.head, 0);
+  best((old, event) => old.body.length > 0 && event.body.length > 0, 0.5);
   // A renamed event with nothing or little inside: the one at the same place
-  join((old, event, i) => before.indexOf(old) === i && String(old.id) === String(event.id));
+  after.forEach((event, i) => { if (before[i]?.kind === event.kind) take(i, i); });
   return partner;
 }
 
@@ -14476,38 +15599,6 @@ function mergeActions(before, after, used) {
   return out;
 }
 
-/** Longest common subsequence as pairs [a, b], in order. */
-function align(a, b, keyOf) {
-  const x = a.map(keyOf);
-  const y = b.map(keyOf);
-  const pairs = [];
-  let start = 0;
-  while (start < x.length && start < y.length && x[start] === y[start]) pairs.push([a[start], b[start++]]);
-  let endX = x.length;
-  let endY = y.length;
-  const tail = [];
-  while (endX > start && endY > start && x[endX - 1] === y[endY - 1]) tail.push([a[--endX], b[--endY]]);
-  const n = endX - start;
-  const m = endY - start;
-  if (n && m) {
-    const width = m + 1;
-    const length = new Uint16Array((n + 1) * width);
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        length[i * width + j] = x[start + i] === y[start + j]
-          ? length[(i + 1) * width + j + 1] + 1
-          : Math.max(length[(i + 1) * width + j], length[i * width + j + 1]);
-      }
-    }
-    for (let i = 0, j = 0; i < n && j < m;) {
-      if (x[start + i] === y[start + j]) pairs.push([a[start + i++], b[start + j++]]);
-      else if (length[(i + 1) * width + j] >= length[i * width + j + 1]) i++;
-      else j++;
-    }
-  }
-  return [...pairs, ...tail.reverse()];
-}
-
 /** Room for a new event, to the right of the others. */
 function freePlace(events) {
   const placed = events.filter((event) => Number.isFinite(Number(event?.x)) && Number.isFinite(Number(event?.y)));
@@ -14521,11 +15612,11 @@ function freePlace(events) {
 exports.functionNames = functionNames;
 exports.functionTable = functionTable;
 exports.scriptToCode = scriptToCode;
+exports.updateCode = updateCode;
 exports.codeToScript = codeToScript;
 exports.mergeEvents = mergeEvents;
 exports.mergeActions = mergeActions;
 exports.freePlace = freePlace;
-exports.SourceCache = SourceCache;
 
   },
 
@@ -14534,13 +15625,28 @@ exports.SourceCache = SourceCache;
  * Which variables and functions the scripts of a document use.
  */
 
-const { eventsOf } = require('./model/document.js');
-const { NAME_KINDS, slotKind, slotsOf } = require('./scripting/blocks.js');
-const { paramsOf } = require('./scripting/code_printer.js');
+const { eventsOf, patched } = require('./model/document.js');
+const { parseTemplate } = require('./script_values.js');
+const { FUNCTION_ID, mapSlots, NAME_KINDS, slotKind, slotsOf } = require('./scripting/blocks.js');
+const { actionsOf, paramsOf } = require('./scripting/code_printer.js');
 
 // Positions like {0,20} and {0.5,-10} have braces as well
 const REFERENCE = /\{(?!\s*-?[\d.]+\s*,)((?:[lo]!)?[^{}.,\s]+)(?:\.[^{}]*)?\}/g;
-const clean = (name) => String(name ?? '').trim().replace(/^\{|\}$/g, '').split('.')[0];
+/** The variable in "scores.{i}": everything up to the first dot that isn't inside of braces. */
+const headOf = (name) => /^(?:[^.{}]|\{[^{}]*\})*/.exec(bareName(name))[0];
+const isObject = (value) => Boolean(value) && typeof value === 'object';
+/** An event and its blocks. */
+const blocksOf = (event) => [event, ...actionsOf(event)].filter(isObject);
+
+/** "{score}" and "score" are the same name. One that is put together, "item{i}", keeps its braces. */
+function bareName(text) {
+  const name = String(text ?? '').trim();
+  const parts = parseTemplate(name);
+  if (parts.some((part) => typeof part === 'string' && /[{}]/.test(part))) return name.replace(/[{}]/g, '');
+  return parts.length === 1 && typeof parts[0] !== 'string' ? name.slice(1, -1) : name;
+}
+
+const localName = (param) => `l!${bareName(param).replace(/^l!/, '')}`;
 
 /**
  * @param {object[]} scripts
@@ -14560,17 +15666,15 @@ function variablesOf(scripts) {
   const visit = (block) => {
     for (const slot of slotsOf(block)) {
       const kind = slotKind(block, slot);
-      if (NAME_KINDS.has(kind)) add(clean(slot.value), { table: kind === 'table', set: true });
+      if (NAME_KINDS.has(kind)) add(headOf(slot.value), { table: kind === 'table', set: true });
       else if (typeof slot?.value === 'string') for (const [, name] of slot.value.matchAll(REFERENCE)) add(name);
       else if (Array.isArray(slot?.value)) for (const part of slot.value) for (const [, name] of String(part?.value ?? '').matchAll(REFERENCE)) add(name);
     }
   };
   for (const script of scripts) {
     for (const event of eventsOf(script)) {
-      if (!event || typeof event !== 'object') continue;
-      visit(event);
-      for (const param of paramsOf(event)) add(`l!${param}`, { set: true });
-      for (const action of Array.isArray(event.actions) ? event.actions : []) if (action && typeof action === 'object') visit(action);
+      for (const param of paramsOf(event)) add(localName(param), { set: true });
+      blocksOf(event).forEach(visit);
     }
   }
   return found;
@@ -14581,6 +15685,25 @@ const GIVEN = new Set(['key', 'messageContent', 'messageSenderId', 'messageSende
 const NUMBERED = /^\d+$/;
 const PARTS = /^([lo]!)?(.*)$/su;
 
+/** Numbers that a new variable must not get: other variables and functions have them. A function is never called like a variable. */
+function takenNumbers(scripts) {
+  const taken = new Set([...variablesOf(scripts).keys()].map((name) => PARTS.exec(name)[2]));
+  for (const script of scripts) {
+    for (const block of eventsOf(script).flatMap(blocksOf)) {
+      for (const slot of slotsOf(block)) if (slotKind(block, slot) === 'function') taken.add(String(slot.value ?? ''));
+    }
+  }
+  return taken;
+}
+
+/** The first number that is free for a new variable or function. */
+function freeNumber(scripts) {
+  const taken = takenNumbers(scripts);
+  let n = 1;
+  while (taken.has(String(n))) n++;
+  return String(n);
+}
+
 /** Do the scripts use names Roblox could censor? */
 function namedVariables(scripts) {
   return [...variablesOf(scripts)].filter(([, { set }]) => set).map(([name]) => name).filter((name) => {
@@ -14589,6 +15712,76 @@ function namedVariables(scripts) {
   });
 }
 
+/** What the names could be that are put together while the scripts run: {item{i}} is /^item.*$/. */
+function builtNames(scripts) {
+  const found = new Map();
+  /** A pair of braces: the name goes up to the first dot, what is behind it is an entry of a table. */
+  const visit = (group, kind) => {
+    let name = '';
+    let fixed = '';
+    let isBuilt = false;
+    let isEntry = false;
+    for (const part of group) {
+      if (typeof part !== 'string') {
+        visit(part, kind);
+        if (isEntry) continue;
+        name += '.*';
+        isBuilt = true;
+      } else if (!isEntry) {
+        const [own, ...entry] = part.split('.');
+        name += own.replace(/[*+?^$()|[\]\\{}]/g, '\\$&');
+        fixed += own;
+        isEntry = entry.length > 0;
+      }
+    }
+    // {{l!2}} is how an element in a variable is written. Anywhere else it can be every name
+    if (isBuilt && (fixed || kind !== 'object')) found.set(name, new RegExp(`^${name}$`, 'su'));
+  };
+  const read = (text, kind) => {
+    const parts = parseTemplate(text);
+    // Some slots take a name without braces
+    if ((NAME_KINDS.has(kind) || kind === 'object') && (parts.length > 1 || typeof parts[0] === 'string')) visit(parts, kind);
+    else for (const part of parts) if (typeof part !== 'string') visit(part, kind);
+  };
+  for (const script of scripts) {
+    for (const block of eventsOf(script).flatMap(blocksOf)) {
+      for (const slot of slotsOf(block)) {
+        const kind = slotKind(block, slot);
+        if (kind === 'comment') continue;
+        for (const value of Array.isArray(slot.value) ? slot.value.map((entry) => entry?.value) : [slot.value]) if (String(value ?? '').includes('{')) read(String(value), kind);
+      }
+    }
+  }
+  return [...found.values()];
+}
+
+/** The same block with other names for its variables. `names` has the scope with every name: "l!a" -> "l!b". */
+function renamedIn(block, names) {
+  const inText = (text) => text.replace(/\{([^{}.]+)(?=[.}])/g, (match, name) => (names.has(name) ? `{${names.get(name)}` : match));
+  const asName = (text) => text.replace(/^(\{?)([^{}.]+)/, (match, brace, name) => (names.has(name.trim()) ? brace + names.get(name.trim()) : match));
+  return mapSlots(block, (slot) => {
+    if (Array.isArray(slot.value)) {
+      const value = slot.value.map((part) => (typeof part?.value === 'string' && inText(part.value) !== part.value ? { ...part, value: inText(part.value) } : part));
+      return value.every((part, i) => part === slot.value[i]) ? slot : { ...slot, value };
+    }
+    if (typeof slot.value !== 'string') return slot;
+    const kind = slotKind(block, slot);
+    // An element in a variable of its own script can stand there without braces, as no ID looks like that
+    const isName = NAME_KINDS.has(kind) ? !/.\{|\}./.test(slot.value) : kind === 'object' && /^[lo]!/.test(slot.value);
+    const value = isName ? asName(slot.value) : inText(slot.value);
+    return value === slot.value ? slot : { ...slot, value };
+  });
+}
+
+const withParams = (event, change) => patched(event, {
+  variable_overrides: event.variable_overrides.map((param, p) => {
+    const old = String((isObject(param) ? param.value : param) ?? '');
+    const value = change(old, p);
+    if (value === old) return param;
+    return isObject(param) ? { ...param, value } : value;
+  })
+});
+
 /**
  * The scripts with numbers instead of names: {count} becomes {1}. Roblox filters the names
  * of variables like chat messages, numbers always get through.
@@ -14596,76 +15789,110 @@ function namedVariables(scripts) {
  * A name that is put together while the script runs ("item{i}") can't be followed, so it
  * and everything it could mean keep their names.
  * @param {object[]} scripts
- * @returns {{ scripts: object[], names: Map<string, string> }} The new scripts (the old ones
- *   stay as they are) and what became of every name
+ * @returns {{ scripts: object[], names: Map<string, string>, kept: boolean }} The new scripts
+ *   (the old ones stay as they are), what became of every name, and whether names had to stay
+ *   because they are put together while a script runs
  */
 function numberVariables(scripts) {
-  const used = new Set();
-  const built = [];
-  for (const name of variablesOf(scripts).keys()) if (NUMBERED.test(PARTS.exec(name)[2])) used.add(PARTS.exec(name)[2]);
-  for (const script of scripts) {
-    for (const event of eventsOf(script)) {
-      for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) {
-        for (const slot of slotsOf(block)) {
-          const kind = slotKind(block, slot);
-          // A function must not have the number of a variable
-          if (kind === 'function') used.add(String(slot.value ?? ''));
-          if (NAME_KINDS.has(kind) && /.\{|\}./.test(String(slot.value ?? ''))) {
-            built.push(new RegExp(`^${String(slot.value).split(/\{[^{}]*\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'su'));
-          }
-        }
-      }
-    }
-  }
+  const taken = takenNumbers(scripts);
+  const built = builtNames(scripts);
+  const isBuilt = (name) => built.some((pattern) => pattern.test(name));
   const names = new Map();
+  let kept = false;
   let next = 0;
   for (const name of namedVariables(scripts)) {
-    if (built.some((pattern) => pattern.test(name))) continue;
-    do next++; while (used.has(String(next)));
-    names.set(name, `${PARTS.exec(name)[1] ?? ''}${next}`);
+    if (isBuilt(name)) {
+      kept = true;
+      continue;
+    }
+    const scope = PARTS.exec(name)[1] ?? '';
+    do next++; while (taken.has(String(next)) || isBuilt(scope + next));
+    names.set(name, scope + next);
   }
-  if (!names.size) return { scripts, names };
-
-  const inText = (text) => text.replace(/\{([^{}.]+)(?=[.}])/g, (match, name) => (names.has(name) ? `{${names.get(name)}` : match));
-  const asName = (text) => text.replace(/^(\{?)([^{}.]+)/, (match, brace, name) => (names.has(name.trim()) ? brace + names.get(name.trim()) : match));
-  const change = (block) => {
-    if (!block || typeof block !== 'object' || !Array.isArray(block.text)) return block;
-    return {
-      ...block,
-      text: block.text.map((slot) => {
-        if (!slot || typeof slot !== 'object') return slot;
-        if (Array.isArray(slot.value)) return { ...slot, value: slot.value.map((part) => (typeof part?.value === 'string' ? { ...part, value: inText(part.value) } : part)) };
-        if (typeof slot.value !== 'string') return slot;
-        return { ...slot, value: NAME_KINDS.has(slotKind(block, slot)) && !/.\{|\}./.test(slot.value) ? asName(slot.value) : inText(slot.value) };
-      })
-    };
-  };
+  if (!names.size) return { scripts, names, kept };
   return {
     names,
-    scripts: scripts.map((script) => ({
-      ...script,
+    kept,
+    scripts: scripts.map((script) => patched(script, {
       content: eventsOf(script).map((event) => {
-        if (!event || typeof event !== 'object') return event;
-        const next = change(event);
-        if (Array.isArray(event.actions)) next.actions = event.actions.map(change);
-        if (Array.isArray(event.variable_overrides)) {
-          next.variable_overrides = event.variable_overrides.map((param) => {
-            const name = String((typeof param === 'object' ? param?.value : param) ?? '');
-            const number = names.get(`l!${name}`)?.slice(2);
-            if (!number) return param;
-            return typeof param === 'object' ? { ...param, value: number } : number;
-          });
-        }
-        return next;
+        if (!isObject(event)) return event;
+        const next = renamedIn(event, names);
+        const actions = actionsOf(event).map((action) => (isObject(action) ? renamedIn(action, names) : action));
+        const whole = Array.isArray(event.actions) ? patched(next, { actions }) : next;
+        return Array.isArray(event.variable_overrides) ? withParams(whole, (param) => names.get(localName(param))?.slice(2) ?? param) : whole;
       })
     }))
   };
 }
 
+/* ============================================================
+ * RENAMING
+ * ============================================================ */
+
+/**
+ * Gives a parameter of a function another name, and with it the {l!name} inside of the
+ * function. When the function has a variable with the new name already, two things would
+ * become one, so only the parameter changes.
+ */
+function renameParam(event, p, name) {
+  const next = withParams(event, (old, i) => (i === p ? name : old));
+  const [old, wanted, ...others] = [paramsOf(event)[p], name, ...paramsOf(event).filter((_, i) => i !== p)].map(localName);
+  const inside = variablesOf([{ content: [{ ...event, variable_overrides: [] }] }]);
+  if (old === 'l!' || wanted === 'l!' || others.includes(old) || others.includes(wanted) || inside.has(wanted)) return next;
+  const names = new Map([[old, wanted]]);
+  return patched(next, { actions: actionsOf(event).map((action) => (isObject(action) ? renamedIn(action, names) : action)) });
+}
+
+/**
+ * Gives a function another name, also where it is called. A script uses its own functions
+ * first and then those of the others, so a call only changes when it can't mean another one.
+ * @param {object[]} scripts
+ * @param {object} definition - The event of the function
+ * @param {string} name
+ * @returns {{ contents: Map<object, object[]>, calls: number, lost: number }} The new events of
+ *   every script that changes, how many calls follow, and how many are left without a function
+ */
+function renameFunction(scripts, definition, name) {
+  const nameIn = (event) => String(slotsOf(event)[0]?.value ?? '');
+  const old = nameIn(definition);
+  if (name === old) return { contents: new Map(), calls: 0, lost: 0 };
+  const definitions = (script, wanted) => eventsOf(script).filter((event) => event !== definition && String(event?.id) === FUNCTION_ID && nameIn(event) === wanted).length;
+  const home = scripts.find((script) => eventsOf(script).includes(definition));
+  const isTaken = (script) => definitions(script, old) + definitions(script, name) > 0;
+  const isShared = !/^o!/.test(old) && !/^o!/.test(name) && !scripts.some(isTaken);
+  const isGone = !scripts.some((script) => definitions(script, old));
+  const contents = new Map();
+  let calls = 0;
+  let lost = 0;
+  for (const script of scripts) {
+    const follows = Boolean(old && name) && (script === home ? !isTaken(home) : isShared);
+    const change = (block) => mapSlots(block, (slot) => {
+      if (slotKind(block, slot) !== 'function' || String(slot.value ?? '') !== old) return slot;
+      if (block === definition) return { ...slot, value: name };
+      if (follows) calls++;
+      else if (old && isGone) lost++;
+      return follows ? { ...slot, value: name } : slot;
+    });
+    const before = eventsOf(script);
+    const after = before.map((event) => {
+      if (!isObject(event)) return event;
+      const next = String(event.id) === FUNCTION_ID && event !== definition ? event : change(event);
+      const actions = actionsOf(event).map((action) => (isObject(action) ? change(action) : action));
+      return actions.some((action, i) => action !== event.actions[i]) ? patched(next, { actions }) : next;
+    });
+    if (after.some((event, i) => event !== before[i])) contents.set(script, after);
+  }
+  return { contents, calls, lost };
+}
+
 /* Module Exports */
+exports.bareName = bareName;
 exports.variablesOf = variablesOf;
+exports.freeNumber = freeNumber;
 exports.namedVariables = namedVariables;
 exports.numberVariables = numberVariables;
+exports.renameParam = renameParam;
+exports.renameFunction = renameFunction;
 
   },
 
@@ -14675,18 +15902,19 @@ exports.numberVariables = numberVariables;
  * palette, between stacks and inside of each other.
  */
 
-const { cloneJson, keyOf, newId, patched, replaceNode } = require('./model/document.js');
+const { cloneJson, editNodes, keyOf, newId, patched, replaceNode } = require('./model/document.js');
 const {
-  actionsOf, copyBlocks, eventsOf, familyOf, insertAt, makeBlocks, MAX_ACTIONS, MAX_EVENTS, placedTree, findNode, rangeOf, readBlocks, removeRange,
+  actionsOf, closed, copyBlocks, eventsOf, familyOf, insertAt, limitOf, listOf, makeBlocks, placedTree, findNode, rangeOf, readBlocks, removeRange,
   replaceBlock, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
 } = require('./scripting/block_edit.js');
-const { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, slotsOf } = require('./scripting/blocks.js');
+const { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, mapSlots, slotsOf } = require('./scripting/blocks.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 const { functionNames } = require('./scripting/code_sync.js');
+const { bareName, freeNumber, renameFunction, renameParam } = require('./scripting/variables.js');
 const { copyText, h, icon, isTouch, perFrame, track, isPhone } = require('./ui/dom.js');
 const { toast } = require('./ui/dialog.js');
-const { contextMenu, openMenu } = require('./ui/menu.js');
-const { eventEl, nodeEl } = require('./studio/block_view.js');
+const { closeMenus, contextMenu, openMenu } = require('./ui/menu.js');
+const { eventEl, nodeEl, slotEl } = require('./studio/block_view.js');
 const { SlotEditor } = require('./studio/block_slots.js');
 
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
@@ -14695,6 +15923,9 @@ const GAP = 24;
 const WIDTH = 350;
 /** How far (in stage pixels) a block may be from a place to snap to it. */
 const REACH = { x: 90, y: 34 };
+
+/** The part of a block with its own words, without what is inside of it. */
+const headOf = (el) => (el?.classList.contains('is-c') ? el.firstElementChild : el);
 
 class BlockEditor {
   constructor(studio) {
@@ -14736,6 +15967,12 @@ class BlockEditor {
     this.viewport.addEventListener('pointerleave', () => studio.stage.point(null));
     // The browser scrolls to a focused field by itself; the view moves instead
     this.viewport.addEventListener('scroll', () => this.viewport.scrollTo(0, 0));
+    // A page that runs gets the keys it listens for, but not the ones for a selected block
+    this.viewport.addEventListener('keydown', (e) => {
+      if (!this.selected || e.key.length === 1 || e.ctrlKey || e.metaKey || !this.onKey(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
     contextMenu(this.viewport, (e) => this._menu(e), 'Block');
     for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => this._touches.delete(e.pointerId), true);
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (this._waiting) this._firstLook(); }).observe(this.viewport);
@@ -14771,6 +16008,8 @@ class BlockEditor {
     const all = scriptKey !== this.key || this._names.text !== this._drawnNames;
     if (!all && script === this._script) return;
     this.slots.close();
+    // A menu is for the blocks as they were
+    if (!this.slots.colors) closeMenus();
     if (scriptKey !== this.key) {
       this.selected = null;
       for (const { el } of this.stacks.values()) el.remove();
@@ -15021,14 +16260,20 @@ class BlockEditor {
   }
 
   eventOf(key) {
-    return this.stacks.get(key)?.event ?? null;
+    return eventsOf(this.script).find((event) => event && typeof event === 'object' && keyOf(event) === key) ?? null;
   }
 
-  /** The event and block of a place. */
-  at({ event: key, index }) {
-    const event = this.eventOf(key);
-    const block = event && (index === null ? event : actionsOf(event)[index]);
-    return block ? { event, block, index } : null;
+  /**
+   * The event and block of a place. With the `key` of the block it is also found when other
+   * edits have moved it, and when it is gone there is none.
+   */
+  at({ event: eventKey, index, key }) {
+    const is = (block) => block && typeof block === 'object' && keyOf(block) === key;
+    const event = key === undefined || index === null ? this.eventOf(eventKey) : eventsOf(this.script).find((one) => actionsOf(one).some(is));
+    if (!event) return null;
+    const at = key === undefined || index === null ? index : actionsOf(event).findIndex(is);
+    const block = at === null ? event : actionsOf(event)[at];
+    return block ? { event, block, index: at } : null;
   }
 
   /** The DOM element of a slot, or of the whole block. */
@@ -15037,8 +16282,7 @@ class BlockEditor {
     const block = index === null ? stack?.el.querySelector('.wr-hat') : stack?.el.querySelector(`[data-i="${index}"]`);
     if (p !== undefined) return block?.querySelector(`[data-p="${p}"]`);
     if (slot === undefined) return block;
-    const head = block?.classList.contains('is-c') ? block.firstElementChild : block;
-    return head?.querySelector(`.wr-slot[data-s="${slot}"]${t === undefined ? '' : `[data-t="${t}"]`}`);
+    return headOf(block)?.querySelector(`.wr-slot[data-s="${slot}"]${t === undefined ? '' : `[data-t="${t}"]`}`);
   }
 
   /** @private */
@@ -15058,7 +16302,7 @@ class BlockEditor {
     if (this.folded.delete(place.event)) this._redraw(place.event);
     this.select(place.index === null ? { event: place.event, from: null } : { event: place.event, from: place.index });
     const el = this.elementOf(place);
-    if (el) requestAnimationFrame(() => this.show(el.classList.contains('is-c') ? el.firstElementChild : el));
+    if (el) requestAnimationFrame(() => this.show(headOf(el)));
   }
 
   /** @private */
@@ -15076,8 +16320,7 @@ class BlockEditor {
     this._flashes.set(`${place.event}:${place.index}`, place);
     this._flashNow ??= perFrame(() => {
       for (const at of this._flashes.values()) {
-        const el = this.elementOf(at);
-        const head = el?.classList.contains('is-c') ? el.firstElementChild : el;
+        const head = headOf(this.elementOf(at));
         if (!head?.animate || performance.now() - (head._flashed ?? 0) < 150) continue;
         head._flashed = performance.now();
         head.animate([{ filter: 'brightness(1.75)' }, { filter: 'brightness(1)' }], { duration: 480, easing: 'ease-out' });
@@ -15093,10 +16336,13 @@ class BlockEditor {
     this._drawMarks();
   }
 
-  /** A block that failed while the page was running. */
-  markError(id, message) {
-    if (!id) return;
-    this._marks.set(String(id), message);
+  /**
+   * A block that failed while the page was running.
+   * @param {number} key - keyOf() the block
+   */
+  markError(key, message) {
+    if (this._marks.get(key) === message) return;
+    this._marks.set(key, message);
     this._drawMarks();
   }
 
@@ -15111,14 +16357,13 @@ class BlockEditor {
     for (const old of this.space.querySelectorAll('.wr-block-mark')) old.remove();
     const add = (block, message) => {
       const place = this._where.get(block);
-      const el = place && this.elementOf(place);
-      const head = el?.classList.contains('is-c') ? el.firstElementChild : el;
+      const head = place && headOf(this.elementOf(place));
       if (head && !head.querySelector(':scope > .wr-block-mark')) head.append(h('span.wr-block-mark', { 'data-tip': message, 'data-tip-side': 'top' }, icon('problems', 14)));
     };
     for (const [block, message] of this._problems ?? []) add(block, message);
     if (!this._marks.size) return;
     for (const { event } of this.stacks.values()) {
-      for (const block of [event, ...actionsOf(event)]) if (this._marks.has(String(block?.globalid))) add(block, this._marks.get(String(block.globalid)));
+      for (const block of [event, ...actionsOf(event)]) if (block && typeof block === 'object' && this._marks.has(keyOf(block))) add(block, this._marks.get(keyOf(block)));
     }
   }
 
@@ -15172,17 +16417,23 @@ class BlockEditor {
    * CHANGES
    * ============================================================ */
 
-  /** @private */
+  /** @private Every edit of the blocks. False when nothing changed because the game would refuse it. */
   _commit(events, label, options = {}) {
     const { store } = this.studio;
     const script = this.script;
-    if (!script) return;
+    if (!script) return false;
+    const limit = limitOf(eventsOf(script), events);
+    if (limit) {
+      toast(limit, { kind: 'problem' });
+      return false;
+    }
     store.commit(replaceNode(store.doc, store.index, this.key, patched(script, { content: events })), { label, ...options });
+    return true;
   }
 
   /** @private Replaces one event, or takes it out with null. */
   _change(key, next, label, options) {
-    this._commit(eventsOf(this.script).flatMap((event) => (event && typeof event === 'object' && keyOf(event) === key ? (next ? [next] : []) : [event])), label, options);
+    return this._commit(eventsOf(this.script).flatMap((event) => (event && typeof event === 'object' && keyOf(event) === key ? (next ? [next] : []) : [event])), label, options);
   }
 
   /** @private */
@@ -15191,52 +16442,71 @@ class BlockEditor {
   }
 
   /** @private */
-  _changeBlock(hit, block, label, options) {
-    const { event, index } = this.at(hit);
-    this._change(hit.event, index === null ? block : replaceBlock(event, index, block), label, options);
+  _changeBlock({ event, block, index }, next, label, options) {
+    if (next !== block) this._change(keyOf(event), index === null ? next : replaceBlock(event, index, next), label, options);
   }
 
+  /** @param {object} hit - Slot of a block. Behind the last value of a function call, the value is added */
   setSlot(hit, value, options) {
     const place = this.at(hit);
     if (!place) return;
-    let i = -1;
-    const text = place.block.text.map((part) => {
-      if (!part || typeof part !== 'object' || ++i !== hit.slot) return part;
-      if (hit.t === undefined) return { ...part, value };
-      return { ...part, value: part.value.map((entry, t) => (t === hit.t ? { t: 'string', l: 'any', ...(typeof entry === 'object' ? entry : {}), value } : entry)) };
-    });
-    this._changeBlock(hit, patched(place.block, { text }), 'Change a value', options);
+    if (place.index === null && String(place.block.id) === FUNCTION_ID) {
+      this._renameFunction(place.event, value.trim());
+      return;
+    }
+    this._changeBlock(place, mapSlots(place.block, (part, i) => {
+      if (i !== hit.slot) return part;
+      if (hit.t === undefined) return part.value === value ? part : { ...part, value };
+      const values = Array.isArray(part.value) ? [...part.value] : [];
+      const t = Math.min(hit.t, values.length);
+      values[t] = { t: 'string', l: 'any', ...(values[t] && typeof values[t] === 'object' ? values[t] : {}), value };
+      return { ...part, value: values };
+    }), 'Change a value', options);
+  }
+
+  /** @private */
+  _removeArgument(hit) {
+    const place = this.at(hit);
+    if (place) this._changeBlock(place, mapSlots(place.block, (part, i) => (i === hit.slot ? { ...part, value: part.value.filter((_, t) => t !== hit.t) } : part)), 'Remove a value');
+  }
+
+  /** @private The calls of a function follow its name, also in other scripts. */
+  _renameFunction(event, name) {
+    const { store } = this.studio;
+    const { contents, calls, lost } = renameFunction(store.index.scripts, event, name);
+    if (!contents.size) return;
+    const next = new Map([...contents].map(([script, content]) => [keyOf(script), content]));
+    store.commit(editNodes(store.doc, [...next.keys()], (script) => patched(script, { content: next.get(keyOf(script)) })), { label: 'Rename a function' });
+    const count = (n) => `${n} ${n === 1 ? 'call' : 'calls'}`;
+    if (calls) toast(`Changed ${count(calls)} of the function too`);
+    else if (lost) toast(`${count(lost)} of the function still ${lost === 1 ? 'has' : 'have'} the old name`, { kind: 'problem' });
   }
 
   /** Picks the function a block runs. One that doesn't exist yet is made. */
   setFunction(hit, name, params) {
     const place = this.at(hit);
     if (!place) return;
-    let i = -1;
-    const text = place.block.text.map((part) => {
-      if (!part || typeof part !== 'object') return part;
-      i++;
+    const block = mapSlots(place.block, (part, i) => {
       if (i === hit.slot) return { ...part, value: name };
       // A field for every parameter
       if (part.t === 'tuple' && params?.length && !(part.value ?? []).length) return { ...part, value: params.map(() => ({ value: '', t: 'string', l: 'any' })) };
       return part;
     });
-    const block = patched(place.block, { text });
-    const events = eventsOf(this.script).map((event) => (event && typeof event === 'object' && keyOf(event) === hit.event ? (place.index === null ? block : replaceBlock(event, place.index, block)) : event));
-    if (!params && !functionNames(this.studio.store.index.scripts).has(name)) {
-      const stack = this.stacks.get(hit.event);
+    const events = eventsOf(this.script).map((event) => (event === place.event ? replaceBlock(event, place.index, block) : event));
+    const isNew = !params && !functionNames(this.studio.store.index.scripts).has(name);
+    if (isNew) {
+      const stack = this.stacks.get(keyOf(place.event));
       events.push(makeEvent(FUNCTION_ID, newId(this._ids()), [name], { x: stack.x + stack.width + GAP * 2, y: stack.y }));
-      toast(`Made the function ${name}`);
     }
-    this._commit(events, 'Pick a function');
+    if (this._commit(events, 'Pick a function') && isNew) toast(`Made the function ${name}`);
   }
 
-  setParam({ event: key, p }, name) {
-    const event = this.eventOf(key);
-    const names = paramsOf(event);
-    if (name) names[p] = name.replace(/[{}\s]/g, '').replace(/^[lo]!/, '');
-    else names.splice(p, 1);
-    this._change(key, patched(event, { variable_overrides: names.map((value) => ({ value })) }), 'Change the parameters');
+  /** Renames a parameter, or removes it with an empty name. */
+  setParam(hit, text) {
+    const event = this.at(hit)?.event;
+    if (!event) return;
+    const name = bareName(text.replace(/\s/g, '')).replace(/^[lo]!/, '').replace(/[{}]/g, '');
+    this._change(keyOf(event), name ? renameParam(event, hit.p, name) : patched(event, { variable_overrides: event.variable_overrides.filter((_, p) => p !== hit.p) }), name ? 'Rename a parameter' : 'Remove a parameter');
   }
 
   /** @private */
@@ -15245,18 +16515,17 @@ class BlockEditor {
     const names = paramsOf(event);
     let n = names.length + 1;
     while (names.includes(`value${n}`)) n++;
-    this._change(key, patched(event, { variable_overrides: [...names, `value${n}`].map((value) => ({ value })) }), 'Add a parameter');
+    this._change(key, patched(event, { variable_overrides: [...(Array.isArray(event.variable_overrides) ? event.variable_overrides : []), { value: `value${n}` }] }), 'Add a parameter');
     this.slots.open({ event: key, index: null, p: names.length });
   }
 
-  /** @private */
+  /** @private Opens a field for another value. The block only gets it when something is typed. */
   _addArgument(hit) {
     const { block } = this.at(hit);
-    const count = slotsOf(block)[hit.slot]?.value?.length ?? 0;
-    let i = -1;
-    const text = block.text.map((part) => (part && typeof part === 'object' && ++i === hit.slot ? { ...part, value: [...(part.value ?? []), { value: '', t: 'string', l: 'any' }] } : part));
-    this._changeBlock(hit, patched(block, { text }), 'Add a value');
-    this.slots.open({ event: hit.event, index: hit.index, slot: hit.slot, t: count });
+    const t = slotsOf(block)[hit.slot]?.value?.length ?? 0;
+    const added = slotEl(block, { value: '', t: 'string', l: 'any' }, hit.slot, this.context, t);
+    headOf(this.elementOf({ event: hit.event, index: hit.index })).querySelector(`.wr-tuple[data-s="${hit.slot}"] > .wr-slot-add`).before(added);
+    this.slots.open({ event: hit.event, index: hit.index, slot: hit.slot, t }, { added });
   }
 
   /** Goes on to the next or previous slot with the Tab key. */
@@ -15283,60 +16552,61 @@ class BlockEditor {
     if (!this.script) this.studio.newScript();
     const used = this._ids();
     if (isEvent) {
-      const event = makeEvent(id, newId(used), id === FUNCTION_ID ? [this._newFunctionName()] : [], this._freePlace());
-      this._addEvent(event);
+      this._addEvent(this._newEvent(id, used, this._freePlace()));
       return;
     }
     const blocks = makeBlocks(id, used);
-    let key = this.selected?.event ?? [...this.stacks.keys()].at(-1);
-    if (key === undefined) {
-      const event = patched(makeEvent('0', newId(used), [], this._freePlace()), { actions: blocks });
-      this._addEvent(event);
+    const place = this._selectedPlace(used);
+    if (!place) {
+      this._addEvent(patched(makeEvent('0', newId(used), [], this._freePlace()), { actions: blocks }));
       return;
     }
-    const event = this.eventOf(key);
-    const actions = actionsOf(event);
-    let at = actions.length;
-    if (this.selected && this.selected.from !== null) {
-      // A selected If or loop that is still empty gets the block inside
-      const node = findNode(placedTree(actions), this.selected.from);
-      at = node?.body && !node.body.length && node.last === this.selected.to ? node.index + 1 : this.selected.to;
-    }
-    if (id === ELSE_ID && !takesElse(actions, at)) {
-      const holder = this.selected && this.selected.from !== null && findNode(placedTree(actions), this.selected.from);
-      if (!holder?.body || !isCondition(holder.action) || holder.otherwise) {
-        toast('Select an If first. Else belongs inside of it.');
+    const { key, event, from, to } = place;
+    let at = to;
+    if (from !== null) {
+      const node = findNode(placedTree(event.actions), from);
+      const single = node.last === to;
+      if (single && id === ELSE_ID && isCondition(node.action)) {
+        if (node.otherwise) toast('This If has an else already');
+        else this._change(key, toggleElse(event, node.index, used), 'Add else');
         return;
       }
-      at = holder.endIndex ?? holder.last;
+      // A selected If or loop that is still empty gets the block inside
+      if (single && node.body && !node.body.length) at = node.index + 1;
     }
-    if (!this._room(event, blocks.length)) return;
-    this._change(key, insertAt(event, at, blocks, used), 'Add a block');
+    if (id === ELSE_ID && !takesElse(event.actions, at)) {
+      toast('Select an If first. Else belongs inside of it.');
+      return;
+    }
+    if (!this._change(key, insertAt(event, at, blocks, used), 'Add a block')) return;
     this.select({ event: key, from: at });
     const el = this.elementOf({ event: key, index: at });
     if (el) this.show(el);
   }
 
-  /** @private */
-  _addEvent(event) {
-    const events = eventsOf(this.script);
-    if (events.length >= MAX_EVENTS) {
-      toast(`CatWeb allows ${MAX_EVENTS} events in one script. Add another script.`, { kind: 'problem' });
-      return false;
-    }
-    this._moved = keyOf(event);
-    this._commit([...events, event], 'Add an event');
-    this.select({ event: keyOf(event), from: null });
-    const el = this.elementOf({ event: keyOf(event), index: null });
-    if (el) this.show(el);
-    return true;
+  /**
+   * @private The selected event, or the last one, and the selected blocks in it. Without any,
+   * `from` is null and `to` its end. Some old scripts leave an If open until their event ends.
+   * Here it is closed, or it would swallow what is put behind it.
+   */
+  _selectedPlace(used) {
+    const key = this.selected?.event ?? [...this.stacks.keys()].at(-1);
+    const old = key === undefined ? null : this.eventOf(key);
+    if (!old) return null;
+    const event = patched(old, { actions: closed(actionsOf(old), used) });
+    if (!this.selected || this.selected.from === null) return { key, event, from: null, to: event.actions.length };
+    const { from, to } = this.selected;
+    const range = rangeOf(event.actions, from, { single: to === from + 1, to: to - 1 });
+    return { key, event, from: range[0], to: range[1] };
   }
 
   /** @private */
-  _room(event, count) {
-    if (actionsOf(event).length + count <= MAX_ACTIONS) return true;
-    toast(`CatWeb allows ${MAX_ACTIONS} blocks in one event. Move some into a function.`, { kind: 'problem' });
-    return false;
+  _addEvent(event) {
+    this._moved = keyOf(event);
+    if (!this._commit([...eventsOf(this.script), event], 'Add an event')) return;
+    this.select({ event: keyOf(event), from: null });
+    const el = this.elementOf({ event: keyOf(event), index: null });
+    if (el) this.show(el);
   }
 
   /** @private Where a new event fits: next to the others, in the visible part if there is space. */
@@ -15352,12 +16622,9 @@ class BlockEditor {
     return { x: Math.round(box.x + box.width + GAP * 2), y: Math.round(box.y) };
   }
 
-  /** @private */
-  _newFunctionName() {
-    const names = functionNames(this.studio.store.index.scripts);
-    let n = 1;
-    while (names.has(String(n))) n++;
-    return String(n);
+  /** @private A new event; a function gets a name nothing else has. */
+  _newEvent(id, used, place) {
+    return makeEvent(id, newId(used), id === FUNCTION_ID ? [freeNumber(this.studio.store.index.scripts)] : [], place);
   }
 
   remove(selected = this.selected) {
@@ -15374,21 +16641,18 @@ class BlockEditor {
     }
   }
 
-  duplicate(selected = this.selected) {
-    if (!selected) return;
-    const { event: key, from, to } = selected;
-    const event = this.eventOf(key);
+  duplicate() {
+    if (!this.selected) return;
     const used = this._ids();
+    const { key, event, from, to } = this._selectedPlace(used);
     if (from === null) {
       const stack = this.stacks.get(key);
-      const [copy] = copyBlocks([event], used);
+      const [copy] = copyBlocks([this.eventOf(key)], used);
       this._addEvent({ ...copy, x: String(Math.round(stack.x + 32)), y: String(Math.round(stack.y + stack.height + GAP)) });
       return;
     }
-    const blocks = copyBlocks(actionsOf(event).slice(from, to), used);
-    if (!this._room(event, blocks.length)) return;
-    this._change(key, insertAt(event, to, blocks, used), 'Duplicate');
-    this.select({ event: key, from: to, to: to + blocks.length });
+    const blocks = copyBlocks(event.actions.slice(from, to), used);
+    if (this._change(key, insertAt(event, to, blocks, used), 'Duplicate')) this.select({ event: key, from: to, to: to + blocks.length });
   }
 
   copy(selected = this.selected) {
@@ -15411,21 +16675,18 @@ class BlockEditor {
       const copies = copyBlocks(found.events, used).map((event, i) => ({
         ...event, x: String(Math.round(place.x + (Number(found.events[i].x) - Number(first.x) || 0))), y: String(Math.round(place.y + (Number(found.events[i].y) - Number(first.y) || 0)))
       }));
-      this._commit([...events, ...copies], 'Paste');
-      this.select({ event: keyOf(copies[0]), from: null });
+      if (this._commit([...events, ...copies], 'Paste')) this.select({ event: keyOf(copies[0]), from: null });
       return true;
     }
     const blocks = copyBlocks(found.actions, used);
-    const key = this.selected?.event ?? [...this.stacks.keys()].at(-1);
-    if (key === undefined) {
+    const place = this._selectedPlace(used);
+    if (!place) {
       this._addEvent(patched(makeEvent('0', newId(used), [], this._freePlace()), { actions: blocks }));
       return true;
     }
-    const event = this.eventOf(key);
-    const at = this.selected && this.selected.from !== null ? this.selected.to : this.selected ? 0 : actionsOf(event).length;
-    if (!this._room(event, blocks.length)) return true;
-    this._change(key, insertAt(event, at, blocks, used), 'Paste');
-    this.select({ event: key, from: at, to: at + blocks.length });
+    const { key, event, from, to } = place;
+    const at = this.selected && from === null ? 0 : to;
+    if (this._change(key, insertAt(event, at, blocks, used), 'Paste')) this.select({ event: key, from: at, to: at + blocks.length });
     return true;
   }
 
@@ -15457,29 +16718,15 @@ class BlockEditor {
 
   /** @private Moves a block up or down in its list. */
   _shift(direction) {
-    const { event: key, from, to } = this.selected;
-    const event = this.eventOf(key);
-    const actions = actionsOf(event);
-    const tree = placedTree(actions);
-    const before = findNode(tree, from);
-    if (!before) return;
-    const range = rangeOf(actions, from, { single: true });
-    const siblings = [];
-    const collect = (nodes) => {
-      if (nodes.some((node) => node.index === range[0])) siblings.push(...nodes);
-      for (const node of nodes) if (node.body) { collect(node.body); if (node.body2) collect(node.body2); }
-    };
-    collect(tree);
-    const at = siblings.findIndex((node) => node.index === from);
-    const end = siblings.findIndex((node) => node.last === to);
-    const other = direction < 0 ? siblings[at - 1] : siblings[end + 1];
+    const used = this._ids();
+    const { key, event, from, to } = this._selectedPlace(used);
+    const { nodes } = listOf(placedTree(event.actions), from);
+    const other = direction < 0 ? nodes[nodes.findIndex((node) => node.index === from) - 1] : nodes[nodes.findIndex((node) => node.last === to) + 1];
     if (!other) return;
-    const moving = actions.slice(from, to);
-    const rest = [...actions.slice(0, from), ...actions.slice(to)];
-    const place = direction < 0 ? other.index : other.last - (to - from);
-    this._change(key, patched(event, { actions: [...rest.slice(0, place), ...moving, ...rest.slice(place)] }), 'Move blocks');
-    this.select({ event: key, from: place, to: place + moving.length });
-    this.show(this.elementOf({ event: key, index: place }));
+    const at = direction < 0 ? other.index : other.last - (to - from);
+    if (!this._change(key, insertAt(removeRange(event, from, to), at, event.actions.slice(from, to), used), 'Move blocks')) return;
+    this.select({ event: key, from: at, to: at + to - from });
+    this.show(this.elementOf({ event: key, index: at }));
   }
 
   /* ============================================================
@@ -15508,6 +16755,11 @@ class BlockEditor {
     else this._dragBlocks(e, hit);
   }
 
+  /** @private A finger that rested until the menu came. It doesn't press or drag anything any more. */
+  _hasMenu(e) {
+    return this._menuPress === e;
+  }
+
   /** @private A press without moving. */
   _tap(e, hit) {
     if (e.shiftKey && this.selected?.event === hit.event && this.selected.from !== null && hit.index !== null) {
@@ -15532,16 +16784,18 @@ class BlockEditor {
 
   /** @private */
   _turnMenu(hit) {
-    const { block } = this.at(hit);
+    const place = this.at(hit);
+    const { block } = place;
     const table = hit.index === null ? EVENT_BY_ID : ACTION_BY_ID;
     const el = this.elementOf(hit).querySelector('.is-turning');
     openMenu(el ?? this.elementOf(hit), familyOf(block, hit.index === null).map((id) => ({
-      label: labelOf(table.get(id)), checked: String(block.id) === id, action: () => this._changeBlock(hit, turnBlock(block, table.get(id)), 'Change a block')
+      label: labelOf(table.get(id)), checked: String(block.id) === id, action: () => this._changeBlock(place, turnBlock(block, table.get(id)), 'Change a block')
     })), { title: 'Turn into' });
   }
 
   /** @private */
   _widen(e, key) {
+    const { script } = this;
     const stack = this.stacks.get(key);
     const start = Math.max(200, Number(stack.event.width) || WIDTH);
     let width = start;
@@ -15552,7 +16806,7 @@ class BlockEditor {
         stack.el.style.setProperty('--stack', `${width}px`);
       },
       end: (event, moved, cancelled) => {
-        if (moved && !cancelled) {
+        if (moved && !cancelled && this.script === script) {
           this._moved = key;
           this._change(key, patched(stack.event, { width: String(width) }), 'Change the width');
         } else stack.el.style.setProperty('--stack', `${start}px`);
@@ -15562,12 +16816,14 @@ class BlockEditor {
 
   /** @private */
   _dragStack(e, hit) {
+    const { script } = this;
     const stack = this.stacks.get(hit.event);
     const { x, y } = stack;
     let auto = null;
     track(e, {
       threshold: 4,
       start: () => {
+        if (this._hasMenu(e)) return;
         this._carrying = true;
         this.select({ event: hit.event, from: null });
         stack.el.classList.add('is-moving');
@@ -15575,6 +16831,7 @@ class BlockEditor {
         auto = this._autoPan();
       },
       move: (event, dx, dy) => {
+        if (!auto) return;
         auto.point(event);
         const move = () => {
           stack.el.style.left = `${x + (dx - (this.view.x - auto.x)) / this.view.scale}px`;
@@ -15586,6 +16843,7 @@ class BlockEditor {
         stack.el.classList.toggle('is-leaving', this._overBin(event));
       },
       end: (event, moved, cancelled) => {
+        if (this._hasMenu(e)) return;
         this._carrying = false;
         auto?.stop();
         const bin = moved && this._overBin(event);
@@ -15598,7 +16856,7 @@ class BlockEditor {
         const place = { x: String(Math.round(parseFloat(stack.el.style.left))), y: String(Math.round(parseFloat(stack.el.style.top))) };
         stack.el.style.left = `${x}px`;
         stack.el.style.top = `${y}px`;
-        if (cancelled) return;
+        if (cancelled || this.script !== script) return;
         if (bin) {
           this.remove({ event: hit.event, from: null });
           return;
@@ -15612,6 +16870,7 @@ class BlockEditor {
   /** @private */
   _dragBlocks(e, hit) {
     const { event: key } = hit;
+    const { script } = this;
     const stack = this.stacks.get(key);
     const actions = actionsOf(stack.event);
     const own = findNode(placedTree(actions), hit.index);
@@ -15620,17 +16879,20 @@ class BlockEditor {
     track(e, {
       threshold: 4,
       start: (event) => {
-        const range = inside ? [this.selected.from, this.selected.to] : rangeOf(actions, own.index, { single: e.shiftKey || e.altKey });
+        if (this._hasMenu(e)) return;
+        const all = closed(actions, this._ids());
+        const range = inside ? [this.selected.from, this.selected.to] : rangeOf(all, own.index, { single: e.shiftKey || e.altKey });
         const elements = this._elements(stack.el, ...range);
         const rect = elements[0].getBoundingClientRect();
         this.select({ event: key, from: range[0], to: range[1] });
         this._carry(event, {
-          blocks: actions.slice(...range), source: { event: key, from: range[0], to: range[1] }, elements,
+          script, blocks: all.slice(...range), source: { event: key, from: range[0], to: range[1] }, elements,
           copies: elements.map((el) => el.cloneNode(true)), offset: { x: rect.left - e.clientX, y: rect.top - e.clientY }, width: stack.el.offsetWidth, down: e
         });
       },
       move: (event) => this._carryMove(event),
       end: (event, moved, cancelled) => {
+        if (this._hasMenu(e)) return;
         if (moved) this._carryEnd(event, cancelled);
         else if (!cancelled) this._tap(e, hit);
       }
@@ -15650,9 +16912,9 @@ class BlockEditor {
         }
         const used = this._ids();
         const blocks = isEvent ? null : makeBlocks(id, used);
-        const fresh = isEvent ? makeEvent(id, newId(used), id === FUNCTION_ID ? [this._newFunctionName()] : [], {}) : null;
+        const fresh = isEvent ? this._newEvent(id, used, {}) : null;
         const copies = fresh ? [eventEl(fresh, this.context)] : placedTree(blocks).map((node) => nodeEl(node, this.context));
-        this._carry(event, { blocks, fresh, source: null, elements: [], copies, offset: { x: Math.max(-90, rect.left - e.clientX), y: rect.top - e.clientY }, width: WIDTH, down: e });
+        this._carry(event, { script: this.script, blocks, fresh, source: null, elements: [], copies, offset: { x: Math.max(-90, rect.left - e.clientX), y: rect.top - e.clientY }, width: WIDTH, down: e });
       },
       move: (event) => (variable === undefined ? this._carryMove(event) : this._variableMove(event)),
       end: (event, moved, cancelled) => {
@@ -15690,22 +16952,32 @@ class BlockEditor {
     const base = this.space.getBoundingClientRect();
     const { scale } = this.view;
     for (const [key, { el, event }] of this.stacks) {
-      if (this.folded.has(key)) continue;
+      // Counted with all ends, as insertAt() does
+      const actions = closed(actionsOf(event), new Set());
+      const tree = placedTree(actions);
+      const add = (index, x, y) => {
+        if (isElse && !takesElse(actions, index)) return;
+        targets.push({ event: key, index, x: (x - base.left) / scale, y: (y - base.top) / scale });
+      };
+      if (this.folded.has(key)) {
+        const hat = el.querySelector('.wr-hat').getBoundingClientRect();
+        add(actions.length, hat.left, hat.bottom);
+        continue;
+      }
       for (const list of el.querySelectorAll('.wr-stack-list, .wr-block-body')) {
         if (list.closest('.is-lifted')) continue;
-        const add = (index, x, y) => {
-          if (isElse && !takesElse(actionsOf(event), index)) return;
-          targets.push({ event: key, index, x: (x - base.left) / scale, y: (y - base.top) / scale });
-        };
         const children = [...list.children].filter((child) => child.dataset.last !== undefined && !child.classList.contains('is-lifted'));
-        const box = list.getBoundingClientRect();
         for (const child of children) {
           const rect = child.getBoundingClientRect();
           add(Number(child.dataset.i), rect.left, rect.top);
         }
-        const last = children.at(-1);
-        if (last) add(Number(last.dataset.last), last.getBoundingClientRect().left, last.getBoundingClientRect().bottom);
-        else add(Number(list.dataset.from), box.left, box.top);
+        const from = Number(list.dataset.from);
+        const holder = from && findNode(tree, from - 1);
+        const end = !holder ? actions.length : from - 1 === holder.index ? holder.elseIndex ?? holder.endIndex : holder.endIndex;
+        const last = children.at(-1)?.getBoundingClientRect();
+        const box = list.getBoundingClientRect();
+        if (last) add(end, last.left, last.bottom);
+        else add(end, box.left, box.top);
       }
     }
     return targets;
@@ -15769,11 +17041,18 @@ class BlockEditor {
     this.marker.remove();
     this._bin(false);
     for (const el of load.elements) el.classList.remove('is-lifted');
-    if (cancelled) return;
-    const { source, target, blocks, fresh } = load;
+    if (cancelled || this.script !== load.script) return;
+    const { source, target } = load;
+    let { blocks, fresh } = load;
     const { x, y, scale } = this.view;
     const frame = this.viewport.getBoundingClientRect();
     const place = { x: Math.round((load.point.x + load.offset.x - frame.left - x) / scale), y: Math.round((load.point.y + load.offset.y - frame.top - y) / scale) };
+    if (load.inside && !this.script) {
+      this.studio.newScript();
+      // It didn't know the IDs of what is dropped, so it can have one of them
+      if (fresh) [fresh] = copyBlocks([fresh], this._ids());
+      else blocks = copyBlocks(blocks, this._ids());
+    }
     if (fresh) {
       if (load.inside) this._addEvent(patched(fresh, { x: String(place.x), y: String(place.y) }));
       return;
@@ -15790,34 +17069,32 @@ class BlockEditor {
     if (blocks.length === 1 && String(blocks[0].id) === ELSE_ID) return;
     // Blocks can't be on their own. New ones start with the page, old ones wait in a function
     const used = this._ids();
-    const event = patched(makeEvent(source ? FUNCTION_ID : '0', newId(used), source ? [this._newFunctionName()] : [], { x: place.x, y: place.y - 40 }), { actions: blocks });
-    if (eventsOf(this.script).length >= MAX_EVENTS) {
-      this._addEvent(event);
-      return;
-    }
+    const event = patched(this._newEvent(source ? FUNCTION_ID : '0', used, { x: place.x, y: place.y - 40 }), { actions: closed(blocks, used) });
     this._moved = keyOf(event);
-    const events = eventsOf(this.script).map((old) => (source && keyOf(old) === source.event ? removeRange(old, source.from, source.to) : old));
-    this._commit([...events, event], source ? 'Move blocks out' : 'Add a block');
-    this.select({ event: keyOf(event), from: 0, to: blocks.length });
+    const own = source && this.eventOf(source.event);
+    const events = eventsOf(this.script).map((old) => (old === own ? removeRange(old, source.from, source.to) : old));
+    if (this._commit([...events, event], source ? 'Move blocks out' : 'Add a block')) this.select({ event: keyOf(event), from: 0, to: event.actions.length });
   }
 
   /** @private */
-  _dropInto(source, target, blocks) {
+  _dropInto(source, target, moving) {
     const used = this._ids();
+    const blocks = closed(moving, used);
     const event = this.eventOf(target.event);
-    if (!source || source.event !== target.event) {
-      if (!this._room(event, blocks.length)) return;
-      const events = eventsOf(this.script).map((old) => {
-        if (keyOf(old) === target.event) return insertAt(old, target.index, blocks, used);
-        return source && keyOf(old) === source.event ? removeRange(old, source.from, source.to) : old;
-      });
-      this._commit(events, source ? 'Move blocks' : 'Add a block');
-      this.select({ event: target.event, from: target.index, to: target.index + blocks.length });
-      return;
+    let at = target.index;
+    let done;
+    if (source?.event === target.event) {
+      if (at >= source.to) at -= moving.length;
+      done = at === source.from || this._change(target.event, insertAt(removeRange(event, source.from, source.to), at, blocks, used), 'Move blocks');
+    } else {
+      const own = source && this.eventOf(source.event);
+      done = this._commit(eventsOf(this.script).map((old) => {
+        if (old === event) return insertAt(old, at, blocks, used);
+        return old === own ? removeRange(old, source.from, source.to) : old;
+      }), source ? 'Move blocks' : 'Add a block');
     }
-    const at = target.index >= source.to ? target.index - blocks.length : target.index;
-    if (at !== source.from) this._change(target.event, insertAt(removeRange(event, source.from, source.to), at, blocks, used), 'Move blocks');
-    this.select({ event: target.event, from: at, to: at + blocks.length });
+    // A folded event only shows that it has more blocks now
+    if (done) this.select(this.folded.has(target.event) ? { event: target.event, from: null } : { event: target.event, from: at, to: at + blocks.length });
   }
 
   /** @private The sidebar takes blocks to delete them, on phones the bar at the bottom. */
@@ -15888,8 +17165,8 @@ class BlockEditor {
     ghost.remove();
     this.viewport.classList.remove('takes-variable');
     slot?.classList.remove('is-target');
-    if (cancelled || !slot) return;
-    const hit = this._hit(slot);
+    const hit = !cancelled && slot && this._hit(slot);
+    if (!hit) return;
     this.setSlot(hit, ['variable', 'table'].includes(slot.dataset.kind) ? name : `{${name}}`);
     this.select({ event: hit.event, from: hit.index });
   }
@@ -15900,6 +17177,8 @@ class BlockEditor {
 
   /** @private */
   _menu(e) {
+    if (this._carrying) return null;
+    this._menuPress = e;
     this.slots.close();
     const hit = this._hit(e.target);
     if (!hit) {
@@ -15915,7 +17194,8 @@ class BlockEditor {
     }
     const inside = this.selected?.event === hit.event && (hit.index === null ? this.selected.from === null : this.selected.from !== null && hit.index >= this.selected.from && hit.index < this.selected.to);
     if (!inside) this.select({ event: hit.event, from: hit.index });
-    const { event, block } = this.at(hit);
+    const place = this.at(hit);
+    const { event, block } = place;
     const { studio } = this;
     const used = () => this._ids();
     const edit = [
@@ -15927,7 +17207,7 @@ class BlockEditor {
     const family = familyOf(block, hit.index === null);
     const turn = family.length > 1 && { label: 'Turn into', icon: 'convert', items: () => family.filter((id) => id !== String(block.id)).map((id) => {
       const spec = (hit.index === null ? EVENT_BY_ID : ACTION_BY_ID).get(id);
-      return { label: labelOf(spec), swatch: spec.category, action: () => this._changeBlock(hit, turnBlock(block, spec), 'Change a block') };
+      return { label: labelOf(spec), swatch: spec.category, action: () => this._changeBlock(place, turnBlock(block, spec), 'Change a block') };
     }) };
     const code = { label: 'Show as code', icon: 'code', action: () => { studio.setMode('code'); studio.editors.code.reveal(block); } };
     if (hit.index === null) {
@@ -15943,13 +17223,18 @@ class BlockEditor {
     const single = to - from === node.last - node.index;
     return [
       ...edit, 'line',
+      hit.t !== undefined && { label: 'Remove this value', icon: 'minus', action: () => this._removeArgument(hit) },
       single && turn,
       { label: 'Put into', icon: 'blocks', items: () => [['18', 'If'], ['18+else', 'If with else'], ['22', 'Repeat'], ['23', 'Repeat forever']].map(([id, label]) => ({
-        label, swatch: ACTION_BY_ID.get(id.split('+')[0]).category, action: () => { this._change(hit.event, wrapRange(event, from, to, id, used()), 'Put into a block'); this.select({ event: hit.event, from }); }
+        label, swatch: ACTION_BY_ID.get(id.split('+')[0]).category, action: () => { if (this._change(hit.event, wrapRange(event, from, to, id, used()), 'Put into a block')) this.select({ event: hit.event, from }); }
       })) },
       single && node.body && { label: 'Take out what is inside', icon: 'fit', action: () => this._change(hit.event, unwrapBlock(event, node.index), 'Take out of a block') },
       single && isCondition(node.action) && { label: node.otherwise ? 'Remove else' : 'Add else', icon: node.otherwise ? 'minus' : 'plus', action: () => this._change(hit.event, toggleElse(event, node.index, used()), node.otherwise ? 'Remove else' : 'Add else') },
-      { label: 'Add a comment above', icon: 'comment', action: () => { this._change(hit.event, insertAt(event, from, [makeAction('124', newId(used()))], used()), 'Add a comment'); this.select({ event: hit.event, from }); this.slots.open({ event: hit.event, index: from, slot: 0 }); } },
+      { label: 'Add a comment above', icon: 'comment', action: () => {
+        if (!this._change(hit.event, insertAt(event, from, [makeAction('124', newId(used()))], used()), 'Add a comment')) return;
+        this.select({ event: hit.event, from });
+        this.slots.open({ event: hit.event, index: from, slot: 0 });
+      } },
       code, 'line',
       { label: 'Delete', icon: 'trash', keys: 'Delete', danger: true, action: () => this.remove() }
     ];
@@ -15992,8 +17277,7 @@ class BlockEditor {
     else if (key === 'ArrowLeft' || key === 'ArrowRight') this._sideways(key === 'ArrowLeft' ? -1 : 1);
     else if (key === 'Enter' || key === 'F2') {
       const place = { event: this.selected.event, index: this.selected.from };
-      const el = this.elementOf(place);
-      const slot = (el?.classList.contains('is-c') ? el.firstElementChild : el)?.querySelector('.wr-slot');
+      const slot = headOf(this.elementOf(place))?.querySelector('.wr-slot');
       if (slot) this.slots.open(this._hit(slot));
     } else return false;
     return true;
@@ -16009,7 +17293,7 @@ class BlockEditor {
     if (next === null || next >= actions.length) return;
     this.select({ event, from: next < 0 ? null : next });
     const el = this.elementOf({ event, index: next < 0 ? null : next });
-    if (el) this.show(el.classList.contains('is-c') ? el.firstElementChild : el);
+    if (el) this.show(headOf(el));
   }
 
   /** @private Left and right go from stack to stack. */
@@ -16171,12 +17455,13 @@ class BlockPalette {
   _filter() {
     const words = this.search.value.toLowerCase().split(/\s+/).filter(Boolean);
     let any = false;
-    for (const { el, text } of this.entries) {
+    const variables = [...this.variables.children].map((el) => ({ el, text: el.textContent.toLowerCase() }));
+    for (const { el, text } of [...this.entries, ...variables]) {
       el.hidden = !words.every((word) => text.includes(word));
       any ||= !el.hidden;
     }
-    for (const section of this.sections.values()) section.hidden = !section.querySelector('.wr-palette-item:not([hidden])');
-    this.variables.hidden = words.length > 0 || !this.variables.children.length;
+    for (const section of this.sections.values()) section.hidden = !section.querySelector('button:not([hidden])');
+    this.variables.hidden = variables.every(({ el }) => el.hidden);
     this.none.hidden = any;
     this.body.scrollTop = 0;
     this._mark();
@@ -16192,12 +17477,13 @@ class BlockPalette {
     const own = index.node(this._key);
     const names = new Map([...variablesOf(index.scripts.filter((script) => script !== own))].filter(([name]) => !/^[lo]!/.test(name)));
     for (const [name, info] of variablesOf(own ? [own] : [])) names.set(name, info);
-    this.variables.replaceChildren(...[...names.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, 80).map((name) => {
+    this.variables.replaceChildren(...[...names.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((name) => {
       const el = h('button.wr-palette-var', { 'data-tip': 'Drag it into a block', 'data-tip-side': 'right' }, name);
       this._takes(el, { variable: name });
       return el;
     }));
-    this.variables.hidden = !this.variables.children.length || Boolean(this.search.value.trim());
+    if (this.search.value.trim()) this._filter();
+    else this.variables.hidden = !this.variables.children.length;
     this._mark();
     return undefined;
   }
@@ -16214,7 +17500,7 @@ exports.BlockPalette = BlockPalette;
  * that can be picked.
  */
 
-const { isModifier, isScript, nameOf, newId } = require('./model/document.js');
+const { isModifier, isScript, keyOf, nameOf, newId } = require('./model/document.js');
 const { classOf } = require('./model/element_schema.js');
 const { baseClass, propertyNames } = require('./properties.js');
 const {
@@ -16222,7 +17508,7 @@ const {
 } = require('./scripting/blocks.js');
 const { functionTable } = require('./scripting/code_sync.js');
 const { paramsOf } = require('./scripting/code_printer.js');
-const { variablesOf } = require('./scripting/variables.js');
+const { bareName, freeNumber, variablesOf } = require('./scripting/variables.js');
 const { openColorPicker } = require('./ui/color_picker.js');
 const { h, icon } = require('./ui/dom.js');
 const { openPicker } = require('./ui/menu.js');
@@ -16250,18 +17536,27 @@ class SlotEditor {
     this.studio = studio;
     this.editor = editor;
     this.input = null;
+    /** The color picker, while it changes a slot */
+    this.colors = null;
   }
 
   get isOpen() {
     return this.input !== null;
   }
 
-  /** @param {object} hit - { event, index, slot, t, p }: which slot of which block */
-  open(hit, { color = false } = {}) {
+  /**
+   * @param {object} hit - { event, index, slot, t, p }: which slot of which block
+   * @param {object} [options]
+   * @param {boolean} [options.color] - Its color was pressed, not the slot
+   * @param {HTMLElement} [options.added] - The slot of a value that the block only gets when something is typed
+   */
+  open(hit, { color = false, added = null } = {}) {
     this.close();
     const place = this.editor.at(hit);
-    const el = this.editor.elementOf(hit);
+    const el = added ?? this.editor.elementOf(hit);
     if (!place || !el) return;
+    // Until something is picked, other edits can move the block
+    hit = { ...hit, key: keyOf(place.block) };
     if (hit.p !== undefined) {
       this._write(el, hit, 'param', paramsOf(place.block)[hit.p] ?? '');
       return;
@@ -16274,10 +17569,12 @@ class SlotEditor {
 
     if (color || (kind === 'color' && (value === '' || colorOf(value)))) {
       const mark = value.startsWith('#') || (value === '' && String(part.l) !== 'hex') ? '#' : '';
-      openColorPicker(el, {
+      this.colors = openColorPicker(el, {
         color: colorOf(value) ?? '#ffffff', swatches: this.studio.properties.swatches(),
-        oncolor: (next) => this.editor.setSlot(hit, mark + next.replace('#', ''), { merge: `slot-color-${hit.event}-${hit.index}-${hit.slot}` }),
-        ondone: () => this.studio.store.endMerge()
+        oncolor: (next) => this.editor.setSlot(hit, mark + next.replace('#', ''), { merge: `slot-color-${hit.key}-${hit.slot}` }),
+        ondone: () => this.studio.store.endMerge(),
+        onclose: () => { this.colors = null; },
+        other: { label: 'Use a variable', icon: 'variable', starts: '{', run: (text) => this._writeVariable(hit, text) }
       });
       return;
     }
@@ -16286,7 +17583,7 @@ class SlotEditor {
       return;
     }
     if (kind === 'variable' || kind === 'table') {
-      this._pickVariable(el, value, kind, isOptional(part), hit, set);
+      this._pickVariable(el, value, kind, part, hit, set);
       return;
     }
     if (kind === 'function') {
@@ -16302,10 +17599,29 @@ class SlotEditor {
       return;
     }
     if (LISTS[kind]) {
-      openPicker(el, { value, items: LISTS[kind], custom: (text) => [{ value: text, label: `Use “${text}”`, icon: 'edit' }], onpick: set, placeholder: kind === 'key' ? 'Search or type a key' : 'Search' });
+      openPicker(el, { value, items: LISTS[kind], top: this._nothing(part, value, set), custom: (text) => [{ value: text, label: `Use “${text}”`, icon: 'edit' }], onpick: set, placeholder: kind === 'key' ? 'Search or type a key' : 'Search' });
       return;
     }
-    this._write(el, hit, kind, value);
+    this._write(el, hit, kind, value, Boolean(added));
+  }
+
+  /** @private A variable instead of a color: from the list, or typed. */
+  _writeVariable(hit, text) {
+    const place = this.editor.at(hit);
+    const el = place && this.editor.elementOf(hit);
+    if (!el) return;
+    this._write(el, hit, 'text', String(this._part(place.block, hit).value ?? ''));
+    if (!text) {
+      this._insertVariable(this._open.box.querySelector('.wr-slot-var'), hit);
+      return;
+    }
+    this.input.value = text;
+    this.input.dispatchEvent(new Event('input'));
+  }
+
+  /** @private For slots that may stay empty. */
+  _nothing(part, value, set) {
+    return isOptional(part) && value ? [{ value: '', label: 'Nothing', icon: 'x', run: () => set('') }] : [];
   }
 
   /** @private */
@@ -16362,19 +17678,19 @@ class SlotEditor {
   }
 
   /** @private */
-  _pickVariable(el, value, kind, optional, hit, set) {
+  _pickVariable(el, value, kind, part, hit, set) {
     const names = this.names(hit);
     const table = kind === 'table';
-    const free = nextNumber(names);
+    const free = freeNumber(this.studio.store.index.scripts);
     openPicker(el, {
       value, placeholder: table ? 'Find or name a table' : 'Find or name a variable',
       items: [...names].sort((a, b) => Number(table && b.table) - Number(table && a.table)).map(({ name, group }) => ({ value: name, icon: 'variable', group })),
       top: [
         { value: free, label: `New ${table ? 'table' : 'variable'} ${free}`, icon: 'plus', run: () => set(free) },
-        ...(optional && value ? [{ value: '', label: 'Nothing', icon: 'x', run: () => set('') }] : [])
+        ...this._nothing(part, value, set)
       ],
       custom: (text) => {
-        const [, scope = '', name = ''] = /^([lo]!)?(.*)$/s.exec(text.replace(/[{}\s]+/g, ''));
+        const [, scope = '', name = ''] = /^([lo]!)?(.*)$/s.exec(bareName(text.replace(/\s+/g, '')));
         if (!name) return [];
         const make = (prefix, hint) => ({ value: prefix + name, label: `New “${prefix}${name}”`, hint, icon: 'plus' });
         const all = [make('', 'For all scripts of the page'), make('o!', 'Only in this script'), make('l!', 'Only while this event runs')];
@@ -16426,13 +17742,13 @@ class SlotEditor {
   /* ---------------- text ---------------- */
 
   /** @private Turns the slot into a field. */
-  _write(el, hit, kind, value) {
+  _write(el, hit, kind, value, added = false) {
     const input = h('textarea.wr-slot-input', { rows: 1, spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', value, 'aria-label': 'Value', inputmode: kind === 'image' || kind === 'audio' ? 'numeric' : null });
     const named = kind === 'param' || kind === 'function';
     const box = h('span.wr-slot.is-editing', { class: `is-${kind}`, data: { text: value } }, input,
       !named && h('button.wr-slot-var', { tabindex: '-1', 'data-tip': 'Insert a variable', 'aria-label': 'Insert a variable', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); this._insertVariable(e.currentTarget, hit); } }, icon('variable', 14)));
     this.input = input;
-    this._open = { hit, kind, value, box, el };
+    this._open = { hit, kind, value, box, el, added };
     el.replaceWith(box);
     const fit = () => { box.dataset.text = `${input.value} `; };
     fit();
@@ -16485,12 +17801,13 @@ class SlotEditor {
   /** Keeps what was typed and shows the slot again. */
   close() {
     if (!this.input) return;
-    const { hit, value, box, el } = this._open;
+    const { hit, value, box, el, added } = this._open;
     const next = this.input.value;
     this._closeList();
     this.input = null;
     this._open = null;
-    box.replaceWith(el);
+    if (added && next === '') box.remove();
+    else box.replaceWith(el);
     if (next === value) return;
     if (hit.p !== undefined) this.editor.setParam(hit, next.trim());
     else this.editor.setSlot(hit, next);
@@ -16504,7 +17821,7 @@ class SlotEditor {
     openPicker(button, {
       items: this.names(hit).map(({ name, group }) => ({ value: name, icon: 'variable', group })), placeholder: 'Find a variable', empty: 'No variables yet', custom: true,
       onpick: (name) => {
-        const text = `{${name.replace(/[{}]/g, '')}}`;
+        const text = `{${bareName(name)}}`;
         if (at === null) input.value = text;
         else input.setRangeText(text, at, input.selectionEnd, 'end');
         input.dispatchEvent(new Event('input'));
@@ -16582,13 +17899,6 @@ class SlotEditor {
     this._list?.remove();
     this._list = null;
   }
-}
-
-function nextNumber(names) {
-  const used = new Set(names.map(({ name }) => name));
-  let n = 1;
-  while (used.has(String(n))) n++;
-  return String(n);
 }
 
 /* Module Exports */
@@ -16772,28 +18082,38 @@ exports.colorOf = colorOf;
  * when the blocks do.
  */
 
-const { eventsOf, replaceNode } = require('./model/document.js');
+const { eventsOf, keyOf, replaceNode } = require('./model/document.js');
 const { propertyNames } = require('./properties.js');
 const { complete } = require('./scripting/code_complete.js');
 const { highlight } = require('./scripting/code_highlight.js');
-const { codeToScript, functionNames, functionTable, scriptToCode } = require('./scripting/code_sync.js');
+const { followNames, movedNames, namesIn } = require('./scripting/code_source.js');
+const { codeToScript, functionNames, functionTable, scriptToCode, updateCode } = require('./scripting/code_sync.js');
 const { debounce, h, icon } = require('./ui/dom.js');
 const { TextEditor } = require('./ui/text_editor.js');
+const { TextHistory } = require('./ui/text_history.js');
 
 const DELAY = 300;
 
+/**
+ * The text and the blocks change independently of each other: the text runs ahead while it has
+ * mistakes, and the blocks change on the other pages of the editor, or with "Undo". So every
+ * step of the text remembers the `base`, which is what both had in common, and the events that
+ * are `conflicts`. A step that has changed the document also has the documents `before` and `after`.
+ */
 class CodeEditor {
   constructor(studio) {
     this.studio = studio;
-    this.key = null;
     this.places = new Map();
-    this._script = null;
-    this._broken = false;
+    /** The script that is shown, as it was when text and blocks were compared the last time */
+    this._open = null;
+    /** Scripts that were open before, so that they come back with their text and its steps */
+    this._closed = new Map();
     this.editor = new TextEditor({
-      label: 'Code', comment: '#', opens: (line) => /:\s*(#.*)?$/.test(line),
+      label: 'Code', comment: '#', opens: opensBlock,
       highlight: (text) => this._colours(text),
-      complete: (text, pos) => complete(text, pos, this._context()),
-      onchange: () => { this._status('', 'busy'); this._apply(); },
+      complete: (text, pos, asked) => complete(text, pos, { ...this._context(), asked }),
+      onchange: () => this._typed(),
+      onundo: (direction) => this._undo(direction),
       placeholder: 'when loaded:\n    log("Hello")'
     });
     this.status = h('span.wr-editor-status', { role: 'status' });
@@ -16803,6 +18123,24 @@ class CodeEditor {
     this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), this.status), this.editor.el, this.empty);
     this._apply = debounce(() => this.apply(), DELAY);
     this._flashes = new Set();
+    /** During an undo in the text: 'both' when the document goes along with it, otherwise 'text' */
+    this._walking = null;
+    studio.store.subscribe((change) => {
+      if (change.type !== 'load') return;
+      this._apply.cancel();
+      this._open = null;
+      this._closed.clear();
+    });
+  }
+
+  /** The first script with text that can't be applied, and how many problems it has. Null when all is well. */
+  get unfinished() {
+    const { sources, store: { index } } = this.studio;
+    for (const script of index.scripts) {
+      const count = sources.draft(script, index)?.count;
+      if (count) return { key: keyOf(script), count };
+    }
+    return null;
   }
 
   /** @private The whole text once; the lines on screen ask for a part of it with every scroll. */
@@ -16815,7 +18153,7 @@ class CodeEditor {
   _context() {
     const { index } = this.studio.store;
     const functions = functionTable(index.scripts);
-    return { index, functions, variables: this.studio.variableNames(this.key), propertiesOf: propertyNames };
+    return { index, functions, variables: this.studio.variableNames(this._open?.key), propertiesOf: propertyNames };
   }
 
   /** @private */
@@ -16824,31 +18162,120 @@ class CodeEditor {
     return { index, functions: functionNames(index.scripts), cache: this.studio.sources, used: new Set(index.ids) };
   }
 
-  /** Shows the open script. Text with mistakes stays until it is repaired or another script is opened. */
+  /** @private The step of the text that is shown. */
+  get _step() {
+    return this.editor.history.step;
+  }
+
+  /* ---------------- blocks -> text ---------------- */
+
+  /** Shows the open script. What was typed stays, no matter if it could be applied. */
   refresh() {
-    const key = this.studio.scriptKey;
-    const script = key === null ? null : this.studio.store.index.node(key);
+    const { store, scriptKey: key } = this.studio;
+    const script = key === null ? null : store.index.node(key);
     this.editor.el.hidden = !script;
     this.empty.hidden = Boolean(script);
+    if (this._open && this._open.key !== key) this._close();
     if (!script) {
-      this.key = null;
-      this._script = null;
       this._status('');
       return;
     }
-    if (key === this.key && script === this._script) return;
-    if (key === this.key && (this._broken || this._apply.pending())) return;
-    if (key !== this.key) {
-      this.flush();
-      this._broken = false;
+    if (this._open && !this._sync()) return;
+    if (!this._open) this._show(key, script);
+    const result = this._check();
+    // The mistake may have been on the other side
+    if (result.script && result.script !== this._open.script) this._apply();
+  }
+
+  /** @private */
+  _close() {
+    this.flush();
+    this._closed.set(this._open.key, { open: this._open, view: this.editor.view });
+    this._open = null;
+  }
+
+  /** @private */
+  _show(key, script) {
+    const { doc, index } = this.studio.store;
+    const closed = this._closed.get(key);
+    if (closed) {
+      this._open = closed.open;
+      this.editor.view = closed.view;
+      this._sync();
+      return;
     }
-    this.key = key;
-    this._script = script;
-    const { text, places } = scriptToCode(script, this._options());
-    this.places = places;
-    this.editor.setText(text);
-    this.editor.setMarks([]);
-    this._status('');
+    this._open = { key, script, doc, index };
+    const draft = this.studio.sources.draft(script, index);
+    const { text, base } = draft ?? scriptToCode(script, this._options());
+    const history = new TextHistory(text);
+    history.step.base = base;
+    this.editor.view = { history, caret: 0, top: 0, left: 0 };
+    if (!draft) return;
+    this._rename(draft.names);
+    this._merge();
+  }
+
+  /** @private Brings the text up to date with the document. False when nothing has changed. */
+  _sync() {
+    const { doc, index } = this.studio.store;
+    const open = this._open;
+    const script = index.node(open.key);
+    if (!script || doc === open.doc) return false;
+    const names = movedNames(open.index, index);
+    if (names.length) this._rename(names);
+    const changed = script !== open.script;
+    if (changed) {
+      // "Undo" of the document goes along the steps of the text where it can
+      const { history } = this.editor;
+      const next = history.steps[history.at + 1];
+      open.script = script;
+      if (history.at && this._step.after === open.doc && this._step.before === doc) this.editor.go(-1);
+      else if (next?.before === open.doc && next.after === doc) this.editor.go(1);
+      this._merge();
+    }
+    open.doc = doc;
+    open.index = index;
+    return changed || names.length > 0;
+  }
+
+  /** @private Writes the new names of elements everywhere. */
+  _rename(names) {
+    const { index } = this.studio.store;
+    const follow = (text) => followNames(text, names, index);
+    this.editor.rewrite(follow);
+    for (const step of this.editor.history.steps) step.base = step.base.map((entry) => ({ ...entry, text: follow(entry.text), plain: undefined }));
+  }
+
+  /** @private Takes over what has changed in the blocks. `prefer` is the answer when both have changed. */
+  _merge(prefer) {
+    const { doc } = this.studio.store;
+    const open = this._open;
+    const before = this._step;
+    const { text, base, conflicts } = updateCode(this.editor.text, before.base, open.script, { ...this._options(), prefer });
+    if (this._walking === 'text' && text !== this.editor.text) {
+      // A step of its own would be in the way of the next "Undo"
+      before.text = text;
+      this.editor.view = { ...this.editor.view };
+    }
+    this.editor.setText(text, { step: true });
+    if (this._step !== before && !this._step.base && doc !== open.doc) Object.assign(this._step, { before: open.doc, after: doc });
+    Object.assign(this._step, { base, conflicts });
+  }
+
+  /** @private */
+  _decide(prefer) {
+    this._merge(prefer);
+    this.apply();
+  }
+
+  /* ---------------- text -> blocks ---------------- */
+
+  /** @private */
+  _typed() {
+    const { steps, at } = this.editor.history;
+    if (!this._step.base) Object.assign(this._step, { base: steps[at - 1].base, conflicts: steps[at - 1].conflicts });
+    if (!this._step.conflicts?.length) this._status('');
+    this._apply();
   }
 
   /** Applies what was typed before something else happens. */
@@ -16858,33 +18285,96 @@ class CodeEditor {
 
   apply() {
     this._apply.cancel();
-    const { store } = this.studio;
-    const script = this.key === null ? null : store.index.node(this.key);
-    if (!script) return false;
-    const result = codeToScript(this.editor.text, script, this._options());
-    const mark = (kind) => ({ from, to, message }) => ({ from, to, message, kind });
-    this.editor.setMarks([...result.errors.map(mark('error')), ...result.warnings.map(mark('warning'))]);
-    this._broken = !result.script;
-    if (!result.script) {
-      const [first] = result.errors;
-      this._status(result.errors.length > 1 ? `Fix ${result.errors.length} problems to update the script` : 'Fix 1 problem to update the script', 'problem', () => this.editor.select(first.from, first.to));
-      return false;
-    }
-    this.places = result.places;
-    this._script = result.script;
-    this._status(result.warnings.length ? `${result.warnings.length} ${result.warnings.length > 1 ? 'hints' : 'hint'}` : '', result.warnings.length ? 'problem' : '', () => this.editor.select(result.warnings[0].from, result.warnings[0].to));
-    if (result.script !== script) {
-      store.commit(replaceNode(store.doc, store.index, this.key, result.script), { label: 'Change the code', merge: `code:${this.key}`, origin: 'code' });
-    }
-    return true;
+    const { store, sources } = this.studio;
+    const open = this._open;
+    if (!open || !store.index.has(open.key)) return false;
+    if (!this._sync() && this._step.conflicts?.length) this._merge();
+    const step = this._step;
+    const conflicts = step.conflicts?.length ?? 0;
+    const result = this._check(conflicts ? null : sources);
+    const done = Boolean(result.script) && !conflicts;
+    if (done && result.script !== open.script) this._commit(result.script);
+    if (done) step.base = result.base;
+    const { text } = this.editor;
+    const isLeft = !done || (!result.base.length && text.trim());
+    sources.keepDraft(open.script, store.index, isLeft ? {
+      text, base: step.base, count: result.errors.length + conflicts,
+      names: [text, ...step.base.map((entry) => entry.text)].flatMap((part) => namesIn(part, store.index))
+    } : null);
+    sources.save();
+    // The next visit has to find the same site again
+    if (isLeft) this.studio.documents.changed();
+    return done;
   }
 
-  /** @private */
-  _status(text, kind = '', action) {
-    this.status.textContent = '';
-    this.status.className = `wr-editor-status ${kind === 'problem' ? 'is-problem' : ''}`;
-    if (!text) return;
-    this.status.append(kind === 'problem' ? h('button', { onclick: action }, icon('problems', 16), text) : text);
+  /** @private One step of the text is one step of the document. */
+  _commit(script) {
+    const { store } = this.studio;
+    const open = this._open;
+    const step = this._step;
+    const goesOn = step.after === store.doc;
+    if (!goesOn) store.endMerge();
+    if (!goesOn && !this._walking) step.before = store.doc;
+    store.commit(replaceNode(store.doc, store.index, open.key, script), { label: 'Change the code', merge: `code:${open.key}`, gesture: true, origin: 'code' });
+    if (this._walking) this._walked = store.doc;
+    else step.after = store.doc;
+    Object.assign(open, { script, doc: store.doc, index: store.index });
+  }
+
+  /** @private Undo (-1) and redo (1) with the keyboard, for the text and the blocks together. */
+  _undo(direction) {
+    this.flush();
+    const { store } = this.studio;
+    const { history } = this.editor;
+    const command = direction < 0 ? 'undo' : 'redo';
+    const step = history.steps[direction < 0 ? history.at : history.at + 1];
+    if (direction < 0 ? !history.at : !step) {
+      const { doc } = store;
+      const open = this._open;
+      // The last thing done to the document was this undo: another one would bring the text back
+      if (direction < 0 && doc === this._walked) return;
+      // Nothing left in the text, so it goes on with what was done before
+      this.studio[command]();
+      if (direction < 0 && store.doc !== doc && this._open === open) this.editor.history.restart();
+      return;
+    }
+    const isLast = direction < 0 ? store.canUndo && step.after === store.doc : store.canRedo && step.before === store.doc;
+    this.editor.go(direction);
+    this._walking = isLast ? 'both' : 'text';
+    if (isLast) store[command]();
+    this.apply();
+    this._walking = null;
+  }
+
+  /** @private Reads the text and shows what is wrong with it. With `cache` the text of the events is kept. */
+  _check(cache = null) {
+    const { editor } = this;
+    const { base, conflicts } = this._step;
+    const result = codeToScript(editor.text, this._open.script, { ...this._options(), cache, base });
+    const { errors, warnings } = result;
+    const mark = (kind) => ({ from, to, message }) => ({ from, to, message, kind });
+    editor.setMarks([...errors.map(mark('error')), ...warnings.map(mark('warning'))]);
+    this.places = result.places;
+    const [first] = errors.length ? errors : warnings;
+    if (conflicts?.length) this._ask(conflicts);
+    else if (errors.length) this._status(errors.length > 1 ? `Fix ${errors.length} problems to update the script` : 'Fix 1 problem to update the script', first);
+    else this._status(warnings.length ? `${warnings.length} ${warnings.length > 1 ? 'hints' : 'hint'}` : '', first);
+    return result;
+  }
+
+  /** @private With a problem, the text leads to it. */
+  _status(text, problem) {
+    this.status.classList.remove('is-question');
+    this.status.replaceChildren(...(problem ? [h('button', { onclick: () => this.editor.select(problem.from, problem.to) }, icon('problems', 16), text)] : text ? [text] : []));
+  }
+
+  /** @private Both sides have changed these events. */
+  _ask(events) {
+    const answer = (label, prefer) => h('button.wr-btn', { onclick: () => this._decide(prefer) }, label);
+    this.status.classList.add('is-question');
+    this.status.replaceChildren(
+      h('span', null, `${events.length > 1 ? `${events.length} events have` : `“${events[0].replace(/:\s*(#.*)?$/, '')}” has`} also changed in the blocks`),
+      h('div', null, answer('Keep the code', 'code'), answer('Use the blocks', 'blocks')));
   }
 
   /** Puts the caret to an event or a block. */
@@ -16909,44 +18399,45 @@ class CodeEditor {
   currentEvent() {
     const at = this.editor.input.selectionStart;
     let best = null;
-    for (const event of eventsOf(this._script)) {
+    for (const event of eventsOf(this._open?.script)) {
       const place = this.places.get(event);
       if (place && place.from <= at) best = event;
     }
     return best;
   }
 
+  /** Puts a command from the list where the caret is, or an event at the end. */
   insert(text) {
-    const at = this.editor.input.selectionStart;
-    const line = this.editor.position(at).line;
-    const start = this.editor.lineStart(line);
-    const end = this.editor.text.indexOf('\n', start);
-    const whole = this.editor.text.slice(start, end < 0 ? undefined : end);
-    let space = /^ */.exec(whole)[0];
-    const top = /^(when|def)\b/.test(text);
-    if (!space && !whole.trim()) {
-      // An empty line belongs to the event above it
-      const above = /(?:^|\n)( *)(\S[^\n]*)\s*$/.exec(this.editor.text.slice(0, start));
-      if (above) space = above[1] + (/:\s*$/.test(above[2]) ? '    ' : '');
-    }
-    const body = top ? text : text.replace(/\n/g, `\n${space}`);
-    const caret = body.indexOf('|');
-    const clean = body.replace('|', '');
-    if (top) {
-      const last = this.editor.text.length;
-      const gap = this.editor.text.trim() ? (this.editor.text.endsWith('\n') ? '\n' : '\n\n') : '';
-      this.editor.replace(last, last, gap + clean, caret < 0 ? undefined : last + gap.length + caret);
-      this.editor.reveal(last);
+    const { editor } = this;
+    if (/^(when|def)\b/.test(text)) {
+      const last = editor.text.length;
+      const gap = editor.text.trim() ? (editor.text.endsWith('\n') ? '\n' : '\n\n') : '';
+      this._put(last, last, gap, text);
+      editor.reveal(last);
       return;
     }
-    if (whole.trim()) {
-      const to = end < 0 ? this.editor.text.length : end;
-      const inner = /:\s*$/.test(whole) ? '    ' : '';
-      this.editor.replace(to, to, `\n${space}${inner}${clean}`, caret < 0 ? undefined : to + 1 + space.length + inner.length + caret);
-    } else this.editor.replace(start, start + whole.length, space + clean, caret < 0 ? undefined : start + space.length + caret);
+    const start = editor.lineStart(editor.position(editor.input.selectionStart).line);
+    const end = editor.text.indexOf('\n', start) < 0 ? editor.text.length : editor.text.indexOf('\n', start);
+    const line = editor.text.slice(start, end);
+    // An empty line belongs to the event above it
+    const above = line ? line : /(?:^|\n)( *\S[^\n]*)\s*$/.exec(editor.text.slice(0, start))?.[1] ?? '';
+    const space = /^ */.exec(above)[0] + (opensBlock(above) ? editor.indent : '');
+    const inside = text.replace(/\n/g, `\n${space}`);
+    if (line.trim()) this._put(end, end, `\n${space}`, inside);
+    else this._put(start, end, space, inside);
+  }
+
+  /** @private `|` in the text is the place for the caret. */
+  _put(from, to, before, text) {
+    const caret = text.indexOf('|');
+    this.editor.replace(from, to, before + text.replace('|', ''), caret < 0 ? undefined : from + before.length + caret);
   }
 }
 
+/** Do the lines below this one belong to it? */
+function opensBlock(line) {
+  return /:\s*(#.*)?$/.test(line);
+}
 
 /* Module Exports */
 exports.CodeEditor = CodeEditor;
@@ -17046,19 +18537,20 @@ const { keepSite, listSites, readSite, removeSite } = require('./model/library.j
 const { PRELOADED_SAMPLES, SAMPLE_NAMES } = require('./model/samples.js');
 const { makeSite, SITES } = require('./model/templates.js');
 const { renderCatWebTree } = require('./elements.js');
-const { copyText, h, icon, keyLabel, saveFile } = require('./ui/dom.js');
+const { copyText, enter, h, icon, keyLabel, saveFile } = require('./ui/dom.js');
 const { openDialog, toast } = require('./ui/dialog.js');
+const { contextMenu } = require('./ui/menu.js');
 
 /** Share links longer than this may get cut off by chat apps. */
 const LONG_LINK = 32000;
 
 const PAGE = { width: 1920, height: 1080 };
 
-/** A small picture of a site, drawn by the engine itself. */
-function thumbnail(doc, width) {
-  const scale = width / PAGE.width;
-  const page = h('div.wr-thumb-page', { inert: true, style: { width: `${PAGE.width}px`, height: `${PAGE.height}px`, transform: `scale(${scale})` } });
-  const box = h('div.wr-thumb', { style: { height: `${Math.round(PAGE.height * scale)}px`, background: doc.background ?? '#ffffff' } }, page);
+/** A small picture of a site, drawn by the engine itself. It is as wide as the card it is in. */
+function thumbnail(doc) {
+  const page = h('div.wr-thumb-page', { inert: true, style: { width: `${PAGE.width}px`, height: `${PAGE.height}px` } });
+  const box = h('div.wr-thumb', { style: { aspectRatio: `${PAGE.width} / ${PAGE.height}`, background: doc.background ?? '#ffffff' } }, page);
+  new ResizeObserver(() => { page.style.transform = `scale(${box.clientWidth / PAGE.width})`; }).observe(box);
   requestAnimationFrame(() => {
     try {
       renderCatWebTree(JSON.parse(JSON.stringify(doc)), page);
@@ -17084,24 +18576,39 @@ function openStart(studio, tab = 'new') {
     new: () => h('div.wr-cards', null, SITES.map((site) => {
       const doc = makeSite(site.id);
       return h('button.wr-card', { onclick: async () => { if (await open(doc, { edit: true, edited: true }) && site.id === 'blank') studio.openPanel('insert'); } },
-        thumbnail(doc, 226), h('b', null, site.name), h('small', null, site.hint));
+        thumbnail(doc), h('b', null, site.name), h('small', null, site.hint));
     })),
     mine: () => {
       const sites = listSites();
       if (!sites.length) return h('div.wr-empty', null, icon('page', 24), h('span', null, 'Sites you worked on appear here when you open another one. They stay in this browser.'));
+      const remove = (site) => {
+        const json = readSite(site.id);
+        removeSite(site.id);
+        show('mine');
+        // The keyboard goes on with the next one
+        (content.querySelectorAll('.wr-row')[sites.indexOf(site)] ?? bar.querySelector('[aria-selected="true"]')).focus();
+        const undo = () => {
+          keepSite({ ...site, json });
+          if (dialog.box.isConnected) show('mine');
+        };
+        toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: undo } });
+      };
+      const openSite = (site) => {
+        const json = readSite(site.id);
+        if (site.id === studio.documents.id) dialog.close();
+        else if (json) open(JSON.parse(json), { id: site.id, edit: true });
+      };
       return h('div.wr-list', null, sites.map((site) => {
         const isOpen = site.id === studio.documents.id;
-        const row = h('div.wr-row', { tabindex: '0', 'aria-current': isOpen ? 'true' : null, onclick: () => {
-          if (isOpen) dialog.close();
-          else open(JSON.parse(readSite(site.id)), { id: site.id, edit: true });
-        }, onkeydown: (e) => { if (e.key === 'Enter') row.click(); } }, icon('page'), h('span.wr-row-label', null, site.name || 'Untitled'), h('span.wr-row-note', null, isOpen ? 'Open' : ago(site.time)),
-        h('button.wr-icon-btn', { 'data-tip': 'Remove from this browser', 'aria-label': 'Remove', onclick: (e) => {
-          e.stopPropagation();
-          const json = readSite(site.id);
-          removeSite(site.id);
-          show('mine');
-          toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: () => keepSite({ ...site, json }) } });
-        } }, icon('trash', 16)));
+        const row = h('div.wr-row', {
+          tabindex: '0', 'aria-current': isOpen ? 'true' : null, onclick: () => openSite(site), onkeydown: (e) => { if (e.key === 'Enter' && e.target === row) openSite(site); }
+        }, icon('page'), h('span.wr-row-label', null, site.name || 'Untitled'), h('span.wr-row-note', null, isOpen ? 'Open' : ago(site.time)),
+        h('button.wr-icon-btn', { 'data-tip': 'Remove from this browser', 'aria-label': 'Remove', onclick: (e) => { e.stopPropagation(); remove(site); } }, icon('trash', 16)));
+        contextMenu(row, () => [
+          { label: 'Open', icon: 'open', action: () => openSite(site) },
+          'line',
+          { label: 'Remove from this browser', icon: 'trash', danger: true, action: () => remove(site) }
+        ], site.name || 'Untitled');
         return row;
       }));
     },
@@ -17110,7 +18617,7 @@ function openStart(studio, tab = 'new') {
   };
   const show = (id) => {
     for (const button of bar.children) button.setAttribute('aria-selected', String(button.dataset.tab === id));
-    content.replaceChildren(views[id]());
+    content.replaceChildren(enter(views[id]()));
   };
   bar.append(...tabs.map(([id, name]) => h('button', { role: 'tab', data: { tab: id }, onclick: () => show(id) }, name)));
   body.append(h('div.wr-start-head', null, bar, h('button.wr-btn', { onclick: () => { dialog.close(); studio.documents.pickFile(); } }, icon('open'), 'Open a file')), content);
@@ -17164,7 +18671,7 @@ async function exportPicture(studio, name) {
 
 const SHORTCUTS = [
   ['Everywhere', [
-    ['Undo', 'Mod+Z'], ['Redo', 'Mod+Shift+Z'], ['Save as a file', 'Mod+S'], ['Run or stop', 'Mod+Enter'], ['Run from the start', 'R'], ['Hide the sidebar', 'Mod+B'],
+    ['Undo', 'Mod+Z'], ['Redo', 'Mod+Shift+Z'], ['Save as a file', 'Mod+S'], ['Run or stop', 'Mod+Enter'], ['Run from the start', 'R'], ['Hide the panel on the left', 'Mod+B'], ['Hide the panel on the right', 'Mod+Shift+B'],
     ['Page, blocks, code, JSON', '1 – 4'], ['Console', 'C'], ['Problems', 'D'], ['Sound', 'M'], ['Copy a link', 'S']
   ]],
   ['Page', [
@@ -17215,7 +18722,7 @@ exports.openAutomation = openAutomation;
 
 const { formatValue } = require('./script_values.js');
 const { canFix } = require('./model/repair.js');
-const { h, icon, storage, track } = require('./ui/dom.js');
+const { enter, h, icon, storage, track } = require('./ui/dom.js');
 
 const MAX_ENTRIES = 400;
 /** Some scripts print on every frame. */
@@ -17230,40 +18737,57 @@ class Dock {
     this.problems = { errors: [], warnings: [] };
     this.tab = 'console';
     this._timer = 0;
-    this._filter = null;
+    this._logRows = new WeakMap();   // entry -> its row
+    this._variableRows = new Map();
+    this._problemRows = null;        // the rows of the problems they were made for
+    this._openGroups = new Set();
     this.count = h('span.wr-count', { hidden: true });
     this.problemCount = h('span.wr-count', { hidden: true });
     this.tabs = TABS.map(([id, name]) => h('button', { role: 'tab', data: { tab: id }, onclick: () => this.open(id) }, name, id === 'console' ? this.count : id === 'problems' ? this.problemCount : null));
-    this.tools = h('div.wr-dock-tools');
+    this.clearButton = h('button.wr-btn.is-quiet', { onclick: () => this.clear() }, 'Clear');
+    this.fixButton = h('button.wr-btn', { onclick: () => this.studio.fixProblems() });
+    this.tools = h('div.wr-dock-tools', null, this.clearButton, this.fixButton,
+      h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'C', 'aria-label': 'Close', onclick: () => this.close() }, icon('x', 16)));
     this.body = h('div.wr-dock-body.wr-scrolls', { tabindex: '0', role: 'log', 'aria-live': 'polite' });
     const grip = h('div.wr-dock-grip', { 'aria-hidden': 'true' });
-    this.el = h('section.wr-dock', { hidden: true, 'aria-label': 'Console' }, grip, h('header', null, h('div.wr-tabs', { role: 'tablist' }, this.tabs), this.tools), this.body);
+    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, h('div.wr-tabs', { role: 'tablist' }, this.tabs), this.tools), this.body);
+    const size = (height) => this.el.style.setProperty('--dock', `${height}px`);
     const height = Number(storage.get(HEIGHT));
-    if (height) this.el.style.height = `${height}px`;
+    if (height) size(height);
     grip.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       const start = this.el.offsetHeight;
+      this.el.classList.add('is-sizing');
       track(e, {
-        move: (event, dx, dy) => { this.el.style.height = `${Math.max(110, Math.min(innerHeight * 0.7, start - dy))}px`; },
-        end: () => storage.set(HEIGHT, String(this.el.offsetHeight))
+        move: (event, dx, dy) => size(Math.max(110, Math.min(innerHeight * 0.7, start - dy))),
+        end: (event, moved, cancelled) => {
+          if (cancelled) size(start);
+          else if (moved) storage.set(HEIGHT, String(this.el.offsetHeight));
+          this.el.classList.remove('is-sizing');
+        }
       });
     });
+    // What is being pressed or marked stays where it is, however much a script prints
+    this.el.addEventListener('pointerdown', (e) => { this._held = e.button === 0; });
+    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { this._held = false; }, true);
   }
 
   get isOpen() {
-    return !this.el.hidden;
+    return !this.el.classList.contains('is-closed');
   }
 
   open(tab = this.tab) {
+    const switches = this.isOpen && tab !== this.tab;
+    this._fresh = !this.isOpen || switches;
     this.tab = tab;
-    this.el.hidden = false;
-    this._filter = null;
-    this.render();
+    this.el.classList.remove('is-closed');
+    this._draw();
+    if (switches) enter(this.body);
     this.studio.onDock?.();
   }
 
   close() {
-    this.el.hidden = true;
+    this.el.classList.add('is-closed');
     this.studio.onDock?.();
   }
 
@@ -17275,10 +18799,10 @@ class Dock {
 
   /* ---------------- console ---------------- */
 
-  /** @param {{level: string, message: string, time: number, eventGid?: string, actionGid?: string, eventName?: string}} entry */
+  /** @param {{level: string, message: string, time: number, eventName?: string, block?: number}} entry - `block` is the key of the event or block it is about */
   add(entry) {
     const last = this.entries.at(-1);
-    if (last && last.level === entry.level && last.message === entry.message && last.actionGid === entry.actionGid) {
+    if (last && last.level === entry.level && last.message === entry.message && last.block === entry.block) {
       last.repeat = (last.repeat ?? 1) + 1;
       last.time = entry.time;
     } else {
@@ -17290,7 +18814,7 @@ class Dock {
 
   clear() {
     this.entries = [];
-    this._later();
+    this.render();
   }
 
   /** Errors and warnings of the scripts since the last start. */
@@ -17327,59 +18851,80 @@ class Dock {
     this.problemCount.textContent = String(problems);
     this.studio.onCounts?.({ error, warn, problems });
     if (!this.isOpen) return;
+    if (this._held) this._later();
+    else this._draw();
+  }
+
+  /** @private Only touches what is new, so a button that has the focus keeps it and marked text stays marked. */
+  _draw() {
     for (const button of this.tabs) button.setAttribute('aria-selected', String(button.dataset.tab === this.tab));
-    const stick = this.body.scrollTop + this.body.clientHeight >= this.body.scrollHeight - 24;
-    const scroll = this.body.scrollTop;
-    this.tools.textContent = '';
-    this.body.textContent = '';
-    this[`_${this.tab}`]();
-    this.tools.append(h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'C', 'aria-label': 'Close', onclick: () => this.close() }, icon('x', 16)));
-    this.body.scrollTop = this.tab === 'console' && stick ? this.body.scrollHeight : scroll;
+    const { body } = this;
+    const fresh = this._fresh;
+    this._fresh = false;
+    const stick = fresh || body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
+    this.clearButton.hidden = this.tab !== 'console' || !this.entries.length;
+    const fixable = this.tab === 'problems' ? this.problems.errors.filter(canFix).length : 0;
+    this.fixButton.hidden = !fixable;
+    say(this.fixButton, `Fix ${fixable === this.problems.errors.length ? 'all' : fixable}`);
+    const rows = this[`_${this.tab}`]();
+    const keep = new Set(rows);
+    for (const old of [...body.children]) if (!keep.has(old)) old.remove();
+    rows.forEach((row, i) => { if (body.children[i] !== row) body.insertBefore(row, body.children[i] ?? null); });
+    if (this.tab === 'console' && stick) body.scrollTop = body.scrollHeight;
+    else if (fresh) body.scrollTop = 0;
   }
 
   /** @private */
   _console() {
-    if (!this.entries.length) {
-      this.body.append(empty('terminal', this.studio.view.running ? 'Nothing printed yet' : 'Run the page to see what its scripts print'));
-      return;
-    }
-    this.tools.append(h('button.wr-btn.is-quiet', { onclick: () => this.clear() }, 'Clear'));
-    for (const entry of this.entries) {
-      const ref = entry.actionGid || entry.eventGid;
-      this.body.append(h('div.wr-log', { class: `is-${entry.level}` },
-        h('time', null, new Date(entry.time).toLocaleTimeString('en-GB', { hour12: false })),
-        h('span.wr-log-text', null, entry.message),
-        entry.repeat > 1 && h('span.wr-count', { 'data-tip': `${entry.repeat} times` }, String(entry.repeat)),
-        ref && h('button.wr-log-where', { 'data-tip': 'Show the block', onclick: () => this.studio.revealBlock(ref) }, entry.eventName || 'Show')));
-    }
+    if (!this.entries.length) return this._empty('terminal', this.studio.view.running ? 'Nothing printed yet' : 'Run the page to see what its scripts print');
+    return this.entries.map((entry) => {
+      if (!this._logRows.has(entry)) this._logRows.set(entry, this._logRow(entry));
+      const row = this._logRows.get(entry);
+      const [time, , count] = row.children;
+      say(time, new Date(entry.time).toLocaleTimeString('en-GB', { hour12: false }));
+      count.hidden = !(entry.repeat > 1);
+      say(count, String(entry.repeat ?? 1));
+      count.dataset.tip = `${entry.repeat} times`;
+      return row;
+    });
+  }
+
+  /** @private */
+  _logRow({ level, message, block, eventName }) {
+    return h('div.wr-log', { class: `is-${level}` }, h('time'), h('span.wr-log-text', null, message), h('span.wr-count'),
+      block !== undefined && h('button.wr-log-where', { 'data-tip': 'Show the block', onclick: () => this.studio.revealBlock(block) }, eventName || 'Show'));
   }
 
   /** @private */
   _variables() {
     const list = this.studio.view.runtime?.listVariables() ?? [];
-    if (!list.length) {
-      this.body.append(empty('variable', this.studio.view.running ? 'No script has set a variable yet' : 'Run the page to see its variables'));
-      return;
-    }
+    if (!list.length) return this._empty('variable', this.studio.view.running ? 'No script has set a variable yet' : 'Run the page to see its variables');
     list.sort((a, b) => a.scope.localeCompare(b.scope) || a.name.localeCompare(b.name, undefined, { numeric: true }));
     const { index } = this.studio.store;
-    for (const { name, value, scope, script } of list) {
+    const before = this._variableRows;
+    this._variableRows = new Map();
+    return list.map(({ name, value, scope, script }) => {
+      const owner = scope === 'object' && (index.byId.get(String(script))?.alias ?? 'script');
+      const id = JSON.stringify([name, script, owner]);
+      const row = before.get(id) ?? h('div.wr-var', null, h('span.wr-var-name', null, name), h('span.wr-var-value'), owner !== false && h('span.wr-row-note', null, owner));
+      this._variableRows.set(id, row);
       const text = formatValue(value);
-      this.body.append(h('div.wr-var', null,
-        h('span.wr-var-name', null, name), h('span.wr-var-value', { class: value && typeof value === 'object' ? 'is-table' : '' }, text.length > 2000 ? `${text.slice(0, 2000)}…` : text),
-        scope === 'object' && h('span.wr-row-note', null, index.byId.get(String(script))?.alias ?? 'script')));
-    }
+      say(row.children[1], text.length > 2000 ? `${text.slice(0, 2000)}…` : text);
+      row.children[1].classList.toggle('is-table', Boolean(value) && typeof value === 'object');
+      return row;
+    });
   }
 
   /** @private */
   _problems() {
     const { errors, warnings } = this.problems;
-    if (!errors.length && !warnings.length) {
-      this.body.append(empty('check', 'No problems. CatWeb can import this.'));
-      return;
-    }
-    const fixable = errors.filter(canFix).length;
-    if (fixable) this.tools.append(h('button.wr-btn', { onclick: () => this.studio.fixProblems() }, `Fix ${fixable === errors.length ? 'all' : fixable}`));
+    if (!errors.length && !warnings.length) return this._empty('check', 'No problems. CatWeb can import this.');
+    if (this._problemRows?.of !== this.problems) this._problemRows = { of: this.problems, rows: this._listProblems(errors, warnings) };
+    return this._problemRows.rows;
+  }
+
+  /** @private */
+  _listProblems(errors, warnings) {
     const row = (problem, kind) => h('button.wr-problem', { class: `is-${kind}`, onclick: () => this.studio.showProblem(problem) },
       icon(kind === 'error' ? 'problems' : 'info', 16),
       h('span', null, h('b', null, problem.message), problem.suggestion && h('small', null, problem.suggestion)),
@@ -17390,24 +18935,40 @@ class Dock {
       if (!groups.has(warning.code)) groups.set(warning.code, []);
       groups.get(warning.code).push(warning);
     }
-    this.body.append(...errors.slice(0, 200).map((problem) => row(problem, 'error')));
-    if (errors.length > 200) this.body.append(h('p.wr-hint', null, `And ${errors.length - 200} more`));
+    const rows = errors.slice(0, 200).map((problem) => row(problem, 'error'));
+    if (errors.length > 200) rows.push(h('p.wr-hint', null, `And ${errors.length - 200} more`));
     for (const [code, list] of groups) {
-      if (list.length <= 3 || this._openGroup === code) {
-        this.body.append(...list.slice(0, 300).map((problem) => row(problem, 'warning')));
+      const all = () => h('div', null, list.slice(0, 300).map((problem) => row(problem, 'warning')));
+      if (list.length <= 3 || this._openGroups.has(code)) {
+        rows.push(all());
         continue;
       }
-      this.body.append(h('button.wr-problem.is-warning', { onclick: () => { this._openGroup = code; this.render(); } }, icon('info', 16), h('span', null, h('b', null, `${list.length} × ${groupName(code)}`), h('small', null, list[0].message)), icon('chevron-down', 16)));
+      const at = rows.length;
+      const open = () => {
+        this._openGroups.add(code);
+        rows[at] = all();
+        this._draw();
+        enter(rows[at]);
+      };
+      rows.push(h('button.wr-problem.is-warning', { onclick: open }, icon('info', 16), h('span', null, h('b', null, `${list.length} × ${groupName(code)}`), h('small', null, list[0].message)), icon('chevron-down', 16)));
     }
+    return rows;
+  }
+
+  /** @private Says why there is nothing to see. */
+  _empty(name, text) {
+    if (this._emptyRow?.textContent !== text) this._emptyRow = h('div.wr-empty', null, icon(name, 22), h('span', null, text));
+    return [this._emptyRow];
   }
 }
+
+/** The same text again would take away what is marked in it. */
+const say = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
 const groupName = (code) => {
   const text = String(code ?? 'warning').replace(/_/g, ' ').toLowerCase();
   return { 'potential moderation variable': 'variable name that Roblox may hide', 'duplicate alias': 'name used twice', 'missing root key': 'missing detail of the site' }[text] ?? text;
 };
-
-const empty = (name, text) => h('div.wr-empty', null, icon(name, 22), h('span', null, text));
 
 /* Module Exports */
 exports.Dock = Dock;
@@ -17536,6 +19097,7 @@ class Documents {
     if (!meta.fromUrl) this.leaveLink();
     this.fromLink = Boolean(meta.fromUrl);
     this.id = meta.id ?? newSiteId();
+    studio.sources.site = this.id;
     this.edited = Boolean(meta.edited);
     this.sampleKey = meta.sampleKey ?? null;
     this.remembered = meta.remembered !== false;
@@ -17603,7 +19165,10 @@ class Documents {
     if (other) {
       if (!this.last.rescue()) return this._warn();
       // Two windows have changed the same site: from now on these are two
-      if (other.id === this.id) this.id = newSiteId();
+      if (other.id === this.id) {
+        this.id = newSiteId();
+        this.studio.sources.moveTo(this.id);
+      }
     }
     let entry = { sampleKey: this.sampleKey };
     const draft = editors.json.draft ?? undefined;
@@ -18459,8 +20024,11 @@ const { classOf, holdsChildren, MODIFIERS } = require('./model/element_schema.js
 const { layoutOf } = require('./model/arrange.js');
 const { h, icon, isTouch, perFrame, track } = require('./ui/dom.js');
 const { contextMenu } = require('./ui/menu.js');
+const { scrollFrame } = require('./ui/scroll_frame.js');
 
+/** How much further in a level is, and how much of a row its name should get at least. */
 const INDENT = 14;
+const NAME = 84;
 
 class LayersPanel {
   constructor(studio) {
@@ -18470,7 +20038,7 @@ class LayersPanel {
     this.rows = [];
     this.search = h('input.wr-input', { type: 'text', placeholder: 'Find a layer', 'aria-label': 'Find a layer', spellcheck: 'false' });
     this.list = h('div.wr-tree-rows', { role: 'tree', 'aria-label': 'Layers' });
-    this.scroller = h('div.wr-tree.wr-scrolls', { tabindex: '0' }, this.list);
+    this.scroller = scrollFrame(h('div.wr-tree', { tabindex: '0', 'aria-label': 'Layers' }, this.list));
     this.empty = h('div.wr-empty', null, icon('layers', 24), h('span', null, 'Nothing here yet'), h('button.wr-btn', { onclick: () => studio.openPanel('insert') }, 'Insert an element'));
     this.el = h('div.wr-panel-body', null, h('div.wr-search.wr-panel-search', null, icon('search', 16), this.search), this.scroller, this.empty);
     this.render = perFrame(() => this._render());
@@ -18491,9 +20059,12 @@ class LayersPanel {
     });
     this.list.addEventListener('pointerover', (e) => studio.stage.point(this._rowAt(e)?.key ?? null));
     this.list.addEventListener('pointerleave', () => studio.stage.point(null));
-    contextMenu(this.list, (e) => {
+    contextMenu(this.el, (e) => {
       const row = this._rowAt(e);
-      if (!row) return null;
+      if (!row) {
+        studio.selection.clear();
+        return studio.elementMenu();
+      }
       if (!studio.selection.has(row.key)) studio.selection.set([row.key]);
       return studio.elementMenu({ rename: () => this.rename(row.key) });
     });
@@ -18502,6 +20073,13 @@ class LayersPanel {
 
   get rowHeight() {
     return isTouch() ? 44 : 30;
+  }
+
+  /** @private Pixels for every level. Deeply nested elements move closer together, so that their names stay readable. */
+  get indent() {
+    const deepest = this.rows.reduce((most, row) => Math.max(most, row.depth), 1);
+    const around = isTouch() ? 116 : 76;
+    return Math.max(2, Math.min(INDENT, (this.list.clientWidth - around - NAME) / deepest));
   }
 
   /** Opens everything around an element and scrolls to it. */
@@ -18562,6 +20140,7 @@ class LayersPanel {
     if (this._naming?.isConnected) return;
     const { selection, store } = this.studio;
     const height = this.rowHeight;
+    const { indent } = this;
     const from = Math.max(0, Math.floor(this.scroller.scrollTop / height) - 6);
     const to = Math.min(this.rows.length, from + Math.ceil(this.scroller.clientHeight / height) + 12);
     const selected = new Set(selection.keys);
@@ -18576,12 +20155,13 @@ class LayersPanel {
       const row = h('div.wr-row.wr-tree-row', {
         role: 'treeitem', 'aria-selected': String(selected.has(key)), 'aria-expanded': opens ? String(open) : null,
         class: `${selected.has(key) ? 'is-selected' : ''} ${hidden || off ? 'is-off' : ''}`, data: { key },
-        style: { top: `${i * height}px`, paddingLeft: `${6 + depth * INDENT}px` }
+        style: { top: `${i * height}px`, paddingLeft: `${6 + Math.round(depth * indent)}px` }
       },
       h('button.wr-tree-arrow', { 'aria-label': open ? 'Close' : 'Open', class: `${opens ? '' : 'is-none'} ${open ? 'is-open' : ''}`, tabindex: '-1' }, icon('chevron-right', 14)),
       icon(classOf(node).icon, 16),
       h('span.wr-row-label', null, nameOf(node)),
       layout && h('span.wr-row-mark', { 'data-tip': MODIFIERS[layout.class].name }, icon(layout.class === 'UIGridLayout' ? 'grid' : layout.direction === 'Horizontal' ? 'row' : 'column', 14)),
+      off && h('span.wr-row-mark', { 'data-tip': 'Turned off' }, icon('eye-off', 14)),
       !isScript(node) && node.class !== 'Folder' && h('button.wr-tree-eye', { 'aria-label': hidden ? 'Show' : 'Hide', 'data-tip': hidden ? 'Show' : 'Hide', tabindex: '-1' }, icon(hidden ? 'eye-off' : 'eye', 16)));
       this.list.append(row);
     }
@@ -18657,7 +20237,7 @@ class LayersPanel {
         line?.remove();
         line = target && h('div', { class: inside ? 'wr-tree-into' : 'wr-tree-line', style: inside
           ? { top: `${at * this.rowHeight}px`, height: `${this.rowHeight}px` }
-          : { top: `${(at + (part >= 0.5 ? 1 : 0)) * this.rowHeight - 1}px`, left: `${20 + (target.parent === over.key ? over.depth + 1 : over.depth) * INDENT}px` } });
+          : { top: `${(at + (part >= 0.5 ? 1 : 0)) * this.rowHeight - 1}px`, left: `${20 + (target.parent === over.key ? over.depth + 1 : over.depth) * this.indent}px` } });
         if (line) this.list.append(line);
       },
       end: (event, moved, cancelled) => {
@@ -18777,6 +20357,7 @@ const { baseClass } = require('./properties.js');
 const { CatWebRuntime } = require('./runtime.js');
 const { normalizeCatWeb } = require('./parser.js');
 const { isModifier, isScript, keyOf, rootsOf } = require('./model/document.js');
+const { actionsOf } = require('./scripting/code_printer.js');
 
 /** Keys that don't change how the page looks. */
 const SILENT = new Set(['globalid', 'children', 'content', 'attributes', 'enabled']);
@@ -18797,7 +20378,7 @@ class PageView {
     this.audioEnabled = true;
     this.cookies = new Map();
     this._liveOf = new Map();       // key of a document node -> live node
-    this._keyOf = new WeakMap();    // live node -> key of the document node
+    this._keyOf = new WeakMap();    // live node, event or action -> key of the one in the document
     this._elements = new Map();     // key -> DOM element
     this._events = new WeakMap();   // event of the document -> event of the live copy
     this._drawn = null;
@@ -18965,6 +20546,13 @@ class PageView {
     return undefined;
   }
 
+  /** Key of the event or action of the document behind one that runs. */
+  keyOfBlock(block) {
+    if (!block) return undefined;
+    const live = this.runtime?.originalOf(block) ?? block;
+    return this._keyOf.get(live) ?? keyOf(live);
+  }
+
   liveNode(key) {
     return this._liveOf.get(key);
   }
@@ -18988,11 +20576,18 @@ class PageView {
     visit(rootsOf(doc), rootsOf(live));
   }
 
-  /** @private Many exported events have no ID or share one, so they are matched by place. */
+  /** @private Many exported events and blocks have no ID or share one, so they are matched by place. */
   _linkEvents(script, live) {
     if (!Array.isArray(script.content) || !Array.isArray(live.content)) return;
+    const link = (block, copy) => {
+      if (!block || typeof block !== 'object' || !copy || typeof copy !== 'object') return false;
+      this._keyOf.set(copy, keyOf(block));
+      return true;
+    };
     script.content.forEach((event, i) => {
-      if (event && typeof event === 'object' && live.content[i]) this._events.set(event, live.content[i]);
+      if (!link(event, live.content[i])) return;
+      this._events.set(event, live.content[i]);
+      actionsOf(event).forEach((action, j) => link(action, live.content[i].actions?.[j]));
     });
   }
 
@@ -19067,7 +20662,7 @@ const { openColorPicker } = require('./ui/color_picker.js');
 const {
   anchorField, iconToggle, numberField, pickerField, segmentedField, selectField, stopsField, swatchField, textField, toggleField
 } = require('./ui/fields.js');
-const { openMenu } = require('./ui/menu.js');
+const { contextMenu, openMenu } = require('./ui/menu.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
 const { toast } = require('./ui/dialog.js');
 
@@ -19083,6 +20678,11 @@ class PropertiesPanel {
     this.body = h('div.wr-props');
     this.head = h('header.wr-props-head');
     this.el = h('aside.wr-side.is-right', { 'aria-label': 'Properties' }, this.head, scrollFrame(this.body));
+    contextMenu(this.el, (e) => {
+      // A finger that holds one of these is about to drag it
+      if (e.type === 'pointerdown' && e.target.closest('.wr-number-label, .wr-stops')) return null;
+      return this.nodes?.length ? studio.elementMenu() : studio.siteMenu();
+    }, () => (this.nodes?.length === 1 ? nameOf(this.nodes[0]) : null));
     this._sync = [];
     this._shape = '';
     this.refresh = perFrame(() => this._refresh());
@@ -19107,7 +20707,7 @@ class PropertiesPanel {
         const inner = (node.children ?? []).filter((child) => child && isModifier(child));
         const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => fieldOf(item, k).when?.(item)).join());
         const extra = Object.keys(node).filter((k) => !HANDLED.has(k) && !keysOf(node.class).includes(k)).join();
-        return [key, node.class, extra, conditional, keyOf(placedBy(index, key) ?? node), layoutKind(index, key), readSize(node).x.hug, readSize(node).y.hug, inner.map((child) => keyOf(child)).join(), Array.isArray(node.attributes) ? node.attributes.length : 0, isScript(node) ? '' : usesOf(doc, node.globalid).map((use) => `${use.listens}${use.blocks}${keyOf(use.event)}`).join()].join(':');
+        return [key, node.class, extra, conditional, keyOf(placedBy(index, key) ?? node), layoutKind(index, key), readSize(node).x.hug, readSize(node).y.hug, inner.map((child) => keyOf(child)).join(), Array.isArray(node.attributes) ? node.attributes.length : 0, isScript(node) ? eventsOf(node).map((event) => `${eventLabel(event, index)}${actionsOf(event).length}`).join() : usesOf(doc, node.globalid).map((use) => `${use.listens}${use.blocks}${keyOf(use.event)}`).join()].join(':');
       }).join('|')
       : `site:${isSite(doc)}`;
     if (shape !== this._shape) {
@@ -19132,6 +20732,7 @@ class PropertiesPanel {
       else if (this.nodes.some(isScript)) this.body.append(h('p.wr-hint', null, 'Scripts and elements have no properties in common.'));
       else this._element();
     }
+    this.head.append(h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.studio.toggleProperties(false) }, icon('x')));
     this.body.scrollTop = scroll;
   }
 
@@ -19253,15 +20854,21 @@ class PropertiesPanel {
     const opacity = () => (alpha ? this._common(nodes, (node) => 1 - (Number.parseFloat(alpha === 'font_transparency' ? node.font_transparency ?? node.text_transparency ?? 0 : valueOf(node, alpha)) || 0)) : 1);
     const setOpacity = (n) => this._set(nodes, { [alpha]: String(Number((1 - n).toFixed(3))), ...(alpha === 'font_transparency' ? { text_transparency: undefined } : {}) }, 'Change transparency', alpha);
     const swatch = swatchField({
-      value: read(), opacity: opacity(), label: field.label,
+      value: read(), label: field.label,
       onclick: (at) => openColorPicker(at, {
         color: read() ?? '#ffffff', opacity: alpha ? opacity() ?? 1 : null, swatches: this.swatches(),
         oncolor: (color) => this._set(nodes, { [key]: color }, `Change ${field.label.toLowerCase()}`, key),
         onopacity: setOpacity, ondone: () => this._done()
       })
     });
-    this._sync.push(() => swatch.set(read(), opacity()));
-    if (!alpha) return this._row(field.label, swatch.el);
+    if (!alpha) return this._row(field.label, this._bind(swatch, read));
+    // The number beside it tells the opacity, so here it is only part of the picture
+    const show = () => {
+      swatch.set(read(), 1);
+      swatch.el.firstElementChild.style.setProperty('--alpha', String(opacity() ?? 1));
+    };
+    show();
+    this._sync.push(show);
     const number = numberField({ value: opacity(), name: `${field.label} opacity`, unit: '%', factor: 100, digits: 0, min: 0, max: 1, onchange: setOpacity, ondone: () => this._done() });
     return this._row(field.label, h('div.wr-prop-split.is-color', null, swatch.el, this._bind(number, opacity)));
   }
@@ -19644,12 +21251,20 @@ class PropertiesPanel {
       keys.filter((name) => (corners.includes(name) ? some : true)).map((name) => this._field([node], name)));
   }
 
+  /** @private Opens an event. The row follows when an element in it gets another name. */
+  _eventRow(script, event, shape, note) {
+    const label = h('span.wr-row-label');
+    const name = () => { label.textContent = eventLabel(event, this.studio.store.index); };
+    name();
+    this._sync.push(name);
+    return h('button.wr-row', { onclick: () => this.studio.openEvent(keyOf(script), event) }, icon(shape, 16), label, h('span.wr-row-note', null, note));
+  }
+
   /** @private What scripts do with the element. */
   _behaviour(node) {
     const { studio } = this;
     const uses = usesOf(studio.store.doc, node.globalid);
-    const rows = uses.slice(0, 12).map(({ script, event, listens, blocks }) => h('button.wr-row', { onclick: () => studio.openEvent(keyOf(script), event) },
-      icon(listens ? 'event' : 'blocks', 16), h('span.wr-row-label', null, eventLabel(event)), h('span.wr-row-note', null, listens ? '' : `${blocks}×`)));
+    const rows = uses.slice(0, 12).map(({ script, event, listens, blocks }) => this._eventRow(script, event, listens ? 'event' : 'blocks', listens ? '' : `${blocks}×`));
     const isButton = ['TextButton', 'ImageButton'].includes(baseClass(node));
     const options = [
       isButton && ['When pressed', '1'], isButton && ['When right clicked', '13'], baseClass(node) === 'TextBox' && ['When submitted with Enter', '8'],
@@ -19701,8 +21316,7 @@ class PropertiesPanel {
         h('button.wr-btn', { onclick: () => studio.openScript(key, 'blocks') }, icon('blocks'), 'Blocks'),
         h('button.wr-btn', { onclick: () => studio.openScript(key, 'code') }, icon('code'), 'Code')));
     if (events.length) {
-      this._section('Events', events.slice(0, 80).filter((event) => event && typeof event === 'object').map((event) => h('button.wr-row', { onclick: () => studio.openEvent(key, event) },
-        icon(String(event.id) === '6' ? 'function' : 'event', 16), h('span.wr-row-label', null, eventLabel(event)), h('span.wr-row-note', null, String(event.actions?.length ?? 0)))));
+      this._section('Events', events.slice(0, 80).filter((event) => event && typeof event === 'object').map((event) => this._eventRow(node, event, String(event.id) === '6' ? 'function' : 'event', String(actionsOf(event).length))));
     }
   }
 
@@ -19768,10 +21382,18 @@ class PropertiesPanel {
 
 const same = (values) => (values.every((value) => value === values[0]) ? values[0] : null);
 
+/** What the blocks call an element. */
+function elementName(value, index) {
+  if (!value || /^\{.*\}$/.test(value)) return value;
+  const node = index.byId.get(value);
+  return node ? nameOf(node) : { '(parent)': 'Around the script', Page: 'Page' }[value] ?? 'Missing element';
+}
+
 /** "When button pressed" as text, for lists. */
-function eventLabel(event) {
+function eventLabel(event, index) {
   const parts = Array.isArray(event?.text) ? event.text : [];
-  const text = parts.map((part) => (typeof part === 'string' ? part : part?.value ?? '')).join(' ').replace(/\s*\.\.\.$/, '').replace(/\s+/g, ' ').trim();
+  const word = (part) => (part?.t === 'object' ? elementName(String(part.value ?? ''), index) : part?.value ?? '');
+  const text = parts.map((part) => (typeof part === 'string' ? part : word(part))).join(' ').replace(/\s*\.\.\.$/, '').replace(/\s+/g, ' ').trim();
   if (String(event?.id) === '6') return `Function ${parts.find((part) => part && typeof part === 'object')?.value ?? ''}`.trim();
   return text || (EVENT_BY_ID.has(String(event?.id)) ? labelOf(EVENT_BY_ID.get(String(event.id))) : 'Event');
 }
@@ -19836,7 +21458,7 @@ class ScriptsPanel {
       this.list.append(h('div.wr-row.wr-script-row', {
         role: 'listitem', tabindex: '0', data: { key }, class: `${active ? 'is-selected' : ''} ${on ? '' : 'is-off'}`,
         onclick: () => studio.openScript(key),
-        onkeydown: (e) => { if (e.key === 'Enter') studio.openScript(key); if (e.key === 'F2') this.rename(key); }
+        onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) studio.openScript(key); if (e.key === 'F2') this.rename(key); }
       }, icon('script', 16), h('span.wr-row-label', null, nameOf(script), parent && h('small', null, `in ${nameOf(parent)}`)),
       h('span.wr-row-note', { 'data-tip': `${events} ${events === 1 ? 'event' : 'events'}` }, String(events)), enabled.el));
     }
@@ -22076,7 +23698,7 @@ exports.FrameClock = FrameClock;
 
 const { hexToRgb, hsvToRgb, rgbToHex, rgbToHsv } = require('./script_values.js');
 const { copyText, h, icon, track } = require('./ui/dom.js');
-const { openPopover } = require('./ui/menu.js');
+const { closeMenus, openPopover } = require('./ui/menu.js');
 
 /**
  * @param {HTMLElement} at
@@ -22087,8 +23709,10 @@ const { openPopover } = require('./ui/menu.js');
  * @param {(color: string) => void} options.oncolor
  * @param {(opacity: number) => void} [options.onopacity]
  * @param {Function} [options.onclose]
+ * @param {{ label: string, icon: string, starts: string, run: (text: string) => void }} [options.other] -
+ *   Something that can stand here instead of a color. The button runs it, and so does typing `starts` into the field
  */
-function openColorPicker(at, { color, opacity = null, swatches = [], oncolor, onopacity, ondone, onclose }) {
+function openColorPicker(at, { color, opacity = null, swatches = [], oncolor, onopacity, ondone, onclose, other }) {
   let [hue, saturation, value] = rgbToHsv(hexToRgb(color) ?? [255, 255, 255]);
   let alpha = opacity;
 
@@ -22098,7 +23722,7 @@ function openColorPicker(at, { color, opacity = null, swatches = [], oncolor, on
   const hueStrip = h('div.wr-color-strip.is-hue', { tabindex: '0', role: 'slider', 'aria-label': 'Hue' }, hueKnob);
   const alphaKnob = h('span.wr-knob');
   const alphaStrip = h('div.wr-color-strip.is-alpha', { tabindex: '0', role: 'slider', 'aria-label': 'Opacity' }, alphaKnob);
-  const hex = h('input.wr-input.is-mono', { type: 'text', spellcheck: 'false', 'aria-label': 'Color as hex', maxlength: 7 });
+  const hex = h('input.wr-input.is-mono', { type: 'text', spellcheck: 'false', 'aria-label': 'Color as hex', maxlength: other ? null : 7 });
   const percent = h('input.wr-input', { type: 'text', inputmode: 'numeric', 'aria-label': 'Opacity in percent' });
 
   const current = () => rgbToHex(hsvToRgb([hue, saturation, value]));
@@ -22162,7 +23786,17 @@ function openColorPicker(at, { color, opacity = null, swatches = [], oncolor, on
     colorChanged(from);
     return true;
   };
-  hex.addEventListener('input', () => { if (/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex.value.trim())) take(hex.value, hex); });
+  const runOther = (text) => {
+    closeMenus();
+    other.run(text);
+  };
+  hex.addEventListener('input', () => {
+    if (other && hex.value.includes(other.starts)) {
+      runOther(other.starts);
+      return;
+    }
+    if (/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex.value.trim())) take(hex.value, hex);
+  });
   hex.addEventListener('change', () => { draw(); ondone?.(); });
   percent.addEventListener('change', () => {
     const n = parseFloat(percent.value);
@@ -22192,7 +23826,8 @@ function openColorPicker(at, { color, opacity = null, swatches = [], oncolor, on
       h('button.wr-icon-btn', { 'data-tip': 'Copy', 'aria-label': 'Copy color', onclick: () => copyText(current()) }, icon('copy'))),
     swatches.length > 0 && h('div.wr-swatches', null, swatches.map((color2) => h('button.wr-swatch', {
       style: { '--color': color2 }, 'data-tip': color2, 'aria-label': color2, onclick: () => { take(color2); ondone?.(); }
-    }))));
+    }))),
+    other && h('button.wr-btn', { onclick: () => runOther('') }, icon(other.icon), other.label));
   draw();
   return openPopover(at, box, { width: 248, onclose: () => { ondone?.(); onclose?.(); }, title: 'Color' });
 }
@@ -22390,6 +24025,8 @@ function icon(name, size = 18) {
 
 const reducedMotion = exports.reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isPhone = exports.isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
+/** Tablets and small windows have space for one panel beside the page. */
+const isNarrow = exports.isNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches;
 const isTouch = exports.isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const isMac = exports.isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
 
@@ -22448,8 +24085,8 @@ function swapIcon(holder, name, size = 18) {
   }
   old.replaceWith(next);
   if (!next.animate) return;
-  const blur = reducedMotion() ? '' : 'blur(3px)';
-  next.animate([{ opacity: 0, filter: blur || 'none' }, { opacity: 1, filter: 'none' }], { duration: 200, easing: 'ease-out' });
+  const calm = reducedMotion();
+  next.animate([{ opacity: 0, filter: calm ? 'none' : 'blur(3px)' }, { opacity: 1, filter: 'none' }], { duration: calm ? 80 : 200, easing: 'ease-out' });
 }
 
 /* ============================================================
@@ -22459,6 +24096,8 @@ function swapIcon(holder, name, size = 18) {
 /**
  * Follows a pointer from its press to its release, also outside of the element.
  * `move(event, dx, dy)` starts after `threshold` pixels; `end(event, moved)` always runs.
+ * Until then the keyboard has to wait, or a shortcut would change what is being held. Only
+ * Escape gets through: it cancels.
  */
 function track(down, { move, end, start, threshold = 3 }) {
   const { pointerId, clientX, clientY } = down;
@@ -22476,16 +24115,16 @@ function track(down, { move, end, start, threshold = 3 }) {
   };
   const stop = (e) => {
     if (e.pointerId !== undefined && e.pointerId !== pointerId) return;
-    if (e.type === 'keydown' && e.key !== 'Escape') return;
+    if (e.type === 'keydown') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key !== 'Escape') return;
+    }
     removeEventListener('pointermove', onMove);
     removeEventListener('pointerup', stop);
     removeEventListener('pointercancel', stop);
     removeEventListener('keydown', stop, true);
     const cancelled = e.type !== 'pointerup';
-    if (e.type === 'keydown') {
-      e.preventDefault();
-      e.stopPropagation();
-    }
     if (moved) swallowClick();
     end?.(e, moved, cancelled);
   };
@@ -22628,6 +24267,7 @@ exports.copyText = copyText;
 exports.saveFile = saveFile;
 exports.reducedMotion = reducedMotion;
 exports.isPhone = isPhone;
+exports.isNarrow = isNarrow;
 exports.isTouch = isTouch;
 exports.isMac = isMac;
 exports.storage = storage;
@@ -23086,6 +24726,8 @@ const ICONS = {
   // Window
   'panel-left': ['M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3zM9.5 4.5v15'],
   'panel-left-on': ['M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3z', 'M6.5 4.5h3v15h-3a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3z'],
+  'panel-right': ['M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3zM14.5 4.5v15'],
+  'panel-right-on': ['M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3z', 'M14.5 4.5h3a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-3z'],
   more: ['', 'M5.5 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM12 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM18.5 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z'],
   x: ['M7 7l10 10M17 7L7 17'],
   check: ['M5.5 12.5l4.2 4.2L18.5 7.5'],
@@ -23229,6 +24871,8 @@ const { enter, fill, h, icon, isPhone, keyLabel, leave } = require('./ui/dom.js'
 const { scrollFrame } = require('./ui/scroll_frame.js');
 
 const LONG_PRESS = 480;
+/** What has a menu of the browser that people need: paste, spelling and so on. */
+const TEXT = 'input, textarea, [contenteditable="true"]';
 let openMenus = [];
 
 /** Closes every open menu. */
@@ -23329,11 +24973,11 @@ function tidy(items) {
 }
 
 /** The floating box of a menu. Closes with Escape or a press outside. */
-function popup(at, content, { title, align = 'start', side = 'below', width, onclose, parent, className = '' } = {}) {
+function popup(at, content, { title, align = 'start', side = 'below', width, onclose, parent, className = '', clear = false } = {}) {
   const sheet = isPhone();
   const returnTo = parent ? null : document.activeElement;
   const box = h('div.wr-menu', { class: `${sheet ? 'is-sheet' : ''} ${className}` }, sheet && title && h('div.wr-menu-title', null, title), content);
-  const shade = sheet ? h('div.wr-shade') : null;
+  const shade = sheet ? h('div.wr-shade', { class: clear ? 'is-clear' : '' }) : null;
   if (shade) {
     document.body.append(shade);
     enter(shade, 'fade');
@@ -23376,11 +25020,10 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
   return menu;
 }
 
-/** A floating box with anything in it, for example the colour picker. */
+/** A floating box with anything in it, for example the colour picker. The page behind it stays as bright as it is. */
 function openPopover(at, content, options = {}) {
   closeMenus();
-  const menu = popup(at, content, { ...options, className: `wr-popover ${options.className ?? ''}` });
-  return menu;
+  return popup(at, content, { ...options, clear: true, className: `wr-popover ${options.className ?? ''}` });
 }
 
 /**
@@ -23399,7 +25042,7 @@ function contextMenu(el, items, title) {
     return true;
   };
   el.addEventListener('contextmenu', (e) => {
-    if (e.defaultPrevented || e.target.closest?.('input, textarea, [contenteditable="true"]')) return;
+    if (e.defaultPrevented || e.target.closest?.(TEXT)) return;
     if (openMenus.length && from) {
       e.preventDefault();
       return;
@@ -23410,11 +25053,12 @@ function contextMenu(el, items, title) {
     }
   });
   el.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch') return;
+    if (e.pointerType !== 'touch' || e.target.closest?.(TEXT)) return;
     from = { x: e.clientX, y: e.clientY };
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!from || !open(e, from.x, from.y)) return;
+      // A list in a panel that has a menu too: the inner one was first
+      if (!from || openMenus.length || !open(e, from.x, from.y)) return;
       navigator.vibrate?.(8);
       // The finger is still down; letting go must not press what is under it
       addEventListener('click', stopOnce, { capture: true, once: true });
@@ -23600,14 +25244,17 @@ exports.scrollFrame = scrollFrame;
   './ui/text_editor.js': function(module, exports, require) {
 /**
  * Text editor for code: a transparent textarea above coloured text. Only the lines that can
- * be seen are drawn, so long texts stay quick. Editing, selecting and undoing are the
- * browser's own.
+ * be seen are drawn, so long texts stay quick. Editing and selecting are the browser's own,
+ * undoing is not, see text_history.js.
  */
 
 const { h, isTouch, perFrame } = require('./ui/dom.js');
+const { TextHistory, difference } = require('./ui/text_history.js');
 
 const PAD_TOP = 12;
 const PAD_LEFT = 12;
+/** What the browser calls the changes that belong together while somebody types. */
+const KINDS = { insertText: 'type', insertCompositionText: 'type', deleteContentBackward: 'delete', deleteContentForward: 'delete' };
 
 class TextEditor {
   /**
@@ -23616,15 +25263,17 @@ class TextEditor {
    * @param {(text: string) => void} options.onchange
    * @param {(text: string, from: number, to: number) => Array<{from: number, to: number, type: string}>} options.highlight -
    *   Coloured ranges of the part of the text between two offsets
-   * @param {(text: string, pos: number) => object|null} [options.complete] - See scripting/code_complete.js
+   * @param {(text: string, pos: number, asked: boolean) => object|null} [options.complete] - See scripting/code_complete.js
    * @param {(line: string) => boolean} [options.opens] - Does the next line start further in?
    * @param {string} [options.comment] - What a comment starts with
    * @param {number} [options.indent]
    * @param {(line: number) => void} [options.oncaret]
+   * @param {(direction: -1|1) => void} [options.onundo] - Does more than going through the steps of the text
    */
-  constructor({ label, onchange, highlight, complete, opens, comment, indent = 4, oncaret, placeholder = '' }) {
-    this.options = { onchange, highlight, complete, opens, comment, oncaret };
+  constructor({ label, onchange, highlight, complete, opens, comment, indent = 4, oncaret, onundo, placeholder = '' }) {
+    this.options = { onchange, highlight, complete, opens, comment, oncaret, onundo };
     this.indent = ' '.repeat(indent);
+    this.history = new TextHistory();
     this.marks = [];
     this.current = null;
     this.input = h('textarea.wr-code-input', { spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', wrap: 'off', 'aria-label': label, placeholder });
@@ -23636,8 +25285,16 @@ class TextEditor {
     this.draw = perFrame(() => this._draw());
     this._starts = [0];
 
-    this.input.addEventListener('input', () => {
+    this.input.addEventListener('beforeinput', (e) => {
+      this._before = this.input.selectionStart;
+      // The menu of the browser and the keyboard of a phone have an undo too
+      if (e.inputType !== 'historyUndo' && e.inputType !== 'historyRedo') return;
+      e.preventDefault();
+      this._undo(e.inputType === 'historyUndo' ? -1 : 1);
+    });
+    this.input.addEventListener('input', (e) => {
       if (this.input.value.includes('\t')) this._replaceTabs();
+      this.history.add(this.input.value, { kind: KINDS[e.inputType], before: this._before, after: this.input.selectionStart, ...this._edit });
       this._changed();
       onchange(this.input.value);
       this._suggest();
@@ -23659,17 +25316,67 @@ class TextEditor {
     return this.input.value;
   }
 
-  /** Shows another text. The caret stays in its line as far as possible. */
-  setText(text) {
+  /**
+   * Shows another text. The caret stays where it was in what both texts have in common.
+   * With `step` it can be undone, otherwise it is a new beginning.
+   */
+  setText(text, { step = false } = {}) {
     if (this.input.value === text) return;
-    const { line, column } = this.position(this.input.selectionStart);
-    const focused = document.activeElement === this.input;
+    if (this.history.steps[this.history.at - 1]?.text === text) this.history.go(-1);
+    else if (this.history.steps[this.history.at + 1]?.text === text) this.history.go(1);
+    else if (step) this.history.add(text);
+    else this.history = new TextHistory(text);
+    this._follow(text);
+  }
+
+  /** Changes something in the text and in all its steps, such as a name. It is no step of its own. */
+  rewrite(change) {
+    this.history.rewrite(change);
+    this._follow(this.history.step.text);
+  }
+
+  /** @private */
+  _follow(text) {
+    const old = this.input.value;
+    if (old === text) return;
+    const { from, a, b } = difference(old, text);
+    const caret = this.input.selectionStart;
+    this._show(text, caret <= from ? caret : caret >= a ? caret + b - a : Math.min(caret, b));
+  }
+
+  /** The text with its history and the place somebody looks at, to come back to it later. */
+  get view() {
+    return { history: this.history, caret: this.input.selectionStart, top: this.el.scrollTop, left: this.el.scrollLeft };
+  }
+
+  set view({ history, caret, top, left }) {
+    this.history = history;
+    this._show(history.step.text, caret);
+    this.el.scrollTo(left, top);
+  }
+
+  /** Goes one step back (-1) or forward (1) and shows where it was. False when there is none. */
+  go(direction) {
+    const old = this.input.value;
+    if (!this.history.go(direction)) return false;
+    const { text } = this.history.step;
+    const { b } = difference(old, text);
+    this._show(text, b);
+    this.reveal(b);
+    return true;
+  }
+
+  /** @private */
+  _undo(direction) {
+    if (this.options.onundo) this.options.onundo(direction);
+    else if (this.go(direction)) this.options.onchange(this.input.value);
+  }
+
+  /** @private */
+  _show(text, caret) {
     this.input.value = text;
+    this.input.setSelectionRange(caret, caret);
     this._changed();
-    if (focused) {
-      const at = Math.min((this._starts[line] ?? text.length) + column, text.length);
-      this.input.setSelectionRange(at, at);
-    }
     this.closeList();
   }
 
@@ -23820,10 +25527,11 @@ class TextEditor {
 
   /* ---------------- typing ---------------- */
 
-  /** Replaces a part of the text so that the browser can undo it. */
-  replace(from, to, text, caret = from + text.length) {
+  /** Replaces a part of the text as if it was typed. `step` says how it can be undone. */
+  replace(from, to, text, caret = from + text.length, step = { kind: null }) {
     this.input.focus({ preventScroll: true });
     this.input.setSelectionRange(from, to);
+    this._edit = step;
     let done = false;
     try {
       done = text === '' ? (from === to || document.execCommand('delete')) : document.execCommand('insertText', false, text);
@@ -23834,6 +25542,7 @@ class TextEditor {
       this.input.setRangeText(text, from, to, 'end');
       this.input.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    this._edit = null;
     this.input.setSelectionRange(caret, caret);
   }
 
@@ -23854,7 +25563,11 @@ class TextEditor {
     }
     const { value, selectionStart: from, selectionEnd: to } = this.input;
     const mod = e.ctrlKey || e.metaKey;
-    if (e.key === 'Tab' && !mod && !e.altKey) {
+    const letter = e.key.toLowerCase();
+    if (mod && !e.altKey && (letter === 'z' || letter === 'y')) {
+      e.preventDefault();
+      this._undo(letter === 'z' && !e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Tab' && !mod && !e.altKey) {
       e.preventDefault();
       if (from !== to || e.shiftKey) this._shiftLines(e.shiftKey ? -1 : 1);
       else this.replace(from, from, ' '.repeat(this.indent.length - this.position(from).column % this.indent.length));
@@ -23862,7 +25575,8 @@ class TextEditor {
       e.preventDefault();
       const line = value.slice(this.lineStart(this.position(from).line), from);
       const space = /^ */.exec(line)[0];
-      this.replace(from, to, `\n${space}${this.options.opens?.(line) ? this.indent : ''}`);
+      // Every line is a step of its own, together with what is typed into it
+      this.replace(from, to, `\n${space}${this.options.opens?.(line) ? this.indent : ''}`, undefined, { kind: 'type', starts: true });
     } else if (e.key === 'Backspace' && from === to && !mod) {
       const line = value.slice(this.lineStart(this.position(from).line), from);
       if (line && /^ +$/.test(line)) {
@@ -23928,19 +25642,18 @@ class TextEditor {
     if (pos !== this.input.selectionEnd) return this.closeList();
     const typed = this.input.value[pos - 1] ?? '\n';
     if (!asked && !/[\p{L}\p{N}_.!"({]/u.test(typed)) return this.closeList();
-    const found = complete(this.input.value, pos);
+    const found = complete(this.input.value, pos, asked);
     const word = this.input.value.slice(found?.from ?? pos, pos);
     if (!found?.items.length || (!asked && !word && !/[.({"!]/.test(typed))) return this.closeList();
-    // What is written out already needs no suggestion
-    if (!asked && found.items.length === 1 && found.items[0].insert === word) return this.closeList();
     this._found = found;
-    this._active = 0;
+    // Without a good match, Enter still starts a new line
+    this._active = found.sure ? 0 : -1;
     if (!this._list) {
       this._list = h('div.wr-menu.wr-suggest', { role: 'listbox' });
       document.body.append(this._list);
     }
     this._list.replaceChildren(...found.items.slice(0, 60).map((item, i) => h('button.wr-menu-item', {
-      role: 'option', tabindex: '-1', class: i === 0 ? 'is-active' : '',
+      role: 'option', tabindex: '-1', class: i === this._active ? 'is-active' : '',
       onpointerdown: (e) => { e.preventDefault(); this._take(i); }
     }, h('span.wr-menu-label', { class: `is-${item.kind}` }, item.label), h('small', null, item.name && item.name !== item.label ? item.name : item.detail ?? ''))));
     this._placeList();
@@ -23966,21 +25679,21 @@ class TextEditor {
     const count = this._list.children.length;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       this._list.children[this._active]?.classList.remove('is-active');
-      this._active = (this._active + (e.key === 'ArrowDown' ? 1 : -1) + count) % count;
+      this._active = e.key === 'ArrowDown' ? (this._active + 1) % count : (Math.max(this._active, 0) - 1 + count) % count;
       const row = this._list.children[this._active];
       row.classList.add('is-active');
       row.scrollIntoView({ block: 'nearest' });
       return true;
     }
-    if (e.key === 'Enter' || e.key === 'Tab') {
-      this._take(this._active);
+    if (e.key === 'Tab' || (e.key === 'Enter' && this._active >= 0)) {
+      this._take(Math.max(this._active, 0));
       return true;
     }
     if (e.key === 'Escape') {
       this.closeList();
       return true;
     }
-    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) this.closeList();
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key)) this.closeList();
     return false;
   }
 
@@ -24015,9 +25728,97 @@ exports.TextEditor = TextEditor;
 
   },
 
+  './ui/text_history.js': function(module, exports, require) {
+/**
+ * The steps of a text, for undo. The browser has a history of its own, but forgets it when
+ * the field leaves the page or its text is set by the app.
+ */
+
+const MAX_STEPS = 300;
+/** Characters in all steps together, so that a large text can't fill the memory */
+const MAX_SIZE = 2e7;
+/** Typing goes on in the same step until there is a pause this long. */
+const PAUSE_MS = 1000;
+
+class TextHistory {
+  constructor(text = '') {
+    /** The text after every step, the first one is where it began. The owner can keep more in them. */
+    this.steps = [{ text }];
+    this.at = 0;
+    this._typing = null;
+  }
+
+  /** The step whose text is shown. */
+  get step() {
+    return this.steps[this.at];
+  }
+
+  /**
+   * @param {string} text - What the text has become
+   * @param {object} [change]
+   * @param {string|null} [change.kind] - Changes of the same kind right behind each other are one step
+   * @param {boolean} [change.starts] - Begins a new step, which others of its kind can join
+   * @param {number} [change.before] - Where the caret was
+   * @param {number} [change.after] - Where it is now
+   * @param {number} [change.time]
+   */
+  add(text, { kind = null, starts = false, before = 0, after = 0, time = Date.now() } = {}) {
+    const last = this._typing;
+    const joins = kind && !starts && last?.kind === kind && last.caret === before && time - last.time < PAUSE_MS;
+    this._typing = { kind, time, caret: after };
+    // Some browsers report a new line twice
+    if (text === this.step.text) return;
+    this.steps.length = this.at + 1;
+    if (joins) this.step.text = text;
+    else this.at = this.steps.push({ text }) - 1;
+    let size = this.steps.reduce((sum, step) => sum + step.text.length, 0);
+    while (this.at > 0 && (this.steps.length > MAX_STEPS || size > MAX_SIZE)) {
+      size -= this.steps.shift().text.length;
+      this.at--;
+    }
+  }
+
+  /** Goes one step back (-1) or forward (1). False when there is none. */
+  go(direction) {
+    if (!this.steps[this.at + direction]) return false;
+    this.at += direction;
+    this._typing = null;
+    return true;
+  }
+
+  /** Forgets all steps but the one that is shown. */
+  restart() {
+    this.steps = [this.step];
+    this.at = 0;
+    this._typing = null;
+  }
+
+  /** Changes something in every step, such as the name of an element that has a new one. */
+  rewrite(change) {
+    for (const step of this.steps) step.text = change(step.text);
+  }
+}
+
+/** Where two texts differ: from the same offset `from` up to `a` in the first and `b` in the second. */
+function difference(first, second) {
+  const most = Math.min(first.length, second.length);
+  let from = 0;
+  while (from < most && first[from] === second[from]) from++;
+  let end = 0;
+  while (end < most - from && first[first.length - 1 - end] === second[second.length - 1 - end]) end++;
+  return { from, a: first.length - end, b: second.length - end };
+}
+
+/* Module Exports */
+exports.difference = difference;
+exports.TextHistory = TextHistory;
+
+  },
+
   './ui/tooltip.js': function(module, exports, require) {
 /**
- * Tooltips for everything with `data-tip`. `data-keys` adds the shortcut.
+ * Tooltips for everything with `data-tip`. `data-keys` adds the shortcut. Text that is cut off
+ * tells the rest of it in the same way.
  */
 
 const { enter, h, isTouch, keyLabel, leave } = require('./ui/dom.js');
@@ -24030,7 +25831,7 @@ let lastClosed = 0;
 function initTooltips(root = document) {
   root.addEventListener('pointerover', (e) => {
     if (isTouch()) return;
-    const el = e.target.closest?.('[data-tip]');
+    const el = cutText(e.target) ?? e.target.closest?.('[data-tip]');
     if (current?.el === el) return;
     close();
     if (!el) return;
@@ -24040,9 +25841,16 @@ function initTooltips(root = document) {
   for (const type of ['pointerdown', 'keydown', 'wheel', 'blur']) root.addEventListener(type, close, { capture: true, passive: true });
 }
 
+/** The element if it ends in "…" and has no tip of its own. The page keeps what it cuts off. */
+function cutText(el) {
+  if (!(el instanceof HTMLElement) || el.dataset.tip || el.scrollWidth <= el.clientWidth || el.closest('.wr-canvas')) return null;
+  return getComputedStyle(el).textOverflow === 'ellipsis' ? el : null;
+}
+
 function open(el) {
-  if (!el.isConnected || !el.dataset.tip) return;
-  const box = h('div.wr-tooltip', { role: 'tooltip' }, el.dataset.tip, el.dataset.keys && h('kbd', null, keyLabel(el.dataset.keys)));
+  const text = el.dataset.tip ?? el.textContent;
+  if (!el.isConnected || !text) return;
+  const box = h('div.wr-tooltip', { role: 'tooltip' }, text, el.dataset.keys && h('kbd', null, keyLabel(el.dataset.keys)));
   document.body.append(box);
   const target = el.getBoundingClientRect();
   const size = box.getBoundingClientRect();

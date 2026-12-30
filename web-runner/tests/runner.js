@@ -42,7 +42,8 @@ const SUITES = [
   'editor_blocks',
   'editor_build',
   'editor_code',
-  'editor_files'
+  'editor_files',
+  'editor_look'
 ];
 
 async function main() {

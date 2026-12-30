@@ -53,10 +53,15 @@
 
   /* Red only for destructive actions, amber only for problems */
   --danger: #ff7b72;
-  --danger-soft: color-mix(in srgb, var(--danger) 16%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) var(--soft), transparent);
+  --danger-hover: color-mix(in srgb, var(--danger) var(--soft-hover), transparent);
   --warn: #e8b562;
-  --warn-soft: color-mix(in srgb, var(--warn) 16%, transparent);
+  --warn-soft: color-mix(in srgb, var(--warn) var(--soft), transparent);
+  --warn-hover: color-mix(in srgb, var(--warn) var(--soft-hover), transparent);
   --warn-ink: #231703;
+  /* How much of a colour its background gets. More of it makes the text on it hard to read */
+  --soft: 16%;
+  --soft-hover: 26%;
 
   /* Two radii, and 50 % for round things */
   --radius: 10px;
@@ -73,7 +78,12 @@
 
   /* Height of buttons, fields and rows */
   --control: 32px;
+  /* Buttons inside of a row or a small bar */
+  --control-s: 28px;
   --bar: 48px;
+  /* On phones: the bar at the bottom, and the sheet with the properties above it */
+  --phone-bar: calc(56px + env(safe-area-inset-bottom));
+  --sheet: 62dvh;
 
   --font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "Geist Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
@@ -98,9 +108,14 @@
   --mark-l: 0.76;
   --mark-c: 0.11;
   --block-ink: #ffffff;
+  --block-hover: brightness(1.12);
+  --block-selected: brightness(1.18) saturate(1.1);
   --block-slot: rgb(0 0 0 / 0.26);
   --block-raise: rgb(255 255 255 / 0.2);
   --block-edge: rgb(0 0 0 / 0.22);
+  /* Smallest height of a block and of a slot in it */
+  --block-h: 32px;
+  --slot-h: 24px;
 
   /* Code */
   --code-keyword: oklch(0.78 0.11 300);
@@ -123,24 +138,28 @@
   --ink: 22 22 27;
   --text-3: rgb(var(--ink) / 0.64);
   --text-4: rgb(var(--ink) / 0.3);
-  --accent: #2466d1;
+  --accent: #1f5cc0;
   --accent-ink: #ffffff;
-  --danger: #c93a31;
-  --warn: #97650a;
+  --danger: #b02c24;
+  --warn: #785005;
   --warn-ink: #ffffff;
+  --soft: 12%;
+  --soft-hover: 18%;
   --shade: rgb(20 20 26 / 0.35);
   --float: 0 12px 32px rgb(20 20 30 / 0.2);
-  --block-l: 0.56;
+  --block-l: 0.53;
   --block-c: 0.11;
+  --block-hover: brightness(0.92);
+  --block-selected: brightness(0.86);
   --mark-l: 0.55;
   --mark-c: 0.13;
   --code-keyword: oklch(0.48 0.16 300);
-  --code-event: oklch(0.52 0.12 70);
+  --code-event: oklch(0.5 0.12 70);
   --code-function: oklch(0.48 0.14 255);
   --code-element: oklch(0.48 0.1 165);
   --code-property: oklch(0.46 0.07 220);
   --code-string: oklch(0.47 0.11 140);
-  --code-number: oklch(0.52 0.13 50);
+  --code-number: oklch(0.5 0.13 50);
   --code-local: oklch(0.5 0.14 20);
 }
 
@@ -167,7 +186,11 @@
 @media (pointer: coarse) {
   :root {
     --control: 40px;
+    --control-s: 40px;
     --bar: 56px;
+    /* A phone starts at 90 %, so a block is 41 px high there */
+    --block-h: 46px;
+    --slot-h: 36px;
   }
 }
 

@@ -9,6 +9,8 @@ import { enter, fill, h, icon, isPhone, keyLabel, leave } from './dom.js';
 import { scrollFrame } from './scroll_frame.js';
 
 const LONG_PRESS = 480;
+/** What has a menu of the browser that people need: paste, spelling and so on. */
+const TEXT = 'input, textarea, [contenteditable="true"]';
 let openMenus = [];
 
 /** Closes every open menu. */
@@ -109,11 +111,11 @@ function tidy(items) {
 }
 
 /** The floating box of a menu. Closes with Escape or a press outside. */
-function popup(at, content, { title, align = 'start', side = 'below', width, onclose, parent, className = '' } = {}) {
+function popup(at, content, { title, align = 'start', side = 'below', width, onclose, parent, className = '', clear = false } = {}) {
   const sheet = isPhone();
   const returnTo = parent ? null : document.activeElement;
   const box = h('div.wr-menu', { class: `${sheet ? 'is-sheet' : ''} ${className}` }, sheet && title && h('div.wr-menu-title', null, title), content);
-  const shade = sheet ? h('div.wr-shade') : null;
+  const shade = sheet ? h('div.wr-shade', { class: clear ? 'is-clear' : '' }) : null;
   if (shade) {
     document.body.append(shade);
     enter(shade, 'fade');
@@ -156,11 +158,10 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
   return menu;
 }
 
-/** A floating box with anything in it, for example the colour picker. */
+/** A floating box with anything in it, for example the colour picker. The page behind it stays as bright as it is. */
 export function openPopover(at, content, options = {}) {
   closeMenus();
-  const menu = popup(at, content, { ...options, className: `wr-popover ${options.className ?? ''}` });
-  return menu;
+  return popup(at, content, { ...options, clear: true, className: `wr-popover ${options.className ?? ''}` });
 }
 
 /**
@@ -179,7 +180,7 @@ export function contextMenu(el, items, title) {
     return true;
   };
   el.addEventListener('contextmenu', (e) => {
-    if (e.defaultPrevented || e.target.closest?.('input, textarea, [contenteditable="true"]')) return;
+    if (e.defaultPrevented || e.target.closest?.(TEXT)) return;
     if (openMenus.length && from) {
       e.preventDefault();
       return;
@@ -190,11 +191,12 @@ export function contextMenu(el, items, title) {
     }
   });
   el.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch') return;
+    if (e.pointerType !== 'touch' || e.target.closest?.(TEXT)) return;
     from = { x: e.clientX, y: e.clientY };
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!from || !open(e, from.x, from.y)) return;
+      // A list in a panel that has a menu too: the inner one was first
+      if (!from || openMenus.length || !open(e, from.x, from.y)) return;
       navigator.vibrate?.(8);
       // The finger is still down; letting go must not press what is under it
       addEventListener('click', stopOnce, { capture: true, once: true });

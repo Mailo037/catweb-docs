@@ -7,19 +7,20 @@ import { keepSite, listSites, readSite, removeSite } from '../model/library.js';
 import { PRELOADED_SAMPLES, SAMPLE_NAMES } from '../model/samples.js';
 import { makeSite, SITES } from '../model/templates.js';
 import { renderCatWebTree } from '../elements.js';
-import { copyText, h, icon, keyLabel, saveFile } from '../ui/dom.js';
+import { copyText, enter, h, icon, keyLabel, saveFile } from '../ui/dom.js';
 import { openDialog, toast } from '../ui/dialog.js';
+import { contextMenu } from '../ui/menu.js';
 
 /** Share links longer than this may get cut off by chat apps. */
 const LONG_LINK = 32000;
 
 const PAGE = { width: 1920, height: 1080 };
 
-/** A small picture of a site, drawn by the engine itself. */
-function thumbnail(doc, width) {
-  const scale = width / PAGE.width;
-  const page = h('div.wr-thumb-page', { inert: true, style: { width: `${PAGE.width}px`, height: `${PAGE.height}px`, transform: `scale(${scale})` } });
-  const box = h('div.wr-thumb', { style: { height: `${Math.round(PAGE.height * scale)}px`, background: doc.background ?? '#ffffff' } }, page);
+/** A small picture of a site, drawn by the engine itself. It is as wide as the card it is in. */
+function thumbnail(doc) {
+  const page = h('div.wr-thumb-page', { inert: true, style: { width: `${PAGE.width}px`, height: `${PAGE.height}px` } });
+  const box = h('div.wr-thumb', { style: { aspectRatio: `${PAGE.width} / ${PAGE.height}`, background: doc.background ?? '#ffffff' } }, page);
+  new ResizeObserver(() => { page.style.transform = `scale(${box.clientWidth / PAGE.width})`; }).observe(box);
   requestAnimationFrame(() => {
     try {
       renderCatWebTree(JSON.parse(JSON.stringify(doc)), page);
@@ -45,24 +46,39 @@ export function openStart(studio, tab = 'new') {
     new: () => h('div.wr-cards', null, SITES.map((site) => {
       const doc = makeSite(site.id);
       return h('button.wr-card', { onclick: async () => { if (await open(doc, { edit: true, edited: true }) && site.id === 'blank') studio.openPanel('insert'); } },
-        thumbnail(doc, 226), h('b', null, site.name), h('small', null, site.hint));
+        thumbnail(doc), h('b', null, site.name), h('small', null, site.hint));
     })),
     mine: () => {
       const sites = listSites();
       if (!sites.length) return h('div.wr-empty', null, icon('page', 24), h('span', null, 'Sites you worked on appear here when you open another one. They stay in this browser.'));
+      const remove = (site) => {
+        const json = readSite(site.id);
+        removeSite(site.id);
+        show('mine');
+        // The keyboard goes on with the next one
+        (content.querySelectorAll('.wr-row')[sites.indexOf(site)] ?? bar.querySelector('[aria-selected="true"]')).focus();
+        const undo = () => {
+          keepSite({ ...site, json });
+          if (dialog.box.isConnected) show('mine');
+        };
+        toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: undo } });
+      };
+      const openSite = (site) => {
+        const json = readSite(site.id);
+        if (site.id === studio.documents.id) dialog.close();
+        else if (json) open(JSON.parse(json), { id: site.id, edit: true });
+      };
       return h('div.wr-list', null, sites.map((site) => {
         const isOpen = site.id === studio.documents.id;
-        const row = h('div.wr-row', { tabindex: '0', 'aria-current': isOpen ? 'true' : null, onclick: () => {
-          if (isOpen) dialog.close();
-          else open(JSON.parse(readSite(site.id)), { id: site.id, edit: true });
-        }, onkeydown: (e) => { if (e.key === 'Enter') row.click(); } }, icon('page'), h('span.wr-row-label', null, site.name || 'Untitled'), h('span.wr-row-note', null, isOpen ? 'Open' : ago(site.time)),
-        h('button.wr-icon-btn', { 'data-tip': 'Remove from this browser', 'aria-label': 'Remove', onclick: (e) => {
-          e.stopPropagation();
-          const json = readSite(site.id);
-          removeSite(site.id);
-          show('mine');
-          toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: () => keepSite({ ...site, json }) } });
-        } }, icon('trash', 16)));
+        const row = h('div.wr-row', {
+          tabindex: '0', 'aria-current': isOpen ? 'true' : null, onclick: () => openSite(site), onkeydown: (e) => { if (e.key === 'Enter' && e.target === row) openSite(site); }
+        }, icon('page'), h('span.wr-row-label', null, site.name || 'Untitled'), h('span.wr-row-note', null, isOpen ? 'Open' : ago(site.time)),
+        h('button.wr-icon-btn', { 'data-tip': 'Remove from this browser', 'aria-label': 'Remove', onclick: (e) => { e.stopPropagation(); remove(site); } }, icon('trash', 16)));
+        contextMenu(row, () => [
+          { label: 'Open', icon: 'open', action: () => openSite(site) },
+          'line',
+          { label: 'Remove from this browser', icon: 'trash', danger: true, action: () => remove(site) }
+        ], site.name || 'Untitled');
         return row;
       }));
     },
@@ -71,7 +87,7 @@ export function openStart(studio, tab = 'new') {
   };
   const show = (id) => {
     for (const button of bar.children) button.setAttribute('aria-selected', String(button.dataset.tab === id));
-    content.replaceChildren(views[id]());
+    content.replaceChildren(enter(views[id]()));
   };
   bar.append(...tabs.map(([id, name]) => h('button', { role: 'tab', data: { tab: id }, onclick: () => show(id) }, name)));
   body.append(h('div.wr-start-head', null, bar, h('button.wr-btn', { onclick: () => { dialog.close(); studio.documents.pickFile(); } }, icon('open'), 'Open a file')), content);
@@ -125,7 +141,7 @@ export async function exportPicture(studio, name) {
 
 const SHORTCUTS = [
   ['Everywhere', [
-    ['Undo', 'Mod+Z'], ['Redo', 'Mod+Shift+Z'], ['Save as a file', 'Mod+S'], ['Run or stop', 'Mod+Enter'], ['Run from the start', 'R'], ['Hide the sidebar', 'Mod+B'],
+    ['Undo', 'Mod+Z'], ['Redo', 'Mod+Shift+Z'], ['Save as a file', 'Mod+S'], ['Run or stop', 'Mod+Enter'], ['Run from the start', 'R'], ['Hide the panel on the left', 'Mod+B'], ['Hide the panel on the right', 'Mod+Shift+B'],
     ['Page, blocks, code, JSON', '1 – 4'], ['Console', 'C'], ['Problems', 'D'], ['Sound', 'M'], ['Copy a link', 'S']
   ]],
   ['Page', [

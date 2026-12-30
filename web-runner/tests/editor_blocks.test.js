@@ -431,7 +431,7 @@ describe('Blocks and the console', () => {
         await page.keys('Enter');
         expect(await values()).toBe('0: 0(a) 132(sum [5] ) 31(Background Color a3 {theme}) | 1: 11(theme 0)');
         const [x, y] = await page.where('.wr-hat', 'When go', { x: 0, y: 1 });
-        await page.swipe(await grab('Set'), [x + 6, y + 4]);
+        await page.swipe(await block('Set'), [x + 6, y + 4]);
         expect(await values()).toBe('0: 0(a) 132(sum [5] ) | 1: 11(theme 0) 31(Background Color a3 {theme})');
       } finally {
         await page.resize(1440, 900);

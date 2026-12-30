@@ -1,5 +1,6 @@
 /**
- * Tooltips for everything with `data-tip`. `data-keys` adds the shortcut.
+ * Tooltips for everything with `data-tip`. `data-keys` adds the shortcut. Text that is cut off
+ * tells the rest of it in the same way.
  */
 
 import { enter, h, isTouch, keyLabel, leave } from './dom.js';
@@ -12,7 +13,7 @@ let lastClosed = 0;
 export function initTooltips(root = document) {
   root.addEventListener('pointerover', (e) => {
     if (isTouch()) return;
-    const el = e.target.closest?.('[data-tip]');
+    const el = cutText(e.target) ?? e.target.closest?.('[data-tip]');
     if (current?.el === el) return;
     close();
     if (!el) return;
@@ -22,9 +23,16 @@ export function initTooltips(root = document) {
   for (const type of ['pointerdown', 'keydown', 'wheel', 'blur']) root.addEventListener(type, close, { capture: true, passive: true });
 }
 
+/** The element if it ends in "…" and has no tip of its own. The page keeps what it cuts off. */
+function cutText(el) {
+  if (!(el instanceof HTMLElement) || el.dataset.tip || el.scrollWidth <= el.clientWidth || el.closest('.wr-canvas')) return null;
+  return getComputedStyle(el).textOverflow === 'ellipsis' ? el : null;
+}
+
 function open(el) {
-  if (!el.isConnected || !el.dataset.tip) return;
-  const box = h('div.wr-tooltip', { role: 'tooltip' }, el.dataset.tip, el.dataset.keys && h('kbd', null, keyLabel(el.dataset.keys)));
+  const text = el.dataset.tip ?? el.textContent;
+  if (!el.isConnected || !text) return;
+  const box = h('div.wr-tooltip', { role: 'tooltip' }, text, el.dataset.keys && h('kbd', null, keyLabel(el.dataset.keys)));
   document.body.append(box);
   const target = el.getBoundingClientRect();
   const size = box.getBoundingClientRect();

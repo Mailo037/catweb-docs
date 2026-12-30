@@ -133,14 +133,21 @@ export function followNames(text, names, index) {
  * WHAT IS KEPT
  * ============================================================ */
 
+const KINDS = ['sources', 'plain', 'drafts'];
+
+/** The key of an entry of a Map or a Set. */
+const placeOf = (entry) => (Array.isArray(entry) ? entry[0] : entry);
+
 /**
- * Keeps the texts of events and unfinished scripts. A text is found by the IDs of its script
- * and event, or by what the event does: so it comes along with a copy.
+ * Keeps the texts of events and unfinished scripts. A text is found by the IDs of its site,
+ * script and event, or by what the event does: so it comes along with a copy.
  */
 export class SourceCache {
   /** @param {{ load?: () => object, save?: (saved: object) => void }} [storage] */
   constructor(storage = {}) {
     this.storage = storage;
+    /** ID of the open site. Copies of a site have the same IDs for everything else. */
+    this.site = '';
     this.sources = new Map();
     /** Events that look the way they are printed: they have no use for the text of an equal one */
     this.plain = new Set();
@@ -154,11 +161,6 @@ export class SourceCache {
 
   /** @private */
   _read(saved) {
-    if (Array.isArray(saved)) {
-      // Texts by hash alone, from before there were drafts
-      for (const [hash, text] of saved) this.sources.set(`#${hash}`, { text: String(text), hash: String(hash), ids: [], names: [] });
-      return;
-    }
     for (const [key, source] of saved.sources ?? []) this.sources.set(key, source);
     for (const key of saved.plain ?? []) this.plain.add(key);
     for (const [key, draft] of saved.drafts ?? []) this.drafts.set(key, draft);
@@ -168,17 +170,46 @@ export class SourceCache {
   save() {
     if (!this._changed) return;
     this._changed = false;
+    this._meetOthers();
     trim(this.sources, MAX_SOURCES);
     trim(this.plain, MAX_PLAIN);
     trim(this.drafts, MAX_DRAFTS);
     this.storage.save?.({ sources: [...this.sources], plain: [...this.plain], drafts: [...this.drafts] });
   }
 
+  /** @private Other windows write here as well. What is about other sites is theirs. */
+  _meetOthers() {
+    const saved = new SourceCache({ load: this.storage.load });
+    if (KINDS.every((kind) => !saved[kind].size)) return;
+    const isOwn = (entry) => placeOf(entry).startsWith(`${this.site}/`);
+    for (const kind of KINDS) {
+      const all = [...[...saved[kind]].filter((entry) => !isOwn(entry)), ...[...this[kind]].filter(isOwn)];
+      this[kind] = kind === 'plain' ? new Set(all) : new Map(all);
+    }
+  }
+
+  /** The open site goes on under another ID and takes its texts along. */
+  moveTo(site) {
+    const from = `${this.site}/`;
+    for (const kind of KINDS) {
+      for (const entry of [...this[kind]]) {
+        const place = placeOf(entry);
+        if (!place.startsWith(from)) continue;
+        const next = `${site}/${place.slice(from.length)}`;
+        if (kind === 'plain') this.plain.add(next);
+        else this[kind].set(next, entry[1]);
+      }
+    }
+    this.site = site;
+    this._changed = true;
+    this.save();
+  }
+
   /** Where the texts of these events are kept; null without an ID, or when it is there twice. */
   keysOf(script, events, index) {
     const id = ownId(script, index);
     const ids = events.map(idOf);
-    return ids.map((event) => (id && event && ids.indexOf(event) === ids.lastIndexOf(event) ? `${id}/${event}` : null));
+    return ids.map((event) => (id && event && ids.indexOf(event) === ids.lastIndexOf(event) ? `${this.site}/${id}/${event}` : null));
   }
 
   /** @returns {{text: string, hash: string, ids: string[], names: Array}|null} */
@@ -186,7 +217,7 @@ export class SourceCache {
     const hash = hashOf(event);
     const own = this.sources.get(key);
     if (own) {
-      // Another site can have the same IDs
+      // Something else can have got these IDs since then
       const ids = actionsOf(event).map(idOf);
       return own.hash === hash || !ids.length || !own.ids.length || own.ids.some((id) => id && ids.includes(id)) ? own : null;
     }
@@ -215,27 +246,24 @@ export class SourceCache {
 
   /**
    * The text of a script that isn't in its blocks yet, or null.
-   * @returns {{text: string, base: object[], names: Array, count: number, name: string}|null}
+   * @returns {{text: string, base: object[], names: Array, count: number}|null}
    *   `base` are the events it was written from, `count` is the number of mistakes
    */
   draft(script, index) {
-    const draft = this.drafts.get(draftKey(script, index));
-    if (!draft) return null;
-    // Another site can have a script with the same ID
-    const events = Array.isArray(script.content) ? script.content : [];
-    return draft.name === nameOf(script) || draft.base.some((old) => events.some((event) => (old.id && old.id === idOf(event)) || old.hash === hashOf(event))) ? draft : null;
+    return this.drafts.get(this._draftKey(script, index)) ?? null;
   }
 
   keepDraft(script, index, draft) {
-    const key = draftKey(script, index);
-    if (!draft && !this.draft(script, index)) return;
-    this.drafts.delete(key);
-    if (draft) this.drafts.set(key, { ...draft, name: nameOf(script) });
-    this._changed = true;
+    const key = this._draftKey(script, index);
+    if (this.drafts.delete(key) || draft) this._changed = true;
+    if (draft) this.drafts.set(key, draft);
+  }
+
+  /** @private */
+  _draftKey(script, index) {
+    return `${this.site}/${ownId(script, index) ?? `~${index.scripts.findIndex((other) => keyOf(other) === keyOf(script))}`}`;
   }
 }
-
-const nameOf = (script) => String(script?.alias ?? '');
 
 /** The ID of a script, null when it has none or when another node has the same one. */
 function ownId(script, index) {
@@ -243,8 +271,6 @@ function ownId(script, index) {
   const holder = index?.byId.get(id);
   return id && (!holder || keyOf(holder) === keyOf(script)) ? id : null;
 }
-
-const draftKey = (script, index) => ownId(script, index) ?? `~${index.scripts.findIndex((other) => keyOf(other) === keyOf(script))}`;
 
 /** Drops the oldest entries of a Map or Set. */
 function trim(entries, most) {

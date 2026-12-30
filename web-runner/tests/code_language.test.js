@@ -465,12 +465,29 @@ describe('Code language', () => {
       expect(scriptToCode(script, options({ cache })).text).toBe(`${source}\n`);
     });
 
-    test('6.10 still reads what was kept before there were drafts', () => {
-      const cache = new SourceCache();
-      const { script } = codeToScript(source, start(), options({ cache }));
-      const [{ hash, text }] = cache.sources.values();
-      const old = new SourceCache({ load: () => [[hash, text]] });
-      expect(scriptToCode(script, options({ cache: old })).text).toBe(`${source}\n`);
+    test('6.10 keeps the texts of every site apart, also with two windows', () => {
+      let saved = {};
+      const open = (site) => Object.assign(new SourceCache({ load: () => JSON.parse(JSON.stringify(saved)), save: (all) => { saved = JSON.parse(JSON.stringify(all)); } }), { site });
+      const [one, two] = [open('one'), open('two')];
+      const write = (cache, comment) => {
+        const { script } = codeToScript(source.replace('# Points', comment), start(), options({ cache }));
+        cache.keepDraft(script, index, { text: comment, base: [], count: 1, names: [] });
+        cache.save();
+        return script;
+      };
+      const script = write(one, '# First');
+      write(two, '# Second');
+      write(one, '# Third');
+      const read = (site) => { const cache = open(site); return [scriptToCode(script, options({ cache })).text.split('\n')[0], cache.draft(script, index)?.text]; };
+      expect([read('one'), read('two')]).toEqual([['# Third', '# Third'], ['# Second', '# Second']]);
+      // The same site in two windows: one of them becomes a site of its own
+      const again = open('one');
+      again.moveTo('three');
+      write(one, '# Fourth');
+      expect([read('one'), read('three')]).toEqual([['# Fourth', '# Fourth'], ['# Third', '# Third']]);
+    });
+
+    test('6.12 starts with nothing when what was kept is damaged', () => {
       for (const load of [() => { throw new Error('no'); }, () => null, () => 5, () => ({ sources: 5 })]) expect(new SourceCache({ load }).sources.size).toBe(0);
     });
 

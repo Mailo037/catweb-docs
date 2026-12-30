@@ -111,7 +111,7 @@ describe('Writing code', () => {
       // Once it can be read it belongs to the blocks
       await write(broken.replace('"one"', '"one")'));
       expect(await script()).toBe('0: 11 0 | 1: 11');
-      expect(await inApp((app) => app.sources.drafts.size)).toBe(0);
+      expect(await inApp((app) => [...app.sources.drafts.keys()].filter((key) => key.startsWith(app.documents.id)).length)).toBe(0);
     });
 
     works('2.2 stays when it is nothing but comments', async () => {

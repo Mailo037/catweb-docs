@@ -119,6 +119,7 @@ export class Documents {
     if (!meta.fromUrl) this.leaveLink();
     this.fromLink = Boolean(meta.fromUrl);
     this.id = meta.id ?? newSiteId();
+    studio.sources.site = this.id;
     this.edited = Boolean(meta.edited);
     this.sampleKey = meta.sampleKey ?? null;
     this.remembered = meta.remembered !== false;
@@ -186,7 +187,10 @@ export class Documents {
     if (other) {
       if (!this.last.rescue()) return this._warn();
       // Two windows have changed the same site: from now on these are two
-      if (other.id === this.id) this.id = newSiteId();
+      if (other.id === this.id) {
+        this.id = newSiteId();
+        this.studio.sources.moveTo(this.id);
+      }
     }
     let entry = { sampleKey: this.sampleKey };
     const draft = editors.json.draft ?? undefined;

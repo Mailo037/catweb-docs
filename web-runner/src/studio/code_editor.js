@@ -223,6 +223,8 @@ export class CodeEditor {
       names: [text, ...step.base.map((entry) => entry.text)].flatMap((part) => namesIn(part, store.index))
     } : null);
     sources.save();
+    // The next visit has to find the same site again
+    if (isLeft) this.studio.documents.changed();
     return done;
   }
 
