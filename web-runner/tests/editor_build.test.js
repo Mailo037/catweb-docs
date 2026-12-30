@@ -299,4 +299,17 @@ describe('Building a page', () => {
       expect(await page.run(() => [...document.querySelectorAll('*')].filter((el) => /url\(["']?https?:/.test(el.getAttribute('style') ?? '')).length)).toBe(0);
     });
   });
+
+  describe('7. Settings', () => {
+    works('7.1 the picture of a site has the same number in both of its keys', async () => {
+      await load({ title: 'x', favicon: '1', background: '#000000', thumbnail_id: '111111', thumbnail: 'rbxassetid://111111', webcontent: [] });
+      await page.click('.wr-props input[aria-label="Thumbnail"]');
+      await page.keys('Control+a');
+      await page.type('222222');
+      await page.keys('Enter');
+      expect(await inApp((app) => [app.store.doc.thumbnail_id, app.store.doc.thumbnail])).toEqual(['222222', 'rbxassetid://222222']);
+      await undo();
+      expect(await inApp((app) => [app.store.doc.thumbnail_id, app.store.doc.thumbnail])).toEqual(['111111', 'rbxassetid://111111']);
+    });
+  });
 });

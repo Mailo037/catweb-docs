@@ -477,6 +477,8 @@ export class PropertiesPanel {
           onchange: (on) => studio.edit.setEach((node, key) => {
             const size = readSize(node);
             const box = studio.stage.boxOf(key);
+            // What isn't drawn right now can't be measured and keeps the numbers it had
+            if (!on && !box && (size[axis].scale || size[axis].offset)) return sizeChanges({ ...size, [axis]: { ...size[axis], hug: false } });
             const px = Math.round((axis === 'x' ? box?.width : box?.height) ?? 100);
             return sizeChanges({ ...size, [axis]: on ? { ...size[axis], hug: true } : { scale: 0, offset: px, hug: false } });
           }, { keys: nodes.map(keyOf), label: 'Resize' })
@@ -666,7 +668,13 @@ export class PropertiesPanel {
     this.head.append(icon('site'), h('span.wr-props-count', null, isSite(doc) ? 'Site' : 'Snippet'),
       h('button.wr-icon-btn', { 'data-tip': 'More', 'aria-label': 'More', onclick: (e) => openMenu(e.currentTarget, studio.siteMenu(), { align: 'end' }) }, icon('more')));
     if (isSite(doc)) {
-      const set = (key, value, merge) => studio.store.commit(patched(studio.store.doc, { [key]: value === '' && key !== 'title' ? undefined : value }), { label: `Change ${SITE_FIELDS[key].label.toLowerCase()}`, merge: merge ?? `site-${key}` });
+      const set = (key, value) => {
+        const { doc: site } = studio.store;
+        const changes = { [key]: value === '' && key !== 'title' ? undefined : value };
+        // Exports of the game have the picture twice, as a number and as an address
+        if (key === 'thumbnail_id' && site.thumbnail !== undefined) changes.thumbnail = value ? `rbxassetid://${value}` : undefined;
+        studio.store.commit(patched(site, changes), { label: `Change ${SITE_FIELDS[key].label.toLowerCase()}`, merge: `site-${key}` });
+      };
       const read = (key) => () => String(studio.store.doc?.[key] ?? SITE_FIELDS[key].fallback);
       const id = (key) => {
         const field = textField({
