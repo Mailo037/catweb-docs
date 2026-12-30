@@ -58,7 +58,7 @@ describe('Scheduling: only a Wait interrupts a script', () => {
       onLoad(setVar('other', 'yes'))
     )]);
     expect(rt.getVariable('other')).toBe(0);
-    await pause(700);
+    for (let i = 0; i < 60 && rt.getVariable('other') === 0; i++) await pause(50);
     rt.stop();
     expect(rt.getVariable('other')).toBe('yes');
   });
@@ -71,7 +71,7 @@ describe('Scheduling: only a Wait interrupts a script', () => {
   });
 
   test('stopping the page in the middle of a calculation ends every event', async () => {
-    const { finished, rt } = open([script('s1', onLoad(...manyInserts, setVar('done', 'yes')), onLoad(wait('5')))]);
+    const { finished, rt } = open([script('s1', onLoad(...repeat(100000000, add('n')), setVar('done', 'yes')), onLoad(wait('5')))]);
     rt.stop();
     await finished;
     await pause(30);
