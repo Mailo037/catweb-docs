@@ -4,6 +4,7 @@
  * blocks do what the code says when they run.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, test, expect } from './harness.js';
 import { open } from './blocks.js';
 import { collectIds, DocumentIndex } from '../src/model/document.js';
@@ -375,6 +376,20 @@ describe('Code language', () => {
       const merged = mergeActions([a, b, c], [makeAction('0', undefined, ['1']), makeAction('0', undefined, ['3'])], new Set());
       expect(merged[0]).toBe(a);
       expect(merged[1]).toBe(c);
+    });
+  });
+
+  describe('7. The guide in docs/CODE.md', () => {
+    test('7.1 every example is right', () => {
+      const text = readFileSync(new URL('../../docs/CODE.md', import.meta.url), 'utf8');
+      const examples = [...text.matchAll(/```python\n(.*?)```/gs)].map((match) => match[1]);
+      const names = new Set([...text.matchAll(/\bpage(?:\.([a-z_]+)|\["([^"]+)"\])/g)].map((match) => match[1] ?? match[2]));
+      const elements = new DocumentIndex([...names].map((alias, i) => ({ class: 'TextBox', globalid: `q${i.toString(36)}`, alias })));
+      expect(examples.length > 9).toBe(true);
+      for (const code of examples) {
+        const { errors, warnings } = compileCode(code, { index: elements });
+        expect([...errors, ...warnings].map((one) => one.message)).toEqual([]);
+      }
     });
   });
 });

@@ -56,10 +56,13 @@
   --danger-soft: color-mix(in srgb, var(--danger) 16%, transparent);
   --warn: #e8b562;
   --warn-soft: color-mix(in srgb, var(--warn) 16%, transparent);
+  --warn-ink: #231703;
 
   /* Two radii, and 50 % for round things */
   --radius: 10px;
   --radius-sm: 6px;
+  /* Only for switches, sliders, thin lines and the names of variables in blocks */
+  --round: 99px;
 
   --s-1: 4px;
   --s-2: 8px;
@@ -74,10 +77,10 @@
 
   --font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "Geist Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --fs-xs: 11px;
   --fs-s: 12px;
   --fs: 13px;
   --fs-l: 15px;
-  --fs-xl: 20px;
 
   --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
   --t-fast: 120ms;
@@ -85,6 +88,9 @@
 
   --shade: rgb(0 0 0 / 0.55);
   --float: 0 12px 32px rgb(0 0 0 / 0.45);
+  /* Handles lie on top of any color */
+  --knob: #ffffff;
+  --knob-edge: rgb(0 0 0 / 0.4);
 
   /* Blocks: the colour says which category a block belongs to */
   --block-l: 0.44;
@@ -93,6 +99,8 @@
   --mark-c: 0.11;
   --block-ink: #ffffff;
   --block-slot: rgb(0 0 0 / 0.26);
+  --block-raise: rgb(255 255 255 / 0.2);
+  --block-edge: rgb(0 0 0 / 0.22);
 
   /* Code */
   --code-keyword: oklch(0.78 0.11 300);
@@ -119,6 +127,7 @@
   --accent-ink: #ffffff;
   --danger: #c93a31;
   --warn: #97650a;
+  --warn-ink: #ffffff;
   --shade: rgb(20 20 26 / 0.35);
   --float: 0 12px 32px rgb(20 20 30 / 0.2);
   --block-l: 0.56;

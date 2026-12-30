@@ -18,6 +18,8 @@ This page is the short version. Read it first, then open the detailed docs only 
 | Save data across visits or share it between users | [`game/CatDocs.md`](game/CatDocs.md), "Persistent / Cross-User Data" |
 | Look up a game limit, property name or behaviour | [`game/CatDocs.md`](game/CatDocs.md) |
 | Render or validate from code (URL, postMessage, HTTP) | [`docs/AI_API.md`](docs/AI_API.md) |
+| Change the Web Runner itself | [`web-runner/AGENTS.md`](web-runner/AGENTS.md) |
+| Read or write a script as code in the Web Runner | [`docs/CODE.md`](docs/CODE.md) |
 | Copy a complete, valid page | [`skills/catweb/examples/click_counter_minimal.json`](skills/catweb/examples/click_counter_minimal.json) |
 
 ---
@@ -88,8 +90,10 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 1. **Write** the JSON (start from the example file above).
 2. **Validate:** `node tools/validate.js page.json` — fix every `FAIL` until it prints `PASSED`.
 3. **Preview & test the scripts** in the Web Runner: `npm run serve`, or open [the live runner](https://mailo037.github.io/catweb-docs/) and paste the JSON.
-   - **Scripts** (`B`) shows every event stack at its `x`/`y`; click **Run** on an event to execute it.
-   - **Console** (`C`) shows `Log`/`Warn`/`Error` output, runtime errors with the block's `globalid`, and live variable values.
+   - **Run** (`Ctrl+Enter`) starts the page with its scripts, `R` starts it again.
+   - **Blocks** (`2`) and **Code** (`3`) show the same script. Blocks light up while they run, and errors are marked on the block that caused them.
+   - The **console** (`C`) shows `Log`/`Warn`/`Error` and runtime errors, and a second tab the variables while they change. **Problems** (`D`) lists what CatWeb would refuse and repairs what it can.
+   - **Copy for CatWeb** in the "…" menu copies the JSON to import. The JSON is also in the tab **JSON** (`4`).
 4. From code, render a PNG or get errors via [`docs/AI_API.md`](docs/AI_API.md).
 
 ### Fixing validator errors

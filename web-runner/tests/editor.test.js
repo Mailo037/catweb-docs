@@ -150,6 +150,17 @@ describe('The window', () => {
     works('1.6 leaves a broken share link in the address until it is repaired', async () => {
       await inApp((app) => app.loadDocument('[{"class":x}]', { fromUrl: true }));
       expect(await inApp((app) => Boolean(app._urlDocument))).toBe(true);
+      // Some browsers don't say where the mistake is
+      const says = await inApp((app) => {
+        const { parse } = JSON;
+        JSON.parse = () => { throw new SyntaxError('Unexpected token'); };
+        app.loadDocument('[{"class":y}]', { fromUrl: true });
+        JSON.parse = parse;
+        app.restart();
+        return [app.editors.json.editor.text, document.querySelector('.wr-editor-status').textContent];
+      });
+      expect(says[0]).toBe('[{"class":y}]');
+      expect(says[1]).toContain('Unexpected token');
       await inApp((app) => app.loadDocument([{ class: 'Frame', globalid: 'f1' }]));
       expect(await inApp((app) => app._urlDocument)).toBe(null);
     });
@@ -436,7 +447,14 @@ describe('The window', () => {
       await page.keys('c');
     });
 
-    works('3.8 draws every block of the examples', async () => {
+    works('3.8 shows names, sounds and an empty script', async () => {
+      await open([loaded('e1', [{ id: '5', globalid: 'x1', text: ['Play audio', { value: '9114223170', t: 'string', l: 'id', assetbrowser: 'audio' }, '→', { value: '', t: 'string', l: 'variable?' }] }]), pressed('e2', 'a3', [])]);
+      expect(await page.run(() => [document.querySelector('.wr-blocks .is-object').textContent, document.querySelector('.wr-blocks .is-audio').textContent.trim()])).toEqual(['go', '9114223170']);
+      await open([]);
+      expect(await page.run(() => [...document.querySelectorAll('.wr-blocks-empty')].some((el) => el.offsetParent))).toBe(true);
+    });
+
+    works('3.9 draws every block of the examples', async () => {
       // The one with mistakes has a loop without an end, which is drawn with one
       const all = await inApp((app) => Object.entries(window.CatWeb.PRELOADED_SAMPLES).filter(([name]) => name !== 'invalid_examples').map(([, doc]) => {
         app.loadDocument(doc);
@@ -516,7 +534,61 @@ describe('The window', () => {
     });
   });
 
-  describe('6. On a phone', () => {
+  describe('6. Links and tools from outside', () => {
+    const data = (doc) => `#data=${Buffer.from(typeof doc === 'string' ? doc : JSON.stringify(doc)).toString('base64')}`;
+    /** A new hash alone doesn't load the page again. */
+    const visit = async (rest) => {
+      await page.open('about:blank');
+      await page.open(INDEX + rest);
+      await page.until(() => window.__CATWEB_APP__?.store.doc);
+      await page.frames();
+    };
+
+    works('6.1 opens a shared link, and forgets the address with the first change', async () => {
+      await visit(data({ title: 'Shared ünï', favicon: '1', background: '#101014', webcontent: layoutPage() }));
+      expect(await inApp((app) => [app.documentName(), app.view.running])).toEqual(['Shared ünï', true]);
+      expect(await tree()).toBe('panel(title go) column(one two three)');
+      expect(await page.run(() => location.hash.length > 10)).toBe(true);
+      await page.click('.wr-run');
+      await page.click(await middle('go'));
+      await page.keys('Delete');
+      expect(await tree()).toBe('panel(title) column(one two three)');
+      expect(await page.run(() => location.hash)).toBe('');
+      expect(await page.run(() => window.__CATWEB_RESULT__.success)).toBe(true);
+    });
+
+    works('6.2 opens a shared document with mistakes and shows them', async () => {
+      await visit(data([{ class: 'Frame', globalid: 'f1', size: 'big' }]));
+      expect(await page.run(() => [window.__CATWEB_RESULT__.success, document.querySelector('.wr-dock').textContent.includes('Invalid UDim2')])).toEqual([false, true]);
+      expect(await inApp((app) => app.store.doc[0].globalid)).toBe('f1');
+    });
+
+    works('6.3 opens a shared text that is not JSON where it can be repaired', async () => {
+      await visit(data('[{"class":x}]'));
+      expect(await inApp((app) => [app.mode, app.editors.json.editor.text])).toEqual(['json', '[{"class":x}]']);
+    });
+
+    works('6.4 a link that leads nowhere opens the last document', async () => {
+      await visit(`?url=${encodeURIComponent('file:///not/there.json')}`);
+      expect(await page.until(() => document.querySelector('.wr-toast')?.textContent)).toContain('Could not load');
+      expect(await page.run(() => Boolean(document.querySelector('#previewCanvas .cw-node')))).toBe(true);
+    });
+
+    works('6.5 draws for other tools', async () => {
+      await visit('');
+      const result = await page.run(async (doc) => {
+        const { success, image, mime, width, elementCount } = await window.CatWebAPI.render(doc);
+        const broken = await window.CatWebAPI.render('{');
+        const answer = new Promise((done) => addEventListener('message', (e) => { if (e.data.type === 'catweb:render_result') done(e.data); }));
+        postMessage({ type: 'catweb:render', requestId: 7, json: doc, options: { width: 960, height: 540 } }, '*');
+        const { requestId, width: small } = await answer;
+        return [success, mime, width, elementCount, image.length > 2000, broken.success, broken.errors[0].code, requestId, small];
+      }, layoutPage());
+      expect(result).toEqual([true, 'image/png', 1920, 8, true, false, 'JSON_SYNTAX_ERROR', 7, 960]);
+    });
+  });
+
+  describe('7. On a phone', () => {
     const phone = async (work) => {
       await page.resize(390, 800, { touch: true });
       await page.frames();
@@ -527,7 +599,7 @@ describe('The window', () => {
       }
     };
 
-    works('6.1 inserts from a drawer that closes again', () => phone(async () => {
+    works('7.1 inserts from a drawer that closes again', () => phone(async () => {
       await load(layoutPage());
       await page.tap('.wr-phone-bar button', 'Insert');
       await page.tap('button.wr-tile', 'Frame');
@@ -535,7 +607,7 @@ describe('The window', () => {
       expect(await page.run(() => document.querySelector('.wr-app').classList.contains('has-drawer'))).toBe(false);
     }));
 
-    works('6.2 drags a held block into a script and out to the bin', () => phone(async () => {
+    works('7.2 drags a held block into a script and out to the bin', () => phone(async () => {
       await load(scriptPage(), 'blocks');
       const to = await page.until(() => { const box = document.querySelector('.wr-blocks .wr-block').getBoundingClientRect(); return [box.x + 24, box.bottom + 12]; });
       await page.tap('.wr-phone-bar button', 'Insert');
@@ -546,7 +618,7 @@ describe('The window', () => {
       expect(await script()).toBe('0: 11 | 1: 11');
     }));
 
-    works('6.3 has buttons that are big enough for a finger', () => phone(async () => {
+    works('7.3 has buttons that are big enough for a finger', () => phone(async () => {
       await load(layoutPage());
       const small = await page.run(() => [...document.querySelectorAll('.wr-top button, .wr-phone-bar button')].filter((el) => el.offsetParent && el.offsetHeight < 36).map((el) => el.textContent || el.getAttribute('aria-label')));
       expect(small).toEqual([]);

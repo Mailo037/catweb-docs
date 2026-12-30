@@ -243,7 +243,7 @@ describe('Blocks', () => {
       const entries = guide().flatMap((section) => section.entries);
       const all = entries.map((entry) => entry.code).join('\n');
       expect(entries.length > 200).toBe(true);
-      expect(entries.filter((entry) => !entry.insert || !entry.code)).toEqual([]);
+      expect(entries.filter((entry) => !entry.insert || !entry.code || !entry.detail)).toEqual([]);
       const missing = [];
       for (const spec of ACTIONS.filter((one) => !one.legacy)) {
         const block = makeAction(spec.id, 'x');

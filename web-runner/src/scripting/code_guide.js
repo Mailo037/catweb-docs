@@ -62,6 +62,22 @@ const loops = () => [
   entry('break', 'break', hint('24'))
 ];
 
+/** Name -> [values, what it gives] */
+const MATH = {
+  abs: ['x', 'Without its minus'], acos: ['x', 'Arc cosine, in radians'], asin: ['x', 'Arc sine, in radians'], atan: ['x', 'Arc tangent, in radians'],
+  atan2: ['y, x', 'Angle of a direction, in radians'], ceil: ['x', 'Rounded up'], clamp: ['x, min, max', 'Kept between two numbers'], cos: ['x', 'Cosine of an angle in radians'],
+  cosh: ['x', 'Hyperbolic cosine'], deg: ['x', 'Radians as degrees'], exp: ['x', 'e to the power of x'], floor: ['x', 'Rounded down'], fmod: ['x, y', 'What is left after dividing'],
+  huge: ['', 'A number larger than all others'], log: ['x, base', 'Logarithm. Without a base, the natural one'], log10: ['x', 'Logarithm to base 10'], max: ['a, b', 'The largest one'],
+  min: ['a, b', 'The smallest one'], noise: ['x, y, z', 'Smooth noise between -1 and 1'], pi: ['', '3.14159…'], pow: ['x, y', 'x to the power of y'], rad: ['x', 'Degrees as radians'],
+  random: ['from, to', 'A random whole number. Without values, one between 0 and 1'], round: ['x', 'The nearest whole number'], sign: ['x', '-1, 0 or 1'], sin: ['x', 'Sine of an angle in radians'],
+  sinh: ['x', 'Hyperbolic sine'], sqrt: ['x', 'Square root'], tan: ['x', 'Tangent of an angle in radians'], tanh: ['x', 'Hyperbolic tangent']
+};
+const mathEntry = (name) => {
+  const [values, detail] = MATH[name] ?? ['x', ''];
+  const commas = values.replace(/[^,]/g, '').replaceAll(',', ', ');
+  return entry(`math.${name}(${values})`, `result = math.${name}(${values ? `|${commas}` : ''})`, detail);
+};
+
 const variables = () => [
   entry('name = value', 'name = |', 'A variable for all scripts of the page'),
   entry('o!name = value', 'o!name = |', 'Only for this script'),
@@ -70,7 +86,7 @@ const variables = () => [
   entry('"Hi {name}"', 'text = "Hi {|}"', 'A text with a variable in it'),
   entry('del name', 'del |', 'Removes a variable'),
   ...inCategory(COMMANDS, 'variables', commandEntry),
-  ...MATH_FUNCTIONS.map((name) => entry(`math.${name}(${['pi', 'huge'].includes(name) ? '' : 'value'})`, ['pi', 'huge'].includes(name) ? `result = math.${name}()` : `result = math.${name}(|)`))
+  ...MATH_FUNCTIONS.map(mathEntry)
 ];
 
 const looks = () => [

@@ -432,6 +432,8 @@ export class CatWebRunnerApp {
       try {
         doc = JSON.parse(raw);
       } catch (err) {
+        // Something has to be there while the text is being repaired
+        this.loadFallbackDocument();
         if (meta.fromUrl) this._urlDocument = {};
         this._showBroken(raw, err);
         return false;

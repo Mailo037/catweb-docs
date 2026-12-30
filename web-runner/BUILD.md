@@ -1,0 +1,72 @@
+# Building the Web Runner
+
+The app has no dependencies. You need Node 20 or newer for the bundle and the tests, and Chrome, Chromium or Edge for the tests of the editor. All commands run in the root of the repository.
+
+```bash
+npm run build     # makes web-runner/bundle.js, needed after every change in src/ or css/catweb-engine.css
+npm run serve     # serves the app at http://localhost:3000
+npm test          # all tests
+```
+
+`web-runner/index.html` also works when it is opened as a file. It loads `bundle.js`, which is part of the repository, so commit it together with the change it belongs to.
+
+## Structure
+
+```
+web-runner/
+  index.html          loads the styles and the bundle, nothing else
+  bundle.js           made by tools/bundle_runner.js
+  css/tokens.css      every colour, radius, size and duration (see DESIGN.md)
+  css/base.css        base components: buttons, fields, menus, dialogs, rows
+  css/studio.css      the window and its panels
+  css/catweb-engine.css   what CatWeb elements need on the page
+  src/app.js          the window: which document is open, which panels, whether it runs
+  src/model/          the document: edits, undo, element classes, templates, repairs
+  src/scripting/      scripts: table of blocks, edits of blocks, the code language
+  src/studio/         one file for each part of the window
+  src/ui/             base components without any knowledge of CatWeb
+  src/*.js            the engine: draws elements, runs scripts, validates
+  tests/
+```
+
+`ui` knows nothing of documents. `model` and `scripting` know nothing of the window and run in Node. `studio` uses all of them, and only `app.js` knows every part.
+
+**Documents** are never changed in place. An edit returns a new document that shares everything untouched with the old one. Undo keeps the old object, and views compare with `===`. A node keeps its key (`keyOf`) when it is copied by an edit, so a selection stays where it is.
+
+**Scripts** are blocks, because blocks are what the game imports. Code is a view of them: `code_printer.js` writes blocks as code, `code_parser.js` and `code_compiler.js` make blocks of code, and `code_sync.js` matches the result with the blocks that were there. What didn't change stays the same object, with its ID and place. The printer reads back every line while it writes. If a line wouldn't give the same block again, it writes the block as `block({…})`.
+
+**The page** runs on a copy of the document, since scripts change what they run on. `studio/page_view.js` knows which copy belongs to which node, and draws only what an edit has changed.
+
+## The bundle
+
+`tools/bundle_runner.js` starts at `src/app.js` and follows its imports. It is small and only understands
+
+- `import { a, b as c } from './x.js'`, `import * as x from './x.js'` and `import './x.js'`
+- `export` in front of a function, class or `const`, and `export { a, b }`
+
+No default exports, no `export … from`, no packages. The bundle sets `window.CatWeb`, where scripts in the console or a test find the app and its modules.
+
+## Tests
+
+| Command | What it tests |
+|---|---|
+| `npm run test:runner` | engine, script blocks, document, code language, and the whole editor in a browser |
+| `npm run test:app` | running pages |
+| `npm run test:api` | the [protocol for AI agents](../docs/AI_API.md) |
+| `npm run test:engine`, `npm run test:visual` | drawing elements |
+| `npm run test:examples` | the example sites against the validator |
+
+Pick what you need:
+
+```bash
+node web-runner/tests/runner.js editor        # suites with this in their name
+node web-runner/tests/runner.js editor 3.1    # only the tests with this number
+```
+
+`tests/editor.test.js` uses the app like a person does: it clicks, drags, types and swipes in a real browser without a window. `tests/browser.js` finds an installed one. Set `CHROME_PATH` if yours is somewhere else.
+
+`docs/CODE.md` is tested too: every example in it has to compile.
+
+## Release
+
+CI runs all tests for every pull request and fails when `bundle.js` is not up to date. A push to `main` runs them again and publishes `web-runner/` with GitHub Pages: [mailo037.github.io/catweb-docs](https://mailo037.github.io/catweb-docs/).
