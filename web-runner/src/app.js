@@ -67,7 +67,8 @@ export class CatWebRunnerApp {
       save: (entries) => storage.set(SOURCES, JSON.stringify(entries))
     });
     this.mode = 'page';
-    this.panel = 'layers';
+    /** The panel that is open in each mode. */
+    this._panelOf = { page: 'layers', blocks: 'insert', code: 'insert', json: 'layers' };
     this.scriptKey = null;
     this.validationResult = null;
     this.currentFormat = 'site';
@@ -78,7 +79,11 @@ export class CatWebRunnerApp {
     this._urlDocument = null;
     this._wantsRun = true;
     this._listeners = [];
+    this._pickers = [];
   }
+
+  get panel() { return this._panelOf[this.mode]; }
+  set panel(panel) { this._panelOf[this.mode] = panel; }
 
   /* ---------------- for scripts and tests ---------------- */
 
@@ -122,10 +127,10 @@ export class CatWebRunnerApp {
     this.selection.subscribe((origin) => this._selected(origin));
 
     this._on(document, 'keydown', (e) => this._key(e));
-    this._on(document, 'keyup', (e) => { if (e.key === ' ') this.stage.setPanning(false); });
+    this._on(document, 'keyup', (e) => { if (e.key === ' ') this.stage.setPanning(false); this.editors.blocks.onKeyUp(e); });
     this._on(document, 'paste', (e) => this._paste(e));
     this._on(window, 'resize', () => this._resized());
-    this._on(window, 'pagehide', () => { this.editors.code.flush(); this._save.cancel(); this._persist(); });
+    this._on(window, 'pagehide', () => { this.flush(); this._save.cancel(); this._persist(); });
     this._dropFiles();
     this.setMode('page');
     initAiProtocol(this);
@@ -215,7 +220,7 @@ export class CatWebRunnerApp {
   /** @param {'page'|'blocks'|'code'|'json'} mode */
   setMode(mode) {
     if (!MODES[mode]) return;
-    if (this.mode === 'code' && mode !== 'code') this.editors.code.flush();
+    this.flush();
     const before = this.mode;
     this.mode = mode;
     this.app.dataset.mode = mode;
@@ -223,7 +228,6 @@ export class CatWebRunnerApp {
     const pane = this.editors[mode];
     this.editorBox.replaceChildren(...(pane ? [pane.el] : []));
     if ((mode === 'blocks' || mode === 'code') && this.store.doc) this._pickScript(before);
-    if (mode === 'json' && this.panel === 'insert') this.panel = 'layers';
     this._showPanel();
     this._refreshEditor();
     this._syncSelecting();
@@ -231,6 +235,12 @@ export class CatWebRunnerApp {
     this.stage.setZoom('fit');
     this._chrome?.();
     if (mode === 'json' && before !== 'json' && this.selection.last !== null) this.editors.json.reveal(this.store.index.node(this.selection.last)?.globalid);
+  }
+
+  /** Applies what is still being typed. */
+  flush() {
+    this.editors.code.flush();
+    this.editors.blocks.flush();
   }
 
   /** @private The script that is open; the selected one or the first when there is none. */
@@ -501,6 +511,7 @@ export class CatWebRunnerApp {
       this._validate();
       this._updateWindowBar();
       this._show({ run: this._wantsRun, first: true });
+      this._syncSelecting();
       this.stage.setZoom(this.stage.zoom);
     } else {
       this._check();
@@ -530,6 +541,7 @@ export class CatWebRunnerApp {
   _show({ run, first = false }) {
     this._restartSoon.cancel();
     const valid = this.validationResult?.valid !== false;
+    this.editors.blocks.clearErrors();
     this.view.show(this.store.doc, { run, valid, keepScroll: !first });
     this._chrome();
   }
@@ -547,7 +559,9 @@ export class CatWebRunnerApp {
   /** @private */
   _refreshEditor(origin) {
     const pane = this.editors[this.mode];
-    if (!pane || !this.store.doc || origin === this.mode) return;
+    if (!pane || !this.store.doc) return;
+    for (const sync of this._pickers) sync();
+    if (origin === this.mode) return;
     pane.refresh();
   }
 
@@ -562,10 +576,14 @@ export class CatWebRunnerApp {
     // An empty page is how every site starts
     const warnings = (result.warnings ?? []).filter((warning) => !['EMPTY_WEBCONTENT', 'EMPTY_SNIPPET'].includes(warning.code));
     const errors = (result.errors ?? []).filter((error) => error.code !== 'EMPTY_SNIPPET');
+    const marks = new Map();
     for (const problem of [...errors, ...warnings]) {
-      const { node } = nodeAtPath(doc, problem.path);
+      const { node, event, action } = nodeAtPath(doc, problem.path);
       problem.where = node ? nameOf(node) : 'Site';
+      const block = action ?? event;
+      if (block && !marks.has(block) && errors.includes(problem)) marks.set(block, problem.message);
     }
+    this.editors.blocks.setMarks(marks);
     this.dock.setProblems(errors, warnings);
     // The preview of a document with errors is a repaired copy, so it has to be drawn again
     if (before && this.view.live && result.valid !== !this.view.repaired) this._show({ run: this.view.running });
@@ -627,7 +645,7 @@ export class CatWebRunnerApp {
    * ============================================================ */
 
   toggleRun(run = !this.view.running) {
-    this.editors.code.flush();
+    this.flush();
     this._wantsRun = run;
     if (run) {
       this.dock.clear();
@@ -642,7 +660,7 @@ export class CatWebRunnerApp {
   /** Runs every script from the start. */
   restart() {
     if (!this.store.doc) return;
-    this.editors.code.flush();
+    this.flush();
     this._wantsRun = true;
     this._show({ run: true });
     this._syncSelecting();
@@ -656,6 +674,13 @@ export class CatWebRunnerApp {
 
   setSelecting(on) {
     this.stage.setSelecting(on);
+  }
+
+  /** Runs one event right now, also when the page was stopped. */
+  runEvent(event) {
+    if (!this.view.running) this.toggleRun(true);
+    this.dock.open('console');
+    this.view.runEvent(event);
   }
 
   toggleAudio() {
@@ -705,7 +730,7 @@ export class CatWebRunnerApp {
    * ============================================================ */
 
   openScript(key, mode = this.mode === 'code' ? 'code' : 'blocks') {
-    this.editors.code.flush();
+    this.flush();
     this.scriptKey = key;
     this.selection.set([key], 'script');
     if (this.mode !== mode) this.setMode(mode);
@@ -769,10 +794,7 @@ export class CatWebRunnerApp {
         this.scriptKey !== null && { label: 'More', icon: 'more', items: () => this.scriptMenu(this.scriptKey) }
       ], { title: 'Scripts' });
     } }, icon('script', 16), label, icon('chevron-down', 16));
-    this._chromeOfPicker = [...(this._chromeOfPicker ?? []), () => { label.textContent = this.scriptKey === null ? 'No script' : nameOf(this.store.index.node(this.scriptKey)); }];
-    const update = () => this._chromeOfPicker.forEach((sync) => sync());
-    this.store.subscribe(update);
-    this.selection.subscribe(update);
+    this._pickers.push(() => { label.textContent = this.scriptKey === null || !this.store.index.has(this.scriptKey) ? 'No script' : nameOf(this.store.index.node(this.scriptKey)); });
     return el;
   }
 
@@ -939,12 +961,12 @@ export class CatWebRunnerApp {
   }
 
   saveFile() {
-    this.editors.code.flush();
+    this.flush();
     saveFile(`${this._fileName()}.json`, JSON.stringify(this.store.doc, null, 2), 'application/json');
   }
 
   async copyForGame() {
-    this.editors.code.flush();
+    this.flush();
     this._validate();
     const errors = this.validationResult.errors.length;
     if (!await copyText(JSON.stringify(this.store.doc))) {
@@ -1030,7 +1052,7 @@ export class CatWebRunnerApp {
    * ============================================================ */
 
   undo() {
-    this.editors.code.flush();
+    this.flush();
     if (this.store.undo()) this._chrome();
   }
 
@@ -1059,7 +1081,7 @@ export class CatWebRunnerApp {
     if (typing) return;
     // A page that listens for a key gets it
     if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) return;
-    if (this.mode === 'blocks' && this.editors.blocks.key(e)) {
+    if (this.mode === 'blocks' && this.editors.blocks.onKey(e)) {
       e.preventDefault();
       return;
     }

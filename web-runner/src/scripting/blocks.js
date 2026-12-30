@@ -21,7 +21,7 @@ export const CATEGORIES = {
   cookies:    { name: 'Cookies' },
   network:    { name: 'Network' },
   time:       { name: 'Time' },
-  color:      { name: 'Colour' },
+  color:      { name: 'Color' },
   console:    { name: 'Console' }
 };
 
@@ -237,11 +237,11 @@ export const ACTIONS = [
   time('72', ['Format from unix', NUM(), TEXT('LT', 'format'), '→', VAR()], 'Turns a unix timestamp into text.'),
 
   // Colour
-  color('119', ['Convert', TEXT('ffffff', 'hex'), 'to RGB →', VAR()], 'Turns a hex colour into red, green, blue.'),
-  color('120', ['Convert', TEXT('ffffff', 'hex'), 'to HSV →', VAR()], 'Turns a hex colour into hue, saturation, value.'),
-  color('121', ['Convert', TEXT('255, 255, 255', 'RGB'), 'to hex →', VAR()], 'Turns red, green, blue into a hex colour.'),
-  color('122', ['Convert', TEXT('0, 0, 1', 'HSV'), 'to hex →', VAR()], 'Turns hue, saturation, value into a hex colour.'),
-  color('123', ['Lerp', TEXT('000000', 'hex'), 'to', TEXT('ffffff', 'hex'), 'by', NUM('0.5', 'alpha'), '→', VAR()], 'Mixes two colours.'),
+  color('119', ['Convert', TEXT('ffffff', 'hex'), 'to RGB →', VAR()], 'Turns a hex color into red, green, blue.'),
+  color('120', ['Convert', TEXT('ffffff', 'hex'), 'to HSV →', VAR()], 'Turns a hex color into hue, saturation, value.'),
+  color('121', ['Convert', TEXT('255, 255, 255', 'RGB'), 'to hex →', VAR()], 'Turns red, green, blue into a hex color.'),
+  color('122', ['Convert', TEXT('0, 0, 1', 'HSV'), 'to hex →', VAR()], 'Turns hue, saturation, value into a hex color.'),
+  color('123', ['Lerp', TEXT('000000', 'hex'), 'to', TEXT('ffffff', 'hex'), 'by', NUM('0.5', 'alpha'), '→', VAR()], 'Mixes two colors.'),
 
   // Console
   log('0', ['Log', RAW()], 'Writes into the console.'),

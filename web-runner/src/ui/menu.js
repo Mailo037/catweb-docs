@@ -242,10 +242,11 @@ function stopOnce(e) {
  * @param {Array<{ value: string, label?: string, icon?: string, swatch?: string, hint?: string, group?: string, style?: string }>} options.items
  * @param {string} [options.value] - The current one
  * @param {(value: string) => void} options.onpick
- * @param {boolean} [options.custom] - Whatever is typed can be picked too
+ * @param {boolean|((text: string) => Array)} [options.custom] - Whatever is typed can be picked too
+ * @param {Array} [options.top] - Items with `run` that are always at the top
  * @param {string} [options.placeholder]
  */
-export function openPicker(at, { items, value, onpick, custom = false, placeholder = 'Search', empty = 'Nothing found', width = 260, onclose }) {
+export function openPicker(at, { items, value, onpick, custom = false, top = [], placeholder = 'Search', empty = 'Nothing found', width = 260, onclose }) {
   closeMenus();
   const input = h('input.wr-input', { type: 'text', placeholder, spellcheck: 'false', autocomplete: 'off' });
   const list = h('div.wr-menu-list', { role: 'listbox' });
@@ -258,7 +259,8 @@ export function openPicker(at, { items, value, onpick, custom = false, placehold
 
   const pick = (item) => {
     closeMenus();
-    onpick(item.value);
+    if (item.run) item.run();
+    else onpick(item.value);
   };
   const render = () => {
     const wanted = input.value.trim().toLowerCase();
@@ -272,19 +274,21 @@ export function openPicker(at, { items, value, onpick, custom = false, placehold
     }
     shown = [...starts, ...others].slice(0, 300);
     if (custom && wanted && !items.some((item) => item.value.toLowerCase() === wanted)) {
-      shown.push({ value: input.value.trim(), label: `Use “${input.value.trim()}”`, icon: 'edit' });
+      const typed = input.value.trim();
+      shown.push(...(typeof custom === 'function' ? custom(typed) : [{ value: typed, label: `Use “${typed}”`, icon: 'edit' }]));
     }
-    active = Math.max(0, wanted ? 0 : shown.findIndex((item) => item.value === value));
+    if (!wanted) shown.unshift(...top);
+    active = Math.max(0, wanted ? 0 : shown.findIndex((item) => item.value === value && !item.run));
     let group = null;
     fill(list, shown.map((item, i) => {
       const head = !wanted && item.group && item.group !== group ? h('div.wr-menu-head', null, group = item.group) : null;
       return [head, h('button.wr-menu-item', {
-        role: 'option', data: { i }, 'aria-selected': String(item.value === value), tabindex: '-1',
+        role: 'option', data: { i }, 'aria-selected': String(item.value === value && !item.run), tabindex: '-1',
         onclick: () => pick(item),
         onpointermove: () => setActive(i, false)
       }, item.swatch ? h('span.wr-dot', { data: { cat: item.swatch } }) : item.icon ? icon(item.icon) : null,
       h('span.wr-menu-label', { style: item.style ? { fontFamily: item.style } : null }, item.label ?? item.value, item.hint && h('small', null, item.hint)),
-      item.value === value && icon('check', 16))];
+      item.value === value && !item.run && icon('check', 16))];
     }), !shown.length && h('p.wr-empty-line', null, empty));
     setActive(active);
   };

@@ -17,7 +17,8 @@ import { contextMenu, openMenu } from '../ui/menu.js';
 
 export const PAGE_WIDTH = 1920;
 export const PAGE_HEIGHT = 1080;
-export const BAR_HEIGHT = 36;
+/** Height of the bar above the page in stage pixels: it doesn't shrink with the page. */
+export const BAR_HEIGHT = 32;
 const ZOOMS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 const MARGIN = 24;
 const SNAP = 6;
@@ -45,7 +46,7 @@ export class Stage {
     this.reload = h('button.wr-icon-btn', { 'data-tip': 'Run from the start', 'data-keys': 'R', 'aria-label': 'Run from the start', onclick: () => this.studio.restart() }, icon('restart', 16));
     this.canvas = h('div', { id: 'previewCanvas', style: { width: '100%', height: '100%', position: 'relative' } });
     this.canvasStage = h('div.wr-canvas', { id: 'canvasStage' }, this.canvas);
-    this.window = h('div.wr-window', { id: 'browserWindow' }, h('div.wr-window-bar', null, this.favicon, this.title, this.url, this.reload), this.canvasStage);
+    this.window = h('div.wr-window', { id: 'browserWindow' }, h('div.wr-window-bar', null, this.favicon, this.title, this.url, this.reload), h('div.wr-canvas-box', null, this.canvasStage));
     this.overlay = h('div.wr-overlay', { hidden: true });
     this.marks = h('div.wr-marks');
     this.wrapper = h('div.wr-page', null, this.window, this.marks, this.overlay);
@@ -109,24 +110,23 @@ export class Stage {
     const before = this.scale;
     const width = this.area.clientWidth || 1000;
     const height = this.area.clientHeight || 700;
-    const windowHeight = PAGE_HEIGHT + BAR_HEIGHT;
     this.zoom = zoom === 'fit' ? 'fit' : parseFloat(zoom) || 1;
     const margin = Math.min(MARGIN, width * 0.03);
-    this.scale = this.zoom === 'fit' ? Math.max(0.05, Math.min((width - 2 * margin) / PAGE_WIDTH, (height - 2 * margin) / windowHeight)) : this.zoom;
+    this.scale = this.zoom === 'fit' ? Math.max(0.05, Math.min((width - 2 * margin) / PAGE_WIDTH, (height - 2 * margin - BAR_HEIGHT) / PAGE_HEIGHT)) : this.zoom;
 
     // The point under the pointer stays where it is
     const rect = this.area.getBoundingClientRect?.() ?? { left: 0, top: 0 };
     const point = at ?? { x: rect.left + width / 2, y: rect.top + height / 2 };
-    const page = this.wrapper.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+    const page = this.canvas.getBoundingClientRect?.() ?? { left: 0, top: 0 };
     const inPage = { x: (point.x - page.left) / before, y: (point.y - page.top) / before };
 
     this.area.classList.toggle('is-fit', this.zoom === 'fit');
     this.wrapper.style.width = `${Math.round(PAGE_WIDTH * this.scale)}px`;
-    this.wrapper.style.height = `${Math.round(windowHeight * this.scale)}px`;
-    this.window.style.transform = `scale(${this.scale})`;
+    this.wrapper.style.height = `${Math.round(PAGE_HEIGHT * this.scale) + BAR_HEIGHT}px`;
+    this.canvasStage.style.transform = `scale(${this.scale})`;
     this.zoomLabel.textContent = `${Math.round(this.scale * 100)}%`;
     if (this.zoom !== 'fit' && before !== this.scale) {
-      const now = this.wrapper.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+      const now = this.canvas.getBoundingClientRect?.() ?? { left: 0, top: 0 };
       this.area.scrollLeft += now.left + inPage.x * this.scale - point.x;
       this.area.scrollTop += now.top + inPage.y * this.scale - point.y;
     }
@@ -159,7 +159,7 @@ export class Stage {
     const height = this.area.clientHeight;
     this.setZoom(Math.max(0.05, Math.min(3, 0.7 * width / Math.max(1, right - left), 0.7 * height / Math.max(1, bottom - top))));
     this.area.scrollLeft = this.wrapper.offsetLeft + (left + right) / 2 * this.scale - width / 2;
-    this.area.scrollTop = this.wrapper.offsetTop + ((top + bottom) / 2 + BAR_HEIGHT) * this.scale - height / 2;
+    this.area.scrollTop = this.wrapper.offsetTop + BAR_HEIGHT + (top + bottom) / 2 * this.scale - height / 2;
   }
 
   /** @private */
@@ -347,8 +347,6 @@ export class Stage {
   _draw() {
     const { selection, store } = this.studio;
     this.marks.textContent = '';
-    this.marks.style.top = `${BAR_HEIGHT * this.scale}px`;
-    this.overlay.style.top = `${BAR_HEIGHT * this.scale}px`;
     if (!store.doc) return;
     if (this._hover !== null && !selection.has(this._hover) && store.index.has(this._hover)) {
       const box = this.boxOf(this._hover);
@@ -430,8 +428,45 @@ export class Stage {
    * SELECTING
    * ============================================================ */
 
+  /**
+   * Lets somebody choose an element with one press, for example for a block.
+   * @param {(key: number) => void} done - Not called when they press Escape or beside the page
+   */
+  pick(done) {
+    this._endPick?.();
+    const before = this.selecting;
+    const hint = h('div.wr-pick-hint', null, 'Press the element you mean');
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      this._endPick();
+    };
+    this._picked = done;
+    this._endPick = () => {
+      this._endPick = null;
+      this._picked = null;
+      hint.remove();
+      this.el.classList.remove('is-picking');
+      removeEventListener('keydown', onKey, true);
+      this.setSelecting(before);
+    };
+    addEventListener('keydown', onKey, true);
+    this.setSelecting(true);
+    this.el.classList.add('is-picking');
+    this.el.append(hint);
+  }
+
   /** @private */
   _down(e) {
+    if (this._picked) {
+      e.preventDefault();
+      const key = this.keyAt(e.clientX, e.clientY);
+      const done = this._picked;
+      this._endPick();
+      if (key !== null) done(key);
+      return;
+    }
     if (e.button === 1 || (e.button === 0 && this.panning)) {
       this._pan(e);
       return;

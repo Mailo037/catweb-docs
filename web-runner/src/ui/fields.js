@@ -237,7 +237,7 @@ export function pickerField({ value, items, label, names = {}, custom = false, p
 /** The nine points of a box. */
 export function anchorField({ value, onchange }) {
   const steps = [0, 0.5, 1];
-  const names = [['Top left', 'Top', 'Top right'], ['Left', 'Centre', 'Right'], ['Bottom left', 'Bottom', 'Bottom right']];
+  const names = [['Top left', 'Top', 'Top right'], ['Left', 'Center', 'Right'], ['Bottom left', 'Bottom', 'Bottom right']];
   const cells = steps.flatMap((y, row) => steps.map((x, column) => {
     const cell = h('button', { 'data-tip': names[row][column], 'aria-label': names[row][column], onclick: () => { set([x, y]); onchange([x, y]); } });
     cell.at = [x, y];
@@ -353,7 +353,7 @@ export function stopsField({ value, kind, onchange, ondone, pickColor, swatches 
     const stop = stops[active];
     side.textContent = '';
     side.append(numberField({ value: stop[0], label: 'At', factor: 100, unit: '%', min: 0, max: 1, onchange: (n) => { stop[0] = n; emit(); }, ondone: () => { ondone?.(); draw(); } }).el);
-    if (kind === 'color') side.append(swatchField({ value: stop[1], label: 'Colour of the stop', onclick: pick }).el);
+    if (kind === 'color') side.append(swatchField({ value: stop[1], label: 'Color of the stop', onclick: pick }).el);
     else side.append(numberField({ value: 1 - stop[1], label: 'Opacity', factor: 100, unit: '%', min: 0, max: 1, onchange: (n) => { stop[1] = Number((1 - n).toFixed(3)); emit(); }, ondone: () => { ondone?.(); draw(); } }).el);
   };
   const pick = (at) => {

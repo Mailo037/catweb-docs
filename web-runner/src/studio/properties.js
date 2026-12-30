@@ -411,7 +411,7 @@ export class PropertiesPanel {
     }
     if (nodes.length === 1) {
       this._effects(first);
-      if (first.class === 'Folder') this.body.append(h('p.wr-hint', null, 'A folder only keeps the layers tidy. It has no size and no colour.'));
+      if (first.class === 'Folder') this.body.append(h('p.wr-hint', null, 'A folder only keeps the layers tidy. It has no size and no color.'));
       this._behaviour(first);
       this._attributes(first);
       this._others(first);
@@ -428,7 +428,7 @@ export class PropertiesPanel {
 
     if (free) {
       parts.push(h('div.wr-align', { role: 'group', 'aria-label': 'Align' }, ALIGNMENTS.map(([edge, name]) => h('button.wr-icon-btn', {
-        'data-tip': `Align ${{ left: 'left', center: 'centre', right: 'right', top: 'top', middle: 'middle', bottom: 'bottom' }[edge]}`, 'aria-label': `Align ${edge}`, onclick: () => studio.edit.align(edge)
+        'data-tip': `Align ${{ left: 'left', center: 'center', right: 'right', top: 'top', middle: 'middle', bottom: 'bottom' }[edge]}`, 'aria-label': `Align ${edge}`, onclick: () => studio.edit.align(edge)
       }, icon(name)))));
       const read = (axis) => () => {
         const list = this._fresh(nodes).map((node) => {

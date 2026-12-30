@@ -27,7 +27,7 @@ export function openColorPicker(at, { color, opacity = null, swatches = [], onco
   const hueStrip = h('div.wr-color-strip.is-hue', { tabindex: '0', role: 'slider', 'aria-label': 'Hue' }, hueKnob);
   const alphaKnob = h('span.wr-knob');
   const alphaStrip = h('div.wr-color-strip.is-alpha', { tabindex: '0', role: 'slider', 'aria-label': 'Opacity' }, alphaKnob);
-  const hex = h('input.wr-input.is-mono', { type: 'text', spellcheck: 'false', 'aria-label': 'Colour as hex', maxlength: 7 });
+  const hex = h('input.wr-input.is-mono', { type: 'text', spellcheck: 'false', 'aria-label': 'Color as hex', maxlength: 7 });
   const percent = h('input.wr-input', { type: 'text', inputmode: 'numeric', 'aria-label': 'Opacity in percent' });
 
   const current = () => rgbToHex(hsvToRgb([hue, saturation, value]));
@@ -118,10 +118,10 @@ export function openColorPicker(at, { color, opacity = null, swatches = [], onco
 
   const box = h('div.wr-color', null, area, hueStrip, alpha !== null && alphaStrip,
     h('div.wr-color-row', null, hex, alpha !== null && percent, dropper || null,
-      h('button.wr-icon-btn', { 'data-tip': 'Copy', 'aria-label': 'Copy colour', onclick: () => copyText(current()) }, icon('copy'))),
+      h('button.wr-icon-btn', { 'data-tip': 'Copy', 'aria-label': 'Copy color', onclick: () => copyText(current()) }, icon('copy'))),
     swatches.length > 0 && h('div.wr-swatches', null, swatches.map((color2) => h('button.wr-swatch', {
       style: { '--color': color2 }, 'data-tip': color2, 'aria-label': color2, onclick: () => { take(color2); ondone?.(); }
     }))));
   draw();
-  return openPopover(at, box, { width: 248, onclose: () => { ondone?.(); onclose?.(); }, title: 'Colour' });
+  return openPopover(at, box, { width: 248, onclose: () => { ondone?.(); onclose?.(); }, title: 'Color' });
 }

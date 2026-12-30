@@ -137,22 +137,22 @@
 
 /* Hue of each block category. Lightness and strength are the same for all of them. */
 [data-cat] { --hue: 260; --block: oklch(var(--block-l) var(--block-c) var(--hue)); --mark: oklch(var(--mark-l) var(--mark-c) var(--hue)); }
-[data-cat="events"] { --hue: 80; }
-[data-cat="logic"] { --hue: 58; }
-[data-cat="loops"] { --hue: 42; }
-[data-cat="variables"] { --hue: 28; }
-[data-cat="looks"] { --hue: 292; }
-[data-cat="functions"] { --hue: 350; }
-[data-cat="tables"] { --hue: 14; }
-[data-cat="strings"] { --hue: 142; }
-[data-cat="input"] { --hue: 222; }
-[data-cat="audio"] { --hue: 322; }
-[data-cat="navigation"] { --hue: 185; }
-[data-cat="hierarchy"] { --hue: 268; }
-[data-cat="cookies"] { --hue: 108; }
-[data-cat="network"] { --hue: 244; }
-[data-cat="time"] { --hue: 165; }
-[data-cat="color"] { --hue: 336; }
+[data-cat="events"] { --hue: 84; --block-l: 0.5; --block-c: 0.1; }
+[data-cat="logic"] { --hue: 252; }
+[data-cat="loops"] { --hue: 196; }
+[data-cat="variables"] { --hue: 36; }
+[data-cat="looks"] { --hue: 296; }
+[data-cat="functions"] { --hue: 358; }
+[data-cat="tables"] { --hue: 62; }
+[data-cat="strings"] { --hue: 145; }
+[data-cat="input"] { --hue: 228; }
+[data-cat="audio"] { --hue: 326; }
+[data-cat="navigation"] { --hue: 172; }
+[data-cat="hierarchy"] { --hue: 274; }
+[data-cat="cookies"] { --hue: 114; }
+[data-cat="network"] { --hue: 212; }
+[data-cat="time"] { --hue: 158; }
+[data-cat="color"] { --hue: 342; }
 [data-cat="console"] { --hue: 260; --block-c: 0.018; --mark-c: 0.02; }
 
 @media (pointer: coarse) {

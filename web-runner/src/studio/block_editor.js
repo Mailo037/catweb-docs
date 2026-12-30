@@ -1,2 +1,1355 @@
-import { h } from '../ui/dom.js';
-export class BlockEditor { constructor(studio) { this.studio = studio; this.el = h('div.wr-editor-pane', null, 'blocks'); } refresh() {} markError() {} key() { return false; } paste() { return false; } }
+/**
+ * Scripts as blocks: a free canvas with a stack for every event. Blocks are dragged from the
+ * palette, between stacks and inside of each other.
+ */
+
+import { cloneJson, keyOf, newId, patched, replaceNode } from '../model/document.js';
+import {
+  actionsOf, copyBlocks, eventsOf, familyOf, insertAt, makeBlocks, MAX_ACTIONS, MAX_EVENTS, placedTree, findNode, rangeOf, readBlocks, removeRange,
+  replaceBlock, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
+} from '../scripting/block_edit.js';
+import { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, slotsOf } from '../scripting/blocks.js';
+import { paramsOf } from '../scripting/code_printer.js';
+import { functionNames } from '../scripting/code_sync.js';
+import { copyText, h, icon, isTouch, perFrame, track } from '../ui/dom.js';
+import { toast } from '../ui/dialog.js';
+import { contextMenu, openMenu } from '../ui/menu.js';
+import { eventEl, nodeEl } from './block_view.js';
+import { SlotEditor } from './block_slots.js';
+
+const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
+const MARGIN = 28;
+const GAP = 24;
+const WIDTH = 350;
+/** How far (in stage pixels) a block may be from a place to snap to it. */
+const REACH = { x: 90, y: 34 };
+
+export class BlockEditor {
+  constructor(studio) {
+    this.studio = studio;
+    this.key = null;
+    /** key of the event -> { event, el, x, y, width, height } */
+    this.stacks = new Map();
+    this.views = new Map();
+    this.selected = null;
+    this.folded = new Set();
+    this.slots = new SlotEditor(studio, this);
+    this._where = new WeakMap();
+    this._marks = new Map();
+    this._flashes = new Map();
+    this._touches = new Map();
+    this._build();
+  }
+
+  /** @private */
+  _build() {
+    const { studio } = this;
+    this.space = h('div.wr-blocks-space');
+    this.viewport = h('div.wr-blocks', { tabindex: '0', role: 'application', 'aria-label': 'Blocks' }, this.space);
+    this.zoomLabel = h('button.wr-zoom-value', { 'data-tip': 'Zoom', 'data-tip-side': 'top', onclick: () => openMenu(this.zoomLabel, [
+      { label: 'Show everything', keys: '0', action: () => this.showAll() }, 'line',
+      ...[0.5, 0.8, 1, 1.5, 2].map((zoom) => ({ label: `${zoom * 100}%`, checked: this.view.scale === zoom, action: () => this.zoomTo(zoom) }))
+    ], { align: 'end', title: 'Zoom' }) });
+    const button = (name, tip, keys, onclick) => h('button.wr-icon-btn', { 'data-tip': tip, 'data-keys': keys, 'data-tip-side': 'top', 'aria-label': tip, onclick }, icon(name));
+    this.bar = h('div.wr-stage-bar', null, button('minus', 'Zoom out', '-', () => this.step(-1)), this.zoomLabel, button('plus', 'Zoom in', 'Plus', () => this.step(1)));
+    this.empty = h('div.wr-blocks-empty', { hidden: true });
+    this.tidy = button('grid', 'Tidy up', null, () => this.tidyUp());
+    this.tidy.dataset.tipSide = 'bottom';
+    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), h('span.wr-editor-status'), this.tidy), this.viewport, this.empty, this.bar);
+
+    this.viewport.addEventListener('pointerdown', (e) => this._down(e));
+    this.viewport.addEventListener('dblclick', (e) => { if (!this._hit(e.target)) this.studio.openPanel('insert'); });
+    this.viewport.addEventListener('wheel', (e) => this._wheel(e), { passive: false });
+    this.viewport.addEventListener('pointerover', (e) => this._over(e));
+    this.viewport.addEventListener('pointerleave', () => studio.stage.point(null));
+    // The browser scrolls to a focused field by itself; the view moves instead
+    this.viewport.addEventListener('scroll', () => this.viewport.scrollTo(0, 0));
+    contextMenu(this.viewport, (e) => this._menu(e), 'Block');
+    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => this._touches.delete(e.pointerId), true);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (this._waiting) this._firstLook(); }).observe(this.viewport);
+  }
+
+  /* ============================================================
+   * THE SCRIPT
+   * ============================================================ */
+
+  get script() {
+    return this.key === null ? null : this.studio.store.index.node(this.key);
+  }
+
+  get view() {
+    if (!this.views.has(this.key)) this.views.set(this.key, { x: 0, y: 0, scale: 1, fresh: true });
+    return this.views.get(this.key);
+  }
+
+  get context() {
+    return { index: this.studio.store.index, folded: this.folded, keyOf };
+  }
+
+  /** Draws what changed. */
+  refresh() {
+    const { store, scriptKey } = this.studio;
+    const script = scriptKey === null ? null : store.index.node(scriptKey);
+    // Names of elements are part of the blocks
+    if (this._names?.index !== store.index) {
+      let text = '';
+      for (const [id, node] of store.index.byId) text += `${id}\n${node.alias ?? ''}\n${node.class}\n`;
+      this._names = { index: store.index, text };
+    }
+    const all = scriptKey !== this.key || this._names.text !== this._drawnNames;
+    if (!all && script === this._script) return;
+    this.slots.close();
+    if (scriptKey !== this.key) {
+      this.selected = null;
+      for (const { el } of this.stacks.values()) el.remove();
+      this.stacks.clear();
+    }
+    this.key = scriptKey;
+    this._script = script;
+    this._drawnNames = this._names.text;
+    const events = eventsOf(script).filter((event) => event && typeof event === 'object');
+    const keys = new Set(events.map(keyOf));
+    for (const [key, stack] of this.stacks) {
+      if (keys.has(key)) continue;
+      stack.el.remove();
+      this.stacks.delete(key);
+    }
+    for (const event of events) {
+      const key = keyOf(event);
+      const stack = this.stacks.get(key);
+      if (stack && !all && stack.event === event) continue;
+      this._drawStack(key, event);
+    }
+    this._showEmpty(script, events);
+    this._arrange();
+    if (this.selected && !this._validSelection()) this.selected = null;
+    this._drawSelection();
+    this._drawMarks();
+    if (this.view.fresh) this._firstLook();
+    else this._applyView();
+  }
+
+  /** @private */
+  _drawStack(key, event) {
+    const el = eventEl(event, this.context);
+    el.dataset.key = key;
+    const old = this.stacks.get(key);
+    if (old) old.el.replaceWith(el);
+    else this.space.append(el);
+    this.stacks.set(key, { ...old, event, el });
+    this._where.set(event, { event: key, index: null });
+    actionsOf(event).forEach((action, index) => { if (action && typeof action === 'object') this._where.set(action, { event: key, index }); });
+  }
+
+  /** @private */
+  _showEmpty(script, events) {
+    const { studio } = this;
+    this.empty.hidden = events.length > 0;
+    this.bar.hidden = events.length === 0;
+    this.tidy.hidden = events.length < 2;
+    if (events.length) return;
+    this.empty.replaceChildren(...(script ? [
+      h('span', null, 'Every script starts with an event. Drag one here, or begin with'),
+      h('div', null,
+        h('button.wr-btn', { onclick: () => this.add('0', true) }, icon('event'), 'When website loaded'),
+        h('button.wr-btn', { onclick: () => this.add('1', true) }, icon('button'), 'When a button is pressed'))
+    ] : [h('span', null, 'Scripts make a page react to clicks, keys and time'), h('button.wr-btn.is-main', { onclick: () => studio.newScript() }, icon('plus'), 'New script')]));
+  }
+
+  /**
+   * @private
+   * Puts the stacks where the script has them. Blocks have another size here than in the
+   * game, so a stack that would lie on another one moves below it.
+   */
+  _arrange() {
+    const events = [...this.stacks];
+    let next = 0;
+    const right = Math.max(0, ...events.map(([, { event }]) => Number(event.x) || 0));
+    const wanted = events.map(([key, stack]) => {
+      const { event, el } = stack;
+      const width = Math.max(200, Number(event.width) || WIDTH);
+      el.style.setProperty('--stack', `${width}px`);
+      const placed = event.x !== undefined && event.y !== undefined && Number.isFinite(Number(event.x)) && Number.isFinite(Number(event.y));
+      return { key, stack, x: placed ? Number(event.x) : right + WIDTH + GAP + next++ * (WIDTH + GAP), y: placed ? Number(event.y) : 5000, width };
+    });
+    for (const item of wanted) {
+      item.height = item.stack.el.offsetHeight;
+      item.wide = item.stack.el.offsetWidth;
+    }
+    wanted.sort((a, b) => Number(b.key === this._moved) - Number(a.key === this._moved) || a.y - b.y || a.x - b.x);
+    const done = [];
+    for (const item of wanted) {
+      for (let tries = 0; tries < 200; tries++) {
+        const hit = done.find((other) => item.x < other.x + other.wide && other.x < item.x + item.wide && item.y < other.y + other.height + 12 && other.y < item.y + item.height + 12);
+        if (!hit) break;
+        item.y = hit.y + hit.height + GAP;
+      }
+      done.push(item);
+      Object.assign(item.stack, { x: item.x, y: item.y, width: item.wide, height: item.height });
+      item.stack.el.style.left = `${item.x}px`;
+      item.stack.el.style.top = `${item.y}px`;
+    }
+  }
+
+  /** @private Box around all stacks. */
+  _bounds() {
+    const list = [...this.stacks.values()];
+    if (!list.length) return null;
+    const x = Math.min(...list.map((stack) => stack.x));
+    const y = Math.min(...list.map((stack) => stack.y));
+    return { x, y, width: Math.max(...list.map((stack) => stack.x + stack.width)) - x, height: Math.max(...list.map((stack) => stack.y + stack.height)) - y };
+  }
+
+  /* ============================================================
+   * VIEW
+   * ============================================================ */
+
+  /** @private Starts at the first stacks, or shows all of them when they fit. */
+  _firstLook() {
+    const box = this._bounds();
+    const { clientWidth: width, clientHeight: height } = this.viewport;
+    this._waiting = !width;
+    if (!box || !width) return;
+    const fits = Math.min((width - 2 * MARGIN) / box.width, (height - 2 * MARGIN) / box.height);
+    const scale = fits >= 0.8 ? Math.min(1, fits) : isTouch() ? 0.9 : 1;
+    const first = [...this.stacks.values()].sort((a, b) => a.y + a.x / 4 - b.y - b.x / 4)[0];
+    this.views.set(this.key, fits >= 0.8 ? { x: MARGIN - box.x * scale, y: MARGIN - box.y * scale, scale } : { x: MARGIN - first.x * scale, y: MARGIN - first.y * scale, scale });
+    this._applyView();
+  }
+
+  /** @private */
+  _applyView() {
+    const { x, y, scale } = this.view;
+    this.space.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${scale})`;
+    this.viewport.style.setProperty('--dots', `${24 * scale}px`);
+    this.viewport.style.backgroundPosition = `${x}px ${y}px`;
+    this.zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+  }
+
+  zoomTo(scale, at = null) {
+    const view = this.view;
+    const rect = this.viewport.getBoundingClientRect();
+    const point = at ? { x: at.x - rect.left, y: at.y - rect.top } : { x: rect.width / 2, y: rect.height / 2 };
+    const next = Math.max(0.15, Math.min(2.5, scale));
+    view.x = point.x - (point.x - view.x) / view.scale * next;
+    view.y = point.y - (point.y - view.y) / view.scale * next;
+    view.scale = next;
+    this._applyView();
+  }
+
+  step(direction) {
+    const { scale } = this.view;
+    const next = direction > 0 ? ZOOMS.find((zoom) => zoom > scale + 0.01) : [...ZOOMS].reverse().find((zoom) => zoom < scale - 0.01);
+    if (next) this.zoomTo(next);
+  }
+
+  showAll() {
+    const box = this._bounds();
+    if (!box) return;
+    const { clientWidth: width, clientHeight: height } = this.viewport;
+    const scale = Math.max(0.15, Math.min(1, (width - 2 * MARGIN) / box.width, (height - 2 * MARGIN) / box.height));
+    Object.assign(this.view, { scale, x: (width - box.width * scale) / 2 - box.x * scale, y: Math.max(MARGIN, (height - box.height * scale) / 2) - box.y * scale });
+    this._applyView();
+  }
+
+  /** Moves the view so that an element of a block can be seen. */
+  show(el) {
+    const rect = el.getBoundingClientRect();
+    const frame = this.viewport.getBoundingClientRect();
+    const view = this.view;
+    let dx = 0;
+    let dy = 0;
+    if (rect.left < frame.left + 12) dx = frame.left + MARGIN - rect.left;
+    else if (rect.right > frame.right - 12) dx = Math.max(frame.left + MARGIN - rect.left, frame.right - MARGIN - rect.right);
+    if (rect.top < frame.top + 12) dy = frame.top + MARGIN - rect.top;
+    else if (rect.bottom > frame.bottom - 56) dy = Math.max(frame.top + MARGIN - rect.top, frame.bottom - 90 - rect.bottom);
+    if (!dx && !dy) return;
+    view.x += dx;
+    view.y += dy;
+    this._applyView();
+  }
+
+  /** @private */
+  _wheel(e) {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) {
+      this.zoomTo(this.view.scale * Math.exp(-e.deltaY / (Math.abs(e.deltaY) > 40 ? 500 : 120)), { x: e.clientX, y: e.clientY });
+      return;
+    }
+    const factor = e.deltaMode === 1 ? 24 : 1;
+    this.view.x -= (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * factor;
+    this.view.y -= (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * factor;
+    this._applyView();
+  }
+
+  /** @private */
+  _pan(e, tap) {
+    const { x, y } = this.view;
+    if (e.pointerType === 'touch') this._touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this._touches.size === 2) {
+      this._pinch(e);
+      return;
+    }
+    this.viewport.classList.add('is-panning');
+    track(e, {
+      threshold: 3,
+      move: (event, dx, dy) => {
+        if (this._touches.has(event.pointerId)) this._touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (this._pinching) return;
+        this.view.x = x + dx;
+        this.view.y = y + dy;
+        this._applyView();
+      },
+      end: (event, moved, cancelled) => {
+        this.viewport.classList.remove('is-panning');
+        if (!moved && !cancelled) tap?.();
+      }
+    });
+  }
+
+  /** @private Two fingers zoom. */
+  _pinch(e) {
+    this._pinching = true;
+    const spread = () => {
+      const [a, b] = [...this._touches.values()];
+      return b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) } : null;
+    };
+    let last = spread();
+    const onMove = (event) => {
+      if (this._touches.has(event.pointerId)) this._touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const now = spread();
+      if (!now) return;
+      this.view.x += now.x - last.x;
+      this.view.y += now.y - last.y;
+      this.zoomTo(this.view.scale * now.distance / last.distance, now);
+      last = now;
+    };
+    addEventListener('pointermove', onMove);
+    track(e, { threshold: 0, end: () => { this._pinching = false; removeEventListener('pointermove', onMove); } });
+  }
+
+  /* ============================================================
+   * FINDING BLOCKS
+   * ============================================================ */
+
+  /** @private What is under the pointer: { event, index, slot, t, p, act }. */
+  _hit(target) {
+    const stackEl = target.closest?.('.wr-stack');
+    if (!stackEl || !this.space.contains(stackEl)) return null;
+    const hat = target.closest('.wr-hat');
+    const blockEl = hat ? null : target.closest('[data-i]');
+    if (!hat && !blockEl) return null;
+    const slotEl = target.closest('.wr-slot, .wr-tuple');
+    const number = (value) => (value === undefined ? undefined : Number(value));
+    return {
+      event: Number(stackEl.dataset.key), index: hat ? null : Number(blockEl.dataset.i),
+      slot: number(slotEl?.dataset.s), t: number(slotEl?.dataset.t), p: number(slotEl?.dataset.p), isSlot: Boolean(target.closest('.wr-slot')),
+      act: target.closest('[data-act]')?.dataset.act
+    };
+  }
+
+  eventOf(key) {
+    return this.stacks.get(key)?.event ?? null;
+  }
+
+  /** The event and block of a place. */
+  at({ event: key, index }) {
+    const event = this.eventOf(key);
+    const block = event && (index === null ? event : actionsOf(event)[index]);
+    return block ? { event, block, index } : null;
+  }
+
+  /** The DOM element of a slot, or of the whole block. */
+  elementOf({ event, index, slot, t, p }) {
+    const stack = this.stacks.get(event);
+    const block = index === null ? stack?.el.querySelector('.wr-hat') : stack?.el.querySelector(`[data-i="${index}"]`);
+    if (p !== undefined) return block?.querySelector(`[data-p="${p}"]`);
+    if (slot === undefined) return block;
+    const head = block?.classList.contains('is-c') ? block.firstElementChild : block;
+    return head?.querySelector(`.wr-slot[data-s="${slot}"]${t === undefined ? '' : `[data-t="${t}"]`}`);
+  }
+
+  /** @private */
+  _over(e) {
+    if (this._carrying) return;
+    const slot = e.target.closest?.('.wr-slot.is-object');
+    const hit = slot && this._hit(slot);
+    const place = hit && this.at(hit);
+    const node = place && this.studio.store.index.byId.get(String(slotsOf(place.block)[hit.slot]?.value));
+    this.studio.stage.point(node ? keyOf(node) : null);
+  }
+
+  /** Goes to an event or a block. */
+  reveal(block) {
+    const place = this._where.get(block);
+    if (!place || !this.stacks.has(place.event)) return;
+    if (this.folded.delete(place.event)) this._redraw(place.event);
+    this.select(place.index === null ? { event: place.event, from: null } : { event: place.event, from: place.index });
+    const el = this.elementOf(place);
+    if (el) requestAnimationFrame(() => this.show(el.classList.contains('is-c') ? el.firstElementChild : el));
+  }
+
+  /** @private */
+  _redraw(key) {
+    this._drawStack(key, this.eventOf(key));
+    this._arrange();
+    this._drawSelection();
+    this._drawMarks();
+  }
+
+  /** Shows which block is running. */
+  flash(block) {
+    const place = this._where.get(block);
+    if (!place) return;
+    this._flashes.set(`${place.event}:${place.index}`, place);
+    this._flashNow ??= perFrame(() => {
+      for (const at of this._flashes.values()) {
+        const el = this.elementOf(at);
+        const head = el?.classList.contains('is-c') ? el.firstElementChild : el;
+        if (!head?.animate || performance.now() - (head._flashed ?? 0) < 150) continue;
+        head._flashed = performance.now();
+        head.animate([{ filter: 'brightness(1.75)' }, { filter: 'brightness(1)' }], { duration: 480, easing: 'ease-out' });
+      }
+      this._flashes.clear();
+    });
+    this._flashNow();
+  }
+
+  /** @param {Map<object, string>} marks - Block -> what is wrong with it */
+  setMarks(marks) {
+    this._problems = marks;
+    this._drawMarks();
+  }
+
+  /** A block that failed while the page was running. */
+  markError(id, message) {
+    if (!id) return;
+    this._marks.set(String(id), message);
+    this._drawMarks();
+  }
+
+  clearErrors() {
+    if (!this._marks.size) return;
+    this._marks.clear();
+    this._drawMarks();
+  }
+
+  /** @private */
+  _drawMarks() {
+    for (const old of this.space.querySelectorAll('.wr-block-mark')) old.remove();
+    const add = (block, message) => {
+      const place = this._where.get(block);
+      const el = place && this.elementOf(place);
+      const head = el?.classList.contains('is-c') ? el.firstElementChild : el;
+      if (head && !head.querySelector(':scope > .wr-block-mark')) head.append(h('span.wr-block-mark', { 'data-tip': message, 'data-tip-side': 'top' }, icon('problems', 14)));
+    };
+    for (const [block, message] of this._problems ?? []) add(block, message);
+    if (!this._marks.size) return;
+    for (const { event } of this.stacks.values()) {
+      for (const block of [event, ...actionsOf(event)]) if (this._marks.has(String(block?.globalid))) add(block, this._marks.get(String(block.globalid)));
+    }
+  }
+
+  /* ============================================================
+   * SELECTION
+   * ============================================================ */
+
+  /** @param {{ event: number, from: number|null, to?: number }|null} selected - `from: null` is the whole event */
+  select(selected) {
+    if (selected && selected.from !== null && selected.to === undefined) {
+      const range = rangeOf(actionsOf(this.eventOf(selected.event)), selected.from, { single: true });
+      this.selected = range && { event: selected.event, from: range[0], to: range[1] };
+    } else this.selected = selected;
+    this._drawSelection();
+  }
+
+  /** @private */
+  _validSelection() {
+    const { event, from, to } = this.selected;
+    const stack = this.eventOf(event);
+    return Boolean(stack) && (from === null || (to <= actionsOf(stack).length && from < to));
+  }
+
+  /** @private */
+  _drawSelection() {
+    for (const el of this.space.querySelectorAll('.is-selected')) el.classList.remove('is-selected');
+    if (!this.selected) return;
+    const { event, from, to } = this.selected;
+    const stack = this.stacks.get(event);
+    if (!stack) return;
+    if (from === null) stack.el.querySelector('.wr-hat').classList.add('is-selected');
+    else for (const el of this._elements(stack.el, from, to)) el.classList.add('is-selected');
+  }
+
+  /** @private The blocks of one list between two places. */
+  _elements(stackEl, from, to) {
+    const first = stackEl.querySelector(`[data-i="${from}"]`);
+    if (!first) return [];
+    return [...first.parentElement.children].filter((el) => el.dataset.last !== undefined && Number(el.dataset.i) >= from && Number(el.dataset.i) < to);
+  }
+
+  focus() {
+    this.viewport.focus({ preventScroll: true });
+  }
+
+  flush() {
+    this.slots.close();
+  }
+
+  /* ============================================================
+   * CHANGES
+   * ============================================================ */
+
+  /** @private */
+  _commit(events, label, options = {}) {
+    const { store } = this.studio;
+    const script = this.script;
+    if (!script) return;
+    store.commit(replaceNode(store.doc, store.index, this.key, patched(script, { content: events })), { label, ...options });
+  }
+
+  /** @private Replaces one event, or takes it out with null. */
+  _change(key, next, label, options) {
+    this._commit(eventsOf(this.script).flatMap((event) => (event && typeof event === 'object' && keyOf(event) === key ? (next ? [next] : []) : [event])), label, options);
+  }
+
+  /** @private */
+  _ids() {
+    return this.studio.edit.freshIds();
+  }
+
+  /** @private */
+  _changeBlock(hit, block, label, options) {
+    const { event, index } = this.at(hit);
+    this._change(hit.event, index === null ? block : replaceBlock(event, index, block), label, options);
+  }
+
+  setSlot(hit, value, options) {
+    const place = this.at(hit);
+    if (!place) return;
+    let i = -1;
+    const text = place.block.text.map((part) => {
+      if (!part || typeof part !== 'object' || ++i !== hit.slot) return part;
+      if (hit.t === undefined) return { ...part, value };
+      return { ...part, value: part.value.map((entry, t) => (t === hit.t ? { t: 'string', l: 'any', ...(typeof entry === 'object' ? entry : {}), value } : entry)) };
+    });
+    this._changeBlock(hit, patched(place.block, { text }), 'Change a value', options);
+  }
+
+  /** Picks the function a block runs. One that doesn't exist yet is made. */
+  setFunction(hit, name, params) {
+    const place = this.at(hit);
+    if (!place) return;
+    let i = -1;
+    const text = place.block.text.map((part) => {
+      if (!part || typeof part !== 'object') return part;
+      i++;
+      if (i === hit.slot) return { ...part, value: name };
+      // A field for every parameter
+      if (part.t === 'tuple' && params?.length && !(part.value ?? []).length) return { ...part, value: params.map(() => ({ value: '', t: 'string', l: 'any' })) };
+      return part;
+    });
+    const block = patched(place.block, { text });
+    const events = eventsOf(this.script).map((event) => (event && typeof event === 'object' && keyOf(event) === hit.event ? (place.index === null ? block : replaceBlock(event, place.index, block)) : event));
+    if (!params && !functionNames(this.studio.store.index.scripts).has(name)) {
+      const stack = this.stacks.get(hit.event);
+      events.push(makeEvent(FUNCTION_ID, newId(this._ids()), [name], { x: stack.x + stack.width + GAP * 2, y: stack.y }));
+      toast(`Made the function ${name}`);
+    }
+    this._commit(events, 'Pick a function');
+  }
+
+  setParam({ event: key, p }, name) {
+    const event = this.eventOf(key);
+    const names = paramsOf(event);
+    if (name) names[p] = name.replace(/[{}\s]/g, '').replace(/^[lo]!/, '');
+    else names.splice(p, 1);
+    this._change(key, patched(event, { variable_overrides: names.map((value) => ({ value })) }), 'Change the parameters');
+  }
+
+  /** @private */
+  _addParam(key) {
+    const event = this.eventOf(key);
+    const names = paramsOf(event);
+    let n = names.length + 1;
+    while (names.includes(`value${n}`)) n++;
+    this._change(key, patched(event, { variable_overrides: [...names, `value${n}`].map((value) => ({ value })) }), 'Add a parameter');
+    this.slots.open({ event: key, index: null, p: names.length });
+  }
+
+  /** @private */
+  _addArgument(hit) {
+    const { block } = this.at(hit);
+    const count = slotsOf(block)[hit.slot]?.value?.length ?? 0;
+    let i = -1;
+    const text = block.text.map((part) => (part && typeof part === 'object' && ++i === hit.slot ? { ...part, value: [...(part.value ?? []), { value: '', t: 'string', l: 'any' }] } : part));
+    this._changeBlock(hit, patched(block, { text }), 'Add a value');
+    this.slots.open({ event: hit.event, index: hit.index, slot: hit.slot, t: count });
+  }
+
+  /** Goes on to the next or previous slot with the Tab key. */
+  nextSlot(hit, direction) {
+    const stack = this.stacks.get(hit.event);
+    const all = [...(stack?.el.querySelectorAll('.wr-slot') ?? [])];
+    const i = all.indexOf(this.elementOf(hit));
+    const next = all[i + direction];
+    if (i < 0 || !next) {
+      this.focus();
+      return;
+    }
+    const at = this._hit(next);
+    this.select(at.index === null ? { event: at.event, from: null } : { event: at.event, from: at.index });
+    this.slots.open(at);
+  }
+
+  /**
+   * Adds a block from the palette below the selected one, or an event.
+   * @param {string} id
+   * @param {boolean} [isEvent]
+   */
+  add(id, isEvent = false) {
+    if (!this.script) this.studio.newScript();
+    const used = this._ids();
+    if (isEvent) {
+      const event = makeEvent(id, newId(used), id === FUNCTION_ID ? [this._newFunctionName()] : [], this._freePlace());
+      this._addEvent(event);
+      return;
+    }
+    const blocks = makeBlocks(id, used);
+    let key = this.selected?.event ?? [...this.stacks.keys()].at(-1);
+    if (key === undefined) {
+      const event = patched(makeEvent('0', newId(used), [], this._freePlace()), { actions: blocks });
+      this._addEvent(event);
+      return;
+    }
+    const event = this.eventOf(key);
+    const actions = actionsOf(event);
+    let at = actions.length;
+    if (this.selected && this.selected.from !== null) {
+      // A selected If or loop that is still empty gets the block inside
+      const node = findNode(placedTree(actions), this.selected.from);
+      at = node?.body && !node.body.length && node.last === this.selected.to ? node.index + 1 : this.selected.to;
+    }
+    if (id === ELSE_ID && !takesElse(actions, at)) {
+      const holder = this.selected && this.selected.from !== null && findNode(placedTree(actions), this.selected.from);
+      if (!holder?.body || !isCondition(holder.action) || holder.otherwise) {
+        toast('Select an If first. Else belongs inside of it.');
+        return;
+      }
+      at = holder.endIndex ?? holder.last;
+    }
+    if (!this._room(event, blocks.length)) return;
+    this._change(key, insertAt(event, at, blocks, used), 'Add a block');
+    this.select({ event: key, from: at });
+    const el = this.elementOf({ event: key, index: at });
+    if (el) this.show(el);
+  }
+
+  /** @private */
+  _addEvent(event) {
+    const events = eventsOf(this.script);
+    if (events.length >= MAX_EVENTS) {
+      toast(`CatWeb allows ${MAX_EVENTS} events in one script. Add another script.`, { kind: 'problem' });
+      return false;
+    }
+    this._moved = keyOf(event);
+    this._commit([...events, event], 'Add an event');
+    this.select({ event: keyOf(event), from: null });
+    const el = this.elementOf({ event: keyOf(event), index: null });
+    if (el) this.show(el);
+    return true;
+  }
+
+  /** @private */
+  _room(event, count) {
+    if (actionsOf(event).length + count <= MAX_ACTIONS) return true;
+    toast(`CatWeb allows ${MAX_ACTIONS} blocks in one event. Move some into a function.`, { kind: 'problem' });
+    return false;
+  }
+
+  /** @private Where a new event fits: next to the others, in the visible part if there is space. */
+  _freePlace() {
+    if (!this.stacks.size) return { x: 4900, y: 4900 };
+    const { x, y, scale } = this.view;
+    const { clientWidth, clientHeight } = this.viewport;
+    const box = this._bounds();
+    const free = (left, top) => ![...this.stacks.values()].some((stack) => left < stack.x + stack.width + GAP && stack.x < left + WIDTH + GAP && top < stack.y + stack.height + GAP && stack.y < top + 160);
+    for (let top = (MARGIN - y) / scale; top < (clientHeight - 160 - y) / scale; top += 40) {
+      for (let left = (MARGIN - x) / scale; left < (clientWidth - WIDTH * scale - x) / scale; left += 40) if (free(left, top)) return { x: Math.round(left), y: Math.round(top) };
+    }
+    return { x: Math.round(box.x + box.width + GAP * 2), y: Math.round(box.y) };
+  }
+
+  /** @private */
+  _newFunctionName() {
+    const names = functionNames(this.studio.store.index.scripts);
+    let n = 1;
+    while (names.has(String(n))) n++;
+    return String(n);
+  }
+
+  remove(selected = this.selected) {
+    if (!selected) return;
+    const { event: key, from, to } = selected;
+    const event = this.eventOf(key);
+    this.selected = null;
+    if (from === null) {
+      this._change(key, null, 'Delete an event');
+      if (actionsOf(event).length > 2) toast(`Deleted ${actionsOf(event).length + 1} blocks`, { action: { label: 'Undo', run: () => this.studio.undo() } });
+    } else {
+      this._change(key, removeRange(event, from, to), to - from > 1 ? 'Delete blocks' : 'Delete a block');
+      this.select(from > 0 ? { event: key, from: Math.min(from, actionsOf(this.eventOf(key)).length) - 1 } : { event: key, from: null });
+    }
+  }
+
+  duplicate(selected = this.selected) {
+    if (!selected) return;
+    const { event: key, from, to } = selected;
+    const event = this.eventOf(key);
+    const used = this._ids();
+    if (from === null) {
+      const stack = this.stacks.get(key);
+      const [copy] = copyBlocks([event], used);
+      this._addEvent({ ...copy, x: String(Math.round(stack.x + 32)), y: String(Math.round(stack.y + stack.height + GAP)) });
+      return;
+    }
+    const blocks = copyBlocks(actionsOf(event).slice(from, to), used);
+    if (!this._room(event, blocks.length)) return;
+    this._change(key, insertAt(event, to, blocks, used), 'Duplicate');
+    this.select({ event: key, from: to, to: to + blocks.length });
+  }
+
+  copy(selected = this.selected) {
+    if (!selected) return;
+    const event = this.eventOf(selected.event);
+    this.clipboard = JSON.stringify(selected.from === null ? [cloneJson(event)] : actionsOf(event).slice(selected.from, selected.to), null, 1);
+    copyText(this.clipboard);
+  }
+
+  /** Inserts copied blocks. False when the text holds none. */
+  paste(text) {
+    const found = readBlocks(text);
+    if (!found) return false;
+    if (!this.script) this.studio.newScript();
+    const used = this._ids();
+    if (found.events) {
+      const events = eventsOf(this.script);
+      const place = this._freePlace();
+      const [first] = found.events;
+      const copies = copyBlocks(found.events, used).map((event, i) => ({
+        ...event, x: String(Math.round(place.x + (Number(found.events[i].x) - Number(first.x) || 0))), y: String(Math.round(place.y + (Number(found.events[i].y) - Number(first.y) || 0)))
+      }));
+      this._commit([...events, ...copies], 'Paste');
+      this.select({ event: keyOf(copies[0]), from: null });
+      return true;
+    }
+    const blocks = copyBlocks(found.actions, used);
+    const key = this.selected?.event ?? [...this.stacks.keys()].at(-1);
+    if (key === undefined) {
+      this._addEvent(patched(makeEvent('0', newId(used), [], this._freePlace()), { actions: blocks }));
+      return true;
+    }
+    const event = this.eventOf(key);
+    const at = this.selected && this.selected.from !== null ? this.selected.to : this.selected ? 0 : actionsOf(event).length;
+    if (!this._room(event, blocks.length)) return true;
+    this._change(key, insertAt(event, at, blocks, used), 'Paste');
+    this.select({ event: key, from: at, to: at + blocks.length });
+    return true;
+  }
+
+  /** Puts all stacks into columns. */
+  tidyUp() {
+    const stacks = [...this.stacks].sort((a, b) => Math.round(a[1].x / 300) - Math.round(b[1].x / 300) || a[1].y - b[1].y);
+    const total = stacks.reduce((sum, [, stack]) => sum + stack.height + GAP, 0);
+    const { clientWidth, clientHeight } = this.viewport;
+    const columns = Math.max(1, Math.min(stacks.length, Math.round(Math.sqrt(total * clientWidth / Math.max(1, clientHeight) / (WIDTH + GAP * 2)))));
+    const limit = total / columns;
+    const box = this._bounds();
+    let { x } = box;
+    let y = box.y;
+    let wide = 0;
+    const places = new Map();
+    for (const [key, stack] of stacks) {
+      if (y > box.y && y - box.y + stack.height / 2 > limit) {
+        x += wide + GAP * 2;
+        y = box.y;
+        wide = 0;
+      }
+      places.set(key, { x: String(Math.round(x)), y: String(Math.round(y)) });
+      y += stack.height + GAP;
+      wide = Math.max(wide, stack.width);
+    }
+    this._commit(eventsOf(this.script).map((event) => (places.has(keyOf(event)) ? patched(event, places.get(keyOf(event))) : event)), 'Tidy up');
+    this.showAll();
+  }
+
+  /** @private Moves a block up or down in its list. */
+  _shift(direction) {
+    const { event: key, from, to } = this.selected;
+    const event = this.eventOf(key);
+    const actions = actionsOf(event);
+    const tree = placedTree(actions);
+    const before = findNode(tree, from);
+    if (!before) return;
+    const range = rangeOf(actions, from, { single: true });
+    const siblings = [];
+    const collect = (nodes) => {
+      if (nodes.some((node) => node.index === range[0])) siblings.push(...nodes);
+      for (const node of nodes) if (node.body) { collect(node.body); if (node.body2) collect(node.body2); }
+    };
+    collect(tree);
+    const at = siblings.findIndex((node) => node.index === from);
+    const end = siblings.findIndex((node) => node.last === to);
+    const other = direction < 0 ? siblings[at - 1] : siblings[end + 1];
+    if (!other) return;
+    const moving = actions.slice(from, to);
+    const rest = [...actions.slice(0, from), ...actions.slice(to)];
+    const place = direction < 0 ? other.index : other.last - (to - from);
+    this._change(key, patched(event, { actions: [...rest.slice(0, place), ...moving, ...rest.slice(place)] }), 'Move blocks');
+    this.select({ event: key, from: place, to: place + moving.length });
+    this.show(this.elementOf({ event: key, index: place }));
+  }
+
+  /* ============================================================
+   * POINTER
+   * ============================================================ */
+
+  /** @private */
+  _down(e) {
+    if (e.target.closest('.is-editing')) return;
+    const grip = e.target.closest('.wr-stack-grip');
+    const hit = this._hit(e.target);
+    // Keeping a value draws the blocks again, so nothing may point to an element from here on
+    const key = grip ? Number(grip.closest('.wr-stack').dataset.key) : null;
+    this.slots.close();
+    if (e.button === 1) {
+      e.preventDefault();
+      this._pan(e);
+      return;
+    }
+    if (e.button !== 0) return;
+    this.focus();
+    e.preventDefault();
+    if (key !== null) this._widen(e, key);
+    else if (!hit || this.panning || (e.pointerType === 'touch' && this._touches.size)) this._pan(e, () => this.select(null));
+    else if (hit.index === null) this._dragStack(e, hit);
+    else this._dragBlocks(e, hit);
+  }
+
+  /** @private A press without moving. */
+  _tap(e, hit) {
+    if (e.shiftKey && this.selected?.event === hit.event && this.selected.from !== null && hit.index !== null) {
+      const range = rangeOf(actionsOf(this.eventOf(hit.event)), this.selected.from, { to: hit.index });
+      this.selected = { event: hit.event, from: range[0], to: Math.max(range[1], range[0] + 1) };
+      this._drawSelection();
+      return;
+    }
+    this.select({ event: hit.event, from: hit.index });
+    if (hit.act === 'turn') this._turnMenu(hit);
+    else if (hit.act === 'fold') this._fold(hit.event);
+    else if (hit.act === 'argument') this._addArgument(hit);
+    else if (hit.act === 'param') this._addParam(hit.event);
+    else if (hit.isSlot) this.slots.open(hit, { color: hit.act === 'color' });
+  }
+
+  /** @private */
+  _fold(key) {
+    if (!this.folded.delete(key)) this.folded.add(key);
+    this._redraw(key);
+  }
+
+  /** @private */
+  _turnMenu(hit) {
+    const { block } = this.at(hit);
+    const table = hit.index === null ? EVENT_BY_ID : ACTION_BY_ID;
+    const el = this.elementOf(hit).querySelector('.is-turning');
+    openMenu(el ?? this.elementOf(hit), familyOf(block, hit.index === null).map((id) => ({
+      label: labelOf(table.get(id)), checked: String(block.id) === id, action: () => this._changeBlock(hit, turnBlock(block, table.get(id)), 'Change a block')
+    })), { title: 'Turn into' });
+  }
+
+  /** @private */
+  _widen(e, key) {
+    const stack = this.stacks.get(key);
+    const start = Math.max(200, Number(stack.event.width) || WIDTH);
+    let width = start;
+    track(e, {
+      threshold: 2,
+      move: (event, dx) => {
+        width = Math.round(Math.max(200, Math.min(1200, start + dx / this.view.scale)));
+        stack.el.style.setProperty('--stack', `${width}px`);
+      },
+      end: (event, moved, cancelled) => {
+        if (moved && !cancelled) {
+          this._moved = key;
+          this._change(key, patched(stack.event, { width: String(width) }), 'Change the width');
+        } else stack.el.style.setProperty('--stack', `${start}px`);
+      }
+    });
+  }
+
+  /** @private */
+  _dragStack(e, hit) {
+    const stack = this.stacks.get(hit.event);
+    const { x, y } = stack;
+    let auto = null;
+    track(e, {
+      threshold: 4,
+      start: () => {
+        this._carrying = true;
+        this.select({ event: hit.event, from: null });
+        stack.el.classList.add('is-moving');
+        this._bin(true);
+        auto = this._autoPan();
+      },
+      move: (event, dx, dy) => {
+        auto.point(event);
+        const move = () => {
+          stack.el.style.left = `${x + (dx - (this.view.x - auto.x)) / this.view.scale}px`;
+          stack.el.style.top = `${y + (dy - (this.view.y - auto.y)) / this.view.scale}px`;
+        };
+        auto.follow = move;
+        move();
+        this.studio.app.classList.toggle('is-over-bin', this._overBin(event));
+        stack.el.classList.toggle('is-leaving', this._overBin(event));
+      },
+      end: (event, moved, cancelled) => {
+        this._carrying = false;
+        auto?.stop();
+        const bin = moved && this._overBin(event);
+        this._bin(false);
+        stack.el.classList.remove('is-moving', 'is-leaving');
+        if (!moved) {
+          if (!cancelled) this._tap(e, hit);
+          return;
+        }
+        const place = { x: String(Math.round(parseFloat(stack.el.style.left))), y: String(Math.round(parseFloat(stack.el.style.top))) };
+        stack.el.style.left = `${x}px`;
+        stack.el.style.top = `${y}px`;
+        if (cancelled) return;
+        if (bin) {
+          this.remove({ event: hit.event, from: null });
+          return;
+        }
+        this._moved = hit.event;
+        this._change(hit.event, patched(stack.event, place), 'Move an event');
+      }
+    });
+  }
+
+  /** @private */
+  _dragBlocks(e, hit) {
+    const { event: key } = hit;
+    const stack = this.stacks.get(key);
+    const actions = actionsOf(stack.event);
+    const own = findNode(placedTree(actions), hit.index);
+    if (!own) return;
+    const inside = this.selected?.event === key && this.selected.from !== null && own.index >= this.selected.from && own.index < this.selected.to && this.selected.to - this.selected.from > own.last - own.index;
+    track(e, {
+      threshold: 4,
+      start: (event) => {
+        const range = inside ? [this.selected.from, this.selected.to] : rangeOf(actions, own.index, { single: e.shiftKey || e.altKey });
+        const elements = this._elements(stack.el, ...range);
+        const rect = elements[0].getBoundingClientRect();
+        this.select({ event: key, from: range[0], to: range[1] });
+        this._carry(event, {
+          blocks: actions.slice(...range), source: { event: key, from: range[0], to: range[1] }, elements,
+          copies: elements.map((el) => el.cloneNode(true)), offset: { x: rect.left - e.clientX, y: rect.top - e.clientY }, width: stack.el.offsetWidth, down: e
+        });
+      },
+      move: (event) => this._carryMove(event),
+      end: (event, moved, cancelled) => {
+        if (moved) this._carryEnd(event, cancelled);
+        else if (!cancelled) this._tap(e, hit);
+      }
+    });
+  }
+
+  /** Starts to drag something from the palette. */
+  carryNew(e, { id, isEvent, variable }, el) {
+    const rect = el.getBoundingClientRect();
+    track(e, {
+      threshold: 4,
+      start: (event) => {
+        this.slots.close();
+        if (variable !== undefined) {
+          this._carryVariable(event, variable);
+          return;
+        }
+        const used = this._ids();
+        const blocks = isEvent ? null : makeBlocks(id, used);
+        const fresh = isEvent ? makeEvent(id, newId(used), id === FUNCTION_ID ? [this._newFunctionName()] : [], {}) : null;
+        const copies = fresh ? [eventEl(fresh, this.context)] : placedTree(blocks).map((node) => nodeEl(node, this.context));
+        this._carry(event, { blocks, fresh, source: null, elements: [], copies, offset: { x: Math.max(-90, rect.left - e.clientX), y: rect.top - e.clientY }, width: WIDTH, down: e });
+      },
+      move: (event) => (variable === undefined ? this._carryMove(event) : this._variableMove(event)),
+      end: (event, moved, cancelled) => {
+        if (!moved) {
+          if (!cancelled && variable === undefined) this.add(id, isEvent);
+        } else if (variable === undefined) this._carryEnd(event, cancelled);
+        else this._variableEnd(event, cancelled);
+      }
+    });
+  }
+
+  /* ---------------- carrying blocks ---------------- */
+
+  /** @private */
+  _carry(e, load) {
+    this._carrying = true;
+    this.load = load;
+    load.ghost = h('div.wr-blocks-ghost.wr-stack', { style: { '--stack': `${load.width}px`, transform: `scale(${this.view.scale})` } }, h('div.wr-stack-list', null, load.copies));
+    document.body.append(load.ghost);
+    for (const el of load.elements) el.classList.add('is-lifted');
+    // The rest of the stack closes up, but everything else stays where it is
+    this.marker = h('div.wr-insert-mark', { hidden: true });
+    this.space.append(this.marker);
+    this._bin(Boolean(load.source));
+    load.targets = load.fresh ? [] : this._targets(load);
+    load.auto = this._autoPan();
+    load.auto.follow = () => this._aim();
+    this._carryMove(e);
+  }
+
+  /** @private Every place blocks can go to, in canvas pixels. */
+  _targets({ blocks }) {
+    const targets = [];
+    const isElse = blocks.length === 1 && String(blocks[0].id) === ELSE_ID;
+    const base = this.space.getBoundingClientRect();
+    const { scale } = this.view;
+    for (const [key, { el, event }] of this.stacks) {
+      if (this.folded.has(key)) continue;
+      for (const list of el.querySelectorAll('.wr-stack-list, .wr-block-body')) {
+        if (list.closest('.is-lifted')) continue;
+        const add = (index, x, y) => {
+          if (isElse && !takesElse(actionsOf(event), index)) return;
+          targets.push({ event: key, index, x: (x - base.left) / scale, y: (y - base.top) / scale });
+        };
+        const children = [...list.children].filter((child) => child.dataset.last !== undefined && !child.classList.contains('is-lifted'));
+        const box = list.getBoundingClientRect();
+        for (const child of children) {
+          const rect = child.getBoundingClientRect();
+          add(Number(child.dataset.i), rect.left, rect.top);
+        }
+        const last = children.at(-1);
+        if (last) add(Number(last.dataset.last), last.getBoundingClientRect().left, last.getBoundingClientRect().bottom);
+        else add(Number(list.dataset.from), box.left, box.top);
+      }
+    }
+    return targets;
+  }
+
+  /** @private */
+  _carryMove(e) {
+    const { load } = this;
+    if (!load) return;
+    load.point = { x: e.clientX, y: e.clientY };
+    load.ghost.style.left = `${e.clientX + load.offset.x}px`;
+    load.ghost.style.top = `${e.clientY + load.offset.y}px`;
+    load.auto.point(e);
+    this._aim();
+  }
+
+  /** @private Finds the place the blocks would go to. */
+  _aim() {
+    const { load } = this;
+    const { x: vx, y: vy, scale } = this.view;
+    const frame = this.viewport.getBoundingClientRect();
+    const bin = this._overBin({ clientX: load.point.x, clientY: load.point.y });
+    this.studio.app.classList.toggle('is-over-bin', bin && Boolean(load.source));
+    load.ghost.classList.toggle('is-leaving', bin);
+    const inside = load.point.x > frame.left && load.point.x < frame.right && load.point.y > frame.top && load.point.y < frame.bottom;
+    load.inside = inside && !bin;
+    load.target = null;
+    if (load.inside) {
+      const own = { x: (load.point.x + load.offset.x - frame.left - vx) / scale, y: (load.point.y + load.offset.y - frame.top - vy) / scale };
+      const pointer = { x: (load.point.x - frame.left - vx) / scale, y: (load.point.y - frame.top - vy) / scale };
+      let best = Infinity;
+      for (const target of load.targets) {
+        const dx = Math.abs(target.x - own.x);
+        const dy = Math.abs(target.y - own.y);
+        // The corner of the block decides; over a stack also the pointer
+        const stack = this.stacks.get(target.event);
+        const over = pointer.x > stack.x - 12 && pointer.x < stack.x + stack.width + 12 && pointer.y > stack.y && pointer.y < stack.y + stack.height + 40;
+        const near = dx < REACH.x / scale && dy < REACH.y / scale;
+        if (!near && !over) continue;
+        const distance = near ? dy + dx * 0.4 : 1000 + Math.abs(target.y - pointer.y) + Math.abs(target.x - pointer.x) * 0.05;
+        if (distance < best) {
+          best = distance;
+          load.target = target;
+        }
+      }
+    }
+    this.marker.hidden = !load.target;
+    if (load.target) {
+      this.marker.style.left = `${load.target.x}px`;
+      this.marker.style.top = `${load.target.y - 2}px`;
+    }
+  }
+
+  /** @private */
+  _carryEnd(e, cancelled) {
+    const { load } = this;
+    this._carrying = false;
+    this.load = null;
+    load.auto.stop();
+    load.ghost.remove();
+    this.marker.remove();
+    this._bin(false);
+    for (const el of load.elements) el.classList.remove('is-lifted');
+    if (cancelled) return;
+    const { source, target, blocks, fresh } = load;
+    const { x, y, scale } = this.view;
+    const frame = this.viewport.getBoundingClientRect();
+    const place = { x: Math.round((load.point.x + load.offset.x - frame.left - x) / scale), y: Math.round((load.point.y + load.offset.y - frame.top - y) / scale) };
+    if (fresh) {
+      if (load.inside) this._addEvent(patched(fresh, { x: String(place.x), y: String(place.y) }));
+      return;
+    }
+    if (target) {
+      this._dropInto(source, target, blocks);
+      return;
+    }
+    if (source && this._overBin(e)) {
+      this.remove({ ...source });
+      return;
+    }
+    if (!load.inside) return;
+    if (blocks.length === 1 && String(blocks[0].id) === ELSE_ID) return;
+    // Blocks can't be on their own. New ones start with the page, old ones wait in a function
+    const used = this._ids();
+    const event = patched(makeEvent(source ? FUNCTION_ID : '0', newId(used), source ? [this._newFunctionName()] : [], { x: place.x, y: place.y - 40 }), { actions: blocks });
+    if (eventsOf(this.script).length >= MAX_EVENTS) {
+      this._addEvent(event);
+      return;
+    }
+    this._moved = keyOf(event);
+    const events = eventsOf(this.script).map((old) => (source && keyOf(old) === source.event ? removeRange(old, source.from, source.to) : old));
+    this._commit([...events, event], source ? 'Move blocks out' : 'Add a block');
+    this.select({ event: keyOf(event), from: 0, to: blocks.length });
+  }
+
+  /** @private */
+  _dropInto(source, target, blocks) {
+    const used = this._ids();
+    const event = this.eventOf(target.event);
+    if (!source || source.event !== target.event) {
+      if (!this._room(event, blocks.length)) return;
+      const events = eventsOf(this.script).map((old) => {
+        if (keyOf(old) === target.event) return insertAt(old, target.index, blocks, used);
+        return source && keyOf(old) === source.event ? removeRange(old, source.from, source.to) : old;
+      });
+      this._commit(events, source ? 'Move blocks' : 'Add a block');
+      this.select({ event: target.event, from: target.index, to: target.index + blocks.length });
+      return;
+    }
+    const at = target.index >= source.to ? target.index - blocks.length : target.index;
+    if (at !== source.from) this._change(target.event, insertAt(removeRange(event, source.from, source.to), at, blocks, used), 'Move blocks');
+    this.select({ event: target.event, from: at, to: at + blocks.length });
+  }
+
+  /** @private The sidebar takes blocks to delete them. */
+  _bin(on) {
+    this.studio.app.classList.toggle('has-bin', on);
+    if (!on) this.studio.app.classList.remove('is-over-bin');
+  }
+
+  /** @private */
+  _overBin(e) {
+    const rect = this.studio.sidebar.getBoundingClientRect();
+    return rect.width > 0 && getComputedStyle(this.studio.sidebar).visibility !== 'hidden' && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+  }
+
+  /** @private Moves the view while something is dragged to its edge. */
+  _autoPan() {
+    let at = null;
+    let frame = 0;
+    const auto = { x: this.view.x, y: this.view.y, follow: null, point: (e) => { at = { x: e.clientX, y: e.clientY }; }, stop: () => cancelAnimationFrame(frame) };
+    const loop = () => {
+      frame = requestAnimationFrame(loop);
+      if (!at) return;
+      const rect = this.viewport.getBoundingClientRect();
+      if (at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom) return;
+      const push = (near) => (near < 36 ? (36 - near) / 4 : 0);
+      const dx = push(at.x - rect.left) - push(rect.right - at.x);
+      const dy = push(at.y - rect.top) - push(rect.bottom - at.y);
+      if (!dx && !dy) return;
+      this.view.x += dx;
+      this.view.y += dy;
+      this._applyView();
+      auto.follow?.();
+    };
+    frame = requestAnimationFrame(loop);
+    return auto;
+  }
+
+  /* ---------------- carrying a variable ---------------- */
+
+  /** @private */
+  _carryVariable(e, name) {
+    this._carrying = true;
+    this.load = { name, ghost: h('div.wr-drag-ghost', null, icon('variable'), name), slot: null };
+    document.body.append(this.load.ghost);
+    this.viewport.classList.add('takes-variable');
+    this._variableMove(e);
+  }
+
+  /** @private */
+  _variableMove(e) {
+    const { ghost, slot } = this.load;
+    ghost.style.left = `${e.clientX + 10}px`;
+    ghost.style.top = `${e.clientY + 8}px`;
+    const next = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.wr-blocks .wr-slot[data-s]') ?? null;
+    if (next === slot) return;
+    slot?.classList.remove('is-target');
+    next?.classList.add('is-target');
+    this.load.slot = next;
+    ghost.classList.toggle('is-off', !next);
+  }
+
+  /** @private */
+  _variableEnd(e, cancelled) {
+    const { ghost, slot, name } = this.load;
+    this._carrying = false;
+    this.load = null;
+    ghost.remove();
+    this.viewport.classList.remove('takes-variable');
+    slot?.classList.remove('is-target');
+    if (cancelled || !slot) return;
+    const hit = this._hit(slot);
+    this.setSlot(hit, ['variable', 'table'].includes(slot.dataset.kind) ? name : `{${name}}`);
+    this.select({ event: hit.event, from: hit.index });
+  }
+
+  /* ============================================================
+   * MENU AND KEYS
+   * ============================================================ */
+
+  /** @private */
+  _menu(e) {
+    this.slots.close();
+    const hit = this._hit(e.target);
+    if (!hit) {
+      return [
+        { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.studio.pasteFromClipboard() },
+        { label: 'Add an event', icon: 'event', items: () => [...EVENT_BY_ID.values()].filter((spec) => !spec.legacy).map((spec) => ({ label: labelOf(spec), swatch: spec.category, action: () => this.add(spec.id, true) })) },
+        'line',
+        { label: 'Tidy up', icon: 'grid', disabled: this.stacks.size < 2, action: () => this.tidyUp() },
+        { label: 'Show everything', icon: 'fit', keys: '0', action: () => this.showAll() },
+        this.stacks.size > 1 && { label: 'Fold everything', icon: 'chevron-up', action: () => this._foldAll(true) },
+        this.folded.size > 0 && { label: 'Unfold everything', icon: 'chevron-down', action: () => this._foldAll(false) }
+      ];
+    }
+    const inside = this.selected?.event === hit.event && (hit.index === null ? this.selected.from === null : this.selected.from !== null && hit.index >= this.selected.from && hit.index < this.selected.to);
+    if (!inside) this.select({ event: hit.event, from: hit.index });
+    const { event, block } = this.at(hit);
+    const { studio } = this;
+    const used = () => this._ids();
+    const edit = [
+      { label: 'Cut', icon: 'cut', keys: 'Mod+X', action: () => { this.copy(); this.remove(); } },
+      { label: 'Copy', icon: 'copy', keys: 'Mod+C', action: () => this.copy() },
+      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => studio.pasteFromClipboard() },
+      { label: 'Duplicate', icon: 'duplicate', keys: 'Mod+D', action: () => this.duplicate() }
+    ];
+    const family = familyOf(block, hit.index === null);
+    const turn = family.length > 1 && { label: 'Turn into', icon: 'convert', items: () => family.filter((id) => id !== String(block.id)).map((id) => {
+      const spec = (hit.index === null ? EVENT_BY_ID : ACTION_BY_ID).get(id);
+      return { label: labelOf(spec), swatch: spec.category, action: () => this._changeBlock(hit, turnBlock(block, spec), 'Change a block') };
+    }) };
+    const code = { label: 'Show as code', icon: 'code', action: () => { studio.setMode('code'); studio.editors.code.reveal(block); } };
+    if (hit.index === null) {
+      return [
+        { label: 'Run it now', icon: 'play', action: () => studio.runEvent(event) }, code, 'line', ...edit, 'line',
+        { label: this.folded.has(hit.event) ? 'Unfold' : 'Fold', icon: this.folded.has(hit.event) ? 'chevron-down' : 'chevron-up', action: () => this._fold(hit.event) }, turn,
+        String(event.id) === FUNCTION_ID && { label: 'Add a parameter', icon: 'plus', action: () => this._addParam(hit.event) },
+        'line', { label: 'Delete', icon: 'trash', keys: 'Delete', danger: true, action: () => this.remove() }
+      ];
+    }
+    const { from, to } = this.selected;
+    const node = findNode(placedTree(actionsOf(event)), hit.index);
+    const single = to - from === node.last - node.index;
+    return [
+      ...edit, 'line',
+      single && turn,
+      { label: 'Put into', icon: 'blocks', items: () => [['18', 'If'], ['18+else', 'If with else'], ['22', 'Repeat'], ['23', 'Repeat forever']].map(([id, label]) => ({
+        label, swatch: ACTION_BY_ID.get(id.split('+')[0]).category, action: () => { this._change(hit.event, wrapRange(event, from, to, id, used()), 'Put into a block'); this.select({ event: hit.event, from }); }
+      })) },
+      single && node.body && { label: 'Take out what is inside', icon: 'fit', action: () => this._change(hit.event, unwrapBlock(event, node.index), 'Take out of a block') },
+      single && isCondition(node.action) && { label: node.otherwise ? 'Remove else' : 'Add else', icon: node.otherwise ? 'minus' : 'plus', action: () => this._change(hit.event, toggleElse(event, node.index, used()), node.otherwise ? 'Remove else' : 'Add else') },
+      { label: 'Add a comment above', icon: 'comment', action: () => { this._change(hit.event, insertAt(event, from, [makeAction('124', newId(used()))], used()), 'Add a comment'); this.select({ event: hit.event, from }); this.slots.open({ event: hit.event, index: from, slot: 0 }); } },
+      code, 'line',
+      { label: 'Delete', icon: 'trash', keys: 'Delete', danger: true, action: () => this.remove() }
+    ];
+  }
+
+  /** @private */
+  _foldAll(on) {
+    this.folded = new Set(on ? this.stacks.keys() : []);
+    for (const [key, { event }] of this.stacks) this._drawStack(key, event);
+    this._arrange();
+    this._drawSelection();
+    this._drawMarks();
+  }
+
+  /** @returns {boolean} True when the key did something here */
+  onKey(e) {
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (mod) {
+      if (key === 'f') {
+        this.studio.openPanel('insert');
+        this.studio.inserts.blocks.search.focus();
+        return true;
+      }
+      if (!this.selected) return false;
+      if (key === 'c') this.copy();
+      else if (key === 'x') { this.copy(); this.remove(); } else if (key === 'd') this.duplicate();
+      else return false;
+      return true;
+    }
+    if (key === '0') this.showAll();
+    else if (key === '+' || key === '=') this.step(1);
+    else if (key === '-') this.step(-1);
+    else if (key === ' ') this.panning = true;
+    else if (!this.selected) return false;
+    else if (key === 'Delete' || key === 'Backspace') this.remove();
+    else if (key === 'Escape') this.select(null);
+    else if ((key === 'ArrowUp' || key === 'ArrowDown') && e.altKey && this.selected.from !== null) this._shift(key === 'ArrowUp' ? -1 : 1);
+    else if (key === 'ArrowUp' || key === 'ArrowDown') this._step(key === 'ArrowUp' ? -1 : 1);
+    else if (key === 'ArrowLeft' || key === 'ArrowRight') this._sideways(key === 'ArrowLeft' ? -1 : 1);
+    else if (key === 'Enter' || key === 'F2') {
+      const place = { event: this.selected.event, index: this.selected.from };
+      const el = this.elementOf(place);
+      const slot = (el?.classList.contains('is-c') ? el.firstElementChild : el)?.querySelector('.wr-slot');
+      if (slot) this.slots.open(this._hit(slot));
+    } else return false;
+    return true;
+  }
+
+  /** @private Up and down go from block to block. */
+  _step(direction) {
+    const { event, from } = this.selected;
+    const actions = actionsOf(this.eventOf(event));
+    const ends = (i) => String(actions[i]?.id) === '25' || String(actions[i]?.id) === ELSE_ID;
+    let next = from === null ? (direction > 0 ? 0 : null) : from + direction;
+    while (next !== null && next >= 0 && next < actions.length && ends(next)) next += direction;
+    if (next === null || next >= actions.length) return;
+    this.select({ event, from: next < 0 ? null : next });
+    const el = this.elementOf({ event, index: next < 0 ? null : next });
+    if (el) this.show(el.classList.contains('is-c') ? el.firstElementChild : el);
+  }
+
+  /** @private Left and right go from stack to stack. */
+  _sideways(direction) {
+    const own = this.stacks.get(this.selected.event);
+    const others = [...this.stacks].filter(([, stack]) => (direction > 0 ? stack.x > own.x + 20 : stack.x < own.x - 20));
+    if (!others.length) return;
+    const [key] = others.sort((a, b) => Math.abs(a[1].x - own.x) + Math.abs(a[1].y - own.y) - Math.abs(b[1].x - own.x) - Math.abs(b[1].y - own.y))[0];
+    this.select({ event: key, from: null });
+    this.show(this.elementOf({ event: key, index: null }));
+  }
+
+  onKeyUp(e) {
+    if (e.key === ' ') this.panning = false;
+  }
+}

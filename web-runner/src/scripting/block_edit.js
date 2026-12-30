@@ -1,0 +1,221 @@
+/**
+ * Edits of blocks without any interface: moving, wrapping, copying.
+ *
+ * An event holds a flat list of actions in which If and loops are closed by an "end" block.
+ * Everything here takes places in that flat list and never leaves a block half open.
+ */
+
+import { cloneJson, newId, patched } from '../model/document.js';
+import {
+  ACTION_BY_ID, ELSE_ID, END_ID, isCondition, isElse, isEnd, makeAction, opens, toTree
+} from './blocks.js';
+import { actionsOf } from './code_printer.js';
+
+export { actionsOf };
+export const eventsOf = (script) => (Array.isArray(script?.content) ? script.content : []);
+
+/** Limits of the game. */
+export const MAX_EVENTS = 90;
+export const MAX_ACTIONS = 360;
+export const MAX_ARGUMENTS = 6;
+
+/**
+ * The tree of toTree() with the place of every block in the flat list:
+ * `index` (the block), `last` (behind it and all it holds), `elseIndex` and `endIndex`.
+ */
+export function placedTree(actions) {
+  let i = 0;
+  const visit = (nodes) => nodes.map((node) => {
+    const out = { action: node.action, index: i++ };
+    if (node.body) {
+      out.body = visit(node.body);
+      if (node.otherwise) {
+        out.otherwise = node.otherwise;
+        out.elseIndex = i++;
+        out.body2 = visit(node.body2);
+      }
+      out.endIndex = node.end ? i++ : null;
+    }
+    out.last = i;
+    return out;
+  });
+  return visit(toTree(actions));
+}
+
+/** The list of blocks a block is in: `{ nodes, at, holder }`; `holder` is the If or loop around it. */
+export function listOf(tree, index, holder = null) {
+  for (let at = 0; at < tree.length; at++) {
+    const node = tree[at];
+    if (index === node.index || index === node.elseIndex || index === node.endIndex) return { nodes: tree, at, holder };
+    if (index > node.index && index < node.last) {
+      return listOf(node.body2 && index > node.elseIndex ? node.body2 : node.body, index, node);
+    }
+  }
+  return null;
+}
+
+/** What is dragged with a block: the block with what it holds, and everything below it in its list. */
+export function rangeOf(actions, index, { single = false, to = index } = {}) {
+  const tree = placedTree(actions);
+  const list = listOf(tree, index);
+  if (!list) return null;
+  if (single) return [list.nodes[list.at].index, list.nodes[list.at].last];
+  if (to !== index) {
+    const other = list.nodes.findIndex((node) => to >= node.index && to < node.last);
+    if (other >= 0) return [list.nodes[Math.min(list.at, other)].index, list.nodes[Math.max(list.at, other)].last];
+  }
+  return [list.nodes[list.at].index, list.nodes.at(-1).last];
+}
+
+/** Closes what is still open, as the game does when a script ends. */
+export function closed(actions, used) {
+  const missing = [];
+  const visit = (nodes) => {
+    for (const node of nodes) {
+      if (!node.body) continue;
+      visit(node.body);
+      if (node.body2) visit(node.body2);
+      if (!node.end) missing.push(node);
+    }
+  };
+  visit(toTree(actions));
+  return missing.length ? [...actions, ...missing.map(() => makeAction(END_ID, newId(used)))] : actions;
+}
+
+export function insertAt(event, index, blocks, used) {
+  const actions = closed(actionsOf(event), used);
+  return patched(event, { actions: [...actions.slice(0, index), ...blocks, ...actions.slice(index)] });
+}
+
+export function removeRange(event, from, to) {
+  const actions = actionsOf(event);
+  return patched(event, { actions: [...actions.slice(0, from), ...actions.slice(to)] });
+}
+
+export function replaceBlock(event, index, block) {
+  return patched(event, { actions: actionsOf(event).map((action, i) => (i === index ? block : action)) });
+}
+
+/** Can an "else" go here? Only directly into an If that has none yet. */
+export function takesElse(actions, index) {
+  const find = (nodes) => {
+    for (const node of nodes) {
+      if (index <= node.index || !node.body) continue;
+      const end = node.endIndex ?? actions.length;
+      if (index > end) continue;
+      // Between two blocks of its own body, not inside of one of them
+      if (![...node.body, ...(node.body2 ?? [])].some((inner) => index > inner.index && index < inner.last)) return isCondition(node.action) && !node.otherwise;
+      return find([...node.body, ...(node.body2 ?? [])]);
+    }
+    return false;
+  };
+  return find(placedTree(actions));
+}
+
+/** New blocks for an entry of the palette. "18+else" is an If with else. */
+export function makeBlocks(id, used, values) {
+  const [first, extra] = String(id).split('+');
+  const blocks = [makeAction(first, newId(used), values)];
+  if (extra === 'else') blocks.push(makeAction(ELSE_ID, newId(used)));
+  if (opens(blocks[0])) blocks.push(makeAction(END_ID, newId(used)));
+  return blocks;
+}
+
+/** Copies with IDs of their own. */
+export function copyBlocks(blocks, used) {
+  return blocks.map((block) => {
+    const copy = { ...cloneJson(block), globalid: newId(used) };
+    if (Array.isArray(copy.actions)) copy.actions = copyBlocks(copy.actions, used);
+    return copy;
+  });
+}
+
+/** Puts an If or a loop around some blocks. */
+export function wrapRange(event, from, to, id, used) {
+  const actions = actionsOf(event);
+  const [head, ...rest] = makeBlocks(id, used);
+  return patched(event, { actions: [...actions.slice(0, from), head, ...actions.slice(from, to), ...rest, ...actions.slice(to)] });
+}
+
+/** Takes away an If or a loop, but keeps what is inside. */
+export function unwrapBlock(event, index) {
+  const node = findNode(placedTree(actionsOf(event)), index);
+  if (!node?.body) return event;
+  const gone = new Set([node.index, node.elseIndex, node.endIndex]);
+  return patched(event, { actions: actionsOf(event).filter((_, i) => !gone.has(i)) });
+}
+
+/** Adds an else to an If, or takes it away with what is in it. */
+export function toggleElse(event, index, used) {
+  const actions = actionsOf(event);
+  const node = findNode(placedTree(actions), index);
+  if (!node?.body || !isCondition(node.action)) return event;
+  if (node.otherwise) return removeRange(event, node.elseIndex, node.endIndex ?? actions.length);
+  return insertAt(event, node.endIndex ?? actions.length, [makeAction(ELSE_ID, newId(used))], used);
+}
+
+export function findNode(tree, index) {
+  const list = listOf(tree, index);
+  return list ? list.nodes[list.at] : null;
+}
+
+/** Blocks that say nearly the same and can take each other's place. */
+const FAMILIES = [
+  ['18', '19', '20', '125', '21', '126'], ['37', '38'], ['92', '93'], ['44', '45', '46', '47'], ['12', '13', '14', '15', '40', '41'], ['16', '17', '78'],
+  ['9', '8'], ['69', '70'], ['5', '26'], ['79', '81', '80'], ['104', '105', '103'], ['99', '100', '98'], ['101', '102'], ['0', '1', '2'], ['132', '133', '134'],
+  ['32', '33'], ['51', '53', '52'], ['68', '116', '83'], ['22', '23'], ['75', '76', '74'], ['85', '84']
+];
+const EVENT_FAMILIES = [['1', '13', '11', '12', '3', '5'], ['2', '16'], ['9', '14']];
+
+/** IDs a block can turn into, itself included. */
+export function familyOf(block, isEvent = false) {
+  return (isEvent ? EVENT_FAMILIES : FAMILIES).find((ids) => ids.includes(String(block?.id))) ?? [];
+}
+
+/** The same block as another one of its family. Values stay where the slots match. */
+export function turnBlock(block, spec) {
+  const values = (Array.isArray(block.text) ? block.text : []).filter((part) => part && typeof part === 'object');
+  const left = [...values];
+  const text = spec.text.map((part) => {
+    if (typeof part === 'string') return part;
+    const at = left.findIndex((old) => (old.t === 'tuple') === (part.t === 'tuple') && (old.t === part.t || part.t !== 'object'));
+    if (at < 0) return { ...part };
+    const [old] = left.splice(at, 1);
+    return old.value === undefined ? { ...part } : { ...part, value: old.value };
+  });
+  return patched(block, { id: spec.id, text });
+}
+
+/** Problems of a pasted list: an "end" too many, blocks without an ID. Null when it isn't one. */
+export function readBlocks(text) {
+  let list;
+  try {
+    list = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(list)) list = [list];
+  if (!list.length || !list.every((block) => block && typeof block === 'object' && !block.class && block.id !== undefined && Array.isArray(block.text))) return null;
+  const events = list.every((block) => Array.isArray(block.actions));
+  if (events) return { events: list, actions: null };
+  if (list.some((block) => Array.isArray(block.actions))) return null;
+  // Only whole blocks can be pasted
+  const out = [];
+  const visit = (nodes) => {
+    for (const node of nodes) {
+      if ((isEnd(node.action) || isElse(node.action)) && !node.body) continue;
+      out.push(node.action);
+      if (!node.body) continue;
+      visit(node.body);
+      if (node.otherwise) {
+        out.push(node.otherwise);
+        visit(node.body2);
+      }
+      out.push(node.end ?? makeAction(END_ID, ''));
+    }
+  };
+  visit(toTree(list));
+  return out.length ? { events: null, actions: out } : null;
+}
+
+export const isKnown = (block) => ACTION_BY_ID.has(String(block?.id));
