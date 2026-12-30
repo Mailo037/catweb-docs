@@ -47,6 +47,7 @@ const flow = () => [
   entry('if a == b:', 'if | == :\n    ', 'Runs the lines below only when it is true. Also != > >= < <=, and, or, not'),
   entry('elif …: / else:', 'if | == :\n    \nelse:\n    ', 'Runs when the if above it was not true'),
   entry('if "a" in text:', 'if "|" in text:\n    ', 'Is a text part of another one?'),
+  entry('if a in [1, 2, 3]:', 'if | in []:\n    ', 'Is a value one of several?'),
   ...[...CHECKS].map(([name, spec]) => entry(`if ${signature(name, spec)}:`, `if ${name}${name === 'mouse_down' ? '("left|")' : holes(spec)}:\n    `, hint(spec.id))),
   ...[...METHOD_CHECKS].map(([name, spec]) => entry(`if page.box.${signature(name, spec)}:`, `if page.|.${name}():\n    `, hint(spec.id))),
   entry('wait(seconds)', 'wait(|1)', hint('3'))

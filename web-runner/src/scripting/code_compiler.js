@@ -8,11 +8,11 @@
 
 import { ACTION_BY_ID, FUNCTION_ID, makeAction, makeEvent, slotKind, slotsOf } from './blocks.js';
 import {
-  ASSIGN_IDS, BUILT_IN, CHECKS, COMMANDS, COMMAND_ALIASES, COMPARE_IDS, ELEMENT_TRIGGERS, GATE_IDS, METHODS, METHOD_CHECKS,
-  MOUSE_BUTTONS, OPPOSITE, TRIGGERS
+  ASSIGN_IDS, BUILT_IN, CHECKS, COMMANDS, COMMAND_ALIASES, COMPARE_IDS, ELEMENT_TRIGGERS, GATE_IDS, GIVES_TABLE, GIVES_TEXT, METHODS,
+  METHOD_CHECKS, MOUSE_BUTTONS, OPPOSITE, TRIGGERS
 } from './code_commands.js';
 import {
-  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, propertyFromCode, quote, textFromCode
+  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, textFromCode
 } from './code_names.js';
 import { CodeError, parseCode } from './code_parser.js';
 import { DocumentIndex } from '../model/document.js';
@@ -28,13 +28,17 @@ const FLAGS = new Set(['Visible', 'Editable', 'Rich', 'Wrap Text', 'Automatic Co
  * @param {DocumentIndex} [options.index] - Places of the elements the code talks about
  * @param {Set<string>} [options.functions] - Functions of the other scripts
  * @returns {{
- *   events: Array<{event: object, lines: Map<object, {from: number, to: number}>, from: number, to: number}>,
- *   errors: CodeError[], warnings: CodeError[], notes: number
- * }} Events and actions have no `globalid` yet, see code_sync.js
+ *   events: Array<{event: object, lines: Map<object, {from: number, to: number}>, from: number, to: number,
+ *     node: object, statements: Array<{node: object, first: number, end: number}>, bodies: Map<object[], number[]>}>,
+ *   parts: Array<{from: number, to: number}>, errors: CodeError[], warnings: CodeError[], notes: number
+ * }} Events and actions have no `globalid` yet, see code_sync.js. `statements` and `bodies` tell
+ *   which of the actions a piece of the syntax tree has become, `parts` are the places of all
+ *   events, also of those with a mistake in their first line
  */
 export function compileCode(text, options = {}) {
   const tree = parseCode(text);
   const compiler = new Compiler(options, tree);
+  compiler.survey(tree.events);
   const events = [];
   for (const node of tree.events) {
     const compiled = compiler.event(node);
@@ -43,6 +47,7 @@ export function compileCode(text, options = {}) {
   const all = [...tree.errors, ...compiler.problems].sort((a, b) => a.from - b.from);
   return {
     events,
+    parts: tree.parts,
     errors: all.filter((problem) => problem.severity === 'error'),
     warnings: all.filter((problem) => problem.severity === 'warning'),
     notes: tree.notes
@@ -51,7 +56,9 @@ export function compileCode(text, options = {}) {
 
 /** Compiles one line without the event around it. Used to check the printer. */
 export function compileActions(text, options = {}, params = []) {
-  const result = compileCode(`def "f"(${params.map(quote).join(', ')}):\n  ${text}`, options);
+  // As JSON, because a site can have parameters that "def" refuses
+  const head = JSON.stringify({ id: FUNCTION_ID, text: [], variable_overrides: params.map((value) => ({ value })) });
+  const result = compileCode(`when event(${head}):\n  ${text}`, options);
   return result.errors.length ? null : result.events[0]?.event.actions ?? null;
 }
 
@@ -64,6 +71,10 @@ class Compiler {
     this.functions = new Set(options.functions ?? []);
     for (const node of tree.events) if (node.type === 'def') this.functions.add(functionName(node.name));
     this.known = new Set();
+    this.warned = new Set();
+    /** Values that stand in two places of a line, and what they were worked out to */
+    this.shared = new Map();
+    this.kinds = new Map();
     this.actions = [];
     this.lines = new Map();
     this.at = { from: 0, to: 0 };
@@ -77,6 +88,9 @@ class Compiler {
   }
 
   warn(message, node) {
+    const key = `${node.from} ${message}`;
+    if (this.warned.has(key)) return;
+    this.warned.add(key);
     this.problems.push(new CodeError(message, node.from, node.to, 'warning'));
   }
 
@@ -96,13 +110,57 @@ class Compiler {
   event(node) {
     this.actions = [];
     this.lines = new Map();
+    this.statements = [];
+    this.bodies = new Map();
     this.scope = NO_PARAMS;
+    this.current = node;
     const event = this.guard(() => (node.type === 'def' ? this.definition(node) : this.trigger(node)));
-    const statements = node.body;
-    this.block(statements);
+    this.block(node.body);
     this.scope = NO_PARAMS;
     if (!event) return null;
-    return { event: { ...event, actions: this.actions }, lines: this.lines, from: node.from, to: node.to, headTo: node.headTo };
+    const { lines, statements, bodies } = this;
+    return { event: { ...event, actions: this.actions }, lines, from: node.from, to: node.to, headTo: node.headTo, node, statements, bodies };
+  }
+
+  /**
+   * Notes what the script puts into its variables: text, numbers or tables. The game has no
+   * types, so this is only good enough for hints.
+   */
+  survey(events) {
+    const visit = (nodes) => {
+      for (const node of nodes) {
+        if (node.type === 'assign' && node.targets.length === 1 && node.values.length === 1) this.note(node.targets[0], kindOf(node.values[0]));
+        if (node.type === 'change' && !isText(node.value)) this.note(node.target, node.op === '+=' ? null : 'number');
+        if (node.type === 'expression' && ['append', 'insert'].includes(node.value.callee?.name)) this.note(node.value.callee.object, 'table');
+        if (node.body) visit(node.body);
+        if (node.otherwise) visit(node.otherwise);
+      }
+    };
+    for (const event of events) {
+      this.current = event;
+      this.scope = event.type === 'def' ? new Scope(event.params.map((param) => (param.quoted ? param.value : nameFromCode(param.value)))) : NO_PARAMS;
+      visit(event.body);
+    }
+    this.scope = NO_PARAMS;
+  }
+
+  /** @private */
+  note(target, kind) {
+    const key = kind && this.kindKey(target);
+    if (key) this.kinds.set(key, (this.kinds.get(key) ?? new Set()).add(kind));
+  }
+
+  /** Local variables belong to their event. */
+  kindKey(node) {
+    if (node.type !== 'name' || RESERVED.has(node.name)) return null;
+    const name = nameFromCode(node.name, this.scope);
+    return name.startsWith('l!') ? `${this.current.from} ${name}` : name;
+  }
+
+  /** True when a variable gets nothing but this kind of value. */
+  holds(node, kind) {
+    const kinds = this.kinds.get(this.kindKey(node));
+    return kinds?.size === 1 && kinds.has(kind);
   }
 
   definition(node) {
@@ -125,6 +183,7 @@ class Compiler {
   trigger(node) {
     if (node.raw !== undefined) {
       if (!Array.isArray(node.raw?.text)) throw this.error('This event has no text', node);
+      this.scope = new Scope(paramsOf(node.raw));
       return { ...node.raw };
     }
     const { trigger } = node;
@@ -172,7 +231,13 @@ class Compiler {
   /* ---------------- statements ---------------- */
 
   block(statements) {
-    for (const node of statements) this.guard(() => this.statement(node));
+    const from = this.actions.length;
+    for (const node of statements) {
+      const first = this.actions.length;
+      this.guard(() => this.statement(node));
+      this.statements.push({ node, first, end: this.actions.length });
+    }
+    this.bodies.set(statements, [from, this.actions.length]);
   }
 
   statement(node) {
@@ -289,12 +354,8 @@ class Compiler {
       return;
     }
     let table;
-    if (['list', 'table', 'call'].includes(source.type) && !isVar(source)) {
-      table = this.temp();
-      this.into(table, source);
-    } else {
-      table = this.tableName(source);
-    }
+    if (['list', 'table', 'call'].includes(source.type) && !isVar(source)) table = this.helper(source);
+    else table = this.tableName(source);
     const at = this.at;
     this.emit('113', [table]);
     const from = names.length === 2 ? ['l!index', 'l!value'] : ['l!value'];
@@ -302,9 +363,17 @@ class Compiler {
       const variable = this.variableName(name);
       if (variable !== from[i] && variable !== '_') this.emit('11', [variable, `{${from[i]}}`]);
     });
-    this.block(node.body);
+    this.holding(node.body);
     this.at = at;
     this.emit('25');
+  }
+
+  /** The body of a loop that still needs its helper variables. */
+  holding(body) {
+    const { held } = this;
+    this.held = this.temps;
+    this.block(body);
+    this.held = held;
   }
 
   /** for i in range(…): Repeat has no counter, so the variable counts along. */
@@ -324,8 +393,7 @@ class Compiler {
     } else if (literal[0] === 0 && literal[2] === 1) {
       count = this.value(stop);
     } else {
-      const temp = this.temp();
-      this.into(temp, stop);
+      const temp = this.helper(stop);
       if (literal[0] !== 0) this.emit('13', [temp, this.value(start)]);
       if (literal[2] !== 1) {
         this.emit('15', [temp, this.value(step)]);
@@ -347,10 +415,7 @@ class Compiler {
     const at = this.at;
     this.emit('22', [count]);
     this.emit('12', [variable, by]);
-    const { held } = this;
-    this.held = this.temps;
-    this.block(node.body);
-    this.held = held;
+    this.holding(node.body);
     this.at = at;
     this.emit('25');
   }
@@ -371,9 +436,7 @@ class Compiler {
     // a, b = b, a: read everything before writing anything
     const texts = values.map((value) => {
       if (value.type === 'number' || value.type === 'bool' || (value.type === 'string' && !value.value.includes('{'))) return value;
-      const temp = this.temp();
-      this.into(temp, value);
-      return { type: 'raw-value', text: `{${temp}}`, from: value.from, to: value.to };
+      return { type: 'raw-value', text: `{${this.helper(value)}}`, from: value.from, to: value.to };
     });
     targets.forEach((target, i) => this.store(target, texts[i]));
   }
@@ -395,6 +458,7 @@ class Compiler {
     });
     if (value.type === 'try') {
       const { name, args } = this.functionCall(value.call);
+      if (later.length && names[1]) this.emit('11', [names[1], '']);
       this.emit('134', [name, args, ...names.map((out) => out ?? '')]);
     } else {
       this.command(spec, value, names);
@@ -430,9 +494,7 @@ class Compiler {
       const key = this.value(target.key);
       const table = this.tableName(object);
       if (value.type === 'list' || value.type === 'table') {
-        const temp = this.temp();
-        this.into(temp, value);
-        this.emit('55', [key, table, `{${temp}}`]);
+        this.emit('55', [key, table, `{${this.helper(value)}}`]);
         return;
       }
       const name = value.type === 'call' && value.callee.type === 'name' && value.callee.name === 'function' ? value.args[0] : null;
@@ -476,13 +538,13 @@ class Compiler {
         this.emit('11', [variable, `{${variable}}${this.value(value)}`]);
         return;
       }
+      if (op === '+=') this.warnAboutTexts(target, value, node);
       this.emit(id, [variable, this.value(value)]);
       return;
     }
     // Properties and entries: read, calculate, write
     const amount = this.value(value);
-    const temp = this.temp();
-    this.into(temp, target);
+    const temp = this.helper(target);
     if (op === '+=' && isText(value)) this.emit('11', [temp, `{${temp}}${amount}`]);
     else this.emit(id, [temp, amount]);
     this.store(target, { type: 'raw-value', text: `{${temp}}`, from: value.from, to: value.to });
@@ -556,8 +618,7 @@ class Compiler {
       }
       if (name === 'range') throw this.error('range belongs into a loop: for i in range(10):', node);
       if (name === 'function' || name === 'legacy') throw this.error(`${name}(…) does not work here`, node);
-      const { name: fn, args } = this.functionCall(node);
-      this.emit('132', [fn, args, out ?? '']);
+      this.run(node, out);
       return true;
     }
     if (callee.type === 'attribute') {
@@ -576,6 +637,13 @@ class Compiler {
       throw this.error(`There is no function called ${callee.name}.${suggest(callee.name, [...METHODS.keys(), ...METHOD_CHECKS.keys()])}`, { from: callee.nameFrom, to: callee.to });
     }
     throw this.error('This cannot be called', callee);
+  }
+
+  /** Runs a function somebody defined. `clear` empties the variable for the result first. */
+  run(node, out, clear = false) {
+    const { name, args } = this.functionCall(node);
+    if (clear) this.emit('11', [out, '']);
+    this.emit('132', [name, args, out ?? '']);
   }
 
   command(spec, node, outs) {
@@ -718,12 +786,27 @@ class Compiler {
 
   /** Text for a slot. Everything that isn't a plain value is worked out in front of the block. */
   value(node) {
-    const plain = this.plain(node);
-    if (plain !== null) return plain;
-    if (node.type === 'none') return '';
+    if (this.shared.has(node)) return this.shared.get(node);
+    const text = this.plain(node) ?? `{${this.helper(node)}}`;
+    if (node.shared) this.shared.set(node, text);
+    return text;
+  }
+
+  /**
+   * Works a value out into a variable of its own and gives back its name. A function that
+   * returns nothing leaves the variable alone, so what an earlier call gave has to go first.
+   */
+  helper(node) {
     const temp = this.temp();
-    this.into(temp, node);
-    return `{${temp}}`;
+    if (isOwnCall(node)) this.run(node, temp, true);
+    else this.into(temp, node);
+    return temp;
+  }
+
+  /** The first part of something bigger is worked out right in the variable for the result. */
+  begin(target, node) {
+    if (isOwnCall(node)) this.emit('11', [target, this.value(node)]);
+    else this.into(target, node, true);
   }
 
   /** Text of a value that needs no block of its own, or null. */
@@ -732,7 +815,9 @@ class Compiler {
       case 'number': return node.text;
       case 'bool': return node.value;
       case 'none': return '';
-      case 'string': return textFromCode(node.value, this.scope);
+      case 'string':
+        this.checkBraces(node);
+        return textFromCode(node.value, this.scope);
       case 'json': return typeof node.value === 'string' ? node.value : JSON.stringify(node.value);
       case 'raw-value': return node.text;
       case 'name':
@@ -740,7 +825,8 @@ class Compiler {
         if (RESERVED.has(node.name)) throw this.error(`"${node.name}" cannot be used as a name`, node);
         return `{${nameFromCode(node.name, this.scope)}}`;
       case 'call':
-        return isVar(node) ? `{${this.variableName(node)}}` : null;
+        if (isVar(node)) return `{${this.variableName(node)}}`;
+        return isStr(node) ? this.plain(node.args[0]) : null;
       case 'index': {
         const path = this.entryPath(node);
         return path === null ? null : `{${path}}`;
@@ -753,6 +839,22 @@ class Compiler {
         return right === null ? null : left + right;
       }
       default: return null;
+    }
+  }
+
+  /** Only variables and entries fit into braces. Anything else would be shown as it is written. */
+  checkBraces(node) {
+    let text = node.value;
+    // From the inside out: {t.{i}} is an entry whose name is in a variable
+    for (let found = true; found;) {
+      found = false;
+      text = text.replace(/\{([^{}]*)\}/g, (match, inner) => {
+        found = true;
+        const [, table, entry] = /^\s*([\p{L}_][\p{L}\p{N}_]*)\[(?:"|')?([\p{L}\p{N}_ ]+)(?:"|')?\]\s*$/u.exec(inner) ?? [];
+        if (table) this.warn(`Write "{${table}.${entry}}" for an entry of a table`, node);
+        else if (node.format ? !isReference(inner) : LOOKS_LIKE_CODE.test(inner)) this.warn('Only variables fit into the braces of a text. Put the result into one first', node);
+        return 'x';
+      });
     }
   }
 
@@ -813,7 +915,7 @@ class Compiler {
     switch (node.type) {
       case 'binary': this.calculate(target, node); return;
       case 'negative':
-        this.into(target, node.value, true);
+        this.begin(target, node.value);
         this.emit('14', [target, '-1']);
         return;
       case 'attribute': {
@@ -844,9 +946,9 @@ class Compiler {
       case 'choice': {
         const result = this.mentions(node.test, target) || this.mentions(node.otherwise, target) ? this.temp() : target;
         this.condition(node.test);
-        this.into(result, node.value);
+        this.begin(result, node.value);
         this.emit('112');
-        this.into(result, node.otherwise);
+        this.begin(result, node.otherwise);
         this.emit('25');
         if (result !== target) this.emit('11', [target, `{${result}}`]);
         return;
@@ -899,15 +1001,19 @@ class Compiler {
       this.emit('11', [target, a + b]);
       return;
     }
+    if (op === '+') this.warnAboutTexts(left, right, node);
     // The right side is worked out first if it needs the old value of the target
-    let amount = null;
-    if (this.mentions(right, target)) {
-      const temp = this.temp();
-      this.into(temp, right);
-      amount = `{${temp}}`;
-    }
-    this.into(target, left, true);
+    const amount = this.mentions(right, target) ? `{${this.helper(right)}}` : null;
+    this.begin(target, left);
     this.emit(ASSIGN_IDS[`${op}=`], [target, amount ?? this.value(right)]);
+  }
+
+  /** Nobody can tell two variables with text from two with numbers, so the block adds them. */
+  warnAboutTexts(left, right, place) {
+    // Adding a number is meant: `text += 0` turns a text into one
+    if ([left, right].some((node) => kindOf(node) === 'number') || ![left, right].some((node) => this.holds(node, 'text'))) return;
+    const [a, b] = [left, right].map((node) => (node.type === 'name' ? node.name : '…'));
+    this.warn(`"+" adds numbers here. Texts are put together like this: "{${a}}{${b}}"`, place);
   }
 
   /** An element as the value of a variable. Only tables can take one, so it goes through one. */
@@ -927,12 +1033,8 @@ class Compiler {
     if (node.type === 'string') return textFromCode(node.value, this.scope).includes(`{${root}`);
     if (node.type === 'raw-value') return node.text.includes(`{${root}`);
     // A function may read every variable that isn't local
-    if (node.type === 'call' && !variable.startsWith('l!') && this.isOwnFunction(node)) return true;
+    if (isOwnCall(node) && !variable.startsWith('l!')) return true;
     return Object.values(node).some((value) => typeof value === 'object' && this.mentions(value, variable));
-  }
-
-  isOwnFunction(node) {
-    return node.callee.type === 'name' && !COMMANDS.has(node.callee.name) && !COMMAND_ALIASES[node.callee.name] && !CHECKS.has(node.callee.name);
   }
 
   /* ---------------- conditions ---------------- */
@@ -953,11 +1055,39 @@ class Compiler {
   truth(target, node) {
     const result = this.mentions(node, target) ? this.temp() : target;
     this.emit('11', [result, 'false']);
-    this.whenTrue(node, () => this.emit('11', [result, 'true']));
+    this.raise(result, node);
     if (result !== target) this.emit('11', [target, `{${result}}`]);
   }
 
-  /** Blocks that run `then` when the test is true. It may be written more than once. */
+  /** Sets a variable that is false to true if the test is. */
+  raise(result, node) {
+    if (node.type !== 'gate' || node.op !== 'or' || this.isGate(node)) {
+      this.whenTrue(node, () => this.emit('11', [result, 'true']));
+      return;
+    }
+    this.raise(result, node.left);
+    // The right side only counts, and may only run a function, if the left one was false
+    const right = this.apart(() => this.raise(result, node.right));
+    // For a plain comparison (If, Set, end) that makes no difference
+    const needed = right.length > 3;
+    if (needed) this.emit('18', [`{${result}}`, 'false']);
+    this.actions.push(...right);
+    if (needed) this.emit('25');
+  }
+
+  /** The blocks that `work` writes, without adding them. */
+  apart(work) {
+    const { actions } = this;
+    this.actions = [];
+    try {
+      work();
+      return this.actions;
+    } finally {
+      this.actions = actions;
+    }
+  }
+
+  /** Blocks that run `then` when the test is true. It is written once, whatever the test is. */
   whenTrue(node, then) {
     if (node.type === 'gate' && !this.isGate(node)) {
       if (node.op === 'and') {
@@ -965,8 +1095,11 @@ class Compiler {
         return;
       }
       if (node.op === 'or') {
-        this.whenTrue(node.left, then);
-        this.whenTrue(node.right, then);
+        const either = this.temp();
+        this.truth(either, node);
+        this.emit('18', [`{${either}}`, 'true']);
+        then();
+        this.emit('25');
         return;
       }
       const [a, b] = [this.temp(), this.temp()];
@@ -1012,6 +1145,9 @@ class Compiler {
     if (node.type === 'not') return this.simpleCondition(node.value, !opposite, probe);
     if (node.type === 'compare') {
       if (node.op === 'in' || node.op === 'not in') return turned(node.op === 'in' ? '37' : '38', () => {
+        if (kindOf(node.right) === 'table' || this.holds(node.right, 'table')) {
+          this.warn(`"in" looks for a part of a text. Go through a table with "for item in ${node.right.name ?? 'table'}:"`, node);
+        }
         const part = this.value(node.left);
         return [this.value(node.right), part];
       });
@@ -1045,8 +1181,7 @@ class Compiler {
     }
     // Any other value: true when it is not 0, empty or false
     if (probe) return { id: '44', values: [] };
-    const temp = this.temp();
-    this.into(temp, node);
+    const temp = this.helper(node);
     return { id: opposite ? '46' : '44', values: [temp, temp] };
   }
 
@@ -1083,9 +1218,7 @@ class Compiler {
   /** Name of a variable that holds the value. Slots for a name can't take an entry of a table. */
   readable(node) {
     if (node.type === 'name' || isVar(node)) return this.variableName(node);
-    const temp = this.temp();
-    this.into(temp, node);
-    return temp;
+    return this.helper(node);
   }
 
   tableName(node) {
@@ -1110,11 +1243,7 @@ class Compiler {
   element(node) {
     const value = this.elementValue(node);
     if (value !== null) return value;
-    if (node.type === 'call' || node.type === 'choice') {
-      const temp = this.temp();
-      this.into(temp, node);
-      return `{${temp}}`;
-    }
+    if (node.type === 'call' || node.type === 'choice') return `{${this.helper(node)}}`;
     throw this.error('Expected an element, for example page.title', node);
   }
 
@@ -1190,10 +1319,41 @@ class Compiler {
 
 const isVar = (node) => node.type === 'call' && node.callee.type === 'name' && node.callee.name === 'var';
 
-/** A literal that can only be text, so "+" puts it together instead of adding. */
+const isStr = (node) => node.type === 'call' && node.callee.type === 'name' && node.callee.name === 'str' && node.args.length === 1;
+
+/** A call of a function that somebody defined. */
+const isOwnCall = (node) => node.type === 'call' && node.callee.type === 'name' && (node.callee.name === 'call' || !BUILT_IN.has(node.callee.name));
+
+/** The command a call stands for, also when it is written in another way. */
+const commandOf = (node) => (node.type === 'call' && node.callee.type === 'name' ? COMMAND_ALIASES[node.callee.name] ?? node.callee.name : null);
+
+/** Something that can only be text, so "+" puts it together instead of adding. */
 function isText(node) {
-  if (node.type === 'string') return !isBareValue(node.value) && !/^-\{[^{}]+\}$/.test(node.value);
-  return node.type === 'binary' && node.op === '+' && (isText(node.left) || isText(node.right));
+  // "-{x}" with quotes is how the block "Increase by -{x}" looks
+  if (node.type === 'string') return !/^-\{[^{}]+\}$/.test(node.value);
+  if (node.type === 'binary') return node.op === '+' && (isText(node.left) || isText(node.right));
+  return isStr(node) || GIVES_TEXT.has(commandOf(node));
+}
+
+/** What a value is, as far as it can be seen: 'text', 'number', 'table' or null. */
+function kindOf(node) {
+  if (node.type === 'string') {
+    if (isBareValue(node.value)) return 'number';
+    return node.value === '' || node.value.replace(/\{[^{}]*\}/g, '') !== '' ? 'text' : null;
+  }
+  if (node.type === 'list' || node.type === 'table' || GIVES_TABLE.has(commandOf(node)) || (node.type === 'call' && GIVES_TABLE.has(node.callee.name))) return 'table';
+  if (isText(node)) return 'text';
+  return ['number', 'negative', 'binary', 'bool'].includes(node.type) ? 'number' : null;
+}
+
+/** A name with an operator, a call or an entry behind it, such as `a + 1` or `len(t)` */
+const LOOKS_LIKE_CODE = /^\s*(?:[lo]!)?[\p{L}_][\p{L}\p{N}_]*(?:\s*\(.*\)|\s+[-+*/%]\s+.+|[+*/%].+)\s*$/u;
+
+/** Is this a variable or an entry, or a position such as {0.5, 0}? */
+function isReference(inner) {
+  if (/^-?[\d.]+\s*,\s*-?[\w.]+$/.test(inner.trim())) return true;
+  const [, root] = /^((?:[lo]!)?[\p{L}\p{N}_]+)(?:\.[^.]+)*$/u.exec(inner) ?? [];
+  return root !== undefined && !RESERVED.has(root);
 }
 
 function conjunction(node) {

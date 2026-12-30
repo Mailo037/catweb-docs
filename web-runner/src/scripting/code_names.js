@@ -44,6 +44,12 @@ export class Scope {
 
 export const NO_PARAMS = new Scope();
 
+/** Names of the parameters of a function. */
+export function paramsOf(event) {
+  if (!Array.isArray(event?.variable_overrides)) return [];
+  return event.variable_overrides.map((param) => String((typeof param === 'object' ? param?.value : param) ?? ''));
+}
+
 /** `1` -> `v1`, `count` -> `count`, null when there is no short form. */
 function plainName(raw) {
   if (/^\d+$/.test(raw)) return `v${raw}`;

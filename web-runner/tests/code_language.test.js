@@ -109,6 +109,19 @@ describe('Code language', () => {
       expect(code).toContain('block({"id":"999"');
       expect(compileCode(code, { index }).events[0].event.actions[0].text).toEqual(odd.text);
     });
+
+    test('1.5 a function with odd parameters keeps them', () => {
+      for (const names of [['x', 'x'], ['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['l!x']]) {
+        const event = {
+          ...makeEvent('6', 'e', ['move']), variable_overrides: names.map((value) => ({ value })),
+          actions: [makeAction('0', 'a', ['{l!x} {l!a}']), makeAction('12', 'b', ['l!x', '1'])]
+        };
+        const { events, errors } = compileCode(printEvent(event, { index }), { index });
+        expect(errors).toEqual([]);
+        expect(events[0].event.variable_overrides).toEqual(event.variable_overrides);
+        expect(events[0].event.actions.map(actionKey)).toEqual(event.actions.map(actionKey));
+      }
+    });
   });
 
   describe('2. Names and texts', () => {
@@ -198,6 +211,12 @@ describe('Code language', () => {
       const { events } = compileCode('# top\nwhen loaded:\n  log(1)\n# bottom\n', { index });
       expect(events[0].event.actions.length).toBe(1);
     });
+
+    test('3.6 what follows an or is written once', () => {
+      const count = (pairs) => blocks(`if ${Array.from({ length: pairs }, (_, i) => `(a${i} == 1 or b${i} == 1)`).join(' and ')}:\n  log(1)\nelse:\n  log(2)`).length;
+      expect(count(8) - count(6)).toBe(count(6) - count(4));
+      expect(count(8) < 100).toBe(true);
+    });
   });
 
   describe('4. Running it', () => {
@@ -245,6 +264,29 @@ describe('Code language', () => {
     test('4.8 elements', async () => {
       expect(await loaded('page.title.text = "Yo"\nlog(page.title.text)\nl!copy = page.title.clone()\nl!copy.text = "Two"\nlog("{page.title.text}" == "x")\nlog(l!copy.text)\nx = page.title\nlog(x.text)').catch((e) => [e.message])).toEqual(['Yo', 'false', 'Two', 'Yo']);
     });
+
+    test('4.9 a function that returns nothing gives nothing, not the last result', async () => {
+      const big = 'def is_big(n):\n  if n > 10:\n    return true\n\nwhen loaded:\n';
+      expect(await run(`${big}  for n in [20, 5, 7]:\n    if is_big(n):\n      log(n)`)).toEqual(['20']);
+      expect(await run('def price(n):\n  if n == "apple":\n    return 3\n\nwhen loaded:\n  log(price("apple") + 1)\n  log(price("pear"))')).toEqual(['4', '']);
+      expect(await run('def more():\n  k += 1\n  if k < 3:\n    return true\n\nwhen loaded:\n  k = 0\n  while more():\n    log(k)')).toEqual(['1', '2']);
+    });
+
+    test('4.10 every part of a condition runs once, and only when it is needed', async () => {
+      const buy = 'def buy():\n  coins -= 5\n  return true\n\nwhen loaded:\n  coins = 10\n  vip = 1\n  gift = 1\n';
+      expect(await run(`${buy}  if (vip == 1 or gift == 1) and buy():\n    log(coins)\n  else:\n    log("no")`)).toEqual(['5']);
+      expect(await run(`${buy}  if vip == 1 or buy():\n    log(coins)\n  x = vip == 2 or buy()\n  log("{x} {coins}")`)).toEqual(['10', 'true 5']);
+      expect(await run('def next():\n  n += 1\n  return n\n\nwhen loaded:\n  n = 1\n  if 1 < next() < 3:\n    log(n)')).toEqual(['2']);
+    });
+
+    test('4.11 "+" puts texts together', async () => {
+      expect(await loaded('first = "Ada"\nlog(str(first) + str("x"))\nlog(upper("a") + upper("b"))\npin = ""\npin += "1"\npin += "2"\nlog(pin)\nlog("1" + "2")\nlog(1 + 2)')).toEqual(['Adax', 'AB', '12', '12', '3']);
+    });
+
+    test('4.12 in with a list, and several statements in one line', async () => {
+      expect(await loaded('if 5 in [15, 25]:\n  log("a")\nif 25 in [15, 25]:\n  log("b")\nif 5 not in [15, 25]:\n  log("c")\nif "app" in {"apple": 2}:\n  log("d")')).toEqual(['b', 'c']);
+      expect(await loaded('a = 0\nif a: log(1); log(2)\nelse: log(3); log(4)\nrepeat 2: log(5); log(6)')).toEqual(['3', '4', '5', '6', '5', '6']);
+    });
   });
 
   describe('5. Mistakes', () => {
@@ -283,6 +325,29 @@ describe('Code language', () => {
           throw new Error(`${error.message} for ${JSON.stringify(code)}\n${error.stack}`);
         }
       }
+    });
+
+    test('5.4 a forgotten bracket is a mistake of its own line', () => {
+      const code = 'when loaded:\n  log("a"\n  x = 1\n\nwhen message:\n  log("b")';
+      const { errors, events } = compileCode(code, { index });
+      expect(errors.map((error) => code.slice(0, error.from).split('\n').length)).toEqual([2]);
+      expect(errors[0].message).toContain('")"');
+      expect(events.length).toBe(2);
+      expect(problems('when loaded:\n  t = [\n    1,\n    2\n  ]\n  log((1 +\n    2))')).toEqual([]);
+    });
+
+    test('5.5 gives a hint where Python would do something else', () => {
+      expect(problem('first = "Ada"\n  last = "Smith"\n  log(first + last)')).toContain('"{first}{last}"');
+      expect(problem('log(f"{a + 1}")')).toContain('braces');
+      expect(problem('log("{a + 1}")')).toContain('braces');
+      expect(problem('log("{t[1]}")')).toContain('"{t.1}"');
+      expect(problem('bag = ["sword"]\n  if "sword" in bag:\n    log(1)')).toContain('for item in bag');
+      for (const line of ['log("{0.5, 0},{0.5, 0}")', 'x = "{a}{b}"', 'x = a + b', 'log("{t.1.name}")', 'log("{ }")']) expect(problem(line)).toBe('');
+    });
+
+    test('5.6 parameters that a function can not have', () => {
+      expect(problems('def move(x, x):\n  log(x)')[0]).toContain('two parameters called x');
+      expect(problems('def move(a, b, c, d, e, f, g):\n  log(a)')[0]).toContain('at most 6');
     });
   });
 

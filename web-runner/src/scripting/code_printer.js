@@ -14,10 +14,12 @@ import {
   OPPOSITE, TRIGGERS, byId
 } from './code_commands.js';
 import {
-  ElementNames, Scope, isIdentifier, propertyToCode, quote, textToCode, valueToCode, variableToCode
+  ElementNames, Scope, isIdentifier, paramsOf, propertyToCode, quote, textToCode, valueToCode, variableToCode
 } from './code_names.js';
 import { compileActions, compileCode, functionCode } from './code_compiler.js';
 import { DocumentIndex } from '../model/document.js';
+
+export { paramsOf };
 
 const COMMAND_OF = byId(COMMANDS);
 const METHOD_OF = byId(METHODS);
@@ -34,7 +36,7 @@ const IN_PLACE = new Set([...COMMANDS].filter(([, spec]) => spec.inPlace !== und
 /** Blocks that change a variable by a value */
 const CHANGES = new Set(Object.values(ASSIGN_IDS));
 
-const INDENT = '    ';
+export const INDENT = '    ';
 
 /* ============================================================
  * COMPARING
@@ -100,11 +102,6 @@ export function eventKey(event) {
   return JSON.stringify([id, values ?? event?.text, paramsOf(event)]);
 }
 
-export function paramsOf(event) {
-  if (!Array.isArray(event?.variable_overrides)) return [];
-  return event.variable_overrides.map((param) => String((typeof param === 'object' ? param?.value : param) ?? ''));
-}
-
 export const actionsOf = (event) => (Array.isArray(event?.actions) ? event.actions : []);
 
 const sameActions = (a, b) => Boolean(a) && a.length === b.length && a.every((action, i) => actionKey(action) === actionKey(b[i]));
@@ -123,22 +120,29 @@ export function printEvent(event, options = {}) {
   return new Printer(options).event(event);
 }
 
-class Printer {
+/** The body of an event is written with `pad` in front of every line. */
+export class Printer {
   constructor({ index = new DocumentIndex([]) } = {}) {
     this.options = { index };
     this.elements = new ElementNames(index);
   }
 
   event(event) {
+    this.open(event);
+    this.out.push(this.firstLine(event));
+    this.body(toTree(actionsOf(event)), INDENT);
+    return this.out.join('\n');
+  }
+
+  open(event) {
     this.params = paramsOf(event);
     this.scope = new Scope(this.params);
     this.out = [];
-    const heads = [() => this.head(event), () => `when event(${raw(event)}):`];
-    const wanted = eventKey(event);
-    const head = heads.map((write) => write()).find((line) => line && this.readsAs(line, wanted));
-    this.out.push(head ?? `when event(${raw(event)}):`);
-    this.body(toTree(actionsOf(event)), 1);
-    return this.out.join('\n');
+  }
+
+  firstLine(event) {
+    const head = this.head(event);
+    return head && this.readsAs(head, eventKey(event)) ? head : `when event(${raw(event)}):`;
   }
 
   readsAs(head, key) {
@@ -160,19 +164,18 @@ class Printer {
     return null;
   }
 
-  line(depth, text) {
-    this.out.push(INDENT.repeat(depth) + text);
+  line(pad, text) {
+    this.out.push(pad + text);
   }
 
-  body(nodes, depth) {
-    if (!nodes.length) {
-      this.line(depth, 'pass');
-      return;
-    }
-    for (const node of nodes) {
-      if (node.body) this.block(node, depth);
-      else this.line(depth, this.statement(node.action));
-    }
+  body(nodes, pad) {
+    if (!nodes.length) this.line(pad, 'pass');
+    for (const node of nodes) this.node(node, pad);
+  }
+
+  node(node, pad) {
+    if (node.body) this.block(node, pad);
+    else this.line(pad, this.statement(node.action));
   }
 
   /** First of the candidates that gives exactly these actions when it is read back. */
@@ -192,7 +195,7 @@ class Printer {
 
   /* ---------------- blocks with a body ---------------- */
 
-  block(node, depth) {
+  block(node, pad) {
     const { action } = node;
     const id = String(action.id);
     const close = { id: END_ID, text: ['end'] };
@@ -200,18 +203,18 @@ class Printer {
     if (id === '23') {
       const test = this.whileTest(node);
       if (test) {
-        this.line(depth, `while ${test}:`);
-        this.body(node.body.slice(1), depth + 1);
+        this.line(pad, `while ${test}:`);
+        this.body(node.body.slice(1), pad + INDENT);
         return;
       }
-      this.line(depth, 'forever:');
-      this.body(node.body, depth + 1);
+      this.line(pad, 'forever:');
+      this.body(node.body, pad + INDENT);
       return;
     }
     if (id === '113') {
       const { head, skip } = this.iterate(node, close);
-      this.line(depth, head);
-      this.body(node.body.slice(skip), depth + 1);
+      this.line(pad, head);
+      this.body(node.body.slice(skip), pad + INDENT);
       return;
     }
 
@@ -220,8 +223,8 @@ class Printer {
       const head = values && this.pick([
         id === '22' ? `repeat ${valueToCode(values[0], this.scope)}:` : `for index, value in legacy(${variableToCode(values[0], this.scope)}):`
       ], [action, close], ' pass');
-      this.line(depth, head ?? `block(${raw(action)}):`);
-      this.body(node.body, depth + 1);
+      this.line(pad, head ?? `block(${raw(action)}):`);
+      this.body(node.body, pad + INDENT);
       return;
     }
 
@@ -234,21 +237,21 @@ class Printer {
       body = body2;
       otherwise = null;
     }
-    this.line(depth, test ? `if ${test}:` : `block(${raw(action)}):`);
-    this.body(body, depth + 1);
+    this.line(pad, test ? `if ${test}:` : `block(${raw(action)}):`);
+    this.body(body, pad + INDENT);
     while (otherwise) {
       const [only] = body2;
       const chained = body2.length === 1 && only.body && !['22', '23', '61', '113'].includes(String(only.action.id)) && test;
       const inner = chained ? valuesOf(only.action) : null;
       const next = inner && this.test(String(only.action.id), inner);
       if (!next || !this.pick([`if ${next}:`], [only.action, close], ' pass')) break;
-      this.line(depth, `elif ${next}:`);
-      this.body(only.body, depth + 1);
+      this.line(pad, `elif ${next}:`);
+      this.body(only.body, pad + INDENT);
       ({ otherwise, body2 } = only);
     }
     if (!otherwise) return;
-    this.line(depth, 'else:');
-    this.body(body2, depth + 1);
+    this.line(pad, 'else:');
+    this.body(body2, pad + INDENT);
   }
 
   /** `while …` for "Repeat forever" that starts with "If … Break". */
@@ -446,8 +449,8 @@ class Printer {
   }
 }
 
-/** The JSON of a block that has no code of its own. */
+/** The JSON of a block that has no code of its own. A function keeps its parameters. */
 function raw(block) {
   const text = block?.text ?? [];
-  return JSON.stringify({ id: String(block?.id), text });
+  return JSON.stringify({ id: String(block?.id), text, ...(paramsOf(block).length ? { variable_overrides: block.variable_overrides } : {}) });
 }
