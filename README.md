@@ -2,7 +2,9 @@
 
 Everything you need to know about building in **CatWeb** (Roblox) — the Roblox game where you build 2D websites with JSON-based UI and a visual block-scripting system.
 
-> Targeting CatWeb version **v2.18.3.1** (with Unlimited Update rollouts)
+> Targeting CatWeb version **v2.19.0.0** (with Unlimited Update rollouts)
+
+**On the web:** [read and search the docs](https://mailo037.github.io/catweb-docs/docs/) · [template library](https://mailo037.github.io/catweb-docs/library/) · [Web Runner](https://mailo037.github.io/catweb-docs/)
 
 ---
 
@@ -22,12 +24,16 @@ If you are asked to make a site with CatWeb in the context, assume a CatWeb JSON
 
 ---
 
-## Related Repos
+## Templates, website and MCP server
 
-- [`catweb-additional-resources`](https://github.com/Mailo037/catweb-additional-resources) — community drop-box of ready-to-import JSONs and full sites (login pages, button packs, full portfolio sites, etc.). See its [`template/`](https://github.com/Mailo037/catweb-additional-resources/tree/main/template) folder if you want to submit your own.
-- [`catweb-mcp`](https://github.com/Mailo037/catweb-mcp) — MCP server that indexes these docs + `catweb-additional-resources` so AI agents (Claude, etc.) can search by section, tag, or author and pull just the relevant slice into chat. See its README for setup.
+- [`library/`](library/): 81 ready-made pages, games, components and scripts from the community, with their authors. Look through them in the [gallery](https://mailo037.github.io/catweb-docs/library/), or [add your own](library/README.md#add-your-own).
+- [`mcp/`](mcp/): lets Claude, Cursor and other AI apps search the docs and the templates. It runs on your computer and reads everything from the website, so there is no server to host:
+  ```bash
+  claude mcp add --scope user catweb -- npx -y --allow-remote=root https://mailo037.github.io/catweb-docs/mcp/catweb-mcp.tgz
+  ```
+- [`site/`](site/): builds the website from the Markdown files and templates in this repository. A merge to `main` publishes it.
 
-If something isn't covered in these docs, the additional-resources repo is the next place to look.
+The templates used to live in [`catweb-additional-resources`](https://github.com/Mailo037/catweb-additional-resources).
 
 ---
 
@@ -179,7 +185,7 @@ This repository provides an all-in-one **Agent Skill** (`skills/catweb/`) that e
 1. **Workspace Agent Discovery (Cursor / Windsurf / Antigravity):** The skill is installed at `.agents/skills/catweb/SKILL.md` and `skills/catweb/SKILL.md`, enabling automatic discovery and mounting by workspace agents.
 2. **Claude Projects / Custom GPTs:** Upload [`skills/catweb/SKILL.md`](skills/catweb/SKILL.md) as project knowledge or paste its contents into the system instructions.
 3. **Direct Chat / LLM Prompting:** Copy the contents of [`skills/catweb/SKILL.md`](skills/catweb/SKILL.md) into your prompt along with your site idea (e.g. *"Create a portfolio site for CatWeb following this skill file"*).
-4. **CatWeb MCP Server:** If you prefer on-demand search and retrieval, use [`catweb-mcp`](https://github.com/Mailo037/catweb-mcp) with tools like `get_doc` and `search`.
+4. **CatWeb MCP Server:** If you prefer on-demand search and retrieval, connect the [MCP server](mcp/README.md) with tools like `get_doc` and `search`.
 
 ---
 

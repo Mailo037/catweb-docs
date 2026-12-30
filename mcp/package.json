@@ -1,0 +1,24 @@
+{
+  "name": "catweb-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for CatWeb: lets AI apps search the docs and the template library.",
+  "type": "module",
+  "bin": {
+    "catweb-mcp": "server.js"
+  },
+  "files": [
+    "server.js",
+    "tools.js",
+    "search.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "homepage": "https://mailo037.github.io/catweb-docs/docs/mcp.html",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mailo037/catweb-docs.git",
+    "directory": "mcp"
+  }
+}

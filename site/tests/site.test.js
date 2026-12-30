@@ -1,0 +1,129 @@
+/** Builds the website into a temporary folder and checks what comes out. */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { loadLibrary, parseInfo, readTemplate } from '../../tools/library.js';
+import { prepare, search } from '../../mcp/search.js';
+import { buildSite } from '../build.js';
+import { anchor, changelogToMarkdown, renderMarkdown, repoTarget } from '../markdown.js';
+
+let out;
+let built;
+const page = (file) => fs.readFileSync(path.join(out, file), 'utf8');
+
+before(() => {
+  out = fs.mkdtempSync(path.join(os.tmpdir(), 'catweb-site-'));
+  fs.mkdirSync(path.join(out, 'docs'));
+  fs.writeFileSync(path.join(out, 'docs/ICONS.md'), 'from the Web Runner');
+  fs.writeFileSync(path.join(out, 'index.html'), 'the Web Runner');
+  // deploy.yml copies this folder as it is
+  if (fs.existsSync('asset-library')) fs.cpSync('asset-library', path.join(out, 'asset-library'), { recursive: true });
+  built = buildSite(out);
+});
+after(() => fs.rmSync(out, { recursive: true, force: true }));
+
+test('links between the documents lead somewhere', () => {
+  assert.deepEqual(built.problems, []);
+});
+
+test('files that are there already stay', () => {
+  assert.equal(page('index.html'), 'the Web Runner');
+  assert.equal(page('docs/ICONS.md'), 'from the Web Runner');
+});
+
+test('every address in the pages exists', () => {
+  const missing = new Set();
+  const visit = (folder) => {
+    for (const entry of fs.readdirSync(path.join(out, folder), { withFileTypes: true })) {
+      const file = path.posix.join(folder, entry.name);
+      if (entry.isDirectory()) visit(file);
+      else if (entry.name.endsWith('.html') && file !== 'index.html' && !file.startsWith('asset-library/')) {
+        for (const [, address] of page(file).matchAll(/ (?:href|src)="([^"#]+)/g)) {
+          if (/^(https?|mailto):/.test(address)) continue;
+          const target = path.posix.join(path.posix.dirname(file), decodeURIComponent(address.split('?')[0].replace(/&amp;/g, '&')));
+          const full = path.join(out, target);
+          if (!fs.existsSync(full) || (fs.statSync(full).isDirectory() && !fs.existsSync(path.join(full, 'index.html')))) missing.add(`${file}: ${address}`);
+        }
+        for (const [, address] of page(file).matchAll(/ href="[^"]*\?url=([^"&]+)"/g)) {
+          if (!fs.existsSync(path.join(out, decodeURIComponent(address)))) missing.add(`${file}: ${address}`);
+        }
+      }
+    }
+  };
+  visit('');
+  assert.deepEqual([...missing], []);
+});
+
+test('every template has a card, a page and its unchanged files', () => {
+  const gallery = page('library/index.html');
+  const templates = loadLibrary().map((entry) => entry.template);
+  assert.equal(gallery.match(/<li data-slug=/g).length, templates.length);
+  for (const { slug, hasJson } of templates) {
+    assert.match(page(`library/${slug}/index.html`), /<h1>/);
+    if (hasJson) assert.equal(page(`library/${slug}/content.json`), fs.readFileSync(`library/${slug}/content.json`, 'utf8'));
+  }
+});
+
+test('the index of the search has all documents and templates', () => {
+  const index = JSON.parse(page('mcp/index.json'));
+  assert.equal(index.format, 1);
+  assert.equal(index.templates.length, built.templates);
+  assert.equal(index.docs.length, built.pages);
+  for (const doc of index.docs) assert.equal(doc.sections.map((section) => section.text).join(''), page(doc.url.replace('.html', '.md')));
+  const [first] = search(prepare(index), 'uigradient');
+  assert.equal(first.entry.section.id, 'uigradient');
+  assert.ok(first.snippet.length <= 230);
+});
+
+test('the package holds the server and nothing else', () => {
+  const files = execFileSync('tar', ['-tzf', path.join(out, 'mcp/catweb-mcp.tgz')], { encoding: 'utf8' }).trim().split('\n').sort();
+  assert.deepEqual(files, ['package/README.md', 'package/package.json', 'package/search.js', 'package/server.js', 'package/tools.js']);
+});
+
+test('Markdown: anchors as on GitHub, HTML is shown as text', () => {
+  const used = new Map();
+  assert.equal(anchor('Tips & Tricks', used), 'tips--tricks');
+  assert.equal(anchor('Tips & Tricks', used), 'tips--tricks-1');
+  assert.equal(anchor('7.7 Actions — Looks 🎨', used), '77-actions--looks-');
+  const { html, sections } = renderMarkdown('# A\n\nGet <any> <script>alert(1)</script> [x](javascript:alert(1)) [y](data:text/html,1)\n\n> [!NOTE]\n> Hi\n\n## `B` c\n\n```json\n{"a": "<b>", "c": 1}\n```\n');
+  assert.doesNotMatch(html, /<script|<any|javascript:|data:/);
+  assert.match(html, /&lt;any&gt;/);
+  assert.match(html, /<aside class="callout is-note"><strong>Note<\/strong><p>Hi<\/p>/);
+  assert.match(html, /<span class="c-key">&quot;a&quot;<\/span>: <span class="c-string">&quot;&lt;b&gt;&quot;<\/span>/);
+  const tricky = '<img/src=x onerror=alert(1)>';
+  assert.doesNotMatch(renderMarkdown(`## <kbd>${tricky}</kbd>\n\nPress <kbd>${tricky}</kbd>\n\n| a |\n|---|\n| <code>${tricky} |\n`).html, /<img/);
+  assert.equal(renderMarkdown('<!-- note --> Text').html.trim(), 'Text');
+  assert.deepEqual(sections.map(({ id, title, level }) => [id, title, level]), [['a', 'A', 1], ['b-c', 'B c', 2]]);
+});
+
+test('links in repository files are found from the file they are in', () => {
+  assert.deepEqual(repoTarget('../docs/CODE.md#x', 'game/UIGPT.md'), { file: 'docs/CODE.md', hash: 'x' });
+  assert.deepEqual(repoTarget('#top', 'game/UIGPT.md'), { file: 'game/UIGPT.md', hash: 'top' });
+  assert.equal(repoTarget('https://example.com', 'README.md'), null);
+  assert.equal(repoTarget('a%zz', 'README.md').file, 'a%zz');
+});
+
+test('the changelog starts with the newest version and has no Discord leftovers', () => {
+  const text = changelogToMarkdown('====================\n[01.02.2025 10:00] someone\n**v1.0**\n\n- a (https://discord.com/channels/1/2)\n- https://discord.com/channels/1/3\n- [b](https://discord.com/channels/1/4)\n**Removed:**\n- d\n\n{Reactions}\n👍 (4)\n\n[03.02.2025 10:00] someone\n**v1.1** Big one\n- c\n\n====================\nExported 2 message(s)\n');
+  assert.equal(text, '# Changelog\n\n## v1.1\n\n3 February 2025\n\nBig one\n\n- c\n\n## v1.0\n\n1 February 2025\n\n- a ([thread](https://discord.com/channels/1/2))\n- [Thread on Discord](https://discord.com/channels/1/3)\n- [b](https://discord.com/channels/1/4)\n\n**Removed:**\n- d\n');
+});
+
+test('the template check finds mistakes', () => {
+  assert.throws(() => parseInfo('title: x'), /start with/);
+  assert.deepEqual(parseInfo('---\ntitle: "a \\"b\\""\ntags: [x, "y z"]\nauthor: me  # note\n---\nText\n'), { data: { title: 'a "b"', tags: ['x', 'y z'], author: 'me' }, body: 'Text' });
+  const folder = path.join(out, 'Bad Name');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, 'info.md'), '---\ntitle: [a, b]\ncategory: "thing"\ntags: a\ntype: "upload-code"\n---\n');
+  fs.writeFileSync(path.join(folder, 'content.json'), '[]');
+  fs.writeFileSync(path.join(folder, 'notes.txt'), '');
+  fs.mkdirSync(path.join(folder, 'preview.webp'));
+  const { problems, template } = readTemplate(folder);
+  assert.equal(template.title, 'a, b');
+  assert.equal(template.hasPreview, false);
+  for (const part of ['kebab-case', 'notes.txt', '"author" is missing', '"catweb_version" is missing', 'category "thing"', '"tags" has to be a list', 'no CatWeb element', '"title" has to be one text', 'preview.webp has to be a normal file', 'type is "upload-code"']) {
+    assert.ok(problems.some((problem) => problem.includes(part)), `${part} not in ${problems}`);
+  }
+});

@@ -38,6 +38,16 @@ jobs:
           mkdir -p _site/tools/test_fixtures
           cp -r tools/test_fixtures/* _site/tools/test_fixtures/ 2>/dev/null || true
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build docs, template library and MCP files
+        run: |
+          npm ci
+          npm run build:site
+
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
         with:
