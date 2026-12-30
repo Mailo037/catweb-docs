@@ -315,6 +315,34 @@ export function toHexColor(text) {
 }
 
 /* ============================================================
+ * GRADIENTS
+ * ============================================================ */
+
+/** The game only takes stops in order, the first at 0 and the last at 1. */
+export function wholeSequence(stops) {
+  const list = stops.map(([at, value]) => [Number(Math.max(0, Math.min(1, at)).toFixed(3)), value]).sort((a, b) => a[0] - b[0]);
+  if (list[0][0] > 0) list.unshift([0, list[0][1]]);
+  if (list.at(-1)[0] < 1) list.push([1, list.at(-1)[1]]);
+  return list;
+}
+
+/** The stops of a gradient as a document stores them, or null when it can't be read. */
+export function readSequence(text) {
+  try {
+    const stops = JSON.parse(text);
+    const reads = Array.isArray(stops) && stops.length && stops.every((stop) => Array.isArray(stop) && stop.length === 2 && Number.isFinite(stop[0]));
+    return reads ? stops : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isWholeSequence(text) {
+  const stops = readSequence(text);
+  return Boolean(stops) && stops.length > 1 && stops[0][0] === 0 && stops.at(-1)[0] === 1 && stops.every((stop, i) => i === 0 || stop[0] >= stops[i - 1][0]);
+}
+
+/* ============================================================
  * DATES
  * ============================================================ */
 

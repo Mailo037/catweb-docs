@@ -6,7 +6,7 @@
 import { describe, expect, test } from './harness.js';
 import { layoutKind, renumber, reorder, restack, setLayout, shownOrder, unwrap, wrap } from '../src/model/arrange.js';
 import {
-  applyProps, cloneWithNewIds, collectIds, DocumentIndex, insertNodes, keyOf, moveNodes, newId, reconcile, removeNodes, setProps, usesOf
+  applyProps, cloneForPaste, collectIds, DocumentIndex, insertNodes, keyOf, moveNodes, newId, reconcile, removeNodes, setProps, usesOf
 } from '../src/model/document.js';
 import { classOf, holdsChildren } from '../src/model/element_schema.js';
 import { growAxis, num, readSize, sizeChanges } from '../src/model/geometry.js';
@@ -86,7 +86,7 @@ describe('Document of the editor', () => {
       const doc = page();
       const used = collectIds(doc);
       const before = used.size;
-      const copies = cloneWithNewIds(doc, used);
+      const copies = cloneForPaste(doc, used);
       const { index } = open([...doc, ...copies]);
       expect(index.byId.size).toBe((before - 2) * 2); // events and blocks are not elements
       const script = copies[2];
@@ -214,23 +214,25 @@ describe('Document of the editor', () => {
 
     test('4.4 brings elements to the front and to the back', () => {
       const { doc, index, key } = open();
-      const front = restack(doc, index, key('a'), 'front');
+      const front = restack(doc, index, [key('a')], 'front');
       expect(front[0].z_index).toBe('2');
-      expect(restack(doc, index, key('d'), 'front') === doc).toBe(true);
-      expect(restack(doc, index, key('d'), 'back')[1].z_index).toBe('0');
+      expect(restack(doc, index, [key('d')], 'front') === doc).toBe(true);
+      expect(restack(doc, index, [key('d')], 'back')[1].z_index).toBe('0');
     });
 
     test('4.5 wraps and unwraps without moving anything', () => {
-      const { doc, index, key } = open();
+      const start = open();
+      const doc = setProps(setProps(start.doc, [start.key('b')], { position: '{0, 20},{0, 30}' }), [start.key('c')], { position: '{0, 20},{0, 70}' });
+      const { index, key } = open(doc);
       const boxes = new Map([[key('b'), { x: 20, y: 30, width: 100, height: 20 }], [key('c'), { x: 20, y: 70, width: 60, height: 30 }]]);
       const used = collectIds(doc);
-      const { doc: wrapped, key: group } = wrap(doc, index, [key('b'), key('c')], { bounds: { x: 20, y: 30, width: 100, height: 70 }, boxes, used });
+      const { doc: wrapped, key: group } = wrap(doc, index, [key('b'), key('c')], { boxes, whole: { width: 400, height: 300 }, used });
       expect(tree(wrapped)).toBe('panel(group(title go)) list(one two three)');
       const inside = new DocumentIndex(wrapped).node(group);
-      expect([inside.position, inside.children[1].position]).toEqual(['{0, 20},{0, 30}', '{0, 0},{0, 40}']);
-      const { doc: back } = unwrap(wrapped, new DocumentIndex(wrapped), group, boxes, { x: 0, y: 0 });
+      expect([inside.position, inside.size, inside.children[0].position, inside.children[1].position]).toEqual(['{0, 20},{0, 30}', '{0, 100},{0, 70}', '{0, 0},{0, 0}', '{0, 0},{0, 40}']);
+      const { doc: back } = unwrap(wrapped, new DocumentIndex(wrapped), group, boxes);
       expect(tree(back)).toBe('panel(title go) list(one two three)');
-      expect(back[0].children[2].position).toBe('{0, 20},{0, 70}');
+      expect([back[0].children[1].position, back[0].children[2].position]).toEqual(['{0, 20},{0, 30}', '{0, 20},{0, 70}']);
     });
 
     test('4.6 changes the layout and takes its settings along', () => {
@@ -244,6 +246,52 @@ describe('Document of the editor', () => {
       expect(now.byId.get('c').order).toBe('2');
       const free = setLayout(list, now, key('a'), 'free', used);
       expect(layoutKind(new DocumentIndex(free), key('a'))).toBe('free');
+    });
+
+    test('4.7 what is relative to the window stays relative in a group', () => {
+      const { doc, index, key } = open([
+        { class: 'Frame', globalid: 'a', alias: 'bar', position: '{0, 0},{0, 40}', size: '{1, 0},{0, 60}' },
+        { class: 'Frame', globalid: 'b', alias: 'box', position: '{0.5, -50},{0, 120}', size: '{0, 100},{0, 100}' }
+      ]);
+      const boxes = new Map([[key('a'), { x: 0, y: 40, width: 1000, height: 60 }], [key('b'), { x: 450, y: 120, width: 100, height: 100 }]]);
+      const { doc: wrapped, key: group } = wrap(doc, index, [key('a'), key('b')], { boxes, whole: { width: 1000, height: 600 }, used: collectIds(doc) });
+      expect([wrapped[0].position, wrapped[0].size]).toEqual(['{0, 0},{0, 40}', '{1, 0},{0, 180}']);
+      expect(wrapped[0].children.map((child) => child.position)).toEqual(['{0, 0},{0, 0}', '{0.5, -50},{0, 80}']);
+      const { doc: back } = unwrap(wrapped, new DocumentIndex(wrapped), group, new Map());
+      expect(back.map((node) => [node.position, node.size])).toEqual(doc.map((node) => [node.position, node.size]));
+    });
+
+    test('4.8 a frame around one element takes its place and the element fills it', () => {
+      const { doc, index, key } = open([{ class: 'Frame', globalid: 'a', alias: 'box', position: '{0.5, 0},{0.5, 0}', size: '{0.4, 0},{0, 200}', anchor: '0.5, 0.5', z_index: '3' }]);
+      const { doc: [frame], key: group } = wrap(doc, index, [key('a')], { boxes: new Map([[key('a'), { x: 300, y: 200, width: 400, height: 200 }]]), whole: { width: 1000, height: 600 }, used: collectIds(doc) });
+      expect([frame.position, frame.size, frame.anchor, frame.z_index]).toEqual(['{0.5, 0},{0.5, 0}', '{0.4, 0},{0, 200}', '0.5, 0.5', '3']);
+      expect([frame.children[0].position, frame.children[0].size, frame.children[0].z_index]).toEqual(['{0.5, 0},{0.5, 0}', '{1, 0},{1, 0}', undefined]);
+      const { doc: [back] } = unwrap([frame], new DocumentIndex([frame]), group, new Map());
+      expect([back.position, back.size]).toEqual(['{0.5, 0},{0.5, 0}', '{0.4, 0},{0, 200}']);
+    });
+
+    test('4.9 elements beside each other become a row, in the order they lie in', () => {
+      const { doc, index, key } = open(['a', 'b', 'c'].map((id, i) => ({ class: 'Frame', globalid: id, alias: id, position: `{0, ${[220, 0, 110][i]}},{0, 10}`, size: '{0, 100},{0, 50}' })));
+      const boxes = new Map(['a', 'b', 'c'].map((id, i) => [key(id), { x: [220, 0, 110][i], y: 10, width: 100, height: 50 }]));
+      const { doc: [row] } = wrap(doc, index, [key('a'), key('b'), key('c')], { boxes, whole: { width: 1000, height: 600 }, layout: 'UIListLayout', used: collectIds(doc) });
+      const [layout, ...children] = row.children;
+      expect([layout.direction, layout.padding]).toEqual(['Horizontal', '0, 10']);
+      expect(children.map((child) => `${child.alias}${child.order}`)).toEqual(['b1', 'c2', 'a3']);
+    });
+
+    test('4.10 folders move and stack through what is in them', () => {
+      const { doc, index, key } = open([
+        { class: 'Folder', globalid: 'f', alias: 'folder', children: [{ class: 'Frame', globalid: 'a', alias: 'one' }, { class: 'script', globalid: 's', alias: 'logic', content: [] }] },
+        { class: 'Frame', globalid: 'b', alias: 'two' }
+      ]);
+      expect(index.withPlace([key('f')])).toEqual([key('a')]);
+      const [folder] = restack(doc, index, [key('f')], 'front');
+      expect([folder.z_index, folder.children[0].z_index]).toEqual([undefined, '2']);
+    });
+
+    test('4.11 a hidden frame leaves hidden elements behind', () => {
+      const { doc, index, key } = open([{ class: 'Frame', globalid: 'a', alias: 'dialog', visible: 'false', size: '{0, 200},{0, 100}', children: [{ class: 'Frame', globalid: 'b', alias: 'box' }] }]);
+      expect(unwrap(doc, index, key('a'), new Map()).doc[0].visible).toBe('false');
     });
   });
 
@@ -289,7 +337,7 @@ describe('Document of the editor', () => {
       expect(errors.filter(canFix)).toEqual([]);
       expect(fixed[0].globalid).toBe('a');
       expect(new Set(fixed.map((node) => node.globalid)).size).toBe(3);
-      expect([fixed[0].order, fixed[0].visible, fixed[0].background_color, fixed[0].background_transparency]).toEqual(['5', 'true', '#ff0000', '0.5']);
+      expect([fixed[0].order, fixed[0].visible, fixed[0].background_color, fixed[0].background_transparency]).toEqual(['5', 'true', '#ff0000', '1']);
     });
 
     test('6.3 scripts follow an element whose ID was too long', () => {
@@ -311,6 +359,41 @@ describe('Document of the editor', () => {
       expect(errors.some(canFix)).toBe(true);
       expect(left.filter(canFix)).toEqual([]);
       expect(left.length).toBe(errors.filter((problem) => !canFix(problem)).length);
+    });
+
+    test('6.5 an element keeps its ID when a block has the same one', () => {
+      const site = { title: 'T', background: '#000000', webcontent: [
+        { class: 'script', globalid: 's', content: [{ id: '1', globalid: 'e', text: ['When', { value: 'bt', t: 'object' }, 'pressed...'], actions: [{ id: '0', globalid: 'bt', text: ['Log', { value: 'x', t: 'any' }] }] }] },
+        { class: 'TextButton', globalid: 'bt', font_size: 20 }
+      ] };
+      const fixed = repair(site);
+      expect([fixed.webcontent[1].globalid, fixed.webcontent[1].font_size, 'favicon' in fixed]).toEqual(['bt', '20', false]);
+      expect(fixed.webcontent[0].content[0].actions[0].globalid === 'bt').toBe(false);
+      expect(validateCatWeb(fixed).errors).toEqual([]);
+    });
+
+    test('6.6 knows which keys an element may have', () => {
+      const codes = (node) => validateCatWeb([node]).errors.map((problem) => `${problem.code} ${problem.path.split('.').pop()}`);
+      expect(codes({ class: 'Folder', globalid: 'f', alias: 'x', children: [], position: '{0,0},{0,0}' })).toEqual(['UNKNOWN_PROPERTY position']);
+      expect(codes({ class: 'Frame', globalid: 'f', padding: '0,8' })).toEqual(['UNKNOWN_PROPERTY padding']);
+      expect(codes({ class: 'script', globalid: 'f', running: 'true', content: [] })).toEqual([]);
+      expect(codes({ class: 'ImageLabel', globalid: 'f', image: 'rbxassetid://1', visible: 'false', attributes: [{ name: { value: '1' }, value: { value: '2' } }] })).toEqual([]);
+      const [folder] = repair([{ class: 'Folder', globalid: 'f', position: '{0,0},{0,0}', visible: 'false' }]);
+      expect(folder).toEqual({ class: 'Folder', globalid: 'f' });
+    });
+
+    test('6.7 gradients start at 0, end at 1 and are in order', () => {
+      const gradient = (text) => [{ class: 'UIGradient', globalid: 'g', gradient_color: text }];
+      const codes = (text) => validateCatWeb(gradient(text)).errors.map((problem) => problem.code);
+      expect(codes('[[0,"ff0000"],[1,"0000ff"]]')).toEqual([]);
+      for (const text of ['[[0.1,"ff0000"],[1,"0000ff"]]', '[[0,"ff0000"],[0.7,"00ff00"],[0.5,"00ff00"],[1,"0000ff"]]', '[[0,"ff0000"]]', 'red']) expect(codes(text)).toEqual(['INVALID_SEQUENCE']);
+      expect(repair(gradient('[[0.7,"ff0000"],[0.5,"00ff00"]]'))[0].gradient_color).toBe('[[0,"00ff00"],[0.5,"00ff00"],[0.7,"ff0000"],[1,"ff0000"]]');
+      expect('gradient_color' in repair(gradient('red'))[0]).toBe(false);
+    });
+
+    test('6.8 only offers a repair where there is one', () => {
+      const fixable = (node) => validateCatWeb([{ class: 'TextLabel', globalid: 'a', ...node }]).errors.map(canFix);
+      expect([fixable({ align_x: 'left' }), fixable({ align_x: 'Middle' }), fixable({ background_transparency: 'x' }), fixable({ font_weight: 'light' })]).toEqual([[true], [false], [false], [true]]);
     });
   });
 

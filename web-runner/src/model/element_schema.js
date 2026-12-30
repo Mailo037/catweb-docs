@@ -5,8 +5,8 @@
  * The import refuses unknown keys, so everything the editor writes comes from these tables.
  */
 
-import { VALID_VALUES } from '../validator.js';
-import { baseClass } from '../properties.js';
+import { VALID_VALUES } from '../allowed_values.js';
+import { baseClass, hasPropertyKey } from '../properties.js';
 
 /* ============================================================
  * FIELDS
@@ -257,10 +257,31 @@ export function classOf(node) {
 /** Can other elements go inside? */
 export const holdsChildren = (node) => Boolean(classOf(node).holds);
 
+/** Is it made for having others inside? A button can have some as well, but nobody expects a paste to end up there. */
+export const isContainer = (node) => ['Frame', 'ScrollingFrame', 'Folder'].includes(node?.class);
+
 /** Every key an element of this class may have. */
 export function keysOf(cls) {
   if (MODIFIERS[cls]) return MODIFIERS[cls].keys;
   return (CLASSES[cls]?.groups ?? []).flatMap((entry) => entry.keys);
+}
+
+/** The same with the keys that aren't properties. */
+function everyKeyOf(cls) {
+  const keys = new Set(['class', 'globalid', 'alias', 'children', ...keysOf(cls)]);
+  if (cls === 'script') for (const key of ['content', 'running']) keys.add(key);
+  else if (cls !== 'Folder' && !MODIFIERS[cls]) for (const key of ['visible', 'attributes', ...(cls.startsWith('Image') ? ['image'] : [])]) keys.add(key);
+  return keys;
+}
+
+const allKeys = new Map();
+
+/** Can this element have this key? CatWeb refuses the whole import when one can't. */
+export function takesKey(node, key) {
+  const cls = String(node?.class ?? '');
+  if (!CLASSES[cls] && !MODIFIERS[cls]) return true;
+  if (!allKeys.has(cls)) allKeys.set(cls, everyKeyOf(cls));
+  return allKeys.get(cls).has(key) || hasPropertyKey(node, key);
 }
 
 /** Classes an element can be turned into without losing what it shows. */
@@ -275,7 +296,7 @@ export function relativesOf(cls) {
 
 /** The changes that turn an element into another class: keys the new class lacks go away. */
 export function changesForClass(node, cls) {
-  const allowed = new Set(['class', 'globalid', 'alias', 'visible', 'children', 'attributes', ...keysOf(cls), ...(cls.startsWith('Image') ? ['image'] : [])]);
+  const allowed = everyKeyOf(cls);
   const changes = { class: cls };
   for (const key of Object.keys(node)) if (!allowed.has(key)) changes[key] = undefined;
   if (cls === 'ScrollingFrame' && node.canvassize === undefined) changes.canvassize = 'auto_y';

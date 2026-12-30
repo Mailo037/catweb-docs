@@ -171,14 +171,17 @@ export class LayersPanel {
       track(e, { threshold: 8, end: (event, moved, cancelled) => { if (!moved && !cancelled) pick(); } });
       return;
     }
-    if (!selection.has(row.key)) pick();
-    this._drag(e, row, pick);
+    const was = selection.has(row.key);
+    if (!was) pick();
+    this._drag(e, was ? pick : null);
   }
 
-  /** @private Dragging rows moves elements in the tree. */
-  _drag(e, row, pick) {
-    const { selection, store, edit, stage } = this.studio;
-    const wasSelected = selection.keys.length > 1;
+  /**
+   * @private Dragging rows moves elements in the tree.
+   * @param {Function|null} tap - When it wasn't a drag. A row that was selected could have become one of many
+   */
+  _drag(e, tap) {
+    const { store, edit, stage } = this.studio;
     let target = null;
     let line = null;
     let scroll = 0;
@@ -209,7 +212,7 @@ export class LayersPanel {
       end: (event, moved, cancelled) => {
         line?.remove();
         if (!moved) {
-          if (!cancelled && wasSelected) pick();
+          if (!cancelled) tap?.();
           return;
         }
         if (!target || cancelled) return;
@@ -223,10 +226,16 @@ export class LayersPanel {
   _move(keys, { parent, position }) {
     const { store, edit, stage } = this.studio;
     const layout = layoutOf(store.index, parent);
-    const from = store.index.places.get(keys[0])?.parent ?? null;
-    const boxes = from !== parent && !layout ? stage.boxesIn(keys, parent) : null;
+    const coming = keys.filter((key) => store.index.places.get(key)?.parent !== parent);
+    const numbers = new Map();
+    if (!layout) {
+      for (const key of store.index.withPlace(coming)) {
+        const box = stage.boxOf(key);
+        if (box) numbers.set(key, stage.numbersIn(parent, key, box));
+      }
+    }
     if (parent !== null) this.closed.delete(parent);
-    edit.moveInTree(keys, parent, position, boxes);
+    edit.moveInTree(keys, parent, position, numbers);
   }
 
   toggle(key, all = false) {

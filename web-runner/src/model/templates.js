@@ -145,24 +145,24 @@ when page.dialog_yes.pressed:
         text(`tab_text_${i + 1}`, name, 18, { align_x: 'Center', size: '{1, 0},{1, 0}' })
       ], { visible: i ? 'false' : 'true' })), { position: '{0, 0},{0, 52}' }),
       {
-        class: 'script', alias: 'tabs_script', enabled: 'true', code: `def show_tab(number):
-    for tab in page.tab_bar.get_children():
-        tab.background_color = "#26262b"
-    for content in page.tab_pages.get_children():
-        content.visible = false
-    open = page.tab_pages.find_child("tab_page_{number}")
-    open.visible = true
-    button = page.tab_bar.find_child("tab_{number}")
-    button.background_color = "#3a3a43"
+        class: 'script', alias: 'tabs_script', enabled: 'true', code: `def show_tab(tab, content):
+    page.tab_1.background_color = "#26262b"
+    page.tab_2.background_color = "#26262b"
+    page.tab_3.background_color = "#26262b"
+    page.tab_page_1.hide()
+    page.tab_page_2.hide()
+    page.tab_page_3.hide()
+    tab.background_color = "#3a3a43"
+    content.show()
 
 when page.tab_1.pressed:
-    show_tab(1)
+    show_tab(page.tab_1, page.tab_page_1)
 
 when page.tab_2.pressed:
-    show_tab(2)
+    show_tab(page.tab_2, page.tab_page_2)
 
 when page.tab_3.pressed:
-    show_tab(3)`
+    show_tab(page.tab_3, page.tab_page_3)`
       }
     ])
   },

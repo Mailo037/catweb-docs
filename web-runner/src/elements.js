@@ -229,7 +229,7 @@ function updateGeometry(el, info) {
   const context = layoutContext(info);
   const rotation = parseFloat(node.rotation) || 0;
 
-  if (node.z_index !== undefined) style.zIndex = layerToCss(node.z_index);
+  style.zIndex = node.z_index === undefined ? '' : layerToCss(node.z_index);
   if (node.order !== undefined) el.setAttribute?.('data-order', String(node.order));
 
   if (info.mock) {

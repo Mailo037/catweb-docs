@@ -14,6 +14,8 @@ export class DocumentStore {
     this._index = null;
     this._undo = [];
     this._redo = [];
+    /** What could be repeated before the last step, for `revert()` */
+    this._dropped = [];
     this._listeners = new Set();
     this._lastMerge = null;
     this._lastTime = 0;
@@ -76,6 +78,7 @@ export class DocumentStore {
     if (!merges) {
       this._undo.push({ doc: before, label: options.label ?? 'Edit' });
       if (this._undo.length > HISTORY_LIMIT) this._undo.shift();
+      this._dropped = this._redo;
     }
     this._redo = [];
     this._lastMerge = options.merge ?? null;
@@ -94,9 +97,10 @@ export class DocumentStore {
     return this._step(this._undo, this._redo, 'undo');
   }
 
-  /** Takes back a drag that was cancelled. It can't be repeated. */
+  /** Takes back a drag that was cancelled, as if it had never happened. */
   revert() {
-    if (this.undo()) this._redo.pop();
+    const redo = this._dropped;
+    if (this.undo()) this._redo = redo;
   }
 
   redo() {

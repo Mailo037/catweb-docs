@@ -9,6 +9,8 @@
  * Zero external dependencies.
  */
 
+import { VALID_VALUES } from './allowed_values.js';
+
 // Forbidden properties map to their canonical replacements
 export const FORBIDDEN_PROPERTY_MAP = {
   layout_order: 'order',
@@ -28,56 +30,7 @@ export const COLOR_KEYS = new Set([
 ]);
 
 // Enum mapping for case normalization
-export const ENUM_CASE_MAP = {
-  visible: { 'true': 'true', 'false': 'false' },
-  auto_color: { 'true': 'true', 'false': 'false' },
-  canvas: { 'true': 'true', 'false': 'false' },
-  rich: { 'true': 'true', 'false': 'false' },
-  wrap: { 'true': 'true', 'false': 'false' },
-  truncate_text: { 'true': 'true', 'false': 'false' },
-  multiline: { 'true': 'true', 'false': 'false' },
-  editable: { 'true': 'true', 'false': 'false' },
-  new_tab: { 'true': 'true', 'false': 'false' },
-  enabled: { 'true': 'true', 'false': 'false' },
-  wrap_list: { 'true': 'true', 'false': 'false' },
-  align_x: { 'left': 'Left', 'center': 'Center', 'right': 'Right' },
-  align_y: { 'top': 'Top', 'center': 'Center', 'bottom': 'Bottom' },
-  font_weight: {
-    'thin': 'Thin',
-    'extralight': 'ExtraLight',
-    'regular': 'Regular',
-    'medium': 'Medium',
-    'semibold': 'SemiBold',
-    'bold': 'Bold',
-    'extrabold': 'ExtraBold',
-    'heavy': 'Heavy'
-  },
-  font_style: { 'normal': 'Normal', 'italic': 'Italic' },
-  truncate: { 'atend': 'AtEnd', 'none': 'None', 'splitword': 'SplitWord' },
-  scale_type: { 'crop': 'Crop', 'fit': 'Fit', 'slice': 'Slice', 'stretch': 'Stretch', 'tile': 'Tile' },
-  resample_mode: { 'default': 'Default', 'pixelated': 'Pixelated' },
-  stroke_mode: { 'border': 'Border', 'contextual': 'Contextual' },
-  stroke_type: { 'round': 'Round', 'miter': 'Miter', 'bevel': 'Bevel' },
-  direction: { 'vertical': 'Vertical', 'horizontal': 'Horizontal' },
-  alignment_horizontal: { 'left': 'Left', 'center': 'Center', 'right': 'Right' },
-  alignment_vertical: { 'top': 'Top', 'center': 'Center', 'bottom': 'Bottom' },
-  horizontal_flex: {
-    'none': 'None',
-    'fill': 'Fill',
-    'spacearound': 'SpaceAround',
-    'spacebetween': 'SpaceBetween',
-    'spaceevenly': 'SpaceEvenly'
-  },
-  vertical_flex: {
-    'none': 'None',
-    'fill': 'Fill',
-    'spacearound': 'SpaceAround',
-    'spacebetween': 'SpaceBetween',
-    'spaceevenly': 'SpaceEvenly'
-  },
-  sort: { 'layoutorder': 'LayoutOrder', 'name': 'Name' },
-  product_type: { 'gamepass': 'GamePass', 'asset': 'Asset', 'product': 'Product' }
-};
+export const ENUM_CASE_MAP = Object.fromEntries(Object.entries(VALID_VALUES).map(([key, values]) => [key, Object.fromEntries(values.map((value) => [value.toLowerCase(), value]))]));
 
 /**
  * Calculates 1-based line and column from a character offset or SyntaxError.

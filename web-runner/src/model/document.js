@@ -88,6 +88,8 @@ export const isScript = (node) => node?.class === 'script';
 /** The events of a script. Broken documents have anything in there. */
 export const eventsOf = (script) => (Array.isArray(script?.content) ? script.content : []);
 export const isModifier = (node) => isModifierClass(String(node?.class ?? ''));
+/** Has it a place, a size and a layer? Folders only hold others, and the import refuses such keys on them. */
+export const hasPlace = (node) => Boolean(node) && typeof node === 'object' && !isModifier(node) && !isScript(node) && node.class !== 'Folder';
 
 /** What a list of layers calls an element. */
 export function nameOf(node) {
@@ -159,6 +161,15 @@ export class DocumentIndex {
 
   contains(outer, inner) {
     return this.ancestors(inner).includes(outer);
+  }
+
+  /** The elements that have a place. A folder stands for what is in it. */
+  withPlace(list) {
+    return list.flatMap((key) => {
+      const node = this.node(key);
+      if (node?.class === 'Folder') return this.withPlace(this.childrenOf(key).filter(Boolean).map(keyOf));
+      return hasPlace(node) ? [key] : [];
+    });
   }
 
   /** Drops nodes that are inside another one of the list, and sorts the rest as in the document. */
@@ -318,20 +329,24 @@ export function cloneJson(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
+const USABLE_ID = /^[\x20-\x7E]{2,3}$/;
+
 /**
- * Copies nodes with fresh IDs. References inside the copied nodes (scripts that use one of
- * the copied elements) point to the copy.
+ * Copies nodes for a document in which some IDs are taken. An ID that is free stays, so what
+ * was cut and pasted is still found by the scripts. References inside the copied nodes
+ * (scripts that use one of the copied elements) point to the copy.
  * @param {object[]} nodes
- * @param {Set<string>} used - IDs that are taken; the new ones are added
+ * @param {Set<string>} used - IDs that are taken; those of the copies are added
  */
-export function cloneWithNewIds(nodes, used) {
+export function cloneForPaste(nodes, used) {
   const copies = cloneJson(nodes);
   const renamed = new Map();
   const rename = (item) => {
     if (!item || typeof item !== 'object') return;
     const old = item.globalid;
-    item.globalid = newId(used);
-    if (old) renamed.set(String(old), item.globalid);
+    if (typeof old === 'string' && USABLE_ID.test(old) && !used.has(old)) used.add(old);
+    else item.globalid = newId(used);
+    if (old && !renamed.has(String(old))) renamed.set(String(old), item.globalid);
     for (const list of [item.children, item.content, item.actions]) if (Array.isArray(list)) list.forEach(rename);
   };
   copies.forEach(rename);
@@ -346,6 +361,13 @@ export function cloneWithNewIds(nodes, used) {
   };
   copies.forEach(relink);
   return copies;
+}
+
+const FINDS_BY_NAME = new Set(['98', '99', '100']);
+
+/** Does a script look elements up by their names while it runs? Then copies have to keep them. */
+export function findsByName(doc) {
+  return new DocumentIndex(doc).scripts.some((script) => eventsOf(script).some((event) => Array.isArray(event?.actions) && event.actions.some((action) => FINDS_BY_NAME.has(String(action?.id)))));
 }
 
 /** Scripts that mention an element, with the events and number of blocks that do. */

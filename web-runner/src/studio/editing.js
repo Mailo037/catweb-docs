@@ -3,12 +3,12 @@
  * and the panels all use these commands, so they behave the same everywhere.
  */
 
-import { layoutOf, placedBy, renumber, restack, setLayout, shownOrder, unwrap, wrap } from '../model/arrange.js';
+import { layoutOf, placedBy, renumber, reorder, restack, setLayout, shownOrder, unwrap, wrap } from '../model/arrange.js';
 import {
-  cloneJson, cloneWithNewIds, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, newId, removeNodes, replaceNode, rootsOf, setProps
+  applyProps, cloneForPaste, cloneJson, DocumentIndex, editNodes, findsByName, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, newId, removeNodes, replaceNode, rootsOf, setProps
 } from '../model/document.js';
-import { changesForClass, classOf, holdsChildren, MODIFIERS } from '../model/element_schema.js';
-import { growAxis, parseUDim2, parseVector2, udim2Text } from '../model/geometry.js';
+import { changesForClass, classOf, holdsChildren, isContainer, MODIFIERS } from '../model/element_schema.js';
+import { growAxis, parseUDim2, udim2Text } from '../model/geometry.js';
 import { instantiate } from '../model/templates.js';
 import { copyText } from '../ui/dom.js';
 import { toast } from '../ui/dialog.js';
@@ -26,6 +26,11 @@ export class Editing {
   /** The selected nodes without those inside of another selected one. */
   get targets() {
     return this.index.topmost(this.selection.keys);
+  }
+
+  /** What moves and hides when the selected nodes do: for folders that is what is in them. */
+  get placed() {
+    return this.index.withPlace(this.targets);
   }
 
   /* ---------------- properties ---------------- */
@@ -53,7 +58,8 @@ export class Editing {
     this.set({ alias: clean || undefined }, { keys: [key], label: 'Rename' });
   }
 
-  toggleVisible(keys = this.targets) {
+  toggleVisible(list = this.targets) {
+    const keys = this.index.withPlace(list);
     const hidden = keys.every((key) => this.index.node(key)?.visible === 'false');
     this.set({ visible: hidden ? 'true' : 'false' }, { keys, label: hidden ? 'Show' : 'Hide' });
   }
@@ -64,7 +70,7 @@ export class Editing {
 
   /** Moves elements by pixels. Relative positions stay relative. */
   nudge(dx, dy) {
-    const keys = this.targets.filter((key) => !placedBy(this.index, key) && !isScript(this.index.node(key)));
+    const keys = this.placed.filter((key) => !placedBy(this.index, key));
     if (!keys.length) return;
     this.setEach((node, key) => ({ position: this.movedBy(node, dx, dy, this.studio.stage.parentSize(key)) }), { keys, label: 'Move', merge: 'nudge' });
   }
@@ -79,7 +85,7 @@ export class Editing {
   /** Puts elements to an edge or the middle of what they are in. */
   align(edge) {
     const [axis, value] = { left: ['x', 0], center: ['x', 0.5], right: ['x', 1], top: ['y', 0], middle: ['y', 0.5], bottom: ['y', 1] }[edge];
-    const keys = this.targets.filter((key) => !placedBy(this.index, key));
+    const keys = this.placed.filter((key) => !placedBy(this.index, key));
     this.setEach((node) => {
       const at = parseUDim2(node.position ?? '{0, 0},{0, 0}');
       const anchor = String(node.anchor ?? '0, 0').split(',').map((n) => Number(n) || 0);
@@ -90,13 +96,11 @@ export class Editing {
 
   /** Fills the element around it. */
   fillParent() {
-    this.set({ position: '{0, 0},{0, 0}', size: '{1, 0},{1, 0}', anchor: undefined, width: undefined, height: undefined }, { keys: this.targets, label: 'Fill the space' });
+    this.set({ position: '{0, 0},{0, 0}', size: '{1, 0},{1, 0}', anchor: undefined, width: undefined, height: undefined }, { keys: this.placed, label: 'Fill the space' });
   }
 
   restack(where) {
-    let doc = this.store.doc;
-    for (const key of this.targets) doc = restack(doc, this.index, key, where);
-    this.store.commit(doc, { label: { front: 'Bring to front', back: 'Send to back', forward: 'Bring forward', backward: 'Send backward' }[where] });
+    this.store.commit(restack(this.store.doc, this.index, this.targets, where), { label: { front: 'Bring to front', back: 'Send to back', forward: 'Bring forward', backward: 'Send backward' }[where] });
   }
 
   /* ---------------- modifiers and layouts ---------------- */
@@ -106,7 +110,7 @@ export class Editing {
     const used = this.freshIds();
     for (const key of keys) {
       const node = { class: cls, globalid: newId(used), ...MODIFIERS[cls].make };
-      doc = insertNodes(doc, indexOf(this.store, doc), key, 0, [node]);
+      doc = insertNodes(doc, new DocumentIndex(doc), key, 0, [node]);
     }
     this.store.commit(doc, { label: `Add ${MODIFIERS[cls].name.toLowerCase()}` });
   }
@@ -135,20 +139,24 @@ export class Editing {
   duplicate() {
     const keys = this.targets;
     if (!keys.length) return;
-    const used = this.freshIds();
+    // All at once, so that a copied script uses the button that was copied with it
+    const copies = cloneForPaste(keys.map((key) => this.index.node(key)), this.freshIds());
+    this.uniqueNames(copies);
     let doc = this.store.doc;
-    const made = [];
-    for (const key of [...keys].reverse()) {
-      const place = this.index.places.get(key);
-      const [copy] = cloneWithNewIds([place.node], used);
-      this.uniqueNames([copy]);
-      if (!isScript(copy) && !isModifier(copy) && !placedBy(this.index, key)) copy.position = this.movedBy(copy, 16, 16, { width: 0, height: 0 });
-      const index = indexOf(this.store, doc);
-      doc = insertNodes(doc, index, place.parent, index.places.get(key).index + 1, [copy]);
-      made.unshift(keyOf(copy));
-    }
+    keys.forEach((key, i) => {
+      const { parent } = this.index.places.get(key);
+      const index = new DocumentIndex(doc);
+      if (!placedBy(this.index, key)) copies[i] = this._shifted(copies[i], 16);
+      doc = insertNodes(doc, index, parent, index.places.get(key).index + 1, [copies[i]]);
+    });
     this.store.commit(doc, { label: 'Duplicate' });
-    this.selection.set(made);
+    this.selection.set(copies.map(keyOf));
+  }
+
+  /** @private A copy that doesn't lie exactly on top of the original. */
+  _shifted(node, by) {
+    const inside = new DocumentIndex([node]).withPlace([keyOf(node)]);
+    return editNodes([node], inside, (item) => applyProps(item, { position: this.movedBy(item, by, by, { width: 0, height: 0 }) }))[0];
   }
 
   /** Copies go to the clipboard as CatWeb JSON, which the game can import as well. */
@@ -170,12 +178,13 @@ export class Editing {
   paste(nodes) {
     const list = nodes.filter((node) => node && typeof node === 'object' && node.class);
     if (!list.length) return false;
-    const copies = cloneWithNewIds(list, this.freshIds());
+    const copies = cloneForPaste(list, this.freshIds());
     this.uniqueNames(copies);
     const last = this.selection.last;
     const place = last !== null ? this.index.places.get(last) : null;
     const same = place && nodes.length === 1 && nameOf(place.node).replace(/\d+$/, '') === nameOf(nodes[0]).replace(/\d+$/, '');
-    if (place && holdsChildren(place.node) && !same) this.insert(copies, { parentKey: last });
+    // Modifiers belong to what is selected, everything else goes into frames only
+    if (place && !same && (isContainer(place.node) || (holdsChildren(place.node) && list.every(isModifier)))) this.insert(copies, { parentKey: last });
     else if (place) this.insert(copies, { parentKey: place.parent, position: place.index + 1 });
     else this.insert(copies, { parentKey: null });
     return true;
@@ -183,15 +192,19 @@ export class Editing {
 
   /** Inserts finished nodes and selects them. */
   insert(nodes, { parentKey = null, position, label } = {}) {
-    let list = nodes;
+    let doc = insertNodes(this.store.doc, this.index, parentKey, position, nodes);
     const layout = layoutOf(this.index, parentKey);
-    if (layout) {
-      const orders = this.index.childrenOf(parentKey).filter((node) => node && !isModifier(node)).map((node) => Number.parseFloat(node.order) || 0);
-      let next = Math.max(0, ...orders);
-      if (position === undefined) list = nodes.map((node) => (isScript(node) || isModifier(node) ? node : { ...node, order: String(++next) }));
+    const moving = nodes.filter(hasPlace).map(keyOf);
+    if (layout && layout.sort !== 'Name' && moving.length) {
+      // A list shows its children by their number
+      const shown = shownOrder(this.index, parentKey);
+      const before = position === undefined ? null : this.index.childrenOf(parentKey).slice(0, position).filter(hasPlace).at(-1);
+      doc = position === undefined
+        ? append(doc, shown, moving)
+        : reorder(doc, new DocumentIndex(doc), parentKey, moving, before ? shown.indexOf(before) + 1 : 0, true);
     }
-    this.store.commit(insertNodes(this.store.doc, this.index, parentKey, position, list), { label: label ?? `Add ${list.length > 1 ? 'elements' : nameOf(list[0])}` });
-    this.selection.set(list.map(keyOf));
+    this.store.commit(doc, { label: label ?? `Add ${nodes.length > 1 ? 'elements' : nameOf(nodes[0])}` });
+    this.selection.set(nodes.map(keyOf));
   }
 
   /** Makes elements from a template, with IDs and names of their own. */
@@ -211,7 +224,7 @@ export class Editing {
     }
     let parentKey = null;
     if (place) {
-      parentKey = holdsChildren(place.node) && ['Frame', 'ScrollingFrame', 'Folder'].includes(place.node.class) ? last : place.parent;
+      parentKey = isContainer(place.node) ? last : place.parent;
     }
     if (!layoutOf(this.index, parentKey)) this.studio.stage.placeInView(nodes[0], parentKey);
     this.insert(nodes, { parentKey });
@@ -219,30 +232,24 @@ export class Editing {
   }
 
   /**
-   * Moves elements in the tree. With `boxes` (relative to the new parent) they stay at the
-   * same place on the page.
+   * Moves elements in the tree.
+   * @param {Map<number, object>} [numbers] - New places and sizes, so that they stay where they are on the page
    */
-  moveInTree(keys, parentKey, position, boxes = null) {
+  moveInTree(keys, parentKey, position, numbers = new Map()) {
     let doc = this.store.doc;
-    if (boxes) {
-      for (const key of keys) {
-        const node = this.index.node(key);
-        const box = boxes.get(key);
-        if (!box || isScript(node) || isModifier(node) || node.class === 'Folder') continue;
-        const anchor = parseVector2(node.anchor);
-        doc = setProps(doc, [key], {
-          position: udim2Text({ scaleX: 0, offsetX: Math.round(box.x + anchor.x * box.width), scaleY: 0, offsetY: Math.round(box.y + anchor.y * box.height) })
-        });
-      }
-    }
-    doc = moveNodes(doc, indexOf(this.store, doc), keys, parentKey, position);
-    const index = indexOf(this.store, doc);
+    for (const [key, changes] of numbers) doc = setProps(doc, [key], changes);
+    doc = moveNodes(doc, new DocumentIndex(doc), keys, parentKey, position);
+    const index = new DocumentIndex(doc);
     const layout = layoutOf(index, parentKey);
     // A list shows its children by their number, so the new place has to be in the numbers too
     if (layout && layout.sort !== 'Name') {
-      const children = index.childrenOf(parentKey).filter((node) => node && !isModifier(node) && !isScript(node)).map(keyOf);
+      const children = index.childrenOf(parentKey).filter(hasPlace).map(keyOf);
       const others = shownOrder(index, parentKey).map(keyOf).filter((key) => !keys.includes(key));
       const moved = children.filter((key) => keys.includes(key));
+      if (!moved.length) {
+        this.store.commit(doc, { label: 'Move' });
+        return;
+      }
       const before = children.slice(0, children.indexOf(moved[0])).at(-1);
       others.splice(before === undefined ? 0 : others.indexOf(before) + 1, 0, ...moved);
       doc = renumber(doc, index, others);
@@ -259,14 +266,10 @@ export class Editing {
       toast('Select elements that are in the same frame');
       return;
     }
-    const boxes = this.studio.stage.boxesIn(keys, parent);
-    const all = [...boxes.values()];
-    const x = Math.min(...all.map((box) => box.x), Infinity);
-    const y = Math.min(...all.map((box) => box.y), Infinity);
-    const bounds = all.length
-      ? { x, y, width: Math.max(...all.map((box) => box.x + box.width)) - x, height: Math.max(...all.map((box) => box.y + box.height)) - y }
-      : { x: 0, y: 0, width: 200, height: 200 };
-    const result = wrap(this.store.doc, this.index, keys, { bounds, boxes, layout, name: this.uniqueName('group'), used: this.freshIds() });
+    const { stage } = this.studio;
+    const result = wrap(this.store.doc, this.index, keys, {
+      boxes: stage.boxesIn(this.index.withPlace(keys), parent), whole: stage.contentOf(parent), layout, name: this.uniqueName('group'), used: this.freshIds()
+    });
     this.store.commit(result.doc, { label: 'Put into a frame' });
     this.selection.set([result.key]);
   }
@@ -275,8 +278,8 @@ export class Editing {
     const node = this.index.node(key);
     if (!node || !Array.isArray(node.children)) return;
     const parent = this.index.places.get(key).parent;
-    const boxes = this.studio.stage.boxesIn(node.children.filter(Boolean).map(keyOf), parent);
-    const result = unwrap(this.store.doc, this.index, key, boxes, { x: 0, y: 0 });
+    const boxes = this.studio.stage.boxesIn(this.index.withPlace(node.children.filter(Boolean).map(keyOf)), parent);
+    const result = unwrap(this.store.doc, this.index, key, boxes);
     this.store.commit(result.doc, { label: 'Take out of the frame' });
     this.selection.set(result.keys);
   }
@@ -311,9 +314,13 @@ export class Editing {
     return `${base}${n}`;
   }
 
-  /** Copies get a number, because scripts and code tell elements apart by their names. */
+  /**
+   * Copies get a number, because code tells elements apart by their names. What is inside of
+   * a copy keeps its name when a script may look for it.
+   */
   uniqueNames(nodes) {
     const taken = new Set(this.index.byAlias.keys());
+    const inside = !findsByName(this.store.doc) && !findsByName(nodes);
     const visit = (node) => {
       if (!node || typeof node !== 'object') return;
       if (node.alias && !isModifier(node)) {
@@ -322,7 +329,7 @@ export class Editing {
         for (let n = (Number(digits) || 1) + 1; taken.has(node.alias); n++) node.alias = `${stem}${n}`;
         taken.add(node.alias);
       }
-      if (Array.isArray(node.children)) node.children.forEach(visit);
+      if (inside && Array.isArray(node.children)) node.children.forEach(visit);
     };
     nodes.forEach(visit);
   }
@@ -332,9 +339,10 @@ function countInside(node) {
   return 1 + (Array.isArray(node?.children) ? node.children.reduce((sum, child) => sum + (child && !isModifier(child) ? countInside(child) : 0), 0) : 0);
 }
 
-/** Index of a document that isn't the current one yet. */
-function indexOf(store, doc) {
-  return doc === store.doc ? store.index : new store.index.constructor(doc);
+/** Numbers new elements of a list behind the ones that are there, and leaves those alone. */
+function append(doc, shown, moving) {
+  let next = Math.max(0, ...shown.map((node) => Number.parseFloat(node.order) || 0));
+  return editNodes(doc, moving, (node) => applyProps(node, { order: String(++next) }));
 }
 
 /** Elements in pasted text: a snippet, a single element or the content of a whole site. */

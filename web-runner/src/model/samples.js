@@ -144,14 +144,14 @@ export const PRELOADED_SAMPLES = {
       "children": [
         { "class": "UICorner", "globalid": "\\4", "radius": "0,14" },
         { "class": "UIStroke", "globalid": " i", "stroke_color": "#2c2c30", "stroke_thickness": "1" },
-        { "class": "UIGradient", "globalid": "*w", "rotation": "45", "color": [ { "time": 0, "color": "#222226" }, { "time": 1, "color": "#18181b" } ] },
+        { "class": "UIGradient", "globalid": "*w", "rotation": "45", "gradient_color": "[[0,\"222226\"],[1,\"18181b\"]]" },
         { "class": "UIPadding", "globalid": "e|", "top": "0,20", "bottom": "0,20", "left": "0,20", "right": "0,20" },
         { "class": "UIListLayout", "globalid": "K}", "direction": "Vertical", "alignment_horizontal": "Center", "padding": "0,14", "sort": "LayoutOrder" },
         { "class": "ImageLabel", "globalid": "av", "alias": "avatar", "size": "{0,80},{0,80}", "order": "1", "image_id": "117017076630548", "children": [{ "class": "UICorner", "globalid": "ac", "radius": "1,0" }] },
         { "class": "TextLabel", "globalid": "nm", "alias": "user_name", "size": "{1,0},{0,24}", "order": "2", "text": "Player One", "font": "GothamBold", "font_size": "18", "font_color": "#ffffff", "align_x": "Center", "background_transparency": "1" },
         { "class": "TextButton?link", "globalid": "lb", "alias": "profile_link", "size": "{1,0},{0,36}", "order": "3", "text": "View Profile", "href": "profile.rbx", "children": [{ "class": "UICorner", "globalid": "lc", "radius": "0,6" }] },
-        { "class": "TextButton?transfer", "globalid": "tb", "alias": "tip_btn", "size": "{1,0},{0,36}", "order": "4", "text": "Tip Player (10 R$)", "robux_amount": "10", "children": [{ "class": "UICorner", "globalid": "tc", "radius": "0,6" }] },
-        { "class": "ImageButton?avataritem", "globalid": "ib", "alias": "item_btn", "size": "{0,36},{0,36}", "order": "5", "image_id": "73775766036081", "product": "12345678" }
+        { "class": "TextButton?transfer", "globalid": "tb", "alias": "tip_btn", "size": "{1,0},{0,36}", "order": "4", "text": "Tip Player (10 R$)", "product": "12345678", "product_type": "Product", "children": [{ "class": "UICorner", "globalid": "tc", "radius": "0,6" }] },
+        { "class": "ImageButton?avataritem", "globalid": "ib", "alias": "item_btn", "size": "{0,36},{0,36}", "order": "5", "image_id": "73775766036081", "item_id": "12345678" }
       ]
     }
   ],

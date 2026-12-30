@@ -8,8 +8,8 @@
 import { getElementNode, getChildHost, measureElement } from '../elements.js';
 import { baseClass } from '../properties.js';
 import { parseUDim } from '../coordinates.js';
-import { layoutOf, placedBy, reorder, shownOrder } from '../model/arrange.js';
-import { DocumentIndex, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } from '../model/document.js';
+import { asDrawn, layoutOf, placedBy, reorder, shownOrder } from '../model/arrange.js';
+import { DocumentIndex, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } from '../model/document.js';
 import { classOf, holdsChildren } from '../model/element_schema.js';
 import { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } from '../model/geometry.js';
 import { h, icon, isTouch, isTyping, perFrame, track } from '../ui/dom.js';
@@ -107,6 +107,8 @@ export class Stage {
 
   /** @param {'fit'|number|string} zoom */
   setZoom(zoom, at = null) {
+    // The field for writing on the page has the size of the text it covers
+    this._text?.blur();
     const before = this.scale;
     const width = this.area.clientWidth || 1000;
     const height = this.area.clientHeight || 700;
@@ -241,17 +243,15 @@ export class Stage {
     return null;
   }
 
-  /** Box of an element in page pixels, as if nothing was rotated. */
+  /** Box of an element in page pixels, as if nothing was rotated. Null for what isn't drawn. */
   boxOf(key) {
     const el = this.studio.view.elementOf(key);
     if (!el) return null;
     if (baseClass(getElementNode(el)) === 'Folder') {
-      const boxes = this.studio.store.index.childrenOf(key).filter((node) => node && !isModifier(node) && !isScript(node)).map((node) => this.boxOf(keyOf(node))).filter(Boolean);
-      if (!boxes.length) return null;
-      const x = Math.min(...boxes.map((box) => box.x));
-      const y = Math.min(...boxes.map((box) => box.y));
-      return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y, angle: 0 };
+      const boxes = this.studio.store.index.withPlace([key]).map((inside) => this.boxOf(inside)).filter(Boolean);
+      return boxes.length ? { ...around(boxes), angle: 0 } : null;
     }
+    if (!el.getClientRects().length) return null;
     const rect = el.getBoundingClientRect();
     const page = this.canvas.getBoundingClientRect();
     const width = el.offsetWidth;
@@ -307,9 +307,21 @@ export class Stage {
     return out;
   }
 
+  /**
+   * The numbers an element needs in another parent to look the same.
+   * @param {object} box - Where it should be, in page pixels
+   */
+  numbersIn(parentKey, key, box) {
+    const { index } = this.studio.store;
+    const from = this.parentSize(key);
+    const to = this.contentOf(parentKey);
+    const grid = placedBy(index, key)?.class === 'UIGridLayout';
+    return asDrawn(index.node(key), { ...box, x: box.x - to.x, y: box.y - to.y }, (size, length) => grid || (size.scale !== 0 && Math.abs(from[length] - to[length]) > 1));
+  }
+
   /** Puts a new element into the middle of what can be seen of its parent. */
   placeInView(node, parentKey) {
-    if (isModifier(node) || isScript(node)) return;
+    if (!hasPlace(node)) return;
     const size = parseUDim2(node.size);
     if (size.scaleX >= 1) return;
     const parent = this.contentOf(parentKey);
@@ -583,6 +595,7 @@ export class Stage {
     let bounds = null;
     let target = null;
     let origin = null;
+    let by = [0, 0];
     track(e, {
       start: () => {
         start?.();
@@ -590,8 +603,8 @@ export class Stage {
         this._setHover(null);
         const keys = edit.targets.filter((key) => !isScript(store.index.node(key)) && !isModifier(store.index.node(key)));
         items = keys.map((key) => ({
-          key, node: store.index.node(key), box: this.boxOf(key), parent: store.index.places.get(key).parent, whole: this.parentSize(key),
-          placed: Boolean(placedBy(store.index, key)), turn: this._angleAround(key)
+          key, parts: store.index.withPlace([key]).map((part) => ({ key: part, node: store.index.node(part), box: this.boxOf(part) })), box: this.boxOf(key),
+          parent: store.index.places.get(key).parent, whole: this.parentSize(key), placed: Boolean(placedBy(store.index, key)), turn: this._angleAround(key)
         })).filter((item) => item.box);
         origin = store.doc;
         const free = items.filter((item) => !item.placed);
@@ -604,6 +617,7 @@ export class Stage {
         if (!items.length) return;
         let dx = sx / this.scale;
         let dy = sy / this.scale;
+        by = [dx, dy];
         const free = items.filter((item) => !item.placed);
         this._guides = [];
         // Ctrl puts the elements into the frame below the pointer; what is in a list always moves like that
@@ -620,7 +634,7 @@ export class Stage {
           let doc = store.doc;
           for (const item of free) {
             const [x, y] = turned(dx, dy, -item.turn);
-            doc = setProps(doc, [item.key], { position: edit.movedBy(item.node, Math.round(x), Math.round(y), item.whole) });
+            for (const { key, node } of item.parts) doc = setProps(doc, [key], { position: edit.movedBy(node, Math.round(x), Math.round(y), item.whole) });
           }
           store.commit(doc, { label: 'Move', merge, gesture: true });
         }
@@ -641,7 +655,7 @@ export class Stage {
         } else if (cancelled) {
           if (store.doc !== origin) store.revert();
         } else if (target) {
-          this._dropInto(items, target, merge);
+          this._dropInto(items, target, merge, by);
         }
         store.endMerge();
         this.refresh();
@@ -655,9 +669,9 @@ export class Stage {
     return this.studio.store.index.ancestors(key).reduce((sum, parent) => sum + (Number.parseFloat(this.studio.store.index.node(parent).rotation) || 0), 0);
   }
 
-  /** @private */
-  _dropInto(items, target, merge) {
-    const { store, edit } = this.studio;
+  /** @private `by` is how far they were dragged, which the elements of a list don't show yet. */
+  _dropInto(items, target, merge, by) {
+    const { store } = this.studio;
     const keys = items.map((item) => item.key);
     const sameParent = items.every((item) => item.parent === target.parentKey);
     const { index } = store;
@@ -666,25 +680,21 @@ export class Stage {
       store.commit(reorder(store.doc, index, target.parentKey, keys, target.position), { label: 'Change the order', merge, gesture: true });
       return;
     }
-    const origin = this.contentOf(target.parentKey);
     let doc = store.doc;
     if (target.position !== undefined) {
       // The list decides from now on, so the way there doesn't need to be kept
-      for (const { key, node } of items) doc = setProps(doc, [key], { position: node.position });
+      for (const { key, node } of items.flatMap((item) => item.parts)) doc = setProps(doc, [key], { position: node.position });
     } else {
       // It stays where it is on the page
-      for (const key of keys) {
-        const node = index.node(key);
-        const box = this.boxOf(key);
-        const anchor = parseVector2(node.anchor);
-        doc = setProps(doc, [key], { position: udim2Text({ scaleX: 0, offsetX: Math.round(box.x + anchor.x * box.width - origin.x), scaleY: 0, offsetY: Math.round(box.y + anchor.y * box.height - origin.y) }) });
+      for (const { key, box: before, placed } of items.flatMap((item) => item.parts.map((part) => ({ ...part, placed: item.placed })))) {
+        const box = placed ? before && { ...before, x: before.x + by[0], y: before.y + by[1] } : this.boxOf(key);
+        if (box) doc = setProps(doc, [key], this.numbersIn(target.parentKey, key, box));
       }
     }
     doc = moveNodes(doc, new DocumentIndex(doc), keys, target.parentKey, undefined);
     if (target.position !== undefined) doc = reorder(doc, new DocumentIndex(doc), target.parentKey, keys, target.position, true);
     store.commit(doc, { label: 'Move', merge, gesture: true });
     this.studio.selection.set(keys);
-    void edit;
   }
 
   /**
@@ -770,14 +780,14 @@ export class Stage {
     if (!target) return false;
     const { store, edit, selection } = this.studio;
     const [node] = nodes;
-    if (target.position !== undefined && !isScript(node)) {
+    if (target.position !== undefined && nodes.some(hasPlace)) {
       let doc = insertNodes(store.doc, store.index, target.parentKey, undefined, nodes);
       doc = reorder(doc, new DocumentIndex(doc), target.parentKey, nodes.map(keyOf), target.position, true);
       store.commit(doc, { label: `Add ${nameOf(node)}` });
       selection.set(nodes.map(keyOf));
       return true;
     }
-    if (!isScript(node) && !isModifier(node)) {
+    if (hasPlace(node)) {
       const origin = this.contentOf(target.parentKey);
       const page = this.canvas.getBoundingClientRect();
       const size = parseUDim2(node.size);
@@ -813,6 +823,7 @@ export class Stage {
     const origin = store.doc;
     const lines = box.angle ? null : this._snapLines(store.index.places.get(key).parent, [key]);
     const ratio = box.width / Math.max(1, box.height);
+    const fixedRatio = store.index.childrenOf(key).some((child) => child?.class === 'UIAspectRatioConstraint');
     this.busy = true;
     this.overlay.style.cursor = cursorFor(hx, hy, box.angle);
     track(e, {
@@ -827,7 +838,8 @@ export class Stage {
         const both = event.ctrlKey || event.metaKey ? 2 : 1;
         let width = Math.max(1, Math.round(box.width + hx * dx * both));
         let height = Math.max(1, Math.round(box.height + hy * dy * both));
-        if (event.shiftKey) {
+        const keep = event.shiftKey || fixedRatio;
+        if (keep) {
           if (!hx) width = Math.round(height * ratio);
           else if (!hy) height = Math.round(width / ratio);
           else if (width / height > ratio) height = Math.max(1, Math.round(width / ratio));
@@ -836,8 +848,8 @@ export class Stage {
         const growX = width - box.width;
         const growY = height - box.height;
         const next = {
-          x: hx || event.shiftKey ? grown(size.x, growX, whole.width, width) : size.x,
-          y: hy || event.shiftKey ? grown(size.y, growY, whole.height, height) : size.y
+          x: hx || keep ? grown(size.x, growX, whole.width, width) : size.x,
+          y: hy || keep ? grown(size.y, growY, whole.height, height) : size.y
         };
         const changes = sizeChanges(next);
         if (!placed) {

@@ -8,7 +8,10 @@
  * Runs in both modern web browsers (via ES modules) and Node.js.
  */
 
+import { VALID_VALUES } from './allowed_values.js';
+import { takesKey } from './model/element_schema.js';
 import { parseCatWebJson } from './parser.js';
+import { isWholeSequence } from './script_values.js';
 
 /* ============================================================
  * SPECIFICATION CONSTANTS & DICTIONARIES
@@ -55,36 +58,6 @@ export const VALID_SCRIPT_PROPERTIES = new Set([
   'Tile Size', 'Tint', 'Title', 'Tooltip', 'Top Padding', 'Truncate Text',
   'Vertical Alignment', 'Visible', 'Width', 'Wrap List', 'Wrap Text'
 ]);
-
-export const VALID_VALUES = {
-  visible:              ['true', 'false'],
-  auto_color:           ['true', 'false'],
-  canvas:               ['true', 'false'],
-  rich:                 ['true', 'false'],
-  wrap:                 ['true', 'false'],
-  truncate_text:        ['true', 'false'],
-  multiline:            ['true', 'false'],
-  editable:             ['true', 'false'],
-  new_tab:              ['true', 'false'],
-  enabled:              ['true', 'false'],
-  wrap_list:            ['true', 'false'],
-  align_x:              ['Left', 'Center', 'Right'],
-  align_y:              ['Top', 'Center', 'Bottom'],
-  font_weight:          ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Heavy'],
-  font_style:           ['Normal', 'Italic'],
-  truncate:             ['AtEnd', 'None', 'SplitWord'],
-  scale_type:           ['Crop', 'Fit', 'Slice', 'Stretch', 'Tile'],
-  resample_mode:        ['Default', 'Pixelated'],
-  stroke_mode:          ['Border', 'Contextual'],
-  stroke_type:          ['Round', 'Miter', 'Bevel'],
-  direction:            ['Vertical', 'Horizontal'],
-  alignment_horizontal: ['Left', 'Center', 'Right'],
-  alignment_vertical:   ['Top', 'Center', 'Bottom'],
-  horizontal_flex:      ['None', 'Fill', 'SpaceAround', 'SpaceBetween', 'SpaceEvenly'],
-  vertical_flex:        ['None', 'Fill', 'SpaceAround', 'SpaceBetween', 'SpaceEvenly'],
-  sort:                 ['LayoutOrder', 'Name'],
-  product_type:         ['GamePass', 'Asset', 'Product']
-};
 
 export const COLOR_KEYS = new Set([
   'background_color', 'font_color', 'placeholder_color',
@@ -284,6 +257,15 @@ export function validateCatWeb(input, options = {}) {
       }
     }
 
+    if (typeof data.title === 'number' || typeof data.title === 'boolean') {
+      errors.push({
+        path: '$.title',
+        code: typeof data.title === 'number' ? 'RAW_NUMBER_SCALAR' : 'RAW_BOOLEAN_SCALAR',
+        message: `The title ${data.title} has no quotes. In CatWeb, everything but lists is a quoted string.`,
+        suggestion: `Wrap it in quotes: "${data.title}".`
+      });
+    }
+
     if (data.background !== undefined) {
       if (typeof data.background !== 'string' || !HEX_COLOR_REGEX.test(data.background)) {
         errors.push({
@@ -424,6 +406,15 @@ export function validateCatWeb(input, options = {}) {
           suggestion: `Replace "${key}" with "${correct}".`,
           globalid: element.globalid
         });
+      } else if (!takesKey(element, key)) {
+        errors.push({
+          path: propPath,
+          code: 'UNKNOWN_PROPERTY',
+          message: `A ${elClass} has no property "${key}". CatWeb refuses the whole import because of it.`,
+          suggestion: `Remove "${key}".`,
+          globalid: element.globalid
+        });
+        continue;
       }
 
       // 2. Strict Scalar Typings (Invariant: Every scalar must be quoted string)
@@ -520,6 +511,7 @@ export function validateCatWeb(input, options = {}) {
             (isNaN(num) ? errors : warnings).push({
               path: propPath,
               code: 'INVALID_TRANSPARENCY',
+              fixable: !isNaN(num),
               message: `Invalid transparency value: "${val}". Must be a decimal number string between 0 and 1.`,
               suggestion: 'Use "0" for opaque, "1" for invisible, or "0.5" for 50% transparency.',
               globalid: element.globalid
@@ -527,7 +519,20 @@ export function validateCatWeb(input, options = {}) {
           }
         }
 
-        // 6. Enums
+        // 6. Gradients
+        if (key === 'gradient_color' || key === 'gradient_transparency') {
+          if (!isWholeSequence(val)) {
+            errors.push({
+              path: propPath,
+              code: 'INVALID_SEQUENCE',
+              message: `The stops of "${key}" have to be in order, the first at 0 and the last at 1.`,
+              suggestion: key === 'gradient_color' ? 'Expected format: [[0,"ff0000"],[1,"0000ff"]].' : 'Expected format: [[0,0],[1,1]].',
+              globalid: element.globalid
+            });
+          }
+        }
+
+        // 7. Enums
         if (VALID_VALUES[key]) {
           const allowed = VALID_VALUES[key];
           if (!allowed.includes(val)) {
@@ -535,6 +540,7 @@ export function validateCatWeb(input, options = {}) {
             errors.push({
               path: propPath,
               code: 'INVALID_ENUM_VALUE',
+              fixable: Boolean(match),
               message: `Invalid value "${val}" for enum property "${key}".`,
               suggestion: match
                 ? `Value is case-sensitive. Did you mean "${match}"?`

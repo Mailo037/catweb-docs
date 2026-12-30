@@ -7,7 +7,7 @@
 
 import { hasUrlPayload, initAiProtocol, removeUrlPayload } from './api_protocol.js';
 import { keepSite } from './model/library.js';
-import { DocumentIndex, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } from './model/document.js';
+import { DocumentIndex, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } from './model/document.js';
 import { classOf, holdsChildren, relativesOf } from './model/element_schema.js';
 import { nodeAtPath, repair } from './model/repair.js';
 import { PRELOADED_SAMPLES } from './model/samples.js';
@@ -617,7 +617,7 @@ export class CatWebRunnerApp {
 
   fixProblems() {
     const before = this.validationResult.errors.length;
-    this.store.commit(repair(this.store.doc), { label: 'Fix problems' });
+    this.store.commit(reconcile(this.store.doc, repair(this.store.doc)), { label: 'Fix problems' });
     this._validate();
     const left = this.validationResult.errors.length;
     toast(left ? `Fixed ${before - left}. ${left} need your decision.` : 'All problems are fixed', { action: { label: 'Undo', run: () => this.undo() } });

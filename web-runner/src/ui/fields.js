@@ -5,6 +5,7 @@
  *   ondone    - called when that edit is finished (one step for "Undo")
  */
 
+import { toHexColor, wholeSequence } from '../script_values.js';
 import { h, icon, swapIcon, track } from './dom.js';
 import { openMenu, openPicker } from './menu.js';
 
@@ -256,13 +257,16 @@ export function anchorField({ value, onchange }) {
   return { el, set };
 }
 
+/** Only real colours reach the styles, whatever a file says. */
+const paint = (color) => toHexColor(color) ?? 'transparent';
+
 /** Button that shows a colour. */
 export function swatchField({ value, opacity = 1, label, onclick }) {
   const chip = h('span.wr-swatch-chip');
   const text = h('span');
   const el = h('button.wr-select.is-color', { 'aria-label': label, onclick: () => onclick(el) }, chip, text);
   const set = (next, alpha = opacity) => {
-    chip.style.setProperty('--color', next ?? 'transparent');
+    chip.style.setProperty('--color', paint(next));
     chip.style.setProperty('--alpha', String(alpha ?? 1));
     text.textContent = next === null ? MIXED : `${String(next).replace('#', '').toUpperCase()}${alpha !== null && alpha < 1 ? `  ${Math.round(alpha * 100)}%` : ''}`;
   };
@@ -303,8 +307,13 @@ export function stopsField({ value, kind, onchange, ondone, pickColor, swatches 
   const rail = h('div.wr-stops', null, bar);
   const side = h('div.wr-stops-edit');
   const el = h('div.wr-stops-field', null, rail, side);
-  const css = (stop) => (kind === 'color' ? stop[1] : `rgb(255 255 255 / ${1 - stop[1]})`);
-  const emit = () => onchange(stops.map(([at, v]) => [Number(at.toFixed(3)), v]));
+  const css = (stop) => (kind === 'color' ? paint(stop[1]) : `rgb(255 255 255 / ${1 - stop[1]})`);
+  let sent = '';
+  const emit = () => {
+    const list = wholeSequence(stops);
+    sent = JSON.stringify(list);
+    onchange(list);
+  };
 
   const draw = () => {
     const sorted = [...stops].sort((a, b) => a[0] - b[0]);
@@ -386,6 +395,9 @@ export function stopsField({ value, kind, onchange, ondone, pickColor, swatches 
   const set = (next) => {
     const list = (next?.length ? next : kind === 'color' ? [[0, '#ffffff'], [1, '#ffffff']] : [[0, 0], [1, 0]])
       .map(([at, v]) => [Number(at) || 0, kind === 'color' ? (String(v).startsWith('#') ? String(v) : `#${v}`) : Number(v) || 0]);
+    // The answer to a change made here must not disturb the drag that made it
+    if (JSON.stringify(list) === sent) return;
+    sent = '';
     if (JSON.stringify(list) === JSON.stringify(stops)) return;
     stops = list;
     active = Math.min(active, stops.length - 1);

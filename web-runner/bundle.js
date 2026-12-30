@@ -35,6 +35,46 @@
   }
 
   const modules = {
+  './allowed_values.js': function(module, exports, require) {
+/**
+ * What the keys with a fixed set of values may hold. CatWeb refuses everything else.
+ */
+
+const VALID_VALUES = exports.VALID_VALUES = {
+  visible:              ['true', 'false'],
+  auto_color:           ['true', 'false'],
+  canvas:               ['true', 'false'],
+  rich:                 ['true', 'false'],
+  wrap:                 ['true', 'false'],
+  truncate_text:        ['true', 'false'],
+  multiline:            ['true', 'false'],
+  editable:             ['true', 'false'],
+  new_tab:              ['true', 'false'],
+  enabled:              ['true', 'false'],
+  wrap_list:            ['true', 'false'],
+  align_x:              ['Left', 'Center', 'Right'],
+  align_y:              ['Top', 'Center', 'Bottom'],
+  font_weight:          ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Heavy'],
+  font_style:           ['Normal', 'Italic'],
+  truncate:             ['AtEnd', 'None', 'SplitWord'],
+  scale_type:           ['Crop', 'Fit', 'Slice', 'Stretch', 'Tile'],
+  resample_mode:        ['Default', 'Pixelated'],
+  stroke_mode:          ['Border', 'Contextual'],
+  stroke_type:          ['Round', 'Miter', 'Bevel'],
+  direction:            ['Vertical', 'Horizontal'],
+  alignment_horizontal: ['Left', 'Center', 'Right'],
+  alignment_vertical:   ['Top', 'Center', 'Bottom'],
+  horizontal_flex:      ['None', 'Fill', 'SpaceAround', 'SpaceBetween', 'SpaceEvenly'],
+  vertical_flex:        ['None', 'Fill', 'SpaceAround', 'SpaceBetween', 'SpaceEvenly'],
+  sort:                 ['LayoutOrder', 'Name'],
+  product_type:         ['GamePass', 'Asset', 'Product']
+};
+
+/* Module Exports */
+exports.VALID_VALUES = VALID_VALUES;
+
+  },
+
   './api_protocol.js': function(module, exports, require) {
 /**
  * CatWeb AI Protocol & Headless Snapshot Engine
@@ -502,7 +542,7 @@ exports.decodeShareData = decodeShareData;
 
 const { hasUrlPayload, initAiProtocol, removeUrlPayload } = require('./api_protocol.js');
 const { keepSite } = require('./model/library.js');
-const { DocumentIndex, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } = require('./model/document.js');
+const { DocumentIndex, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } = require('./model/document.js');
 const { classOf, holdsChildren, relativesOf } = require('./model/element_schema.js');
 const { nodeAtPath, repair } = require('./model/repair.js');
 const { PRELOADED_SAMPLES } = require('./model/samples.js');
@@ -1113,7 +1153,7 @@ class CatWebRunnerApp {
 
   fixProblems() {
     const before = this.validationResult.errors.length;
-    this.store.commit(repair(this.store.doc), { label: 'Fix problems' });
+    this.store.commit(reconcile(this.store.doc, repair(this.store.doc)), { label: 'Fix problems' });
     this._validate();
     const left = this.validationResult.errors.length;
     toast(left ? `Fixed ${before - left}. ${left} need your decision.` : 'All problems are fixed', { action: { label: 'Undo', run: () => this.undo() } });
@@ -3056,7 +3096,7 @@ function updateGeometry(el, info) {
   const context = layoutContext(info);
   const rotation = parseFloat(node.rotation) || 0;
 
-  if (node.z_index !== undefined) style.zIndex = layerToCss(node.z_index);
+  style.zIndex = node.z_index === undefined ? '' : layerToCss(node.z_index);
   if (node.order !== undefined) el.setAttribute?.('data-order', String(node.order));
 
   if (info.mock) {
@@ -4579,8 +4619,9 @@ exports.NON_VISUAL_CLASSES = NON_VISUAL_CLASSES;
  * All of them return the new document.
  */
 
-const { DocumentIndex, editNodes, insertNodes, isModifier, isScript, keyOf, newId, removeNodes, replaceNode, setProps } = require('./model/document.js');
+const { applyProps, DocumentIndex, editNodes, hasPlace, insertNodes, isModifier, keyOf, newId, removeNodes, replaceNode } = require('./model/document.js');
 const { MODIFIERS } = require('./model/element_schema.js');
+const { parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } = require('./model/geometry.js');
 
 /** The list or grid that places the children of an element (or of the page, for `null`). */
 function layoutOf(index, parentKey) {
@@ -4594,12 +4635,11 @@ function placedBy(index, key) {
 }
 
 const orderOf = (node) => Number.parseFloat(node.order) || 0;
-const isPlaced = (node) => node && typeof node === 'object' && !isModifier(node) && !isScript(node);
 
 /** Children of an element in the order in which a list shows them. */
 function shownOrder(index, parentKey) {
   const layout = layoutOf(index, parentKey);
-  const nodes = index.childrenOf(parentKey).filter(isPlaced);
+  const nodes = index.childrenOf(parentKey).filter(hasPlace);
   if (!layout) return nodes;
   if (layout.sort === 'Name') return [...nodes].sort((a, b) => String(a.alias ?? '').localeCompare(String(b.alias ?? '')));
   return nodes.map((node, i) => [node, i]).sort((a, b) => orderOf(a[0]) - orderOf(b[0]) || a[1] - b[1]).map(([node]) => node);
@@ -4608,10 +4648,8 @@ function shownOrder(index, parentKey) {
 /** Gives the children the order of `keys`: number 1, 2, 3 … */
 function renumber(doc, index, keys) {
   const numbers = new Map(keys.map((key, i) => [key, String(i + 1)]));
-  return editNodes(doc, keys, (node) => (node.order === numbers.get(keyOf(node)) ? node : setProp(node, 'order', numbers.get(keyOf(node)))));
+  return editNodes(doc, keys, (node) => (hasPlace(node) ? applyProps(node, { order: numbers.get(keyOf(node)) }) : node));
 }
-
-const setProp = (node, key, value) => setProps([node], [keyOf(node)], { [key]: value })[0];
 
 /**
  * Moves elements inside of a list to place number `position` (as shown, counted before the move).
@@ -4624,76 +4662,270 @@ function reorder(doc, index, parentKey, moving, position, arrived = false) {
   return renumber(doc, index, [...before, ...moving, ...after]);
 }
 
+/** The element something is drawn in. Folders only sort the layers and draw nothing. */
+function drawnIn(index, key) {
+  let { parent } = index.places.get(key);
+  while (index.node(parent)?.class === 'Folder') ({ parent } = index.places.get(parent));
+  return parent;
+}
+
+const layerOf = (node) => Number.parseFloat(node.z_index ?? '1') || 0;
+
 /**
  * In front of or behind the others. Elements are drawn by `z_index`, then in the order of the
- * document.
+ * document, so only those get another layer that would be drawn at the wrong place.
+ * @param {number[]} keys - Several elements keep their order among each other
  * @param {'front'|'back'|'forward'|'backward'} where
  */
-function restack(doc, index, key, where) {
-  const place = index.places.get(key);
-  if (!place) return doc;
-  const siblings = index.childrenOf(place.parent).filter(isPlaced);
-  const layer = (node) => Number.parseFloat(node.z_index ?? '1') || 0;
-  const drawn = siblings.map((node, i) => [node, i]).sort((a, b) => layer(a[0]) - layer(b[0]) || a[1] - b[1]).map(([node]) => node);
-  const at = drawn.findIndex((node) => keyOf(node) === key);
-  const to = { front: drawn.length - 1, back: 0, forward: Math.min(at + 1, drawn.length - 1), backward: Math.max(at - 1, 0) }[where];
-  if (at === to) return doc;
-  const neighbour = drawn[to];
-  const next = layer(neighbour) + (to > at ? 1 : -1);
-  return setProps(doc, [key], { z_index: String(next) });
+function restack(doc, index, keys, where) {
+  const moving = new Set(index.withPlace(keys));
+  const layers = new Map();
+  for (const parent of new Set([...moving].map((key) => drawnIn(index, key)))) {
+    const nodes = index.withPlace(index.childrenOf(parent).filter(Boolean).map(keyOf)).map((key, at) => ({ key, layer: layerOf(index.node(key)), at }));
+    const drawn = [...nodes].sort((a, b) => a.layer - b.layer || a.at - b.at);
+    const moves = (item) => moving.has(item.key);
+    const up = where === 'front' || where === 'forward';
+    let next = drawn;
+    if (where === 'front') next = [...drawn.filter((item) => !moves(item)), ...drawn.filter(moves)];
+    else if (where === 'back') next = [...drawn.filter(moves), ...drawn.filter((item) => !moves(item))];
+    else {
+      next = [...drawn];
+      const order = next.map((item, i) => i);
+      for (const i of up ? order.reverse() : order) {
+        const other = up ? i + 1 : i - 1;
+        if (next[other] && moves(next[i]) && !moves(next[other])) [next[i], next[other]] = [next[other], next[i]];
+      }
+    }
+    if (next.every((item, i) => item === drawn[i])) continue;
+    const list = up ? next : next.reverse();
+    const step = up ? 1 : -1;
+    list.reduce((last, item) => {
+      const later = (item.at - last.at) * step > 0;
+      const right = (item.layer - last.layer) * step > 0 || (item.layer === last.layer && later);
+      const layer = right ? item.layer : last.layer + (later ? 0 : step);
+      if (layer !== item.layer) layers.set(item.key, String(layer));
+      return { at: item.at, layer };
+    });
+  }
+  return layers.size ? editNodes(doc, [...layers.keys()], (node) => applyProps(node, { z_index: layers.get(keyOf(node)) })) : doc;
+}
+
+/* ============================================================
+ * FRAMES AROUND ELEMENTS
+ * ============================================================ */
+
+/** The two axes, by the names that boxes and positions use for them. */
+const AXES = [
+  { start: 'x', length: 'width', scale: 'scaleX', offset: 'offsetX' },
+  { start: 'y', length: 'height', scale: 'scaleY', offset: 'offsetY' }
+];
+const placeOf = (node) => parseUDim2(node.position ?? '{0, 0},{0, 0}');
+
+/** Where an element is that isn't drawn, as far as its numbers say. */
+function guessBox(node, whole) {
+  const size = readSize(node);
+  const place = placeOf(node);
+  const anchor = parseVector2(node.anchor);
+  const box = {};
+  for (const axis of AXES) {
+    box[axis.length] = size[axis.start].scale * whole[axis.length] + size[axis.start].offset;
+    box[axis.start] = place[axis.scale] * whole[axis.length] + place[axis.offset] - anchor[axis.start] * box[axis.length];
+  }
+  return box;
 }
 
 /**
- * Puts elements into a new frame.
- * @param {{ x: number, y: number, width: number, height: number }} bounds - In pixels of the parent
- * @param {Map<number, {x: number, y: number, width: number, height: number}>} boxes - Where each element is
+ * Puts elements into a new frame, without moving them on the page. What is relative to the
+ * window stays relative: along such an axis the frame is as large as what is around it.
+ * @param {number[]} keys - Elements with the same parent
+ * @param {object} how
+ * @param {Map<number, {x: number, y: number, width: number, height: number}>} how.boxes - Where the
+ *   elements are drawn, in pixels of the parent. Hidden ones are missing.
+ * @param {{width: number, height: number}} how.whole - Size of the parent
+ * @param {string|null} [how.layout] - Class of the layout that arranges them from now on
  */
-function wrap(doc, index, keys, { bounds, boxes, layout = null, name = 'group', used }) {
+function wrap(doc, index, keys, { boxes, whole, layout = null, name = 'group', used }) {
   const targets = index.topmost(keys);
-  const parent = index.places.get(targets[0]).parent;
-  const at = index.places.get(targets[0]).index;
-  const px = (n) => String(Math.round(n));
-  const placed = placedBy(index, targets[0]);
-  const children = targets.map((key, i) => {
-    const node = index.node(key);
-    const box = boxes.get(key);
-    if (!box || isScript(node) || isModifier(node)) return node;
-    return setProps([node], [key], {
-      position: `{0, ${px(box.x - bounds.x)}},{0, ${px(box.y - bounds.y)}}`,
-      anchor: undefined,
-      size: `{0, ${px(box.width)}},{0, ${px(box.height)}}`,
-      width: undefined, height: undefined,
-      ...(layout ? { order: String(i + 1) } : {})
-    })[0];
-  });
-  const frame = {
-    class: 'Frame', globalid: newId(used), alias: name,
-    position: `{0, ${px(bounds.x)}},{0, ${px(bounds.y)}}`, size: `{0, ${px(bounds.width)}},{0, ${px(bounds.height)}}`,
-    background_transparency: '1',
-    ...(placed ? { order: index.node(targets[0]).order } : {}),
-    children: [...(layout ? [{ class: layout, globalid: newId(used), ...MODIFIERS[layout].make }] : []), ...children]
-  };
-  if (frame.order === undefined) delete frame.order;
+  const place = index.places.get(targets[0]);
+  const around = placedBy(index, targets[0]);
+  const first = index.node(targets[0]);
+  const frame = { class: 'Frame', globalid: newId(used), alias: name };
+  let children;
+  if (targets.length === 1 && !layout && hasPlace(first)) children = [fillFrame(frame, first, boxes.get(targets[0]))];
+  else {
+    const inside = index.withPlace(targets);
+    const drawn = inside.map((key) => boxes.get(key)).filter(Boolean);
+    const known = drawn.length ? drawn : inside.map((key) => guessBox(index.node(key), whole));
+    const edges = AXES.map((axis) => {
+      const { start, length, scale } = axis;
+      // In a list only the sizes across it can stay relative, or the frame would take all of its room
+      const fixed = Boolean(around) && (around.class === 'UIGridLayout' || (around.direction === 'Horizontal') === (start === 'x'));
+      const relative = !fixed && inside.some((key) => {
+        const node = index.node(key);
+        const size = readSize(node)[start];
+        return (!size.hug && size.scale !== 0) || (!layout && !around && placeOf(node)[scale] !== 0);
+      });
+      const from = known.length && !relative ? Math.round(Math.min(...known.map((box) => box[start]))) : 0;
+      const to = known.length ? Math.round(Math.max(...known.map((box) => box[start] + box[length]))) : 200;
+      return { ...axis, fixed, relative, from, size: Math.max(1, to - from) };
+    });
+    const [x, y] = edges;
+    const share = (edge) => (edge.relative ? 1 : 0);
+    const pixels = (edge) => (edge.relative ? 0 : edge.size);
+    frame.position = udim2Text({ scaleX: 0, offsetX: x.from, scaleY: 0, offsetY: y.from });
+    frame.size = udim2Text({ scaleX: share(x), offsetX: pixels(x), scaleY: share(y), offsetY: pixels(y) });
+
+    const changesOf = (node) => {
+      const changes = {};
+      const box = boxes.get(keyOf(node));
+      if (around && !layout) {
+        changes.position = box ? udim2Text({ scaleX: 0, offsetX: Math.round(box.x - x.from), scaleY: 0, offsetY: Math.round(box.y - y.from) }) : undefined;
+        changes.anchor = undefined;
+      } else if (!layout && (x.from || y.from)) {
+        const at = placeOf(node);
+        changes.position = udim2Text({ ...at, offsetX: at.offsetX - x.from, offsetY: at.offsetY - y.from });
+      }
+      const size = readSize(node);
+      let resized = false;
+      for (const edge of edges) {
+        const own = size[edge.start];
+        if (!edge.fixed || !box || own.hug || (own.scale === 0 && around.class !== 'UIGridLayout')) continue;
+        size[edge.start] = { scale: 0, offset: Math.round(box[edge.length]), hug: false };
+        resized = true;
+      }
+      return resized ? { ...changes, ...sizeChanges(size) } : changes;
+    };
+    children = targets.map((key) => index.node(key));
+    if (layout) children = inOrder(children, layout, boxes, Boolean(around) && shownOrder(index, place.parent).map(keyOf));
+    children = editNodes(children, inside, (node) => applyProps(node, changesOf(node)));
+    if (layout) {
+      let order = 0;
+      children = children.map((node) => (hasPlace(node) ? applyProps(node, { order: String(++order) }) : node));
+      children = [{ class: layout, globalid: newId(used), ...MODIFIERS[layout].make, ...lineUp(layout, inside.map((key) => boxes.get(key)).filter(Boolean)) }, ...children];
+    }
+  }
+  frame.background_transparency = '1';
+  const order = around ? targets.map((key) => index.node(key).order).find((value) => value !== undefined) : undefined;
+  if (order !== undefined) frame.order = order;
+  frame.children = children;
   const without = removeNodes(doc, targets);
-  return { doc: insertNodes(without, new DocumentIndex(without), parent, at, [frame]), key: keyOf(frame) };
+  return { doc: insertNodes(without, new DocumentIndex(without), place.parent, place.index, [frame]), key: keyOf(frame) };
 }
 
-/** Takes a frame away and leaves what was in it, at the same place on the page. */
-function unwrap(doc, index, key, boxes, origin) {
-  const place = index.places.get(key);
-  const node = place?.node;
-  if (!Array.isArray(node?.children)) return { doc, keys: [] };
-  const px = (n) => String(Math.round(n));
-  const inner = node.children.filter((child) => child && !isModifier(child)).map((child) => {
-    const box = boxes.get(keyOf(child));
-    if (!box || isScript(child)) return child;
-    return setProps([child], [keyOf(child)], {
-      position: `{0, ${px(box.x - origin.x)}},{0, ${px(box.y - origin.y)}}`, anchor: undefined,
-      size: `{0, ${px(box.width)}},{0, ${px(box.height)}}`, width: undefined, height: undefined
-    })[0];
+/** A frame around one element takes its place and size, and the element fills it. */
+function fillFrame(frame, node, box) {
+  const size = readSize(node);
+  const anchor = parseVector2(node.anchor);
+  const outer = {};
+  const inner = {};
+  for (const { start, length } of AXES) {
+    const own = size[start];
+    // A size that follows the content can't come from the frame
+    outer[start] = own.hug ? { scale: 0, offset: Math.max(1, Math.round(box?.[length] ?? 100)), hug: false } : own;
+    inner[start] = own.hug ? own : { scale: 1, offset: 0, hug: false };
+  }
+  frame.position = node.position ?? '{0, 0},{0, 0}';
+  Object.assign(frame, applyProps({}, sizeChanges(outer)));
+  if (node.anchor !== undefined) frame.anchor = node.anchor;
+  if (node.z_index !== undefined) frame.z_index = node.z_index;
+  return applyProps(node, { position: udim2Text({ scaleX: anchor.x, offsetX: 0, scaleY: anchor.y, offsetY: 0 }), z_index: undefined, ...sizeChanges(inner) });
+}
+
+/** Do these boxes lie beside each other rather than below each other? */
+const sideBySide = (boxes) => {
+  const spread = (start, length) => {
+    const middles = boxes.map((box) => box[start] + box[length] / 2);
+    return Math.max(...middles) - Math.min(...middles);
+  };
+  return boxes.length > 1 && spread('x', 'width') > spread('y', 'height');
+};
+
+/** Sorts elements the way they lie on the page, so that a list shows them in the same order. */
+function inOrder(nodes, layout, boxes, shown) {
+  const boxOf = (node) => boxes.get(keyOf(node));
+  const beside = layout === 'UIListLayout' && sideBySide(nodes.map(boxOf).filter(Boolean));
+  const placed = nodes.filter((node) => hasPlace(node) && boxOf(node)).sort((a, b) => {
+    if (shown) return shown.indexOf(keyOf(a)) - shown.indexOf(keyOf(b));
+    const [one, two] = [boxOf(a), boxOf(b)];
+    const sameRow = layout === 'UIGridLayout' && one.y < two.y + two.height / 2 && two.y < one.y + one.height / 2;
+    return beside || sameRow ? one.x - two.x : one.y - two.y;
   });
+  return [...placed, ...nodes.filter((node) => !placed.includes(node))];
+}
+
+/** Direction and gap of a list that keeps elements about where they are. */
+function lineUp(layout, boxes) {
+  if (layout !== 'UIListLayout' || boxes.length < 2) return {};
+  const beside = sideBySide(boxes);
+  const [start, length] = beside ? ['x', 'width'] : ['y', 'height'];
+  const line = [...boxes].sort((a, b) => a[start] - b[start]);
+  const gaps = line.slice(1).map((box, i) => box[start] - line[i][start] - line[i][length]).sort((a, b) => a - b);
+  return { direction: beside ? 'Horizontal' : 'Vertical', padding: `0, ${Math.max(0, Math.round(gaps[gaps.length >> 1]))}` };
+}
+
+/**
+ * Takes a frame away and leaves what was in it, at the same place on the page.
+ * @param {Map<number, object>} boxes - Where the elements in it are drawn, in pixels of the frame's parent
+ */
+function unwrap(doc, index, key, boxes) {
+  const { node, parent, index: at } = index.places.get(key) ?? {};
+  if (!Array.isArray(node?.children)) return { doc, keys: [] };
+  const inner = node.children.filter((child) => child && !isModifier(child));
+  let children = inner;
+  if (hasPlace(node)) {
+    const changesOf = placesTogether(index, key) ? (child) => together(node, child) : (child) => (boxes.has(keyOf(child)) ? asDrawn(child, boxes.get(keyOf(child))) : {});
+    const hidden = node.visible === 'false' ? { visible: 'false' } : {};
+    children = editNodes(inner, index.withPlace(inner.map(keyOf)), (child) => applyProps(child, { ...changesOf(child), ...hidden }));
+  }
   const without = replaceNode(doc, index, key, null);
-  return { doc: insertNodes(without, new DocumentIndex(without), place.parent, place.index, inner), keys: inner.map(keyOf) };
+  let next = insertNodes(without, new DocumentIndex(without), parent, at, children);
+  const layout = layoutOf(index, parent);
+  if (layout && layout.sort !== 'Name') {
+    // The numbers they had in the frame would mix them up with the others
+    const own = shownOrder(index, key).map(keyOf);
+    const others = shownOrder(index, parent).map(keyOf);
+    next = renumber(next, new DocumentIndex(next), others.includes(key) ? others.flatMap((other) => (other === key ? own : [other])) : [...others, ...own]);
+  }
+  return { doc: next, keys: children.map(keyOf) };
+}
+
+/** Do the places in a frame only depend on its numbers, so that both can be added up? */
+function placesTogether(index, key) {
+  const node = index.node(key);
+  const size = readSize(node);
+  const measured = ['UIListLayout', 'UIGridLayout', 'UIPadding', 'UIAspectRatioConstraint', 'UISizeConstraint'];
+  return node.class !== 'ScrollingFrame' && !size.x.hug && !size.y.hug && !Number.parseFloat(node.rotation)
+    && placedBy(index, key)?.class !== 'UIGridLayout' && !node.children.some((child) => measured.includes(child?.class));
+}
+
+/** Place and size of an element for the parent of the frame it is in. */
+function together(frame, node) {
+  const outer = { place: placeOf(frame), size: readSize(frame), anchor: parseVector2(frame.anchor) };
+  const place = placeOf(node);
+  const size = readSize(node);
+  const at = {};
+  for (const { start, scale, offset } of AXES) {
+    const whole = outer.size[start];
+    at[scale] = outer.place[scale] - outer.anchor[start] * whole.scale + place[scale] * whole.scale;
+    at[offset] = outer.place[offset] - outer.anchor[start] * whole.offset + place[scale] * whole.offset + place[offset];
+    if (!size[start].hug) size[start] = { scale: size[start].scale * whole.scale, offset: size[start].scale * whole.offset + size[start].offset, hug: false };
+  }
+  return { position: udim2Text(at), ...sizeChanges(size) };
+}
+
+/**
+ * The same in pixels, as it is drawn right now.
+ * @param {object} box - Where it is drawn, in pixels of its new parent
+ * @param {(size: object, length: 'width'|'height') => boolean} [changes] - Which sizes have to become pixels
+ */
+function asDrawn(node, box, changes = (size) => size.scale !== 0) {
+  const anchor = parseVector2(node.anchor);
+  const size = readSize(node);
+  for (const { start, length } of AXES) if (!size[start].hug && changes(size[start], length)) size[start] = { scale: 0, offset: Math.round(box[length]), hug: false };
+  return {
+    position: udim2Text({ scaleX: 0, offsetX: Math.round(box.x + anchor.x * box.width), scaleY: 0, offsetY: Math.round(box.y + anchor.y * box.height) }),
+    ...sizeChanges(size)
+  };
 }
 
 /** How an element arranges its children: 'free', 'list' or 'grid'. */
@@ -4731,6 +4963,7 @@ exports.reorder = reorder;
 exports.restack = restack;
 exports.wrap = wrap;
 exports.unwrap = unwrap;
+exports.asDrawn = asDrawn;
 exports.layoutKind = layoutKind;
 exports.setLayout = setLayout;
 
@@ -4827,6 +5060,8 @@ const isScript = exports.isScript = (node) => node?.class === 'script';
 /** The events of a script. Broken documents have anything in there. */
 const eventsOf = exports.eventsOf = (script) => (Array.isArray(script?.content) ? script.content : []);
 const isModifier = exports.isModifier = (node) => isModifierClass(String(node?.class ?? ''));
+/** Has it a place, a size and a layer? Folders only hold others, and the import refuses such keys on them. */
+const hasPlace = exports.hasPlace = (node) => Boolean(node) && typeof node === 'object' && !isModifier(node) && !isScript(node) && node.class !== 'Folder';
 
 /** What a list of layers calls an element. */
 function nameOf(node) {
@@ -4898,6 +5133,15 @@ class DocumentIndex {
 
   contains(outer, inner) {
     return this.ancestors(inner).includes(outer);
+  }
+
+  /** The elements that have a place. A folder stands for what is in it. */
+  withPlace(list) {
+    return list.flatMap((key) => {
+      const node = this.node(key);
+      if (node?.class === 'Folder') return this.withPlace(this.childrenOf(key).filter(Boolean).map(keyOf));
+      return hasPlace(node) ? [key] : [];
+    });
   }
 
   /** Drops nodes that are inside another one of the list, and sorts the rest as in the document. */
@@ -5057,20 +5301,24 @@ function cloneJson(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
+const USABLE_ID = /^[\x20-\x7E]{2,3}$/;
+
 /**
- * Copies nodes with fresh IDs. References inside the copied nodes (scripts that use one of
- * the copied elements) point to the copy.
+ * Copies nodes for a document in which some IDs are taken. An ID that is free stays, so what
+ * was cut and pasted is still found by the scripts. References inside the copied nodes
+ * (scripts that use one of the copied elements) point to the copy.
  * @param {object[]} nodes
- * @param {Set<string>} used - IDs that are taken; the new ones are added
+ * @param {Set<string>} used - IDs that are taken; those of the copies are added
  */
-function cloneWithNewIds(nodes, used) {
+function cloneForPaste(nodes, used) {
   const copies = cloneJson(nodes);
   const renamed = new Map();
   const rename = (item) => {
     if (!item || typeof item !== 'object') return;
     const old = item.globalid;
-    item.globalid = newId(used);
-    if (old) renamed.set(String(old), item.globalid);
+    if (typeof old === 'string' && USABLE_ID.test(old) && !used.has(old)) used.add(old);
+    else item.globalid = newId(used);
+    if (old && !renamed.has(String(old))) renamed.set(String(old), item.globalid);
     for (const list of [item.children, item.content, item.actions]) if (Array.isArray(list)) list.forEach(rename);
   };
   copies.forEach(rename);
@@ -5085,6 +5333,13 @@ function cloneWithNewIds(nodes, used) {
   };
   copies.forEach(relink);
   return copies;
+}
+
+const FINDS_BY_NAME = new Set(['98', '99', '100']);
+
+/** Does a script look elements up by their names while it runs? Then copies have to keep them. */
+function findsByName(doc) {
+  return new DocumentIndex(doc).scripts.some((script) => eventsOf(script).some((event) => Array.isArray(event?.actions) && event.actions.some((action) => FINDS_BY_NAME.has(String(action?.id)))));
 }
 
 /** Scripts that mention an element, with the events and number of blocks that do. */
@@ -5123,13 +5378,15 @@ exports.removeNodes = removeNodes;
 exports.moveNodes = moveNodes;
 exports.reconcile = reconcile;
 exports.cloneJson = cloneJson;
-exports.cloneWithNewIds = cloneWithNewIds;
+exports.cloneForPaste = cloneForPaste;
+exports.findsByName = findsByName;
 exports.usesOf = usesOf;
 exports.DocumentIndex = DocumentIndex;
 exports.isSite = isSite;
 exports.isScript = isScript;
 exports.eventsOf = eventsOf;
 exports.isModifier = isModifier;
+exports.hasPlace = hasPlace;
 
   },
 
@@ -5141,8 +5398,8 @@ exports.isModifier = isModifier;
  * The import refuses unknown keys, so everything the editor writes comes from these tables.
  */
 
-const { VALID_VALUES } = require('./validator.js');
-const { baseClass } = require('./properties.js');
+const { VALID_VALUES } = require('./allowed_values.js');
+const { baseClass, hasPropertyKey } = require('./properties.js');
 
 /* ============================================================
  * FIELDS
@@ -5393,10 +5650,31 @@ function classOf(node) {
 /** Can other elements go inside? */
 const holdsChildren = exports.holdsChildren = (node) => Boolean(classOf(node).holds);
 
+/** Is it made for having others inside? A button can have some as well, but nobody expects a paste to end up there. */
+const isContainer = exports.isContainer = (node) => ['Frame', 'ScrollingFrame', 'Folder'].includes(node?.class);
+
 /** Every key an element of this class may have. */
 function keysOf(cls) {
   if (MODIFIERS[cls]) return MODIFIERS[cls].keys;
   return (CLASSES[cls]?.groups ?? []).flatMap((entry) => entry.keys);
+}
+
+/** The same with the keys that aren't properties. */
+function everyKeyOf(cls) {
+  const keys = new Set(['class', 'globalid', 'alias', 'children', ...keysOf(cls)]);
+  if (cls === 'script') for (const key of ['content', 'running']) keys.add(key);
+  else if (cls !== 'Folder' && !MODIFIERS[cls]) for (const key of ['visible', 'attributes', ...(cls.startsWith('Image') ? ['image'] : [])]) keys.add(key);
+  return keys;
+}
+
+const allKeys = new Map();
+
+/** Can this element have this key? CatWeb refuses the whole import when one can't. */
+function takesKey(node, key) {
+  const cls = String(node?.class ?? '');
+  if (!CLASSES[cls] && !MODIFIERS[cls]) return true;
+  if (!allKeys.has(cls)) allKeys.set(cls, everyKeyOf(cls));
+  return allKeys.get(cls).has(key) || hasPropertyKey(node, key);
 }
 
 /** Classes an element can be turned into without losing what it shows. */
@@ -5411,7 +5689,7 @@ function relativesOf(cls) {
 
 /** The changes that turn an element into another class: keys the new class lacks go away. */
 function changesForClass(node, cls) {
-  const allowed = new Set(['class', 'globalid', 'alias', 'visible', 'children', 'attributes', ...keysOf(cls), ...(cls.startsWith('Image') ? ['image'] : [])]);
+  const allowed = everyKeyOf(cls);
   const changes = { class: cls };
   for (const key of Object.keys(node)) if (!allowed.has(key)) changes[key] = undefined;
   if (cls === 'ScrollingFrame' && node.canvassize === undefined) changes.canvassize = 'auto_y';
@@ -5442,6 +5720,7 @@ exports.fieldOf = fieldOf;
 exports.valueOf = valueOf;
 exports.classOf = classOf;
 exports.keysOf = keysOf;
+exports.takesKey = takesKey;
 exports.relativesOf = relativesOf;
 exports.changesForClass = changesForClass;
 exports.imageChanges = imageChanges;
@@ -5450,6 +5729,7 @@ exports.CLASSES = CLASSES;
 exports.MODIFIERS = MODIFIERS;
 exports.SITE_FIELDS = SITE_FIELDS;
 exports.holdsChildren = holdsChildren;
+exports.isContainer = isContainer;
 exports.FONTS = FONTS;
 
   },
@@ -5583,9 +5863,10 @@ exports.removeSite = removeSite;
  */
 
 const { normalizeCatWeb } = require('./parser.js');
-const { toHexColor } = require('./script_values.js');
+const { readSequence, toHexColor, wholeSequence } = require('./script_values.js');
 const { COLOR_KEYS, GLOBAL_ID_REGEX, HEX_COLOR_REGEX } = require('./validator.js');
 const { isSite, newId, rootsOf } = require('./model/document.js');
+const { takesKey } = require('./model/element_schema.js');
 
 /**
  * What a path like "$.webcontent[0].content[2].actions[1].text[3].value" points at.
@@ -5613,7 +5894,8 @@ function nodeAtPath(doc, path) {
 }
 
 const FIXABLE = new Set([
-  'RAW_NUMBER_SCALAR', 'RAW_BOOLEAN_SCALAR', 'FORBIDDEN_PROPERTY', 'INVALID_HEX_COLOR', 'DUPLICATE_GLOBALID', 'MISSING_GLOBALID', 'INVALID_ENUM_VALUE', 'INVALID_TRANSPARENCY', 'MISSING_ROOT_KEY', 'INVALID_GLOBALID', 'INVALID_GLOBALID_FORMAT'
+  'RAW_NUMBER_SCALAR', 'RAW_BOOLEAN_SCALAR', 'FORBIDDEN_PROPERTY', 'INVALID_HEX_COLOR', 'DUPLICATE_GLOBALID', 'MISSING_GLOBALID', 'INVALID_ENUM_VALUE', 'INVALID_TRANSPARENCY', 'MISSING_ROOT_KEY', 'INVALID_GLOBALID', 'INVALID_GLOBALID_FORMAT',
+  'UNKNOWN_PROPERTY', 'INVALID_SEQUENCE'
 ]);
 
 /** People write these; CatWeb only knows hex colors. */
@@ -5624,12 +5906,12 @@ const COLOR_NAMES = {
 
 const readColor = (value) => COLOR_NAMES[String(value).trim().toLowerCase()] ?? toHexColor(String(value));
 
-const canFix = exports.canFix = (problem) => FIXABLE.has(problem?.code);
+const canFix = exports.canFix = (problem) => FIXABLE.has(problem?.code) && problem.fixable !== false;
 
 /**
  * Repairs what has only one sensible repair. IDs that are used twice keep their first owner,
- * scripts follow an element whose ID had to change, and a color that is none makes way for
- * the usual one.
+ * an element before a block. Scripts follow an element whose ID had to change, and a color
+ * that is none makes way for the usual one.
  */
 function repair(doc) {
   const fixed = normalizeCatWeb(doc).normalized;
@@ -5645,7 +5927,8 @@ function repair(doc) {
   const used = new Set(everything.map((item) => String(item.globalid ?? '')));
   const seen = new Set();
   const renamed = new Map();
-  for (const item of everything) {
+  // Scripts find elements by their IDs, but nothing refers to a block
+  for (const item of [...everything.filter((one) => one.class), ...everything.filter((one) => !one.class)]) {
     const id = String(item.globalid ?? '');
     const isNew = !seen.has(id);
     if (!isNew || !GLOBAL_ID_REGEX.test(id)) {
@@ -5654,9 +5937,14 @@ function repair(doc) {
     }
     seen.add(id).add(item.globalid);
     for (const key of Object.keys(item)) {
-      if (key.endsWith('_transparency')) {
+      if (item.class && !takesKey(item, key)) delete item[key];
+      else if (key === 'gradient_color' || key === 'gradient_transparency') {
+        const stops = readSequence(item[key]);
+        if (stops) item[key] = JSON.stringify(wholeSequence(stops));
+        else delete item[key];
+      } else if (key.endsWith('_transparency')) {
         const n = Number(item[key]);
-        if (Number.isFinite(n) && (n < 0 || n > 1)) item[key] = String(n > 1 && n <= 100 ? n / 100 : Math.max(0, Math.min(1, n)));
+        if (Number.isFinite(n) && (n < 0 || n > 1)) item[key] = String(Math.max(0, Math.min(1, n)));
       } else if (COLOR_KEYS.has(key) && !HEX_COLOR_REGEX.test(item[key])) {
         const color = readColor(item[key]);
         if (color) item[key] = color;
@@ -5673,7 +5961,6 @@ function repair(doc) {
   if (isSite(fixed)) {
     fixed.title ??= 'Untitled';
     if (!HEX_COLOR_REGEX.test(fixed.background)) fixed.background = readColor(fixed.background) ?? '#ffffff';
-    fixed.favicon ??= '';
     fixed.webcontent ??= [];
   }
   return fixed;
@@ -5833,14 +6120,14 @@ const PRELOADED_SAMPLES = exports.PRELOADED_SAMPLES = {
       "children": [
         { "class": "UICorner", "globalid": "\\4", "radius": "0,14" },
         { "class": "UIStroke", "globalid": " i", "stroke_color": "#2c2c30", "stroke_thickness": "1" },
-        { "class": "UIGradient", "globalid": "*w", "rotation": "45", "color": [ { "time": 0, "color": "#222226" }, { "time": 1, "color": "#18181b" } ] },
+        { "class": "UIGradient", "globalid": "*w", "rotation": "45", "gradient_color": "[[0,\"222226\"],[1,\"18181b\"]]" },
         { "class": "UIPadding", "globalid": "e|", "top": "0,20", "bottom": "0,20", "left": "0,20", "right": "0,20" },
         { "class": "UIListLayout", "globalid": "K}", "direction": "Vertical", "alignment_horizontal": "Center", "padding": "0,14", "sort": "LayoutOrder" },
         { "class": "ImageLabel", "globalid": "av", "alias": "avatar", "size": "{0,80},{0,80}", "order": "1", "image_id": "117017076630548", "children": [{ "class": "UICorner", "globalid": "ac", "radius": "1,0" }] },
         { "class": "TextLabel", "globalid": "nm", "alias": "user_name", "size": "{1,0},{0,24}", "order": "2", "text": "Player One", "font": "GothamBold", "font_size": "18", "font_color": "#ffffff", "align_x": "Center", "background_transparency": "1" },
         { "class": "TextButton?link", "globalid": "lb", "alias": "profile_link", "size": "{1,0},{0,36}", "order": "3", "text": "View Profile", "href": "profile.rbx", "children": [{ "class": "UICorner", "globalid": "lc", "radius": "0,6" }] },
-        { "class": "TextButton?transfer", "globalid": "tb", "alias": "tip_btn", "size": "{1,0},{0,36}", "order": "4", "text": "Tip Player (10 R$)", "robux_amount": "10", "children": [{ "class": "UICorner", "globalid": "tc", "radius": "0,6" }] },
-        { "class": "ImageButton?avataritem", "globalid": "ib", "alias": "item_btn", "size": "{0,36},{0,36}", "order": "5", "image_id": "73775766036081", "product": "12345678" }
+        { "class": "TextButton?transfer", "globalid": "tb", "alias": "tip_btn", "size": "{1,0},{0,36}", "order": "4", "text": "Tip Player (10 R$)", "product": "12345678", "product_type": "Product", "children": [{ "class": "UICorner", "globalid": "tc", "radius": "0,6" }] },
+        { "class": "ImageButton?avataritem", "globalid": "ib", "alias": "item_btn", "size": "{0,36},{0,36}", "order": "5", "image_id": "73775766036081", "item_id": "12345678" }
       ]
     }
   ],
@@ -5930,6 +6217,8 @@ class DocumentStore {
     this._index = null;
     this._undo = [];
     this._redo = [];
+    /** What could be repeated before the last step, for `revert()` */
+    this._dropped = [];
     this._listeners = new Set();
     this._lastMerge = null;
     this._lastTime = 0;
@@ -5992,6 +6281,7 @@ class DocumentStore {
     if (!merges) {
       this._undo.push({ doc: before, label: options.label ?? 'Edit' });
       if (this._undo.length > HISTORY_LIMIT) this._undo.shift();
+      this._dropped = this._redo;
     }
     this._redo = [];
     this._lastMerge = options.merge ?? null;
@@ -6010,9 +6300,10 @@ class DocumentStore {
     return this._step(this._undo, this._redo, 'undo');
   }
 
-  /** Takes back a drag that was cancelled. It can't be repeated. */
+  /** Takes back a drag that was cancelled, as if it had never happened. */
   revert() {
-    if (this.undo()) this._redo.pop();
+    const redo = this._dropped;
+    if (this.undo()) this._redo = redo;
   }
 
   redo() {
@@ -6190,24 +6481,24 @@ when page.dialog_yes.pressed:
         text(`tab_text_${i + 1}`, name, 18, { align_x: 'Center', size: '{1, 0},{1, 0}' })
       ], { visible: i ? 'false' : 'true' })), { position: '{0, 0},{0, 52}' }),
       {
-        class: 'script', alias: 'tabs_script', enabled: 'true', code: `def show_tab(number):
-    for tab in page.tab_bar.get_children():
-        tab.background_color = "#26262b"
-    for content in page.tab_pages.get_children():
-        content.visible = false
-    open = page.tab_pages.find_child("tab_page_{number}")
-    open.visible = true
-    button = page.tab_bar.find_child("tab_{number}")
-    button.background_color = "#3a3a43"
+        class: 'script', alias: 'tabs_script', enabled: 'true', code: `def show_tab(tab, content):
+    page.tab_1.background_color = "#26262b"
+    page.tab_2.background_color = "#26262b"
+    page.tab_3.background_color = "#26262b"
+    page.tab_page_1.hide()
+    page.tab_page_2.hide()
+    page.tab_page_3.hide()
+    tab.background_color = "#3a3a43"
+    content.show()
 
 when page.tab_1.pressed:
-    show_tab(1)
+    show_tab(page.tab_1, page.tab_page_1)
 
 when page.tab_2.pressed:
-    show_tab(2)
+    show_tab(page.tab_2, page.tab_page_2)
 
 when page.tab_3.pressed:
-    show_tab(3)`
+    show_tab(page.tab_3, page.tab_page_3)`
       }
     ])
   },
@@ -6475,6 +6766,8 @@ exports.SITES = SITES;
  * Zero external dependencies.
  */
 
+const { VALID_VALUES } = require('./allowed_values.js');
+
 // Forbidden properties map to their canonical replacements
 const FORBIDDEN_PROPERTY_MAP = exports.FORBIDDEN_PROPERTY_MAP = {
   layout_order: 'order',
@@ -6494,56 +6787,7 @@ const COLOR_KEYS = exports.COLOR_KEYS = new Set([
 ]);
 
 // Enum mapping for case normalization
-const ENUM_CASE_MAP = exports.ENUM_CASE_MAP = {
-  visible: { 'true': 'true', 'false': 'false' },
-  auto_color: { 'true': 'true', 'false': 'false' },
-  canvas: { 'true': 'true', 'false': 'false' },
-  rich: { 'true': 'true', 'false': 'false' },
-  wrap: { 'true': 'true', 'false': 'false' },
-  truncate_text: { 'true': 'true', 'false': 'false' },
-  multiline: { 'true': 'true', 'false': 'false' },
-  editable: { 'true': 'true', 'false': 'false' },
-  new_tab: { 'true': 'true', 'false': 'false' },
-  enabled: { 'true': 'true', 'false': 'false' },
-  wrap_list: { 'true': 'true', 'false': 'false' },
-  align_x: { 'left': 'Left', 'center': 'Center', 'right': 'Right' },
-  align_y: { 'top': 'Top', 'center': 'Center', 'bottom': 'Bottom' },
-  font_weight: {
-    'thin': 'Thin',
-    'extralight': 'ExtraLight',
-    'regular': 'Regular',
-    'medium': 'Medium',
-    'semibold': 'SemiBold',
-    'bold': 'Bold',
-    'extrabold': 'ExtraBold',
-    'heavy': 'Heavy'
-  },
-  font_style: { 'normal': 'Normal', 'italic': 'Italic' },
-  truncate: { 'atend': 'AtEnd', 'none': 'None', 'splitword': 'SplitWord' },
-  scale_type: { 'crop': 'Crop', 'fit': 'Fit', 'slice': 'Slice', 'stretch': 'Stretch', 'tile': 'Tile' },
-  resample_mode: { 'default': 'Default', 'pixelated': 'Pixelated' },
-  stroke_mode: { 'border': 'Border', 'contextual': 'Contextual' },
-  stroke_type: { 'round': 'Round', 'miter': 'Miter', 'bevel': 'Bevel' },
-  direction: { 'vertical': 'Vertical', 'horizontal': 'Horizontal' },
-  alignment_horizontal: { 'left': 'Left', 'center': 'Center', 'right': 'Right' },
-  alignment_vertical: { 'top': 'Top', 'center': 'Center', 'bottom': 'Bottom' },
-  horizontal_flex: {
-    'none': 'None',
-    'fill': 'Fill',
-    'spacearound': 'SpaceAround',
-    'spacebetween': 'SpaceBetween',
-    'spaceevenly': 'SpaceEvenly'
-  },
-  vertical_flex: {
-    'none': 'None',
-    'fill': 'Fill',
-    'spacearound': 'SpaceAround',
-    'spacebetween': 'SpaceBetween',
-    'spaceevenly': 'SpaceEvenly'
-  },
-  sort: { 'layoutorder': 'LayoutOrder', 'name': 'Name' },
-  product_type: { 'gamepass': 'GamePass', 'asset': 'Asset', 'product': 'Product' }
-};
+const ENUM_CASE_MAP = exports.ENUM_CASE_MAP = Object.fromEntries(Object.entries(VALID_VALUES).map(([key, values]) => [key, Object.fromEntries(values.map((value) => [value.toLowerCase(), value]))]));
 
 /**
  * Calculates 1-based line and column from a character offset or SyntaxError.
@@ -7043,6 +7287,12 @@ function findProperty(name, node) {
   return { known: true, property: variants.find((v) => v.classes === null || v.classes.includes(cls)) || null };
 }
 
+/** Is this the key of a property that scripts can use on this kind of element? */
+function hasPropertyKey(node, key) {
+  const cls = baseClass(node);
+  return ROWS.some(([, classes, name]) => name === key && classes?.includes(cls));
+}
+
 /** Script names of all properties an element has, for suggestions. */
 function propertyNames(node) {
   const cls = baseClass(node);
@@ -7053,6 +7303,7 @@ function propertyNames(node) {
 /* Module Exports */
 exports.baseClass = baseClass;
 exports.findProperty = findProperty;
+exports.hasPropertyKey = hasPropertyKey;
 exports.propertyNames = propertyNames;
 
   },
@@ -9530,6 +9781,34 @@ function toHexColor(text) {
 }
 
 /* ============================================================
+ * GRADIENTS
+ * ============================================================ */
+
+/** The game only takes stops in order, the first at 0 and the last at 1. */
+function wholeSequence(stops) {
+  const list = stops.map(([at, value]) => [Number(Math.max(0, Math.min(1, at)).toFixed(3)), value]).sort((a, b) => a[0] - b[0]);
+  if (list[0][0] > 0) list.unshift([0, list[0][1]]);
+  if (list.at(-1)[0] < 1) list.push([1, list.at(-1)[1]]);
+  return list;
+}
+
+/** The stops of a gradient as a document stores them, or null when it can't be read. */
+function readSequence(text) {
+  try {
+    const stops = JSON.parse(text);
+    const reads = Array.isArray(stops) && stops.length && stops.every((stop) => Array.isArray(stop) && stop.length === 2 && Number.isFinite(stop[0]));
+    return reads ? stops : null;
+  } catch {
+    return null;
+  }
+}
+
+function isWholeSequence(text) {
+  const stops = readSequence(text);
+  return Boolean(stops) && stops.length > 1 && stops[0][0] === 0 && stops.at(-1)[0] === 1 && stops.every((stop, i) => i === 0 || stop[0] >= stops[i - 1][0]);
+}
+
+/* ============================================================
  * DATES
  * ============================================================ */
 
@@ -9643,6 +9922,9 @@ exports.rgbToHex = rgbToHex;
 exports.rgbToHsv = rgbToHsv;
 exports.hsvToRgb = hsvToRgb;
 exports.toHexColor = toHexColor;
+exports.wholeSequence = wholeSequence;
+exports.readSequence = readSequence;
+exports.isWholeSequence = isWholeSequence;
 exports.formatDate = formatDate;
 exports.robloxKeyName = robloxKeyName;
 exports.keyNames = keyNames;
@@ -17140,12 +17422,12 @@ exports.Dock = Dock;
  * and the panels all use these commands, so they behave the same everywhere.
  */
 
-const { layoutOf, placedBy, renumber, restack, setLayout, shownOrder, unwrap, wrap } = require('./model/arrange.js');
+const { layoutOf, placedBy, renumber, reorder, restack, setLayout, shownOrder, unwrap, wrap } = require('./model/arrange.js');
 const {
-  cloneJson, cloneWithNewIds, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, newId, removeNodes, replaceNode, rootsOf, setProps
+  applyProps, cloneForPaste, cloneJson, DocumentIndex, editNodes, findsByName, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, newId, removeNodes, replaceNode, rootsOf, setProps
 } = require('./model/document.js');
-const { changesForClass, classOf, holdsChildren, MODIFIERS } = require('./model/element_schema.js');
-const { growAxis, parseUDim2, parseVector2, udim2Text } = require('./model/geometry.js');
+const { changesForClass, classOf, holdsChildren, isContainer, MODIFIERS } = require('./model/element_schema.js');
+const { growAxis, parseUDim2, udim2Text } = require('./model/geometry.js');
 const { instantiate } = require('./model/templates.js');
 const { copyText } = require('./ui/dom.js');
 const { toast } = require('./ui/dialog.js');
@@ -17163,6 +17445,11 @@ class Editing {
   /** The selected nodes without those inside of another selected one. */
   get targets() {
     return this.index.topmost(this.selection.keys);
+  }
+
+  /** What moves and hides when the selected nodes do: for folders that is what is in them. */
+  get placed() {
+    return this.index.withPlace(this.targets);
   }
 
   /* ---------------- properties ---------------- */
@@ -17190,7 +17477,8 @@ class Editing {
     this.set({ alias: clean || undefined }, { keys: [key], label: 'Rename' });
   }
 
-  toggleVisible(keys = this.targets) {
+  toggleVisible(list = this.targets) {
+    const keys = this.index.withPlace(list);
     const hidden = keys.every((key) => this.index.node(key)?.visible === 'false');
     this.set({ visible: hidden ? 'true' : 'false' }, { keys, label: hidden ? 'Show' : 'Hide' });
   }
@@ -17201,7 +17489,7 @@ class Editing {
 
   /** Moves elements by pixels. Relative positions stay relative. */
   nudge(dx, dy) {
-    const keys = this.targets.filter((key) => !placedBy(this.index, key) && !isScript(this.index.node(key)));
+    const keys = this.placed.filter((key) => !placedBy(this.index, key));
     if (!keys.length) return;
     this.setEach((node, key) => ({ position: this.movedBy(node, dx, dy, this.studio.stage.parentSize(key)) }), { keys, label: 'Move', merge: 'nudge' });
   }
@@ -17216,7 +17504,7 @@ class Editing {
   /** Puts elements to an edge or the middle of what they are in. */
   align(edge) {
     const [axis, value] = { left: ['x', 0], center: ['x', 0.5], right: ['x', 1], top: ['y', 0], middle: ['y', 0.5], bottom: ['y', 1] }[edge];
-    const keys = this.targets.filter((key) => !placedBy(this.index, key));
+    const keys = this.placed.filter((key) => !placedBy(this.index, key));
     this.setEach((node) => {
       const at = parseUDim2(node.position ?? '{0, 0},{0, 0}');
       const anchor = String(node.anchor ?? '0, 0').split(',').map((n) => Number(n) || 0);
@@ -17227,13 +17515,11 @@ class Editing {
 
   /** Fills the element around it. */
   fillParent() {
-    this.set({ position: '{0, 0},{0, 0}', size: '{1, 0},{1, 0}', anchor: undefined, width: undefined, height: undefined }, { keys: this.targets, label: 'Fill the space' });
+    this.set({ position: '{0, 0},{0, 0}', size: '{1, 0},{1, 0}', anchor: undefined, width: undefined, height: undefined }, { keys: this.placed, label: 'Fill the space' });
   }
 
   restack(where) {
-    let doc = this.store.doc;
-    for (const key of this.targets) doc = restack(doc, this.index, key, where);
-    this.store.commit(doc, { label: { front: 'Bring to front', back: 'Send to back', forward: 'Bring forward', backward: 'Send backward' }[where] });
+    this.store.commit(restack(this.store.doc, this.index, this.targets, where), { label: { front: 'Bring to front', back: 'Send to back', forward: 'Bring forward', backward: 'Send backward' }[where] });
   }
 
   /* ---------------- modifiers and layouts ---------------- */
@@ -17243,7 +17529,7 @@ class Editing {
     const used = this.freshIds();
     for (const key of keys) {
       const node = { class: cls, globalid: newId(used), ...MODIFIERS[cls].make };
-      doc = insertNodes(doc, indexOf(this.store, doc), key, 0, [node]);
+      doc = insertNodes(doc, new DocumentIndex(doc), key, 0, [node]);
     }
     this.store.commit(doc, { label: `Add ${MODIFIERS[cls].name.toLowerCase()}` });
   }
@@ -17272,20 +17558,24 @@ class Editing {
   duplicate() {
     const keys = this.targets;
     if (!keys.length) return;
-    const used = this.freshIds();
+    // All at once, so that a copied script uses the button that was copied with it
+    const copies = cloneForPaste(keys.map((key) => this.index.node(key)), this.freshIds());
+    this.uniqueNames(copies);
     let doc = this.store.doc;
-    const made = [];
-    for (const key of [...keys].reverse()) {
-      const place = this.index.places.get(key);
-      const [copy] = cloneWithNewIds([place.node], used);
-      this.uniqueNames([copy]);
-      if (!isScript(copy) && !isModifier(copy) && !placedBy(this.index, key)) copy.position = this.movedBy(copy, 16, 16, { width: 0, height: 0 });
-      const index = indexOf(this.store, doc);
-      doc = insertNodes(doc, index, place.parent, index.places.get(key).index + 1, [copy]);
-      made.unshift(keyOf(copy));
-    }
+    keys.forEach((key, i) => {
+      const { parent } = this.index.places.get(key);
+      const index = new DocumentIndex(doc);
+      if (!placedBy(this.index, key)) copies[i] = this._shifted(copies[i], 16);
+      doc = insertNodes(doc, index, parent, index.places.get(key).index + 1, [copies[i]]);
+    });
     this.store.commit(doc, { label: 'Duplicate' });
-    this.selection.set(made);
+    this.selection.set(copies.map(keyOf));
+  }
+
+  /** @private A copy that doesn't lie exactly on top of the original. */
+  _shifted(node, by) {
+    const inside = new DocumentIndex([node]).withPlace([keyOf(node)]);
+    return editNodes([node], inside, (item) => applyProps(item, { position: this.movedBy(item, by, by, { width: 0, height: 0 }) }))[0];
   }
 
   /** Copies go to the clipboard as CatWeb JSON, which the game can import as well. */
@@ -17307,12 +17597,13 @@ class Editing {
   paste(nodes) {
     const list = nodes.filter((node) => node && typeof node === 'object' && node.class);
     if (!list.length) return false;
-    const copies = cloneWithNewIds(list, this.freshIds());
+    const copies = cloneForPaste(list, this.freshIds());
     this.uniqueNames(copies);
     const last = this.selection.last;
     const place = last !== null ? this.index.places.get(last) : null;
     const same = place && nodes.length === 1 && nameOf(place.node).replace(/\d+$/, '') === nameOf(nodes[0]).replace(/\d+$/, '');
-    if (place && holdsChildren(place.node) && !same) this.insert(copies, { parentKey: last });
+    // Modifiers belong to what is selected, everything else goes into frames only
+    if (place && !same && (isContainer(place.node) || (holdsChildren(place.node) && list.every(isModifier)))) this.insert(copies, { parentKey: last });
     else if (place) this.insert(copies, { parentKey: place.parent, position: place.index + 1 });
     else this.insert(copies, { parentKey: null });
     return true;
@@ -17320,15 +17611,19 @@ class Editing {
 
   /** Inserts finished nodes and selects them. */
   insert(nodes, { parentKey = null, position, label } = {}) {
-    let list = nodes;
+    let doc = insertNodes(this.store.doc, this.index, parentKey, position, nodes);
     const layout = layoutOf(this.index, parentKey);
-    if (layout) {
-      const orders = this.index.childrenOf(parentKey).filter((node) => node && !isModifier(node)).map((node) => Number.parseFloat(node.order) || 0);
-      let next = Math.max(0, ...orders);
-      if (position === undefined) list = nodes.map((node) => (isScript(node) || isModifier(node) ? node : { ...node, order: String(++next) }));
+    const moving = nodes.filter(hasPlace).map(keyOf);
+    if (layout && layout.sort !== 'Name' && moving.length) {
+      // A list shows its children by their number
+      const shown = shownOrder(this.index, parentKey);
+      const before = position === undefined ? null : this.index.childrenOf(parentKey).slice(0, position).filter(hasPlace).at(-1);
+      doc = position === undefined
+        ? append(doc, shown, moving)
+        : reorder(doc, new DocumentIndex(doc), parentKey, moving, before ? shown.indexOf(before) + 1 : 0, true);
     }
-    this.store.commit(insertNodes(this.store.doc, this.index, parentKey, position, list), { label: label ?? `Add ${list.length > 1 ? 'elements' : nameOf(list[0])}` });
-    this.selection.set(list.map(keyOf));
+    this.store.commit(doc, { label: label ?? `Add ${nodes.length > 1 ? 'elements' : nameOf(nodes[0])}` });
+    this.selection.set(nodes.map(keyOf));
   }
 
   /** Makes elements from a template, with IDs and names of their own. */
@@ -17348,7 +17643,7 @@ class Editing {
     }
     let parentKey = null;
     if (place) {
-      parentKey = holdsChildren(place.node) && ['Frame', 'ScrollingFrame', 'Folder'].includes(place.node.class) ? last : place.parent;
+      parentKey = isContainer(place.node) ? last : place.parent;
     }
     if (!layoutOf(this.index, parentKey)) this.studio.stage.placeInView(nodes[0], parentKey);
     this.insert(nodes, { parentKey });
@@ -17356,30 +17651,24 @@ class Editing {
   }
 
   /**
-   * Moves elements in the tree. With `boxes` (relative to the new parent) they stay at the
-   * same place on the page.
+   * Moves elements in the tree.
+   * @param {Map<number, object>} [numbers] - New places and sizes, so that they stay where they are on the page
    */
-  moveInTree(keys, parentKey, position, boxes = null) {
+  moveInTree(keys, parentKey, position, numbers = new Map()) {
     let doc = this.store.doc;
-    if (boxes) {
-      for (const key of keys) {
-        const node = this.index.node(key);
-        const box = boxes.get(key);
-        if (!box || isScript(node) || isModifier(node) || node.class === 'Folder') continue;
-        const anchor = parseVector2(node.anchor);
-        doc = setProps(doc, [key], {
-          position: udim2Text({ scaleX: 0, offsetX: Math.round(box.x + anchor.x * box.width), scaleY: 0, offsetY: Math.round(box.y + anchor.y * box.height) })
-        });
-      }
-    }
-    doc = moveNodes(doc, indexOf(this.store, doc), keys, parentKey, position);
-    const index = indexOf(this.store, doc);
+    for (const [key, changes] of numbers) doc = setProps(doc, [key], changes);
+    doc = moveNodes(doc, new DocumentIndex(doc), keys, parentKey, position);
+    const index = new DocumentIndex(doc);
     const layout = layoutOf(index, parentKey);
     // A list shows its children by their number, so the new place has to be in the numbers too
     if (layout && layout.sort !== 'Name') {
-      const children = index.childrenOf(parentKey).filter((node) => node && !isModifier(node) && !isScript(node)).map(keyOf);
+      const children = index.childrenOf(parentKey).filter(hasPlace).map(keyOf);
       const others = shownOrder(index, parentKey).map(keyOf).filter((key) => !keys.includes(key));
       const moved = children.filter((key) => keys.includes(key));
+      if (!moved.length) {
+        this.store.commit(doc, { label: 'Move' });
+        return;
+      }
       const before = children.slice(0, children.indexOf(moved[0])).at(-1);
       others.splice(before === undefined ? 0 : others.indexOf(before) + 1, 0, ...moved);
       doc = renumber(doc, index, others);
@@ -17396,14 +17685,10 @@ class Editing {
       toast('Select elements that are in the same frame');
       return;
     }
-    const boxes = this.studio.stage.boxesIn(keys, parent);
-    const all = [...boxes.values()];
-    const x = Math.min(...all.map((box) => box.x), Infinity);
-    const y = Math.min(...all.map((box) => box.y), Infinity);
-    const bounds = all.length
-      ? { x, y, width: Math.max(...all.map((box) => box.x + box.width)) - x, height: Math.max(...all.map((box) => box.y + box.height)) - y }
-      : { x: 0, y: 0, width: 200, height: 200 };
-    const result = wrap(this.store.doc, this.index, keys, { bounds, boxes, layout, name: this.uniqueName('group'), used: this.freshIds() });
+    const { stage } = this.studio;
+    const result = wrap(this.store.doc, this.index, keys, {
+      boxes: stage.boxesIn(this.index.withPlace(keys), parent), whole: stage.contentOf(parent), layout, name: this.uniqueName('group'), used: this.freshIds()
+    });
     this.store.commit(result.doc, { label: 'Put into a frame' });
     this.selection.set([result.key]);
   }
@@ -17412,8 +17697,8 @@ class Editing {
     const node = this.index.node(key);
     if (!node || !Array.isArray(node.children)) return;
     const parent = this.index.places.get(key).parent;
-    const boxes = this.studio.stage.boxesIn(node.children.filter(Boolean).map(keyOf), parent);
-    const result = unwrap(this.store.doc, this.index, key, boxes, { x: 0, y: 0 });
+    const boxes = this.studio.stage.boxesIn(this.index.withPlace(node.children.filter(Boolean).map(keyOf)), parent);
+    const result = unwrap(this.store.doc, this.index, key, boxes);
     this.store.commit(result.doc, { label: 'Take out of the frame' });
     this.selection.set(result.keys);
   }
@@ -17448,9 +17733,13 @@ class Editing {
     return `${base}${n}`;
   }
 
-  /** Copies get a number, because scripts and code tell elements apart by their names. */
+  /**
+   * Copies get a number, because code tells elements apart by their names. What is inside of
+   * a copy keeps its name when a script may look for it.
+   */
   uniqueNames(nodes) {
     const taken = new Set(this.index.byAlias.keys());
+    const inside = !findsByName(this.store.doc) && !findsByName(nodes);
     const visit = (node) => {
       if (!node || typeof node !== 'object') return;
       if (node.alias && !isModifier(node)) {
@@ -17459,7 +17748,7 @@ class Editing {
         for (let n = (Number(digits) || 1) + 1; taken.has(node.alias); n++) node.alias = `${stem}${n}`;
         taken.add(node.alias);
       }
-      if (Array.isArray(node.children)) node.children.forEach(visit);
+      if (inside && Array.isArray(node.children)) node.children.forEach(visit);
     };
     nodes.forEach(visit);
   }
@@ -17469,9 +17758,10 @@ function countInside(node) {
   return 1 + (Array.isArray(node?.children) ? node.children.reduce((sum, child) => sum + (child && !isModifier(child) ? countInside(child) : 0), 0) : 0);
 }
 
-/** Index of a document that isn't the current one yet. */
-function indexOf(store, doc) {
-  return doc === store.doc ? store.index : new store.index.constructor(doc);
+/** Numbers new elements of a list behind the ones that are there, and leaves those alone. */
+function append(doc, shown, moving) {
+  let next = Math.max(0, ...shown.map((node) => Number.parseFloat(node.order) || 0));
+  return editNodes(doc, moving, (node) => applyProps(node, { order: String(++next) }));
 }
 
 /** Elements in pasted text: a snippet, a single element or the content of a whole site. */
@@ -17916,14 +18206,17 @@ class LayersPanel {
       track(e, { threshold: 8, end: (event, moved, cancelled) => { if (!moved && !cancelled) pick(); } });
       return;
     }
-    if (!selection.has(row.key)) pick();
-    this._drag(e, row, pick);
+    const was = selection.has(row.key);
+    if (!was) pick();
+    this._drag(e, was ? pick : null);
   }
 
-  /** @private Dragging rows moves elements in the tree. */
-  _drag(e, row, pick) {
-    const { selection, store, edit, stage } = this.studio;
-    const wasSelected = selection.keys.length > 1;
+  /**
+   * @private Dragging rows moves elements in the tree.
+   * @param {Function|null} tap - When it wasn't a drag. A row that was selected could have become one of many
+   */
+  _drag(e, tap) {
+    const { store, edit, stage } = this.studio;
     let target = null;
     let line = null;
     let scroll = 0;
@@ -17954,7 +18247,7 @@ class LayersPanel {
       end: (event, moved, cancelled) => {
         line?.remove();
         if (!moved) {
-          if (!cancelled && wasSelected) pick();
+          if (!cancelled) tap?.();
           return;
         }
         if (!target || cancelled) return;
@@ -17968,10 +18261,16 @@ class LayersPanel {
   _move(keys, { parent, position }) {
     const { store, edit, stage } = this.studio;
     const layout = layoutOf(store.index, parent);
-    const from = store.index.places.get(keys[0])?.parent ?? null;
-    const boxes = from !== parent && !layout ? stage.boxesIn(keys, parent) : null;
+    const coming = keys.filter((key) => store.index.places.get(key)?.parent !== parent);
+    const numbers = new Map();
+    if (!layout) {
+      for (const key of store.index.withPlace(coming)) {
+        const box = stage.boxOf(key);
+        if (box) numbers.set(key, stage.numbersIn(parent, key, box));
+      }
+    }
     if (parent !== null) this.closed.delete(parent);
-    edit.moveInTree(keys, parent, position, boxes);
+    edit.moveInTree(keys, parent, position, numbers);
   }
 
   toggle(key, all = false) {
@@ -19213,8 +19512,8 @@ exports.Selection = Selection;
 const { getElementNode, getChildHost, measureElement } = require('./elements.js');
 const { baseClass } = require('./properties.js');
 const { parseUDim } = require('./coordinates.js');
-const { layoutOf, placedBy, reorder, shownOrder } = require('./model/arrange.js');
-const { DocumentIndex, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } = require('./model/document.js');
+const { asDrawn, layoutOf, placedBy, reorder, shownOrder } = require('./model/arrange.js');
+const { DocumentIndex, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } = require('./model/document.js');
 const { classOf, holdsChildren } = require('./model/element_schema.js');
 const { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } = require('./model/geometry.js');
 const { h, icon, isTouch, isTyping, perFrame, track } = require('./ui/dom.js');
@@ -19312,6 +19611,8 @@ class Stage {
 
   /** @param {'fit'|number|string} zoom */
   setZoom(zoom, at = null) {
+    // The field for writing on the page has the size of the text it covers
+    this._text?.blur();
     const before = this.scale;
     const width = this.area.clientWidth || 1000;
     const height = this.area.clientHeight || 700;
@@ -19446,17 +19747,15 @@ class Stage {
     return null;
   }
 
-  /** Box of an element in page pixels, as if nothing was rotated. */
+  /** Box of an element in page pixels, as if nothing was rotated. Null for what isn't drawn. */
   boxOf(key) {
     const el = this.studio.view.elementOf(key);
     if (!el) return null;
     if (baseClass(getElementNode(el)) === 'Folder') {
-      const boxes = this.studio.store.index.childrenOf(key).filter((node) => node && !isModifier(node) && !isScript(node)).map((node) => this.boxOf(keyOf(node))).filter(Boolean);
-      if (!boxes.length) return null;
-      const x = Math.min(...boxes.map((box) => box.x));
-      const y = Math.min(...boxes.map((box) => box.y));
-      return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y, angle: 0 };
+      const boxes = this.studio.store.index.withPlace([key]).map((inside) => this.boxOf(inside)).filter(Boolean);
+      return boxes.length ? { ...around(boxes), angle: 0 } : null;
     }
+    if (!el.getClientRects().length) return null;
     const rect = el.getBoundingClientRect();
     const page = this.canvas.getBoundingClientRect();
     const width = el.offsetWidth;
@@ -19512,9 +19811,21 @@ class Stage {
     return out;
   }
 
+  /**
+   * The numbers an element needs in another parent to look the same.
+   * @param {object} box - Where it should be, in page pixels
+   */
+  numbersIn(parentKey, key, box) {
+    const { index } = this.studio.store;
+    const from = this.parentSize(key);
+    const to = this.contentOf(parentKey);
+    const grid = placedBy(index, key)?.class === 'UIGridLayout';
+    return asDrawn(index.node(key), { ...box, x: box.x - to.x, y: box.y - to.y }, (size, length) => grid || (size.scale !== 0 && Math.abs(from[length] - to[length]) > 1));
+  }
+
   /** Puts a new element into the middle of what can be seen of its parent. */
   placeInView(node, parentKey) {
-    if (isModifier(node) || isScript(node)) return;
+    if (!hasPlace(node)) return;
     const size = parseUDim2(node.size);
     if (size.scaleX >= 1) return;
     const parent = this.contentOf(parentKey);
@@ -19788,6 +20099,7 @@ class Stage {
     let bounds = null;
     let target = null;
     let origin = null;
+    let by = [0, 0];
     track(e, {
       start: () => {
         start?.();
@@ -19795,8 +20107,8 @@ class Stage {
         this._setHover(null);
         const keys = edit.targets.filter((key) => !isScript(store.index.node(key)) && !isModifier(store.index.node(key)));
         items = keys.map((key) => ({
-          key, node: store.index.node(key), box: this.boxOf(key), parent: store.index.places.get(key).parent, whole: this.parentSize(key),
-          placed: Boolean(placedBy(store.index, key)), turn: this._angleAround(key)
+          key, parts: store.index.withPlace([key]).map((part) => ({ key: part, node: store.index.node(part), box: this.boxOf(part) })), box: this.boxOf(key),
+          parent: store.index.places.get(key).parent, whole: this.parentSize(key), placed: Boolean(placedBy(store.index, key)), turn: this._angleAround(key)
         })).filter((item) => item.box);
         origin = store.doc;
         const free = items.filter((item) => !item.placed);
@@ -19809,6 +20121,7 @@ class Stage {
         if (!items.length) return;
         let dx = sx / this.scale;
         let dy = sy / this.scale;
+        by = [dx, dy];
         const free = items.filter((item) => !item.placed);
         this._guides = [];
         // Ctrl puts the elements into the frame below the pointer; what is in a list always moves like that
@@ -19825,7 +20138,7 @@ class Stage {
           let doc = store.doc;
           for (const item of free) {
             const [x, y] = turned(dx, dy, -item.turn);
-            doc = setProps(doc, [item.key], { position: edit.movedBy(item.node, Math.round(x), Math.round(y), item.whole) });
+            for (const { key, node } of item.parts) doc = setProps(doc, [key], { position: edit.movedBy(node, Math.round(x), Math.round(y), item.whole) });
           }
           store.commit(doc, { label: 'Move', merge, gesture: true });
         }
@@ -19846,7 +20159,7 @@ class Stage {
         } else if (cancelled) {
           if (store.doc !== origin) store.revert();
         } else if (target) {
-          this._dropInto(items, target, merge);
+          this._dropInto(items, target, merge, by);
         }
         store.endMerge();
         this.refresh();
@@ -19860,9 +20173,9 @@ class Stage {
     return this.studio.store.index.ancestors(key).reduce((sum, parent) => sum + (Number.parseFloat(this.studio.store.index.node(parent).rotation) || 0), 0);
   }
 
-  /** @private */
-  _dropInto(items, target, merge) {
-    const { store, edit } = this.studio;
+  /** @private `by` is how far they were dragged, which the elements of a list don't show yet. */
+  _dropInto(items, target, merge, by) {
+    const { store } = this.studio;
     const keys = items.map((item) => item.key);
     const sameParent = items.every((item) => item.parent === target.parentKey);
     const { index } = store;
@@ -19871,25 +20184,21 @@ class Stage {
       store.commit(reorder(store.doc, index, target.parentKey, keys, target.position), { label: 'Change the order', merge, gesture: true });
       return;
     }
-    const origin = this.contentOf(target.parentKey);
     let doc = store.doc;
     if (target.position !== undefined) {
       // The list decides from now on, so the way there doesn't need to be kept
-      for (const { key, node } of items) doc = setProps(doc, [key], { position: node.position });
+      for (const { key, node } of items.flatMap((item) => item.parts)) doc = setProps(doc, [key], { position: node.position });
     } else {
       // It stays where it is on the page
-      for (const key of keys) {
-        const node = index.node(key);
-        const box = this.boxOf(key);
-        const anchor = parseVector2(node.anchor);
-        doc = setProps(doc, [key], { position: udim2Text({ scaleX: 0, offsetX: Math.round(box.x + anchor.x * box.width - origin.x), scaleY: 0, offsetY: Math.round(box.y + anchor.y * box.height - origin.y) }) });
+      for (const { key, box: before, placed } of items.flatMap((item) => item.parts.map((part) => ({ ...part, placed: item.placed })))) {
+        const box = placed ? before && { ...before, x: before.x + by[0], y: before.y + by[1] } : this.boxOf(key);
+        if (box) doc = setProps(doc, [key], this.numbersIn(target.parentKey, key, box));
       }
     }
     doc = moveNodes(doc, new DocumentIndex(doc), keys, target.parentKey, undefined);
     if (target.position !== undefined) doc = reorder(doc, new DocumentIndex(doc), target.parentKey, keys, target.position, true);
     store.commit(doc, { label: 'Move', merge, gesture: true });
     this.studio.selection.set(keys);
-    void edit;
   }
 
   /**
@@ -19975,14 +20284,14 @@ class Stage {
     if (!target) return false;
     const { store, edit, selection } = this.studio;
     const [node] = nodes;
-    if (target.position !== undefined && !isScript(node)) {
+    if (target.position !== undefined && nodes.some(hasPlace)) {
       let doc = insertNodes(store.doc, store.index, target.parentKey, undefined, nodes);
       doc = reorder(doc, new DocumentIndex(doc), target.parentKey, nodes.map(keyOf), target.position, true);
       store.commit(doc, { label: `Add ${nameOf(node)}` });
       selection.set(nodes.map(keyOf));
       return true;
     }
-    if (!isScript(node) && !isModifier(node)) {
+    if (hasPlace(node)) {
       const origin = this.contentOf(target.parentKey);
       const page = this.canvas.getBoundingClientRect();
       const size = parseUDim2(node.size);
@@ -20018,6 +20327,7 @@ class Stage {
     const origin = store.doc;
     const lines = box.angle ? null : this._snapLines(store.index.places.get(key).parent, [key]);
     const ratio = box.width / Math.max(1, box.height);
+    const fixedRatio = store.index.childrenOf(key).some((child) => child?.class === 'UIAspectRatioConstraint');
     this.busy = true;
     this.overlay.style.cursor = cursorFor(hx, hy, box.angle);
     track(e, {
@@ -20032,7 +20342,8 @@ class Stage {
         const both = event.ctrlKey || event.metaKey ? 2 : 1;
         let width = Math.max(1, Math.round(box.width + hx * dx * both));
         let height = Math.max(1, Math.round(box.height + hy * dy * both));
-        if (event.shiftKey) {
+        const keep = event.shiftKey || fixedRatio;
+        if (keep) {
           if (!hx) width = Math.round(height * ratio);
           else if (!hy) height = Math.round(width / ratio);
           else if (width / height > ratio) height = Math.max(1, Math.round(width / ratio));
@@ -20041,8 +20352,8 @@ class Stage {
         const growX = width - box.width;
         const growY = height - box.height;
         const next = {
-          x: hx || event.shiftKey ? grown(size.x, growX, whole.width, width) : size.x,
-          y: hy || event.shiftKey ? grown(size.y, growY, whole.height, height) : size.y
+          x: hx || keep ? grown(size.x, growX, whole.width, width) : size.x,
+          y: hy || keep ? grown(size.y, growY, whole.height, height) : size.y
         };
         const changes = sizeChanges(next);
         if (!placed) {
@@ -21906,6 +22217,7 @@ exports.storage = storage;
  *   ondone    - called when that edit is finished (one step for "Undo")
  */
 
+const { toHexColor, wholeSequence } = require('./script_values.js');
 const { h, icon, swapIcon, track } = require('./ui/dom.js');
 const { openMenu, openPicker } = require('./ui/menu.js');
 
@@ -22157,13 +22469,16 @@ function anchorField({ value, onchange }) {
   return { el, set };
 }
 
+/** Only real colours reach the styles, whatever a file says. */
+const paint = (color) => toHexColor(color) ?? 'transparent';
+
 /** Button that shows a colour. */
 function swatchField({ value, opacity = 1, label, onclick }) {
   const chip = h('span.wr-swatch-chip');
   const text = h('span');
   const el = h('button.wr-select.is-color', { 'aria-label': label, onclick: () => onclick(el) }, chip, text);
   const set = (next, alpha = opacity) => {
-    chip.style.setProperty('--color', next ?? 'transparent');
+    chip.style.setProperty('--color', paint(next));
     chip.style.setProperty('--alpha', String(alpha ?? 1));
     text.textContent = next === null ? MIXED : `${String(next).replace('#', '').toUpperCase()}${alpha !== null && alpha < 1 ? `  ${Math.round(alpha * 100)}%` : ''}`;
   };
@@ -22204,8 +22519,13 @@ function stopsField({ value, kind, onchange, ondone, pickColor, swatches }) {
   const rail = h('div.wr-stops', null, bar);
   const side = h('div.wr-stops-edit');
   const el = h('div.wr-stops-field', null, rail, side);
-  const css = (stop) => (kind === 'color' ? stop[1] : `rgb(255 255 255 / ${1 - stop[1]})`);
-  const emit = () => onchange(stops.map(([at, v]) => [Number(at.toFixed(3)), v]));
+  const css = (stop) => (kind === 'color' ? paint(stop[1]) : `rgb(255 255 255 / ${1 - stop[1]})`);
+  let sent = '';
+  const emit = () => {
+    const list = wholeSequence(stops);
+    sent = JSON.stringify(list);
+    onchange(list);
+  };
 
   const draw = () => {
     const sorted = [...stops].sort((a, b) => a[0] - b[0]);
@@ -22287,6 +22607,9 @@ function stopsField({ value, kind, onchange, ondone, pickColor, swatches }) {
   const set = (next) => {
     const list = (next?.length ? next : kind === 'color' ? [[0, '#ffffff'], [1, '#ffffff']] : [[0, 0], [1, 0]])
       .map(([at, v]) => [Number(at) || 0, kind === 'color' ? (String(v).startsWith('#') ? String(v) : `#${v}`) : Number(v) || 0]);
+    // The answer to a change made here must not disturb the drag that made it
+    if (JSON.stringify(list) === sent) return;
+    sent = '';
     if (JSON.stringify(list) === JSON.stringify(stops)) return;
     stops = list;
     active = Math.min(active, stops.length - 1);
@@ -23327,7 +23650,10 @@ exports.initTooltips = initTooltips;
  * Runs in both modern web browsers (via ES modules) and Node.js.
  */
 
+const { VALID_VALUES } = require('./allowed_values.js');
+const { takesKey } = require('./model/element_schema.js');
 const { parseCatWebJson } = require('./parser.js');
+const { isWholeSequence } = require('./script_values.js');
 
 /* ============================================================
  * SPECIFICATION CONSTANTS & DICTIONARIES
@@ -23374,36 +23700,6 @@ const VALID_SCRIPT_PROPERTIES = exports.VALID_SCRIPT_PROPERTIES = new Set([
   'Tile Size', 'Tint', 'Title', 'Tooltip', 'Top Padding', 'Truncate Text',
   'Vertical Alignment', 'Visible', 'Width', 'Wrap List', 'Wrap Text'
 ]);
-
-const VALID_VALUES = exports.VALID_VALUES = {
-  visible:              ['true', 'false'],
-  auto_color:           ['true', 'false'],
-  canvas:               ['true', 'false'],
-  rich:                 ['true', 'false'],
-  wrap:                 ['true', 'false'],
-  truncate_text:        ['true', 'false'],
-  multiline:            ['true', 'false'],
-  editable:             ['true', 'false'],
-  new_tab:              ['true', 'false'],
-  enabled:              ['true', 'false'],
-  wrap_list:            ['true', 'false'],
-  align_x:              ['Left', 'Center', 'Right'],
-  align_y:              ['Top', 'Center', 'Bottom'],
-  font_weight:          ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Heavy'],
-  font_style:           ['Normal', 'Italic'],
-  truncate:             ['AtEnd', 'None', 'SplitWord'],
-  scale_type:           ['Crop', 'Fit', 'Slice', 'Stretch', 'Tile'],
-  resample_mode:        ['Default', 'Pixelated'],
-  stroke_mode:          ['Border', 'Contextual'],
-  stroke_type:          ['Round', 'Miter', 'Bevel'],
-  direction:            ['Vertical', 'Horizontal'],
-  alignment_horizontal: ['Left', 'Center', 'Right'],
-  alignment_vertical:   ['Top', 'Center', 'Bottom'],
-  horizontal_flex:      ['None', 'Fill', 'SpaceAround', 'SpaceBetween', 'SpaceEvenly'],
-  vertical_flex:        ['None', 'Fill', 'SpaceAround', 'SpaceBetween', 'SpaceEvenly'],
-  sort:                 ['LayoutOrder', 'Name'],
-  product_type:         ['GamePass', 'Asset', 'Product']
-};
 
 const COLOR_KEYS = exports.COLOR_KEYS = new Set([
   'background_color', 'font_color', 'placeholder_color',
@@ -23603,6 +23899,15 @@ function validateCatWeb(input, options = {}) {
       }
     }
 
+    if (typeof data.title === 'number' || typeof data.title === 'boolean') {
+      errors.push({
+        path: '$.title',
+        code: typeof data.title === 'number' ? 'RAW_NUMBER_SCALAR' : 'RAW_BOOLEAN_SCALAR',
+        message: `The title ${data.title} has no quotes. In CatWeb, everything but lists is a quoted string.`,
+        suggestion: `Wrap it in quotes: "${data.title}".`
+      });
+    }
+
     if (data.background !== undefined) {
       if (typeof data.background !== 'string' || !HEX_COLOR_REGEX.test(data.background)) {
         errors.push({
@@ -23743,6 +24048,15 @@ function validateCatWeb(input, options = {}) {
           suggestion: `Replace "${key}" with "${correct}".`,
           globalid: element.globalid
         });
+      } else if (!takesKey(element, key)) {
+        errors.push({
+          path: propPath,
+          code: 'UNKNOWN_PROPERTY',
+          message: `A ${elClass} has no property "${key}". CatWeb refuses the whole import because of it.`,
+          suggestion: `Remove "${key}".`,
+          globalid: element.globalid
+        });
+        continue;
       }
 
       // 2. Strict Scalar Typings (Invariant: Every scalar must be quoted string)
@@ -23839,6 +24153,7 @@ function validateCatWeb(input, options = {}) {
             (isNaN(num) ? errors : warnings).push({
               path: propPath,
               code: 'INVALID_TRANSPARENCY',
+              fixable: !isNaN(num),
               message: `Invalid transparency value: "${val}". Must be a decimal number string between 0 and 1.`,
               suggestion: 'Use "0" for opaque, "1" for invisible, or "0.5" for 50% transparency.',
               globalid: element.globalid
@@ -23846,7 +24161,20 @@ function validateCatWeb(input, options = {}) {
           }
         }
 
-        // 6. Enums
+        // 6. Gradients
+        if (key === 'gradient_color' || key === 'gradient_transparency') {
+          if (!isWholeSequence(val)) {
+            errors.push({
+              path: propPath,
+              code: 'INVALID_SEQUENCE',
+              message: `The stops of "${key}" have to be in order, the first at 0 and the last at 1.`,
+              suggestion: key === 'gradient_color' ? 'Expected format: [[0,"ff0000"],[1,"0000ff"]].' : 'Expected format: [[0,0],[1,1]].',
+              globalid: element.globalid
+            });
+          }
+        }
+
+        // 7. Enums
         if (VALID_VALUES[key]) {
           const allowed = VALID_VALUES[key];
           if (!allowed.includes(val)) {
@@ -23854,6 +24182,7 @@ function validateCatWeb(input, options = {}) {
             errors.push({
               path: propPath,
               code: 'INVALID_ENUM_VALUE',
+              fixable: Boolean(match),
               message: `Invalid value "${val}" for enum property "${key}".`,
               suggestion: match
                 ? `Value is case-sensitive. Did you mean "${match}"?`
@@ -24275,7 +24604,6 @@ const validateInput = exports.validateInput = validateCatWeb;
 exports.validateCatWeb = validateCatWeb;
 exports.VALID_CLASSES = VALID_CLASSES;
 exports.VALID_SCRIPT_PROPERTIES = VALID_SCRIPT_PROPERTIES;
-exports.VALID_VALUES = VALID_VALUES;
 exports.COLOR_KEYS = COLOR_KEYS;
 exports.TRANSPARENCY_KEYS = TRANSPARENCY_KEYS;
 exports.EVENT_IDS = EVENT_IDS;

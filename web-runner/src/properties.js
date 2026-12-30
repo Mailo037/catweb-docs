@@ -165,6 +165,12 @@ export function findProperty(name, node) {
   return { known: true, property: variants.find((v) => v.classes === null || v.classes.includes(cls)) || null };
 }
 
+/** Is this the key of a property that scripts can use on this kind of element? */
+export function hasPropertyKey(node, key) {
+  const cls = baseClass(node);
+  return ROWS.some(([, classes, name]) => name === key && classes?.includes(cls));
+}
+
 /** Script names of all properties an element has, for suggestions. */
 export function propertyNames(node) {
   const cls = baseClass(node);
