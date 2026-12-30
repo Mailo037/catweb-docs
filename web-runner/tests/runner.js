@@ -38,7 +38,8 @@ const SUITES = [
   'code_language',
   'document_model',
   'block_edits',
-  'editor'
+  'editor',
+  'editor_code'
 ];
 
 async function main() {

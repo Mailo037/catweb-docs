@@ -26,6 +26,7 @@ when page.click.pressed:
 - [Cookies, sounds and messages](#cookies-sounds-and-messages)
 - [Special cases](#special-cases)
 - [What becomes of a line](#what-becomes-of-a-line)
+- [When both sides change](#when-both-sides-change)
 
 ## Events
 
@@ -268,6 +269,14 @@ Most lines are exactly one block. What the game has no block for is made of seve
 | `while a < b:` | Repeat forever with an If and a Break |
 | `for i in range(5):` | Repeat with a counter |
 
-When blocks change, only the lines they belong to are written again. The rest of your code keeps its comments and empty lines. While the code has a mistake, the blocks stay as they were, and the editor says what is wrong and in which line.
-
 The game allows 90 events in a script and 360 blocks in an event. The editor tells you when a script gets too large.
+
+## When both sides change
+
+When blocks change, only the lines they belong to are written again. The rest of your code keeps its comments, formulas and empty lines. When an element gets another name, the code follows. An element that was deleted stays in the code with its ID, as in `page["k3"]`.
+
+While the code has a mistake, the blocks stay as they were, and the editor says what is wrong and in which line. What you have typed is kept in this browser until it can be read, also when you open another script or reload the page.
+
+You can go on with the blocks meanwhile. Changes in other events come into your code. Only when you have changed the same event on both sides does the editor ask: **Keep the code** or **Use the blocks**.
+
+`Ctrl+Z` in the code takes back what was typed, also after a look at the blocks or another script. When nothing typed is left, it goes on with the other changes of the site.
