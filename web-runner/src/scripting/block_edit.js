@@ -5,9 +5,9 @@
  * Everything here takes places in that flat list and never leaves a block half open.
  */
 
-import { cloneJson, eventsOf, newId, patched } from '../model/document.js';
+import { cloneJson, eventsOf, keyOf, newId, patched } from '../model/document.js';
 import {
-  ACTION_BY_ID, ELSE_ID, END_ID, isCondition, isElse, isEnd, makeAction, opens, toTree
+  ACTION_BY_ID, ELSE_ID, END_ID, isCondition, isElse, isEnd, makeAction, opens, slotsOf, toTree
 } from './blocks.js';
 import { actionsOf } from './code_printer.js';
 
@@ -17,6 +17,17 @@ export { actionsOf, eventsOf };
 export const MAX_EVENTS = 90;
 export const MAX_ACTIONS = 360;
 export const MAX_ARGUMENTS = 6;
+
+/**
+ * Why the game would refuse the events of a script after an edit, or null. Only what grows
+ * counts: a script that is too large already can still be changed and made smaller.
+ */
+export function limitOf(before, after) {
+  if (after.length > MAX_EVENTS && after.length > before.length) return `CatWeb allows ${MAX_EVENTS} events in one script. Add another script.`;
+  const large = after.filter((event) => actionsOf(event).length > MAX_ACTIONS);
+  const grows = (event) => actionsOf(event).length > actionsOf(before.find((old) => old && typeof old === 'object' && keyOf(old) === keyOf(event))).length;
+  return large.some(grows) ? `CatWeb allows ${MAX_ACTIONS} blocks in one event. Move some into a function.` : null;
+}
 
 /**
  * The tree of toTree() with the place of every block in the flat list:
@@ -81,9 +92,10 @@ export function closed(actions, used) {
   return missing.length ? [...actions, ...missing.map(() => makeAction(END_ID, newId(used)))] : actions;
 }
 
+/** Puts blocks into an event. `index` counts the ends that closed() adds as well. */
 export function insertAt(event, index, blocks, used) {
   const actions = closed(actionsOf(event), used);
-  return patched(event, { actions: [...actions.slice(0, index), ...blocks, ...actions.slice(index)] });
+  return patched(event, { actions: [...actions.slice(0, index), ...closed(blocks, used), ...actions.slice(index)] });
 }
 
 export function removeRange(event, from, to) {
@@ -133,7 +145,7 @@ export function copyBlocks(blocks, used) {
 export function wrapRange(event, from, to, id, used) {
   const actions = actionsOf(event);
   const [head, ...rest] = makeBlocks(id, used);
-  return patched(event, { actions: [...actions.slice(0, from), head, ...actions.slice(from, to), ...rest, ...actions.slice(to)] });
+  return patched(event, { actions: [...actions.slice(0, from), head, ...closed(actions.slice(from, to), used), ...rest, ...actions.slice(to)] });
 }
 
 /** Takes away an If or a loop, but keeps what is inside. */
@@ -146,11 +158,11 @@ export function unwrapBlock(event, index) {
 
 /** Adds an else to an If, or takes it away with what is in it. */
 export function toggleElse(event, index, used) {
-  const actions = actionsOf(event);
+  const actions = closed(actionsOf(event), used);
   const node = findNode(placedTree(actions), index);
   if (!node?.body || !isCondition(node.action)) return event;
-  if (node.otherwise) return removeRange(event, node.elseIndex, node.endIndex ?? actions.length);
-  return insertAt(event, node.endIndex ?? actions.length, [makeAction(ELSE_ID, newId(used))], used);
+  if (node.otherwise) return removeRange(event, node.elseIndex, Math.min(node.endIndex, actionsOf(event).length));
+  return insertAt(event, node.endIndex, [makeAction(ELSE_ID, newId(used))], used);
 }
 
 export function findNode(tree, index) {
@@ -173,16 +185,20 @@ export function familyOf(block, isEvent = false) {
 
 /** The same block as another one of its family. Values stay where the slots match. */
 export function turnBlock(block, spec) {
-  const values = (Array.isArray(block.text) ? block.text : []).filter((part) => part && typeof part === 'object');
-  const left = [...values];
-  const text = spec.text.map((part) => {
-    if (typeof part === 'string') return part;
-    const named = part.l === 'variable' ? left.findIndex((old) => old.l === 'variable') : -1;
-    const at = named >= 0 ? named : left.findIndex((old) => (old.t === 'tuple') === (part.t === 'tuple') && (old.t === part.t || part.t !== 'object'));
-    if (at < 0) return { ...part };
-    const [old] = left.splice(at, 1);
-    return old.value === undefined ? { ...part } : { ...part, value: old.value };
-  });
+  const left = slotsOf(block);
+  const wanted = spec.text.filter((part) => typeof part !== 'string');
+  const found = new Map();
+  const take = (test) => {
+    for (const part of wanted) {
+      const at = found.has(part) ? -1 : left.findIndex((old) => test(old, part));
+      if (at >= 0) found.set(part, left.splice(at, 1)[0].value);
+    }
+  };
+  // Slots for the same thing first, then what can hold the value too. Whether a function worked out is nothing any other slot asks for.
+  const alone = (slot) => slot.l === 'success_variable?';
+  take((old, part) => old.t === part.t && old.l === part.l);
+  take((old, part) => !alone(old) && !alone(part) && (old.t === 'tuple') === (part.t === 'tuple') && (old.t === part.t || part.t !== 'object'));
+  const text = spec.text.map((part) => (typeof part === 'string' ? part : { ...part, value: found.get(part) ?? part.value }));
   return patched(block, { id: spec.id, text });
 }
 
