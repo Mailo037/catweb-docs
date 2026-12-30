@@ -263,9 +263,15 @@ function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
   return result;
 }
 
-/** Nothing is drawn, because somebody is working here. */
-function refused(message) {
-  return { success: false, format: 'unknown', elementCount: 0, errors: [{ code: 'DOCUMENT_IN_USE', message, path: '$', severity: 'error' }], warnings: [] };
+/** Nothing is drawn. */
+function refused(message, code = 'DOCUMENT_IN_USE') {
+  return { success: false, format: 'unknown', elementCount: 0, errors: [{ code, message, path: '$', severity: 'error' }], warnings: [] };
+}
+
+/** What other programs may choose. Where a document comes from isn't theirs to say. */
+function pictureOptions(options) {
+  const { format, width, height } = options ?? {};
+  return { format, width, height };
 }
 
 async function renderRequest(jsonPayload, appInstance, options) {
@@ -366,7 +372,7 @@ function initAiProtocol(appInstance) {
 
   // 1. Expose public programmatic API
   window.CatWebAPI = {
-    render: (json, opts) => handleAiRenderRequest(json, appInstance, opts),
+    render: (json, opts) => handleAiRenderRequest(json, appInstance, pictureOptions(opts)),
     captureImage: (opts) => captureCanvasImage(appInstance.previewCanvas, opts),
     validate: (json) => validateCatWeb(json)
   };
@@ -382,7 +388,7 @@ function initAiProtocol(appInstance) {
       const isOther = window.parent === window && event.origin !== window.location.origin;
       const result = isOther && appInstance?.documents?.edited
         ? refused('Somebody is editing a site in this window.')
-        : await handleAiRenderRequest(data.json, appInstance, data.options || {});
+        : await handleAiRenderRequest(data.json, appInstance, pictureOptions(data.options));
 
       const response = {
         type: 'catweb:render_result',
@@ -465,79 +471,62 @@ function decodeShareData(b64) {
 }
 
 /**
- * Inspects location.search and location.hash for incoming JSON payloads.
- *
- * @private
+ * The document in the page address, as text. Null when there is none.
+ * @throws With a sentence for people, when it can't be read
  */
-async function checkUrlPayload(appInstance) {
-  if (typeof window === 'undefined' || !window.location) return;
-
-  try {
-    const urlParams = new URLSearchParams(window.location.search);
-    let payload = null;
-
-    // Check ?json=<encoded_json>
-    if (urlParams.has('json')) {
-      payload = urlParams.get('json');
-    }
-
-    // Check ?url=<raw_json_url>
-    if (!payload && urlParams.has('url')) {
-      const targetUrl = urlParams.get('url');
-      try {
-        const resp = await fetch(targetUrl);
-        if (resp.ok) {
-          payload = await resp.text();
-        } else {
-          appInstance?.showToast?.(`Could not load ${targetUrl} (HTTP ${resp.status})`, 'error');
-        }
-      } catch (fetchErr) {
-        console.warn('[CatWebAPI] Failed to fetch remote payload URL:', fetchErr);
-        appInstance?.showToast?.(`Could not load ${targetUrl}: ${fetchErr.message}`, 'error');
-      }
-    }
-
-    // Check #json=<encoded_json> or #data=<base64_json>
-    if (!payload && window.location.hash) {
-      const hash = window.location.hash.slice(1);
-      if (hash.startsWith('json=')) {
-        payload = decodeURIComponent(hash.slice(5));
-      } else if (hash.startsWith('data=')) {
-        payload = decodeShareData(hash.slice(5));
-      }
-    }
-
-    if (payload && appInstance?.documents && !(await appInstance.documents.mayLeave())) {
-      removeUrlPayload();
-      return;
-    }
-    if (payload) {
-      const shouldExportImage = urlParams.get('render') === 'image' || urlParams.get('export') === 'image';
-      const result = await handleAiRenderRequest(payload, appInstance, { format: 'png', fromUrl: true });
-
-      if (!result.success) {
-        // handleAiRenderRequest only renders valid documents. Load invalid ones
-        // anyway so a person opening the link sees the diagnostics.
-        appInstance?.loadDocument?.(payload, { fromUrl: true });
-        appInstance?.toggleDiagnostics?.(true);
-      } else if (shouldExportImage && result.image) {
-        const viewerLink = document.createElement('a');
-        viewerLink.href = result.image;
-        viewerLink.download = 'catweb_preview.png';
-        document.body.appendChild(viewerLink);
-        viewerLink.click();
-        viewerLink.remove();
-      }
-      console.log('[CatWebAPI] URL payload processed. Result stored in window.__CATWEB_RESULT__');
-      return;
-    }
-  } catch (err) {
-    console.warn('[CatWebAPI] URL payload initialization error:', err);
-    appInstance?.showToast?.('Could not read the document from this link: ' + err.message, 'error');
+async function readUrlPayload() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('json')) return params.get('json');
+  const url = params.get('url');
+  if (url) {
+    const response = await fetch(url).catch((err) => { throw new Error(`Could not load ${url}: ${err.message}`); });
+    if (!response.ok) throw new Error(`Could not load ${url} (HTTP ${response.status})`);
+    return response.text();
   }
+  const [, type, data] = /^#(json|data)=(.+)$/s.exec(window.location.hash) ?? [];
+  if (!data) return null;
+  try {
+    return type === 'json' ? decodeURIComponent(data) : decodeShareData(data);
+  } catch {
+    throw new Error('A part of this link is missing or damaged, so its site can’t be opened');
+  }
+}
 
-  // A payload was announced (e.g. ?url= that failed to fetch) but nothing rendered.
-  appInstance?.loadFallbackDocument?.();
+/** Opens the document of the page address, or the one from the last visit when there is none. */
+async function checkUrlPayload(app) {
+  if (typeof window === 'undefined' || !window.location) return;
+  let payload = null;
+  try {
+    payload = await readUrlPayload();
+    if (payload !== null && !/^\s*[[{]/.test(payload)) throw new Error('This link holds no CatWeb site');
+  } catch (err) {
+    window.__CATWEB_RESULT__ = refused(err.message, 'NO_DOCUMENT');
+    app?.showToast?.(err.message, 'error');
+    payload = null;
+  }
+  if (payload === null) {
+    app?.loadFallbackDocument?.();
+    return;
+  }
+  if (app?.documents && !(await app.documents.mayLeave())) {
+    removeUrlPayload();
+    return;
+  }
+  const result = await handleAiRenderRequest(payload, app, { format: 'png', fromUrl: true });
+  const params = new URLSearchParams(window.location.search);
+  if (!result.success) {
+    // Only valid documents were drawn. A person who opens the link should see what is wrong.
+    app?.loadDocument?.(payload, { fromUrl: true });
+    app?.toggleDiagnostics?.(true);
+  } else if (result.image && [params.get('render'), params.get('export')].includes('image')) {
+    const link = document.createElement('a');
+    link.href = result.image;
+    link.download = 'catweb_preview.png';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+  console.log('[CatWebAPI] URL payload processed. Result stored in window.__CATWEB_RESULT__');
 }
 
 /* Module Exports */
@@ -828,9 +817,9 @@ class CatWebRunnerApp {
   /** What somebody typed that isn't in the document, because of a mistake or an open question: { what, show }, or null. */
   get unfinished() {
     const { json, code } = this.editors;
-    if (json.draft) return { what: 'the JSON isn’t finished', show: () => this.setMode('json') };
+    if (json.draft) return { what: json.foreign ? 'the text in JSON, which has a mistake and isn’t open yet' : 'your last changes: the JSON isn’t finished', show: () => this.setMode('json') };
     const key = code.unfinished?.key;
-    if (key !== undefined && this.store.index.has(key)) return { what: `the code of ${nameOf(this.store.index.node(key))} isn’t finished`, show: () => this.openScript(key, 'code') };
+    if (key !== undefined && this.store.index.has(key)) return { what: `your last changes: the code of ${nameOf(this.store.index.node(key))} isn’t finished`, show: () => this.openScript(key, 'code') };
     return null;
   }
 
@@ -848,6 +837,8 @@ class CatWebRunnerApp {
       this.toggleSidebar(false);
       return;
     }
+    // The JSON has nothing that could be inserted
+    if (panel === 'insert' && !this.inserts[this.mode]) this.setMode('page');
     this.panel = panel;
     this.toggleSidebar(true);
     this._showPanel();
@@ -1093,7 +1084,8 @@ class CatWebRunnerApp {
     const { doc } = this.store;
     this.stage.canvas.classList.toggle('cw-inspect-mode', this.stage.selecting);
     this.stage.skipFields();
-    if (drawsSomething(doc)) this.stage.setNote();
+    if (this.view.failed) this.stage.setNote(h('span', null, 'This page can’t be drawn, because a value in it is not one that CatWeb knows.'), h('button.wr-btn', { onclick: () => this.setMode('json') }, 'Show the JSON'));
+    else if (drawsSomething(doc)) this.stage.setNote();
     else if (this.store.index.scripts.length) this.stage.setNote(h('span', null, 'This document only has scripts, so there is nothing to see.'), h('button.wr-btn', { onclick: () => this.setMode('blocks') }, 'Show the scripts'));
     else this.stage.setNote(h('span', null, 'An empty page'), h('button.wr-btn', { onclick: () => { this.setMode('page'); this.openPanel('insert'); } }, icon('plus'), 'Insert an element'));
     this.stage.refresh();
@@ -3425,14 +3417,12 @@ function updateText(el, info) {
   style.fontWeight = fontWeightToCss(node.font_weight, font.weight);
   style.fontStyle = font.italic || String(node.font_style).toLowerCase() === 'italic' ? 'italic' : 'normal';
 
-  const alignX = String(node.align_x || 'Center').toLowerCase();
-  const alignY = String(node.align_y || 'Center').toLowerCase();
-  style.textAlign = alignX;
-  for (const [prefix, value] of [['cw-text-align-x-', alignX], ['cw-text-align-y-', alignY]]) {
-    for (const name of prefix.includes('-x-') ? ['left', 'center', 'right'] : ['top', 'center', 'bottom']) {
-      if (name !== value) el.classList.remove(prefix + name);
-    }
-    el.classList.add(prefix + value);
+  for (const [axis, names] of [['x', ['left', 'center', 'right']], ['y', ['top', 'center', 'bottom']]]) {
+    const wanted = String(node[`align_${axis}`]).toLowerCase();
+    const value = names.includes(wanted) ? wanted : 'center';
+    for (const name of names) if (name !== value) el.classList.remove(`cw-text-align-${axis}-${name}`);
+    el.classList.add(`cw-text-align-${axis}-${value}`);
+    if (axis === 'x') style.textAlign = value;
   }
 
   // Wrapping. Scaled text always wraps between words.
@@ -4232,7 +4222,7 @@ function resolveGridLayoutStyles(gridLayout) {
   // Padding (UDim or UDim2)
   let gapX = '0px';
   let gapY = '0px';
-  if (gridLayout.padding) {
+  if (typeof gridLayout.padding === 'string') {
     if (gridLayout.padding.includes('{')) {
       const parsedPad = parseUDim2(gridLayout.padding);
       gapX = udimToCss(parsedPad.scaleX, parsedPad.offsetX);
@@ -5669,6 +5659,9 @@ const holdsChildren = exports.holdsChildren = (node) => Boolean(classOf(node).ho
 /** Is it made for having others inside? A button can have some as well, but nobody expects a paste to end up there. */
 const isContainer = exports.isContainer = (node) => ['Frame', 'ScrollingFrame', 'Folder'].includes(node?.class);
 
+// Documents may say anything as class, also "constructor"
+for (const table of [CLASSES, MODIFIERS]) Object.setPrototypeOf(table, null);
+
 /** Every key an element of this class may have. */
 function keysOf(cls) {
   if (MODIFIERS[cls]) return MODIFIERS[cls].keys;
@@ -5914,6 +5907,7 @@ const { documentName } = require('./model/document.js');
 
 const INDEX = 'catweb-runner:sites';
 const ENTRY = 'catweb-runner:site:';
+const DRAFT = 'catweb-runner:draft:';
 const LAST = 'catweb-runner:last-document';
 
 let counter = 0;
@@ -5939,26 +5933,50 @@ const listSites = exports.listSites = () => readIndex().filter((entry) => readSi
 
 const readSite = exports.readSite = (id) => storage.get(ENTRY + id);
 
+/** When a site was kept, or null. Windows know by this which version of it they have. */
+const keptAt = exports.keptAt = (id) => listSites().find((entry) => entry.id === id)?.time ?? null;
+
+/** JSON that was being written when the site was left, see `JsonEditor.draft`. */
+function readDraft(id) {
+  try {
+    return JSON.parse(storage.get(DRAFT + id) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+const put = (key, text) => (text === null ? (storage.remove(key), true) : storage.set(key, text));
+
 /**
  * Keeps a site. One with the same ID is replaced.
  * @returns {boolean} False when the browser has no room; everything else is as before then
  */
-function keepSite({ id = newSiteId(), name, json, time = Date.now() }) {
-  const before = readSite(id);
+function keepSite({ id = newSiteId(), name, json, draft = null, time = Date.now() }) {
+  const before = [readSite(id), storage.get(DRAFT + id)];
   const list = listSites();
-  const twin = list.find((entry) => entry.id !== id && readSite(entry.id) === json);
-  if (!storage.set(ENTRY + id, json)) return false;
-  if (!saveIndex([{ id, name, time, size: json.length }, ...list.filter((entry) => entry.id !== id && entry !== twin)])) {
-    if (before === null) storage.remove(ENTRY + id);
-    else storage.set(ENTRY + id, before);
+  const twin = list.find((entry) => entry.id !== id && readSite(entry.id) === json && readDraft(entry.id) === null);
+  if (!put(DRAFT + id, draft && JSON.stringify(draft)) || !put(ENTRY + id, json)
+    || !saveIndex([{ id, name, time, size: json.length }, ...list.filter((entry) => entry.id !== id && entry !== twin)])) {
+    put(ENTRY + id, before[0]);
+    put(DRAFT + id, before[1]);
     return false;
   }
   if (twin) storage.remove(ENTRY + twin.id);
   return true;
 }
 
+/**
+ * Has another window kept something else in the place of this site?
+ * @param {number|null} [known] - When the version was kept that this one comes from
+ */
+function isTaken({ id, json, known }) {
+  const time = keptAt(id);
+  return time !== null && known !== undefined && time !== known && readSite(id) !== json;
+}
+
 function removeSite(id) {
   storage.remove(ENTRY + id);
+  storage.remove(DRAFT + id);
   saveIndex(readIndex().filter((entry) => entry.id !== id));
 }
 
@@ -5976,7 +5994,7 @@ class LastDocument {
     this.seen = null;
   }
 
-  /** @returns {{ id?: string, json?: string, sampleKey?: string, edited?: boolean, edit?: boolean, draft?: object }|null} */
+  /** @returns {{ id?: string, json?: string, sampleKey?: string, edited?: boolean, edit?: boolean, draft?: object, known?: number|null }|null} */
   read() {
     this.seen = storage.get(LAST);
     return this.seen === null ? null : JSON.parse(this.seen);
@@ -6007,14 +6025,17 @@ class LastDocument {
   rescue() {
     const other = this.other();
     if (!other) return true;
-    let name = other.name;
+    const { id, json, draft, known } = other;
+    let { name } = other;
     try {
-      name ??= documentName(JSON.parse(other.json));
+      name ??= documentName(JSON.parse(json));
     } catch {
       // It can't be opened either
       return true;
     }
-    return keepSite({ id: other.id, name, json: other.json });
+    if (!keepSite({ id: isTaken({ id, json, known }) ? newSiteId() : id, name, json, draft })) return false;
+    this.seen = storage.get(LAST);
+    return true;
   }
 
   /** Makes room by giving up the copy for the next visit, while `work` needs it. */
@@ -6028,12 +6049,15 @@ class LastDocument {
 }
 
 /* Module Exports */
+exports.readDraft = readDraft;
 exports.keepSite = keepSite;
+exports.isTaken = isTaken;
 exports.removeSite = removeSite;
 exports.LastDocument = LastDocument;
 exports.newSiteId = newSiteId;
 exports.listSites = listSites;
 exports.readSite = readSite;
+exports.keptAt = keptAt;
 
   },
 
@@ -18637,7 +18661,7 @@ exports.CodeReference = CodeReference;
  */
 
 const { captureCanvasImage, encodeShareData } = require('./api_protocol.js');
-const { keepSite, listSites, readSite, removeSite } = require('./model/library.js');
+const { keepSite, listSites, readDraft, readSite, removeSite } = require('./model/library.js');
 const { PRELOADED_SAMPLES, SAMPLE_NAMES } = require('./model/samples.js');
 const { makeSite, SITES } = require('./model/templates.js');
 const { renderCatWebTree } = require('./elements.js');
@@ -18687,23 +18711,24 @@ function openStart(studio, tab = 'new') {
       if (!sites.length) return h('div.wr-empty', null, icon('page', 24), h('span', null, 'Sites you worked on appear here when you open another one. They stay in this browser.'));
       const remove = (site) => {
         const json = readSite(site.id);
+        const draft = readDraft(site.id);
         removeSite(site.id);
         show('mine');
         // The keyboard goes on with the next one
         (content.querySelectorAll('.wr-row')[sites.indexOf(site)] ?? bar.querySelector('[aria-selected="true"]')).focus();
         const undo = () => {
-          keepSite({ ...site, json });
+          keepSite({ ...site, json, draft });
           if (dialog.box.isConnected) show('mine');
         };
         toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: undo } });
       };
       const openSite = (site) => {
         const json = readSite(site.id);
-        if (site.id === studio.documents.id) dialog.close();
+        if (studio.documents.holds(site.id)) dialog.close();
         else if (json) open(JSON.parse(json), { id: site.id, edit: true });
       };
       return h('div.wr-list', null, sites.map((site) => {
-        const isOpen = site.id === studio.documents.id;
+        const isOpen = studio.documents.holds(site.id);
         const row = h('div.wr-row', {
           tabindex: '0', 'aria-current': isOpen ? 'true' : null, onclick: () => openSite(site), onkeydown: (e) => { if (e.key === 'Enter' && e.target === row) openSite(site); }
         }, icon('page'), h('span.wr-row-label', null, site.name || 'Untitled'), h('span.wr-row-note', null, isOpen ? 'Open' : ago(site.time)),
@@ -19108,7 +19133,7 @@ exports.Dock = Dock;
 
 const { removeUrlPayload } = require('./api_protocol.js');
 const { DocumentIndex, documentName, keyOf, patched, replaceNode, rootsOf } = require('./model/document.js');
-const { keepSite, LastDocument, newSiteId } = require('./model/library.js');
+const { isTaken, keepSite, keptAt, LastDocument, newSiteId, readDraft } = require('./model/library.js');
 const { PRELOADED_SAMPLES } = require('./model/samples.js');
 const { readBlocks } = require('./scripting/block_edit.js');
 const { namedVariables, numberVariables } = require('./scripting/variables.js');
@@ -19143,8 +19168,12 @@ class Documents {
     this.last = new LastDocument();
     /** Of the open document in "Your sites" */
     this.id = newSiteId();
+    /** When the version in "Your sites" was kept that this window has */
+    this.known = null;
     /** Has somebody worked on it? */
     this.edited = false;
+    /** And since it was opened in this window? */
+    this._touched = false;
     /** One of the examples, as long as nobody changes it */
     this.sampleKey = null;
     /** Comes back with the next visit. Pages that other programs draw don't. */
@@ -19165,9 +19194,8 @@ class Documents {
     try {
       const entry = this.last.read();
       if (entry?.json !== undefined) {
-        const opened = this.open(JSON.parse(entry.json), { id: entry.id, edit: entry.edit, edited: entry.edited !== false });
-        if (opened && entry.draft) this._restoreDraft(entry.draft);
-        if (opened) return;
+        const { id, edit, edited, draft = null, known } = entry;
+        if (this.open(JSON.parse(entry.json), { id, edit, edited: edited !== false, draft, known })) return;
       } else if (PRELOADED_SAMPLES[entry?.sampleKey]) {
         this.open(PRELOADED_SAMPLES[entry.sampleKey], { sampleKey: entry.sampleKey });
         return;
@@ -19195,6 +19223,9 @@ class Documents {
    * @param {boolean} [meta.edited] - Somebody has worked on it
    * @param {boolean} [meta.remembered] - False: don't bring it back with the next visit
    * @param {boolean} [meta.sure] - The document before may get lost
+   * @param {object|null} [meta.draft] - JSON that was being written; without it the one kept beside the site
+   * @param {number|null} [meta.known] - When the version was kept that this one comes from
+   * @param {object|null} [meta.leaves] - The draft of the document before, when it isn't the text in the JSON editor
    * @param {string} [meta.origin] - The editor it was written in
    * @returns {boolean} False when the text is not valid JSON or the document before has no
    *   other place; it stays open then
@@ -19215,17 +19246,37 @@ class Documents {
     }
     if (!doc || typeof doc !== 'object') return false;
     if (studio.store.doc) studio.flush();
-    if (!this.keep() && !meta.sure) return false;
+    if (!this.keep(meta.leaves) && !meta.sure) return false;
     if (!meta.fromUrl) this.leaveLink();
     this.fromLink = Boolean(meta.fromUrl);
-    this.id = meta.id ?? newSiteId();
-    studio.sources.site = this.id;
+    this._takePlace(meta.id ?? newSiteId(), meta.known);
     this.edited = Boolean(meta.edited);
     this.sampleKey = meta.sampleKey ?? null;
     this.remembered = meta.remembered !== false;
     studio.showDocument(doc, meta);
+    const draft = meta.draft === undefined && meta.id ? readDraft(meta.id) : meta.draft;
+    if (draft) this._restoreDraft(draft);
     this.remember();
     return true;
+  }
+
+  /** @private The open document is the one with this ID in "Your sites". */
+  _takePlace(id, known = keptAt(id)) {
+    this.id = id;
+    this.known = known;
+    this._touched = false;
+    this.studio.sources.site = id;
+  }
+
+  /**
+   * The next change makes the open document another site. The one before moves to "Your sites".
+   * @returns {{ kept: boolean }|null} Null when there is no room for it
+   */
+  becomeAnother() {
+    const { id } = this;
+    if (!this.keep()) return null;
+    this._takePlace(newSiteId());
+    return { kept: keptAt(id) !== null };
   }
 
   /** The same for people: asks when something would get lost. */
@@ -19239,10 +19290,6 @@ class Documents {
     const { studio } = this;
     if (!studio.store.doc) return true;
     studio.flush();
-    if (studio.editors.json.draft && !await confirm({
-      title: 'The JSON isn’t finished', action: 'Open anyway',
-      text: 'It has a mistake, so what you typed last isn’t in the site yet. It is gone when you open another one.'
-    })) return false;
     return this.keep() || confirm({
       title: 'This site can’t be kept', action: 'Open anyway',
       text: 'The browser has no room left for it. Save it as a file or remove some of “Your sites” first, or it is gone when you open another one.'
@@ -19263,19 +19310,57 @@ class Documents {
   /** Somebody has changed the open document. */
   changed() {
     this.edited = true;
+    this._touched = true;
     this.sampleKey = null;
     this.remembered = true;
     this.leaveLink();
     this.save();
   }
 
-  /** Puts the open document into "Your sites" when somebody worked on it. False when there is no room. */
-  keep() {
+  /**
+   * Puts the open document into "Your sites" when somebody worked on it. False when there is no room.
+   * @param {object|null} [draft] - JSON that isn't finished
+   */
+  keep(draft = this.studio.editors.json.draft) {
     const { doc } = this.studio.store;
-    if (!doc || !this.edited || !rootsOf(doc).length) return true;
-    const site = { id: this.id, name: documentName(doc), json: JSON.stringify(doc) };
+    if (!doc || (!draft && (!this.edited || !rootsOf(doc).length))) return true;
+    if (!this._meetOther()) return false;
+    const json = JSON.stringify(doc);
+    if (this._isTaken(json)) {
+      // The version there is newer than what was only looked at here
+      if (!this._touched) return true;
+      this._becomeTwo();
+    }
+    const site = { id: this.id, name: documentName(doc), json, draft, time: Date.now() };
     // The copy for the next visit is the same document, so it can go first
-    return keepSite(site) || this.last.without(() => keepSite(site));
+    if (!keepSite(site) && !this.last.without(() => keepSite(site))) return false;
+    this.known = site.time;
+    return true;
+  }
+
+  /** Is this entry of "Your sites" what is open here? Another window may have kept a newer version of it. */
+  holds(id) {
+    return id === this.id && !this._isTaken(JSON.stringify(this.studio.store.doc));
+  }
+
+  /** @private */
+  _isTaken(json) {
+    return isTaken({ id: this.id, json, known: this.known });
+  }
+
+  /** @private Two windows have changed the same site: from now on these are two. */
+  _becomeTwo() {
+    this.id = newSiteId();
+    this.known = null;
+    this.studio.sources.moveTo(this.id);
+  }
+
+  /** @private What another window has saved in the meantime moves to "Your sites". False when there is no room for it. */
+  _meetOther() {
+    const other = this.last.other();
+    if (!this.last.rescue()) return false;
+    if (other?.id === this.id && this._touched) this._becomeTwo();
+    return true;
   }
 
   /** Saves the open document for the next visit. */
@@ -19283,26 +19368,22 @@ class Documents {
     this.save.cancel();
     const { store, editors, wantsRun } = this.studio;
     if (!this.remembered || !store.doc) return;
-    const other = this.last.other();
-    if (other) {
-      if (!this.last.rescue()) return this._warn();
-      // Two windows have changed the same site: from now on these are two
-      if (other.id === this.id) {
-        this.id = newSiteId();
-        this.studio.sources.moveTo(this.id);
-      }
+    // The next visit gets the newest version, and that isn't the one here
+    if (!this._touched && this.last.other()?.id === this.id) return;
+    if (!this._meetOther()) {
+      this._warn();
+      return;
     }
     let entry = { sampleKey: this.sampleKey };
     const draft = editors.json.draft ?? undefined;
     if (!this.sampleKey || draft) {
       try {
-        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, draft };
+        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, known: this.known, draft };
       } catch {
-        return undefined; // Not serialisable: nothing to remember
+        return; // Not serialisable: nothing to remember
       }
     }
     if (!this.last.write(entry) && !(draft && this.last.write({ ...entry, draft: undefined })) && !this.sampleKey) this._warn();
-    return undefined;
   }
 
   /** @private */
@@ -19316,7 +19397,9 @@ class Documents {
   _restoreDraft(draft) {
     const { studio } = this;
     if (typeof draft.text !== 'string') return;
+    const { _touched } = this;
     studio.editors.json.restore(draft);
+    this._touched = _touched;
     if (studio.editors.json.draft) toast('The JSON you were writing isn’t finished', { action: { label: 'Show', run: () => studio.setMode('json') } });
   }
 
@@ -19374,7 +19457,7 @@ class Documents {
    */
   tellUnfinished(done) {
     const { unfinished } = this.studio;
-    if (unfinished) toast(`${done} without your last changes: ${unfinished.what}`, { kind: 'problem', action: { label: 'Show', run: unfinished.show } });
+    if (unfinished) toast(`${done} without ${unfinished.what}`, { kind: 'problem', action: { label: 'Show', run: unfinished.show } });
     return Boolean(unfinished);
   }
 
@@ -19992,12 +20075,15 @@ exports.InsertPanel = InsertPanel;
  * meantime, or the text belongs to another file, nothing is overwritten without a word.
  */
 
-const { reconcile } = require('./model/document.js');
+const { reconcile, rootsOf } = require('./model/document.js');
 const { findJsonError } = require('./model/json_errors.js');
+const { toast } = require('./ui/dialog.js');
 const { debounce, h, icon, isTouch, keyLabel } = require('./ui/dom.js');
 const { TextEditor } = require('./ui/text_editor.js');
 
 const DELAY = 450;
+/** An element with this much text is hardly on two sites by chance */
+const SAYS_MUCH = 80;
 
 class JsonEditor {
   constructor(studio) {
@@ -20006,25 +20092,32 @@ class JsonEditor {
     this._doc = undefined;
     /** The first mistake in the text */
     this.error = null;
+    /** The document has changed since the text was written, so somebody has to say which one counts */
+    this.asks = false;
     /** The text is a file that could not be opened, not the open document */
     this.foreign = false;
+    /** What was being written for the open document when such a file came: a draft, or null */
+    this._own = null;
     this.editor = new TextEditor({
       label: 'CatWeb JSON', indent: 2, highlight: highlightJson, opens: (line) => /[[{]\s*$/.test(line),
       onchange: () => { this._status('Typing…'); this._apply(); }
     });
     this.status = h('span.wr-editor-status', { role: 'status' });
     this.format = h('button.wr-btn.is-quiet', { onclick: () => this.tidy() }, 'Format');
-    this.note = h('div.wr-editor-note', { hidden: true, role: 'alert' },
-      h('span', null, 'The site has changed since you wrote this.'),
-      h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'),
-      h('button.wr-btn', { onclick: () => { this.forget(); this.refresh(); } }, 'Show the site'));
+    this.note = h('div.wr-editor-note', { hidden: true, role: 'alert' });
     this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, icon('json'), h('h2', null, 'JSON'), this.status, this.format), this.note, this.editor.el);
     this._apply = debounce(() => this.apply(), DELAY);
   }
 
-  /** Text that isn't part of the document yet: { text, foreign }, or null. */
+  /**
+   * Text that isn't part of the document yet, or null.
+   * @returns {{ text: string, foreign?: boolean, current?: boolean, own?: object|null }|null} `current`: it
+   *   was written for the document as it is now
+   */
   get draft() {
-    return this.error || !this.note.hidden ? { text: this.editor.text, foreign: this.foreign } : null;
+    if (!this.error && !this.asks) return null;
+    const { text } = this.editor;
+    return this.foreign ? { text, foreign: true, own: this._own } : { text, current: this.studio.store.doc === this._doc };
   }
 
   /** Would applying the text change anything? */
@@ -20037,27 +20130,41 @@ class JsonEditor {
     const { doc } = this.studio.store;
     if (doc === this._doc) return;
     if (this.draft || this._apply.pending()) {
-      this.note.hidden = this.foreign;
+      this.asks = !this.foreign;
+      this._note();
       return;
     }
     this._show(doc);
+  }
+
+  /** @private Says which text this is when it isn't the open document. */
+  _note() {
+    const show = h('button.wr-btn', { onclick: () => this._leaveText() }, 'Show the site');
+    this.note.hidden = !this.foreign && !this.asks;
+    if (this.foreign) this.note.replaceChildren(h('span', null, 'This text has a mistake and isn’t open yet.'), show);
+    else if (this.asks) this.note.replaceChildren(h('span', null, 'The site has changed since you wrote this.'), h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'), show);
   }
 
   /** Forgets what was typed. */
   forget() {
     this._apply.cancel();
     this._doc = undefined;
+    this._inSync();
+  }
+
+  /** @private The text is the open document. */
+  _inSync() {
+    this.asks = false;
     this.foreign = false;
+    this._own = null;
     this.error = null;
-    this.note.hidden = true;
+    this._note();
   }
 
   /** @private */
   _show(doc) {
     this._doc = doc;
-    this.foreign = false;
-    this.error = null;
-    this.note.hidden = true;
+    this._inSync();
     this.editor.setText(JSON.stringify(doc, null, 2));
     this.editor.setMarks([]);
     this._status('');
@@ -20065,17 +20172,20 @@ class JsonEditor {
 
   /** Shows a file with a mistake, so that it can be repaired and opened. */
   showBroken(text) {
-    this.restore({ text, foreign: true });
+    this.flush();
+    this.restore({ text, foreign: true, own: this.foreign ? this._own : this.draft });
   }
 
   /** Brings a draft back. */
-  restore({ text, foreign = false }) {
+  restore({ text, foreign = false, current = true, own = null }) {
     this._apply.cancel();
-    this._doc = this.studio.store.doc;
+    this._doc = foreign || current ? this.studio.store.doc : undefined;
+    this.asks = false;
     this.foreign = foreign;
-    this.note.hidden = true;
+    this._own = own;
     this.editor.setText(text);
     this.apply();
+    this._note();
   }
 
   /** Applies what was typed before something else happens. */
@@ -20099,30 +20209,49 @@ class JsonEditor {
     this.error = null;
     this.editor.setMarks([]);
     this._status('');
+    const { documents } = this.studio;
     if (this.foreign) {
-      if (!this.studio.loadDocument(doc, { edit: true, edited: true, origin: 'json' })) {
-        this._fail(new Error('The open site can’t be kept. Save it as a file first.'));
-        return false;
-      }
-      this.foreign = false;
+      if (!documents.open(doc, { edit: true, edited: true, origin: 'json', leaves: this._own })) return this._refuse();
       this._doc = store.doc;
+      this._inSync();
       return true;
     }
-    if (store.doc !== this._doc) {
-      this.note.hidden = false;
+    if (store.doc !== this._doc && JSON.stringify(store.doc) !== JSON.stringify(doc)) {
+      this.asks = true;
+      this._note();
+      documents.changed();
       return false;
     }
-    const next = reconcile(store.doc, doc);
-    this._doc = next;
-    store.commit(next, { label: 'Edit the JSON', origin: 'json' });
+    const pasted = isAnother(store.doc, doc);
+    const before = pasted ? documents.becomeAnother() : null;
+    if (pasted && !before) return this._refuse();
+    this._doc = pasted ? doc : reconcile(store.doc, doc);
+    this.asks = false;
+    this._note();
+    store.commit(this._doc, { label: pasted ? 'Paste another site' : 'Edit the JSON', origin: 'json' });
+    if (before?.kept) toast('Opened the pasted site. The one before is in “Your sites”.');
     return true;
+  }
+
+  /** @private */
+  _refuse() {
+    this._fail(new Error('The open site can’t be kept. Save it as a file first.'));
+    return false;
   }
 
   /** @private */
   _keepText() {
     this._doc = this.studio.store.doc;
-    this.note.hidden = true;
     this.apply();
+  }
+
+  /** @private Gives the text up for the site, or for what was being written for it. */
+  _leaveText() {
+    const { _own } = this;
+    this.forget();
+    if (_own) this.restore(_own);
+    else this.refresh();
+    this.studio.documents.save();
   }
 
   /** @private */
@@ -20132,7 +20261,8 @@ class JsonEditor {
     this.error = { message, position: at?.position ?? 0 };
     this.editor.setMarks(at ? [{ from: at.position, to: at.position + 1, message }] : []);
     this._status(at ? `Line ${at.line}: ${message}` : message, true);
-    this.studio.documents.save();
+    if (this.foreign) this.studio.documents.save();
+    else this.studio.documents.changed();
   }
 
   /** @private */
@@ -20158,6 +20288,38 @@ class JsonEditor {
     const at = this.editor.text.indexOf(`"globalid": ${JSON.stringify(String(id))}`);
     if (at >= 0) this.editor.select(at, at, false);
   }
+}
+
+/** The elements of a document: what CatWeb knows each one by, and what else it says about it. */
+function elementsOf(doc) {
+  const found = [];
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') return;
+    const { globalid, children, ...rest } = node;
+    found.push({ id: `${node.class}:${globalid}`, rest: JSON.stringify(rest) });
+    if (Array.isArray(children)) children.forEach(visit);
+  };
+  rootsOf(doc).forEach(visit);
+  return found;
+}
+
+/** Is this text a whole other site, and not the same one with changes? */
+function isAnother(before, after) {
+  const [old, next] = [elementsOf(before), elementsOf(after)];
+  const isIn = (list) => {
+    const [ids, rests] = ['id', 'rest'].map((key) => new Set(list.map((element) => element[key])));
+    // Someone may give all elements new IDs. Rounded corners and folders are the same on many sites
+    return ({ id, rest }) => ids.has(id) || (rest.length > SAYS_MUCH && rests.has(rest));
+  };
+  if (!old.length || !next.length || old.filter(isIn(next)).length * 2 >= old.length || next.filter(isIn(old)).length * 2 >= next.length) return false;
+  // On a page with only a few elements one change can be enough to get here, but not in much of the text
+  const [a, b] = [JSON.stringify(before), JSON.stringify(after)];
+  const least = Math.min(a.length, b.length);
+  let start = 0;
+  while (start < least && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < least - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return (start + end) * 2 < a.length;
 }
 
 /** Colours JSON. Strings never go over the end of a line, so any part can be coloured alone. */
@@ -20572,16 +20734,25 @@ class PageView {
     this.canvas.innerHTML = '';
     this.canvas.style.backgroundColor = '';
     this._paintStage(doc);
-    const roots = renderCatWebTree(this.live, this.canvas);
+    let roots = [];
+    this.failed = false;
+    try {
+      roots = renderCatWebTree(this.live, this.canvas);
+    } catch (err) {
+      // The layers, the properties and the JSON still work, so the value can be found
+      console.error('[Web Runner] The page could not be drawn:', err);
+      this.canvas.innerHTML = '';
+      this.failed = true;
+    }
     this._collect();
     this.hooks.onrender?.(roots);
     if (scroll) this._restoreScroll(scroll);
-    if (run) this.start();
+    if (run && !this.failed) this.start();
   }
 
   /** Follows an edit. Returns false when the page has to be drawn again. */
   update(doc) {
-    if (!this._drawn || this.repaired || Array.isArray(doc) !== Array.isArray(this._drawn)) return false;
+    if (!this._drawn || this.repaired || this.failed || Array.isArray(doc) !== Array.isArray(this._drawn)) return false;
     const before = rootsOf(this._drawn);
     const after = rootsOf(doc);
     const work = [];
@@ -20593,7 +20764,11 @@ class PageView {
         this._replaceScript(item.after);
         continue;
       }
-      this._patch(item.before, item.after);
+      try {
+        this._patch(item.before, item.after);
+      } catch {
+        return false;
+      }
     }
     this._drawn = doc;
     this._paintStage(doc);

@@ -181,9 +181,15 @@ export function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
   return result;
 }
 
-/** Nothing is drawn, because somebody is working here. */
-function refused(message) {
-  return { success: false, format: 'unknown', elementCount: 0, errors: [{ code: 'DOCUMENT_IN_USE', message, path: '$', severity: 'error' }], warnings: [] };
+/** Nothing is drawn. */
+function refused(message, code = 'DOCUMENT_IN_USE') {
+  return { success: false, format: 'unknown', elementCount: 0, errors: [{ code, message, path: '$', severity: 'error' }], warnings: [] };
+}
+
+/** What other programs may choose. Where a document comes from isn't theirs to say. */
+function pictureOptions(options) {
+  const { format, width, height } = options ?? {};
+  return { format, width, height };
 }
 
 async function renderRequest(jsonPayload, appInstance, options) {
@@ -284,7 +290,7 @@ export function initAiProtocol(appInstance) {
 
   // 1. Expose public programmatic API
   window.CatWebAPI = {
-    render: (json, opts) => handleAiRenderRequest(json, appInstance, opts),
+    render: (json, opts) => handleAiRenderRequest(json, appInstance, pictureOptions(opts)),
     captureImage: (opts) => captureCanvasImage(appInstance.previewCanvas, opts),
     validate: (json) => validateCatWeb(json)
   };
@@ -300,7 +306,7 @@ export function initAiProtocol(appInstance) {
       const isOther = window.parent === window && event.origin !== window.location.origin;
       const result = isOther && appInstance?.documents?.edited
         ? refused('Somebody is editing a site in this window.')
-        : await handleAiRenderRequest(data.json, appInstance, data.options || {});
+        : await handleAiRenderRequest(data.json, appInstance, pictureOptions(data.options));
 
       const response = {
         type: 'catweb:render_result',
@@ -383,77 +389,60 @@ export function decodeShareData(b64) {
 }
 
 /**
- * Inspects location.search and location.hash for incoming JSON payloads.
- *
- * @private
+ * The document in the page address, as text. Null when there is none.
+ * @throws With a sentence for people, when it can't be read
  */
-async function checkUrlPayload(appInstance) {
-  if (typeof window === 'undefined' || !window.location) return;
-
-  try {
-    const urlParams = new URLSearchParams(window.location.search);
-    let payload = null;
-
-    // Check ?json=<encoded_json>
-    if (urlParams.has('json')) {
-      payload = urlParams.get('json');
-    }
-
-    // Check ?url=<raw_json_url>
-    if (!payload && urlParams.has('url')) {
-      const targetUrl = urlParams.get('url');
-      try {
-        const resp = await fetch(targetUrl);
-        if (resp.ok) {
-          payload = await resp.text();
-        } else {
-          appInstance?.showToast?.(`Could not load ${targetUrl} (HTTP ${resp.status})`, 'error');
-        }
-      } catch (fetchErr) {
-        console.warn('[CatWebAPI] Failed to fetch remote payload URL:', fetchErr);
-        appInstance?.showToast?.(`Could not load ${targetUrl}: ${fetchErr.message}`, 'error');
-      }
-    }
-
-    // Check #json=<encoded_json> or #data=<base64_json>
-    if (!payload && window.location.hash) {
-      const hash = window.location.hash.slice(1);
-      if (hash.startsWith('json=')) {
-        payload = decodeURIComponent(hash.slice(5));
-      } else if (hash.startsWith('data=')) {
-        payload = decodeShareData(hash.slice(5));
-      }
-    }
-
-    if (payload && appInstance?.documents && !(await appInstance.documents.mayLeave())) {
-      removeUrlPayload();
-      return;
-    }
-    if (payload) {
-      const shouldExportImage = urlParams.get('render') === 'image' || urlParams.get('export') === 'image';
-      const result = await handleAiRenderRequest(payload, appInstance, { format: 'png', fromUrl: true });
-
-      if (!result.success) {
-        // handleAiRenderRequest only renders valid documents. Load invalid ones
-        // anyway so a person opening the link sees the diagnostics.
-        appInstance?.loadDocument?.(payload, { fromUrl: true });
-        appInstance?.toggleDiagnostics?.(true);
-      } else if (shouldExportImage && result.image) {
-        const viewerLink = document.createElement('a');
-        viewerLink.href = result.image;
-        viewerLink.download = 'catweb_preview.png';
-        document.body.appendChild(viewerLink);
-        viewerLink.click();
-        viewerLink.remove();
-      }
-      console.log('[CatWebAPI] URL payload processed. Result stored in window.__CATWEB_RESULT__');
-      return;
-    }
-  } catch (err) {
-    console.warn('[CatWebAPI] URL payload initialization error:', err);
-    appInstance?.showToast?.('Could not read the document from this link: ' + err.message, 'error');
+async function readUrlPayload() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('json')) return params.get('json');
+  const url = params.get('url');
+  if (url) {
+    const response = await fetch(url).catch((err) => { throw new Error(`Could not load ${url}: ${err.message}`); });
+    if (!response.ok) throw new Error(`Could not load ${url} (HTTP ${response.status})`);
+    return response.text();
   }
+  const [, type, data] = /^#(json|data)=(.+)$/s.exec(window.location.hash) ?? [];
+  if (!data) return null;
+  try {
+    return type === 'json' ? decodeURIComponent(data) : decodeShareData(data);
+  } catch {
+    throw new Error('A part of this link is missing or damaged, so its site can’t be opened');
+  }
+}
 
-  // A payload was announced (e.g. ?url= that failed to fetch) but nothing rendered.
-  appInstance?.loadFallbackDocument?.();
+/** Opens the document of the page address, or the one from the last visit when there is none. */
+async function checkUrlPayload(app) {
+  if (typeof window === 'undefined' || !window.location) return;
+  let payload = null;
+  try {
+    payload = await readUrlPayload();
+    if (payload !== null && !/^\s*[[{]/.test(payload)) throw new Error('This link holds no CatWeb site');
+  } catch (err) {
+    window.__CATWEB_RESULT__ = refused(err.message, 'NO_DOCUMENT');
+    app?.showToast?.(err.message, 'error');
+    payload = null;
+  }
+  if (payload === null) {
+    app?.loadFallbackDocument?.();
+    return;
+  }
+  if (app?.documents && !(await app.documents.mayLeave())) {
+    removeUrlPayload();
+    return;
+  }
+  const result = await handleAiRenderRequest(payload, app, { format: 'png', fromUrl: true });
+  const params = new URLSearchParams(window.location.search);
+  if (!result.success) {
+    // Only valid documents were drawn. A person who opens the link should see what is wrong.
+    app?.loadDocument?.(payload, { fromUrl: true });
+    app?.toggleDiagnostics?.(true);
+  } else if (result.image && [params.get('render'), params.get('export')].includes('image')) {
+    const link = document.createElement('a');
+    link.href = result.image;
+    link.download = 'catweb_preview.png';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+  console.log('[CatWebAPI] URL payload processed. Result stored in window.__CATWEB_RESULT__');
 }

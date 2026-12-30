@@ -63,16 +63,25 @@ export class PageView {
     this.canvas.innerHTML = '';
     this.canvas.style.backgroundColor = '';
     this._paintStage(doc);
-    const roots = renderCatWebTree(this.live, this.canvas);
+    let roots = [];
+    this.failed = false;
+    try {
+      roots = renderCatWebTree(this.live, this.canvas);
+    } catch (err) {
+      // The layers, the properties and the JSON still work, so the value can be found
+      console.error('[Web Runner] The page could not be drawn:', err);
+      this.canvas.innerHTML = '';
+      this.failed = true;
+    }
     this._collect();
     this.hooks.onrender?.(roots);
     if (scroll) this._restoreScroll(scroll);
-    if (run) this.start();
+    if (run && !this.failed) this.start();
   }
 
   /** Follows an edit. Returns false when the page has to be drawn again. */
   update(doc) {
-    if (!this._drawn || this.repaired || Array.isArray(doc) !== Array.isArray(this._drawn)) return false;
+    if (!this._drawn || this.repaired || this.failed || Array.isArray(doc) !== Array.isArray(this._drawn)) return false;
     const before = rootsOf(this._drawn);
     const after = rootsOf(doc);
     const work = [];
@@ -84,7 +93,11 @@ export class PageView {
         this._replaceScript(item.after);
         continue;
       }
-      this._patch(item.before, item.after);
+      try {
+        this._patch(item.before, item.after);
+      } catch {
+        return false;
+      }
     }
     this._drawn = doc;
     this._paintStage(doc);

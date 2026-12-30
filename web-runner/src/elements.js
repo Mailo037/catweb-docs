@@ -643,14 +643,12 @@ function updateText(el, info) {
   style.fontWeight = fontWeightToCss(node.font_weight, font.weight);
   style.fontStyle = font.italic || String(node.font_style).toLowerCase() === 'italic' ? 'italic' : 'normal';
 
-  const alignX = String(node.align_x || 'Center').toLowerCase();
-  const alignY = String(node.align_y || 'Center').toLowerCase();
-  style.textAlign = alignX;
-  for (const [prefix, value] of [['cw-text-align-x-', alignX], ['cw-text-align-y-', alignY]]) {
-    for (const name of prefix.includes('-x-') ? ['left', 'center', 'right'] : ['top', 'center', 'bottom']) {
-      if (name !== value) el.classList.remove(prefix + name);
-    }
-    el.classList.add(prefix + value);
+  for (const [axis, names] of [['x', ['left', 'center', 'right']], ['y', ['top', 'center', 'bottom']]]) {
+    const wanted = String(node[`align_${axis}`]).toLowerCase();
+    const value = names.includes(wanted) ? wanted : 'center';
+    for (const name of names) if (name !== value) el.classList.remove(`cw-text-align-${axis}-${name}`);
+    el.classList.add(`cw-text-align-${axis}-${value}`);
+    if (axis === 'x') style.textAlign = value;
   }
 
   // Wrapping. Scaled text always wraps between words.

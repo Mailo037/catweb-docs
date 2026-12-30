@@ -8,7 +8,7 @@
 
 import { removeUrlPayload } from '../api_protocol.js';
 import { DocumentIndex, documentName, keyOf, patched, replaceNode, rootsOf } from '../model/document.js';
-import { keepSite, LastDocument, newSiteId } from '../model/library.js';
+import { isTaken, keepSite, keptAt, LastDocument, newSiteId, readDraft } from '../model/library.js';
 import { PRELOADED_SAMPLES } from '../model/samples.js';
 import { readBlocks } from '../scripting/block_edit.js';
 import { namedVariables, numberVariables } from '../scripting/variables.js';
@@ -43,8 +43,12 @@ export class Documents {
     this.last = new LastDocument();
     /** Of the open document in "Your sites" */
     this.id = newSiteId();
+    /** When the version in "Your sites" was kept that this window has */
+    this.known = null;
     /** Has somebody worked on it? */
     this.edited = false;
+    /** And since it was opened in this window? */
+    this._touched = false;
     /** One of the examples, as long as nobody changes it */
     this.sampleKey = null;
     /** Comes back with the next visit. Pages that other programs draw don't. */
@@ -65,9 +69,8 @@ export class Documents {
     try {
       const entry = this.last.read();
       if (entry?.json !== undefined) {
-        const opened = this.open(JSON.parse(entry.json), { id: entry.id, edit: entry.edit, edited: entry.edited !== false });
-        if (opened && entry.draft) this._restoreDraft(entry.draft);
-        if (opened) return;
+        const { id, edit, edited, draft = null, known } = entry;
+        if (this.open(JSON.parse(entry.json), { id, edit, edited: edited !== false, draft, known })) return;
       } else if (PRELOADED_SAMPLES[entry?.sampleKey]) {
         this.open(PRELOADED_SAMPLES[entry.sampleKey], { sampleKey: entry.sampleKey });
         return;
@@ -95,6 +98,9 @@ export class Documents {
    * @param {boolean} [meta.edited] - Somebody has worked on it
    * @param {boolean} [meta.remembered] - False: don't bring it back with the next visit
    * @param {boolean} [meta.sure] - The document before may get lost
+   * @param {object|null} [meta.draft] - JSON that was being written; without it the one kept beside the site
+   * @param {number|null} [meta.known] - When the version was kept that this one comes from
+   * @param {object|null} [meta.leaves] - The draft of the document before, when it isn't the text in the JSON editor
    * @param {string} [meta.origin] - The editor it was written in
    * @returns {boolean} False when the text is not valid JSON or the document before has no
    *   other place; it stays open then
@@ -115,17 +121,37 @@ export class Documents {
     }
     if (!doc || typeof doc !== 'object') return false;
     if (studio.store.doc) studio.flush();
-    if (!this.keep() && !meta.sure) return false;
+    if (!this.keep(meta.leaves) && !meta.sure) return false;
     if (!meta.fromUrl) this.leaveLink();
     this.fromLink = Boolean(meta.fromUrl);
-    this.id = meta.id ?? newSiteId();
-    studio.sources.site = this.id;
+    this._takePlace(meta.id ?? newSiteId(), meta.known);
     this.edited = Boolean(meta.edited);
     this.sampleKey = meta.sampleKey ?? null;
     this.remembered = meta.remembered !== false;
     studio.showDocument(doc, meta);
+    const draft = meta.draft === undefined && meta.id ? readDraft(meta.id) : meta.draft;
+    if (draft) this._restoreDraft(draft);
     this.remember();
     return true;
+  }
+
+  /** @private The open document is the one with this ID in "Your sites". */
+  _takePlace(id, known = keptAt(id)) {
+    this.id = id;
+    this.known = known;
+    this._touched = false;
+    this.studio.sources.site = id;
+  }
+
+  /**
+   * The next change makes the open document another site. The one before moves to "Your sites".
+   * @returns {{ kept: boolean }|null} Null when there is no room for it
+   */
+  becomeAnother() {
+    const { id } = this;
+    if (!this.keep()) return null;
+    this._takePlace(newSiteId());
+    return { kept: keptAt(id) !== null };
   }
 
   /** The same for people: asks when something would get lost. */
@@ -139,10 +165,6 @@ export class Documents {
     const { studio } = this;
     if (!studio.store.doc) return true;
     studio.flush();
-    if (studio.editors.json.draft && !await confirm({
-      title: 'The JSON isn’t finished', action: 'Open anyway',
-      text: 'It has a mistake, so what you typed last isn’t in the site yet. It is gone when you open another one.'
-    })) return false;
     return this.keep() || confirm({
       title: 'This site can’t be kept', action: 'Open anyway',
       text: 'The browser has no room left for it. Save it as a file or remove some of “Your sites” first, or it is gone when you open another one.'
@@ -163,19 +185,57 @@ export class Documents {
   /** Somebody has changed the open document. */
   changed() {
     this.edited = true;
+    this._touched = true;
     this.sampleKey = null;
     this.remembered = true;
     this.leaveLink();
     this.save();
   }
 
-  /** Puts the open document into "Your sites" when somebody worked on it. False when there is no room. */
-  keep() {
+  /**
+   * Puts the open document into "Your sites" when somebody worked on it. False when there is no room.
+   * @param {object|null} [draft] - JSON that isn't finished
+   */
+  keep(draft = this.studio.editors.json.draft) {
     const { doc } = this.studio.store;
-    if (!doc || !this.edited || !rootsOf(doc).length) return true;
-    const site = { id: this.id, name: documentName(doc), json: JSON.stringify(doc) };
+    if (!doc || (!draft && (!this.edited || !rootsOf(doc).length))) return true;
+    if (!this._meetOther()) return false;
+    const json = JSON.stringify(doc);
+    if (this._isTaken(json)) {
+      // The version there is newer than what was only looked at here
+      if (!this._touched) return true;
+      this._becomeTwo();
+    }
+    const site = { id: this.id, name: documentName(doc), json, draft, time: Date.now() };
     // The copy for the next visit is the same document, so it can go first
-    return keepSite(site) || this.last.without(() => keepSite(site));
+    if (!keepSite(site) && !this.last.without(() => keepSite(site))) return false;
+    this.known = site.time;
+    return true;
+  }
+
+  /** Is this entry of "Your sites" what is open here? Another window may have kept a newer version of it. */
+  holds(id) {
+    return id === this.id && !this._isTaken(JSON.stringify(this.studio.store.doc));
+  }
+
+  /** @private */
+  _isTaken(json) {
+    return isTaken({ id: this.id, json, known: this.known });
+  }
+
+  /** @private Two windows have changed the same site: from now on these are two. */
+  _becomeTwo() {
+    this.id = newSiteId();
+    this.known = null;
+    this.studio.sources.moveTo(this.id);
+  }
+
+  /** @private What another window has saved in the meantime moves to "Your sites". False when there is no room for it. */
+  _meetOther() {
+    const other = this.last.other();
+    if (!this.last.rescue()) return false;
+    if (other?.id === this.id && this._touched) this._becomeTwo();
+    return true;
   }
 
   /** Saves the open document for the next visit. */
@@ -183,26 +243,22 @@ export class Documents {
     this.save.cancel();
     const { store, editors, wantsRun } = this.studio;
     if (!this.remembered || !store.doc) return;
-    const other = this.last.other();
-    if (other) {
-      if (!this.last.rescue()) return this._warn();
-      // Two windows have changed the same site: from now on these are two
-      if (other.id === this.id) {
-        this.id = newSiteId();
-        this.studio.sources.moveTo(this.id);
-      }
+    // The next visit gets the newest version, and that isn't the one here
+    if (!this._touched && this.last.other()?.id === this.id) return;
+    if (!this._meetOther()) {
+      this._warn();
+      return;
     }
     let entry = { sampleKey: this.sampleKey };
     const draft = editors.json.draft ?? undefined;
     if (!this.sampleKey || draft) {
       try {
-        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, draft };
+        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, known: this.known, draft };
       } catch {
-        return undefined; // Not serialisable: nothing to remember
+        return; // Not serialisable: nothing to remember
       }
     }
     if (!this.last.write(entry) && !(draft && this.last.write({ ...entry, draft: undefined })) && !this.sampleKey) this._warn();
-    return undefined;
   }
 
   /** @private */
@@ -216,7 +272,9 @@ export class Documents {
   _restoreDraft(draft) {
     const { studio } = this;
     if (typeof draft.text !== 'string') return;
+    const { _touched } = this;
     studio.editors.json.restore(draft);
+    this._touched = _touched;
     if (studio.editors.json.draft) toast('The JSON you were writing isn’t finished', { action: { label: 'Show', run: () => studio.setMode('json') } });
   }
 
@@ -274,7 +332,7 @@ export class Documents {
    */
   tellUnfinished(done) {
     const { unfinished } = this.studio;
-    if (unfinished) toast(`${done} without your last changes: ${unfinished.what}`, { kind: 'problem', action: { label: 'Show', run: unfinished.show } });
+    if (unfinished) toast(`${done} without ${unfinished.what}`, { kind: 'problem', action: { label: 'Show', run: unfinished.show } });
     return Boolean(unfinished);
   }
 

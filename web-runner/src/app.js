@@ -274,9 +274,9 @@ export class CatWebRunnerApp {
   /** What somebody typed that isn't in the document, because of a mistake or an open question: { what, show }, or null. */
   get unfinished() {
     const { json, code } = this.editors;
-    if (json.draft) return { what: 'the JSON isn’t finished', show: () => this.setMode('json') };
+    if (json.draft) return { what: json.foreign ? 'the text in JSON, which has a mistake and isn’t open yet' : 'your last changes: the JSON isn’t finished', show: () => this.setMode('json') };
     const key = code.unfinished?.key;
-    if (key !== undefined && this.store.index.has(key)) return { what: `the code of ${nameOf(this.store.index.node(key))} isn’t finished`, show: () => this.openScript(key, 'code') };
+    if (key !== undefined && this.store.index.has(key)) return { what: `your last changes: the code of ${nameOf(this.store.index.node(key))} isn’t finished`, show: () => this.openScript(key, 'code') };
     return null;
   }
 
@@ -294,6 +294,8 @@ export class CatWebRunnerApp {
       this.toggleSidebar(false);
       return;
     }
+    // The JSON has nothing that could be inserted
+    if (panel === 'insert' && !this.inserts[this.mode]) this.setMode('page');
     this.panel = panel;
     this.toggleSidebar(true);
     this._showPanel();
@@ -539,7 +541,8 @@ export class CatWebRunnerApp {
     const { doc } = this.store;
     this.stage.canvas.classList.toggle('cw-inspect-mode', this.stage.selecting);
     this.stage.skipFields();
-    if (drawsSomething(doc)) this.stage.setNote();
+    if (this.view.failed) this.stage.setNote(h('span', null, 'This page can’t be drawn, because a value in it is not one that CatWeb knows.'), h('button.wr-btn', { onclick: () => this.setMode('json') }, 'Show the JSON'));
+    else if (drawsSomething(doc)) this.stage.setNote();
     else if (this.store.index.scripts.length) this.stage.setNote(h('span', null, 'This document only has scripts, so there is nothing to see.'), h('button.wr-btn', { onclick: () => this.setMode('blocks') }, 'Show the scripts'));
     else this.stage.setNote(h('span', null, 'An empty page'), h('button.wr-btn', { onclick: () => { this.setMode('page'); this.openPanel('insert'); } }, icon('plus'), 'Insert an element'));
     this.stage.refresh();

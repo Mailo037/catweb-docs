@@ -249,7 +249,7 @@ export function resolveGridLayoutStyles(gridLayout) {
   // Padding (UDim or UDim2)
   let gapX = '0px';
   let gapY = '0px';
-  if (gridLayout.padding) {
+  if (typeof gridLayout.padding === 'string') {
     if (gridLayout.padding.includes('{')) {
       const parsedPad = parseUDim2(gridLayout.padding);
       gapX = udimToCss(parsedPad.scaleX, parsedPad.offsetX);

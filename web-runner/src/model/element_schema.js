@@ -261,6 +261,9 @@ export const holdsChildren = (node) => Boolean(classOf(node).holds);
 /** Is it made for having others inside? A button can have some as well, but nobody expects a paste to end up there. */
 export const isContainer = (node) => ['Frame', 'ScrollingFrame', 'Folder'].includes(node?.class);
 
+// Documents may say anything as class, also "constructor"
+for (const table of [CLASSES, MODIFIERS]) Object.setPrototypeOf(table, null);
+
 /** Every key an element of this class may have. */
 export function keysOf(cls) {
   if (MODIFIERS[cls]) return MODIFIERS[cls].keys;

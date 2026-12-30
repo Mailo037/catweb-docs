@@ -3,7 +3,7 @@
  */
 
 import { captureCanvasImage, encodeShareData } from '../api_protocol.js';
-import { keepSite, listSites, readSite, removeSite } from '../model/library.js';
+import { keepSite, listSites, readDraft, readSite, removeSite } from '../model/library.js';
 import { PRELOADED_SAMPLES, SAMPLE_NAMES } from '../model/samples.js';
 import { makeSite, SITES } from '../model/templates.js';
 import { renderCatWebTree } from '../elements.js';
@@ -53,23 +53,24 @@ export function openStart(studio, tab = 'new') {
       if (!sites.length) return h('div.wr-empty', null, icon('page', 24), h('span', null, 'Sites you worked on appear here when you open another one. They stay in this browser.'));
       const remove = (site) => {
         const json = readSite(site.id);
+        const draft = readDraft(site.id);
         removeSite(site.id);
         show('mine');
         // The keyboard goes on with the next one
         (content.querySelectorAll('.wr-row')[sites.indexOf(site)] ?? bar.querySelector('[aria-selected="true"]')).focus();
         const undo = () => {
-          keepSite({ ...site, json });
+          keepSite({ ...site, json, draft });
           if (dialog.box.isConnected) show('mine');
         };
         toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: undo } });
       };
       const openSite = (site) => {
         const json = readSite(site.id);
-        if (site.id === studio.documents.id) dialog.close();
+        if (studio.documents.holds(site.id)) dialog.close();
         else if (json) open(JSON.parse(json), { id: site.id, edit: true });
       };
       return h('div.wr-list', null, sites.map((site) => {
-        const isOpen = site.id === studio.documents.id;
+        const isOpen = studio.documents.holds(site.id);
         const row = h('div.wr-row', {
           tabindex: '0', 'aria-current': isOpen ? 'true' : null, onclick: () => openSite(site), onkeydown: (e) => { if (e.key === 'Enter' && e.target === row) openSite(site); }
         }, icon('page'), h('span.wr-row-label', null, site.name || 'Untitled'), h('span.wr-row-note', null, isOpen ? 'Open' : ago(site.time)),

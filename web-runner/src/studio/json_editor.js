@@ -5,12 +5,15 @@
  * meantime, or the text belongs to another file, nothing is overwritten without a word.
  */
 
-import { reconcile } from '../model/document.js';
+import { reconcile, rootsOf } from '../model/document.js';
 import { findJsonError } from '../model/json_errors.js';
+import { toast } from '../ui/dialog.js';
 import { debounce, h, icon, isTouch, keyLabel } from '../ui/dom.js';
 import { TextEditor } from '../ui/text_editor.js';
 
 const DELAY = 450;
+/** An element with this much text is hardly on two sites by chance */
+const SAYS_MUCH = 80;
 
 export class JsonEditor {
   constructor(studio) {
@@ -19,25 +22,32 @@ export class JsonEditor {
     this._doc = undefined;
     /** The first mistake in the text */
     this.error = null;
+    /** The document has changed since the text was written, so somebody has to say which one counts */
+    this.asks = false;
     /** The text is a file that could not be opened, not the open document */
     this.foreign = false;
+    /** What was being written for the open document when such a file came: a draft, or null */
+    this._own = null;
     this.editor = new TextEditor({
       label: 'CatWeb JSON', indent: 2, highlight: highlightJson, opens: (line) => /[[{]\s*$/.test(line),
       onchange: () => { this._status('Typing…'); this._apply(); }
     });
     this.status = h('span.wr-editor-status', { role: 'status' });
     this.format = h('button.wr-btn.is-quiet', { onclick: () => this.tidy() }, 'Format');
-    this.note = h('div.wr-editor-note', { hidden: true, role: 'alert' },
-      h('span', null, 'The site has changed since you wrote this.'),
-      h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'),
-      h('button.wr-btn', { onclick: () => { this.forget(); this.refresh(); } }, 'Show the site'));
+    this.note = h('div.wr-editor-note', { hidden: true, role: 'alert' });
     this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, icon('json'), h('h2', null, 'JSON'), this.status, this.format), this.note, this.editor.el);
     this._apply = debounce(() => this.apply(), DELAY);
   }
 
-  /** Text that isn't part of the document yet: { text, foreign }, or null. */
+  /**
+   * Text that isn't part of the document yet, or null.
+   * @returns {{ text: string, foreign?: boolean, current?: boolean, own?: object|null }|null} `current`: it
+   *   was written for the document as it is now
+   */
   get draft() {
-    return this.error || !this.note.hidden ? { text: this.editor.text, foreign: this.foreign } : null;
+    if (!this.error && !this.asks) return null;
+    const { text } = this.editor;
+    return this.foreign ? { text, foreign: true, own: this._own } : { text, current: this.studio.store.doc === this._doc };
   }
 
   /** Would applying the text change anything? */
@@ -50,27 +60,41 @@ export class JsonEditor {
     const { doc } = this.studio.store;
     if (doc === this._doc) return;
     if (this.draft || this._apply.pending()) {
-      this.note.hidden = this.foreign;
+      this.asks = !this.foreign;
+      this._note();
       return;
     }
     this._show(doc);
+  }
+
+  /** @private Says which text this is when it isn't the open document. */
+  _note() {
+    const show = h('button.wr-btn', { onclick: () => this._leaveText() }, 'Show the site');
+    this.note.hidden = !this.foreign && !this.asks;
+    if (this.foreign) this.note.replaceChildren(h('span', null, 'This text has a mistake and isn’t open yet.'), show);
+    else if (this.asks) this.note.replaceChildren(h('span', null, 'The site has changed since you wrote this.'), h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'), show);
   }
 
   /** Forgets what was typed. */
   forget() {
     this._apply.cancel();
     this._doc = undefined;
+    this._inSync();
+  }
+
+  /** @private The text is the open document. */
+  _inSync() {
+    this.asks = false;
     this.foreign = false;
+    this._own = null;
     this.error = null;
-    this.note.hidden = true;
+    this._note();
   }
 
   /** @private */
   _show(doc) {
     this._doc = doc;
-    this.foreign = false;
-    this.error = null;
-    this.note.hidden = true;
+    this._inSync();
     this.editor.setText(JSON.stringify(doc, null, 2));
     this.editor.setMarks([]);
     this._status('');
@@ -78,17 +102,20 @@ export class JsonEditor {
 
   /** Shows a file with a mistake, so that it can be repaired and opened. */
   showBroken(text) {
-    this.restore({ text, foreign: true });
+    this.flush();
+    this.restore({ text, foreign: true, own: this.foreign ? this._own : this.draft });
   }
 
   /** Brings a draft back. */
-  restore({ text, foreign = false }) {
+  restore({ text, foreign = false, current = true, own = null }) {
     this._apply.cancel();
-    this._doc = this.studio.store.doc;
+    this._doc = foreign || current ? this.studio.store.doc : undefined;
+    this.asks = false;
     this.foreign = foreign;
-    this.note.hidden = true;
+    this._own = own;
     this.editor.setText(text);
     this.apply();
+    this._note();
   }
 
   /** Applies what was typed before something else happens. */
@@ -112,30 +139,49 @@ export class JsonEditor {
     this.error = null;
     this.editor.setMarks([]);
     this._status('');
+    const { documents } = this.studio;
     if (this.foreign) {
-      if (!this.studio.loadDocument(doc, { edit: true, edited: true, origin: 'json' })) {
-        this._fail(new Error('The open site can’t be kept. Save it as a file first.'));
-        return false;
-      }
-      this.foreign = false;
+      if (!documents.open(doc, { edit: true, edited: true, origin: 'json', leaves: this._own })) return this._refuse();
       this._doc = store.doc;
+      this._inSync();
       return true;
     }
-    if (store.doc !== this._doc) {
-      this.note.hidden = false;
+    if (store.doc !== this._doc && JSON.stringify(store.doc) !== JSON.stringify(doc)) {
+      this.asks = true;
+      this._note();
+      documents.changed();
       return false;
     }
-    const next = reconcile(store.doc, doc);
-    this._doc = next;
-    store.commit(next, { label: 'Edit the JSON', origin: 'json' });
+    const pasted = isAnother(store.doc, doc);
+    const before = pasted ? documents.becomeAnother() : null;
+    if (pasted && !before) return this._refuse();
+    this._doc = pasted ? doc : reconcile(store.doc, doc);
+    this.asks = false;
+    this._note();
+    store.commit(this._doc, { label: pasted ? 'Paste another site' : 'Edit the JSON', origin: 'json' });
+    if (before?.kept) toast('Opened the pasted site. The one before is in “Your sites”.');
     return true;
+  }
+
+  /** @private */
+  _refuse() {
+    this._fail(new Error('The open site can’t be kept. Save it as a file first.'));
+    return false;
   }
 
   /** @private */
   _keepText() {
     this._doc = this.studio.store.doc;
-    this.note.hidden = true;
     this.apply();
+  }
+
+  /** @private Gives the text up for the site, or for what was being written for it. */
+  _leaveText() {
+    const { _own } = this;
+    this.forget();
+    if (_own) this.restore(_own);
+    else this.refresh();
+    this.studio.documents.save();
   }
 
   /** @private */
@@ -145,7 +191,8 @@ export class JsonEditor {
     this.error = { message, position: at?.position ?? 0 };
     this.editor.setMarks(at ? [{ from: at.position, to: at.position + 1, message }] : []);
     this._status(at ? `Line ${at.line}: ${message}` : message, true);
-    this.studio.documents.save();
+    if (this.foreign) this.studio.documents.save();
+    else this.studio.documents.changed();
   }
 
   /** @private */
@@ -171,6 +218,38 @@ export class JsonEditor {
     const at = this.editor.text.indexOf(`"globalid": ${JSON.stringify(String(id))}`);
     if (at >= 0) this.editor.select(at, at, false);
   }
+}
+
+/** The elements of a document: what CatWeb knows each one by, and what else it says about it. */
+function elementsOf(doc) {
+  const found = [];
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') return;
+    const { globalid, children, ...rest } = node;
+    found.push({ id: `${node.class}:${globalid}`, rest: JSON.stringify(rest) });
+    if (Array.isArray(children)) children.forEach(visit);
+  };
+  rootsOf(doc).forEach(visit);
+  return found;
+}
+
+/** Is this text a whole other site, and not the same one with changes? */
+function isAnother(before, after) {
+  const [old, next] = [elementsOf(before), elementsOf(after)];
+  const isIn = (list) => {
+    const [ids, rests] = ['id', 'rest'].map((key) => new Set(list.map((element) => element[key])));
+    // Someone may give all elements new IDs. Rounded corners and folders are the same on many sites
+    return ({ id, rest }) => ids.has(id) || (rest.length > SAYS_MUCH && rests.has(rest));
+  };
+  if (!old.length || !next.length || old.filter(isIn(next)).length * 2 >= old.length || next.filter(isIn(old)).length * 2 >= next.length) return false;
+  // On a page with only a few elements one change can be enough to get here, but not in much of the text
+  const [a, b] = [JSON.stringify(before), JSON.stringify(after)];
+  const least = Math.min(a.length, b.length);
+  let start = 0;
+  while (start < least && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < least - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return (start + end) * 2 < a.length;
 }
 
 /** Colours JSON. Strings never go over the end of a line, so any part can be coloured alone. */

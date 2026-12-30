@@ -34,6 +34,20 @@ const workOn = async (doc) => {
     app.documents.remember();
   }, doc);
 };
+/** What another window with the same site would do: it keeps a newer version of it and goes on with something else. */
+const keepElsewhere = (title) => page.run((last, name) => {
+  const { id, json } = JSON.parse(localStorage.getItem(last));
+  localStorage.setItem(`catweb-runner:site:${id}`, JSON.stringify({ ...JSON.parse(json), title: name }));
+  localStorage.setItem('catweb-runner:sites', JSON.stringify([{ id, name, time: 5, size: 9 }]));
+  localStorage.setItem(last, JSON.stringify({ id: 'elsewhere', name: 'Elsewhere', json: '{"title":"Elsewhere","webcontent":[{"class":"Frame","globalid":"e"}]}', edited: true }));
+}, LAST, title);
+const openFromList = async (name) => {
+  await inApp((app) => app.documentMenu().find((item) => item.label === 'Your sites').action());
+  await page.click('.wr-list .wr-row', name);
+  await page.frames();
+};
+const jsonText = () => inApp((app) => app.editors.json.editor.text);
+const link = (doc) => `${INDEX}#data=${Buffer.from(typeof doc === 'string' ? doc : JSON.stringify(doc)).toString('base64')}`;
 const typeJson = (from, to) => inApp((app, a, b) => {
   const { editor } = app.editors.json;
   const at = editor.text.indexOf(a);
@@ -107,6 +121,45 @@ describe('Opening, keeping and pasting', () => {
       expect(await inApp((app) => app.loadDocument([]))).toBe(false);
       await inApp((app) => { app.documents.save.cancel(); app.documents.remember = () => {}; localStorage.clear(); });
       await visit();
+    });
+
+    works('1.7 a window nobody touched doesn’t put its old version over a newer one in the list', async () => {
+      await workOn(site('Mine', box('a')));
+      await visit();
+      await keepElsewhere('Mine, newer');
+      await inApp((app, doc) => app.documents.openSafely(doc), site('Other', box('b')));
+      expect([await openName(), await kept()]).toEqual(['Other', ['Elsewhere', 'Mine, newer']]);
+      expect(await page.run(() => Object.keys(localStorage).filter((key) => localStorage.getItem(key).includes('Mine')).length)).toBe(2);
+    });
+
+    works('1.8 the newer version opens from the list, although an old one is open', async () => {
+      await workOn(site('Mine', box('a')));
+      await visit();
+      await keepElsewhere('Mine, newer');
+      await openFromList('Mine, newer');
+      expect(await openName()).toBe('Mine, newer');
+      await inApp((app) => app.documentMenu().find((item) => item.label === 'Your sites').action());
+      expect(await page.run(() => document.querySelector('.wr-list [aria-current="true"]').textContent)).toBe('Mine, newerOpen');
+      await page.keys('Escape');
+    });
+
+    works('1.9 changes on an old version become a site of their own', async () => {
+      await workOn(site('Mine', box('a')));
+      await visit();
+      await keepElsewhere('Mine, newer');
+      await inApp((app, doc) => { app.store.commit({ ...app.store.doc, title: 'Mine here' }); return app.documents.openSafely(doc); }, site('Other', box('b')));
+      expect((await kept()).sort()).toEqual(['Elsewhere', 'Mine here', 'Mine, newer']);
+    });
+
+    works('1.10 a new page can be started while the JSON is open', async () => {
+      await load(site('Mine', box('a')), 'json');
+      await inApp((app) => app.documentMenu().find((item) => item.label.startsWith('New')).action());
+      await page.click('.wr-card', 'Blank');
+      await page.until(() => window.__CATWEB_APP__.store.index.keys?.length === 0 || !window.__CATWEB_APP__.store.doc.webcontent.length);
+      await page.frames();
+      expect(await inApp((app) => [app.mode, document.querySelector('.wr-side h2')?.textContent ?? app.sideTitle.textContent])).toEqual(['page', 'Insert']);
+      await inApp((app) => { app.edit.paste([{ class: 'Frame', globalid: 'n', alias: 'new' }]); app.setMode('json'); });
+      expect(await jsonText()).toContain('"new"');
     });
   });
 
@@ -209,6 +262,115 @@ describe('Opening, keeping and pasting', () => {
       await inApp((app) => app.documents.copyForGame({ numbers: true }));
       expect(await toastText()).toContain('had to stay');
     });
+
+    works('2.9 a mistake that is repaired after a reload doesn’t take back what changed since', async () => {
+      await workOn(site('Mine', box('a')));
+      await inApp((app) => app.setMode('json'));
+      await typeJson('"Mine!"', '"Mine!" x');
+      await inApp((app) => { app.flush(); app.edit.paste([{ class: 'Frame', globalid: 'n', alias: 'new' }]); app.documents.remember(); });
+      await visit();
+      await inApp((app) => app.setMode('json'));
+      await typeJson('"Mine!" x', '"Repaired"');
+      await inApp((app) => app.flush());
+      expect([await openName(), await tree()]).toEqual(['Mine!', 'a new']);
+      // The question is still there after another reload, with what was typed last
+      await typeJson('"Repaired"', '"Repaired twice"');
+      await inApp((app) => { app.flush(); app.documents.save.flush?.(); app.documents.remember(); });
+      await visit();
+      await inApp((app) => app.setMode('json'));
+      expect([await openName(), await tree()]).toEqual(['Mine!', 'a new']);
+      await page.click('.wr-editor-note button', 'Keep this text');
+      expect([await openName(), await tree()]).toEqual(['Repaired twice', 'a']);
+      await inApp((app) => app.undo());
+      expect(await tree()).toBe('a new');
+    });
+
+    works('2.10 a broken file leaves the JSON alone that was being written', async () => {
+      const broken = '{"title":"From a file" "background":"#000000","webcontent":[]}';
+      const note = () => page.run(() => document.querySelector('.wr-editor-note').textContent);
+      await workOn(site('Mine', box('a')));
+      await inApp((app) => app.setMode('json'));
+      await typeJson('"Mine!"', '"Mine!" own');
+      await inApp((app, text) => { app.flush(); app.setMode('page'); return app.documents.openFile(new File([text], 'x.json')); }, broken);
+      expect([await jsonText(), await note()]).toEqual([broken, 'This text has a mistake and isn’t open yet.Show the site']);
+      await inApp((app) => app.documents.copyForGame());
+      expect(await toastText()).toBe('Copied without the text in JSON, which has a mistake and isn’t open yet');
+      await inApp((app) => app.documents.remember());
+      await visit();
+      await inApp((app) => app.setMode('json'));
+      expect(await jsonText()).toBe(broken);
+      await page.click('.wr-editor-note button', 'Show the site');
+      expect([(await jsonText()).includes('"Mine!" own'), await page.run(() => document.querySelector('.wr-editor-note').hidden)]).toEqual([true, true]);
+      // Repairing the file opens it, and the site takes its unfinished text along
+      await inApp((app, text) => app.documents.openFile(new File([text], 'x.json')), broken);
+      await typeJson('file" "', 'file", "');
+      await inApp((app) => app.flush());
+      expect([await openName(), await kept()]).toEqual(['From a file', ['Mine!']]);
+      await openFromList('Mine!');
+      expect([await openName(), (await jsonText()).includes('"Mine!" own')]).toEqual(['Mine!', true]);
+    });
+
+    works('2.11 unfinished JSON stays with its site when a link is opened', async () => {
+      await workOn(site('Mine', box('a')));
+      await inApp((app) => app.setMode('json'));
+      await typeJson('"Mine!"', '"Mine!" own');
+      await inApp((app) => { app.flush(); app.documents.remember(); });
+      await visit(link(site('Friend', box('b'))));
+      await page.until(() => localStorage.getItem('catweb-runner:last-document').includes('Friend'));
+      expect([await openName(), await kept(), await inApp((app) => app.editors.json.draft)]).toEqual(['Friend', ['Mine!'], null]);
+      // And what is written into a site from a link comes back without the link
+      await inApp((app) => app.setMode('json'));
+      await typeJson('"Friend"', '"Friend" typed');
+      await inApp((app) => app.flush());
+      expect(await page.run(() => location.hash)).toBe('');
+      await openFromList('Mine!');
+      expect((await jsonText()).includes('"Mine!" own')).toBe(true);
+      await openFromList('Friend');
+      expect((await jsonText()).includes('"Friend" typed')).toBe(true);
+    });
+
+    works('2.12 another site that is pasted into the JSON doesn’t replace the open one', async () => {
+      await workOn(site('Mine', box('a'), box('b'), box('c')));
+      const id = await inApp((app) => app.documents.id);
+      await inApp((app, doc) => { app.setMode('json'); app.editors.json.editor.input.select(); app.editors.json.editor.replace(0, app.editors.json.editor.text.length, JSON.stringify(doc)); app.flush(); }, site('From the game', box('a'), box('x'), box('y'), box('z')));
+      expect([await openName(), await kept(), await toastText()]).toEqual(['From the game', ['Mine!'], 'Opened the pasted site. The one before is in “Your sites”.']);
+      expect(await inApp((app) => app.documents.id) === id).toBe(false);
+      await inApp((app) => app.undo());
+      expect([await openName(), await tree()]).toEqual(['Mine!', 'a b c']);
+    });
+
+    works('2.13 changes in many places don’t make it another site', async () => {
+      await workOn(site('Mine', box('a'), box('b'), box('c')));
+      const id = await inApp((app) => app.documents.id);
+      await inApp((app) => app.setMode('json'));
+      for (const name of ['a', 'b', 'c']) await typeJson(`"globalid": "${name}"`, `"globalid": "${name}${name}"`);
+      await inApp((app) => app.flush());
+      expect([await inApp((app) => app.documents.id) === id, await kept(), await inApp((app) => app.store.doc.webcontent.length)]).toEqual([true, [], 3]);
+      // Neither does another kind of element on a small page
+      await load(site('Small', box('a')), 'json');
+      const small = await inApp((app) => app.documents.id);
+      await typeJson('"class": "Frame"', '"class": "TextButton"');
+      await typeJson('"globalid": "a"', '"globalid": "q"');
+      await inApp((app) => app.flush());
+      expect(await inApp((app) => [app.documents.id, app.store.doc.webcontent[0].class])).toEqual([small, 'TextButton']);
+    });
+
+    works('2.14 values that CatWeb doesn’t know don’t stop the window', async () => {
+      const label = { class: 'TextLabel', globalid: 't', alias: 'label', text: 'Hi', size: '{0, 100},{0, 100}', position: '{0, 0},{0, 0}' };
+      const odd = [
+        { ...label, align_x: 'Center Left', align_y: 'Top Left' }, { ...label, class: 'constructor' }, { ...label, class: 'toString', children: [{ ...label, globalid: 'u' }] },
+        { ...label, class: 'Frame', children: [{ class: 'UIGridLayout', globalid: 'g', padding: { a: 1 }, size: 5 }, { ...label, globalid: 'u' }] },
+        { class: 'script', globalid: 's', alias: 'main', content: [null, 5, { id: '0', globalid: 'e', actions: [null] }] }
+      ];
+      for (const node of odd) {
+        const title = JSON.stringify(node).slice(0, 60);
+        await load(site('Before', box('a')));
+        await load(site(title, node, box('after')));
+        expect([title, await openName(), await inApp((app) => document.querySelector('.wr-top').textContent.includes(app.store.doc.title.slice(0, 20)))]).toEqual([title, title, true]);
+      }
+      await load(site('Odd', odd[0]));
+      expect(await page.run(() => { const el = document.querySelector('.cw-text-align-x-center.cw-text-align-y-center'); return el && getComputedStyle(el).textAlign; })).toBe('center');
+    });
   });
 
   describe('3. Pasting and dropping', () => {
@@ -283,6 +445,25 @@ describe('Opening, keeping and pasting', () => {
       await load(site('Only looking', box('a')));
       await send('Other');
       expect(await openName()).toBe('Other');
+    });
+
+    works('4.4 a program can’t say that its page comes from the address', async () => {
+      await workOn(site('Mine', box('a')));
+      await visit();
+      const before = await stored(LAST);
+      await page.run((json) => window.CatWebAPI.render(json, { fromUrl: true }).then((result) => result.success), site('Drawn', box('b')));
+      await inApp((app) => app.documents.remember());
+      expect([await openName(), (await stored(LAST)).json === before.json]).toEqual(['Drawn', true]);
+    });
+
+    works('4.5 a link without a site says so and leaves the own site open', async () => {
+      await workOn(site('Mine', box('a')));
+      const damaged = 'A part of this link is missing or damaged, so its site can’t be opened';
+      for (const [address, message] of [[`${INDEX}?json=5`, 'This link holds no CatWeb site'], [link('"hi"'), 'This link holds no CatWeb site'], [link('hi'), 'This link holds no CatWeb site'], [`${INDEX}#data=%%%`, damaged], [`${INDEX}#data=w6`, damaged]]) {
+        await visit(address);
+        expect([address.slice(INDEX.length), await openName(), await toastText()]).toEqual([address.slice(INDEX.length), 'Mine!', message]);
+        expect(await page.run(() => [window.__CATWEB_RESULT__.success, window.__CATWEB_RESULT__.errors[0].message])).toEqual([false, message]);
+      }
     });
 
     works('4.3 on the web, ?url= loads a file next to the app and the menu leads to the gallery', async () => {
