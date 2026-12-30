@@ -61,6 +61,8 @@ export function icon(name, size = 18) {
 
 export const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
+/** Tablets and small windows have space for one panel beside the page. */
+export const isNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches;
 export const isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 export const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
 
@@ -119,8 +121,8 @@ export function swapIcon(holder, name, size = 18) {
   }
   old.replaceWith(next);
   if (!next.animate) return;
-  const blur = reducedMotion() ? '' : 'blur(3px)';
-  next.animate([{ opacity: 0, filter: blur || 'none' }, { opacity: 1, filter: 'none' }], { duration: 200, easing: 'ease-out' });
+  const calm = reducedMotion();
+  next.animate([{ opacity: 0, filter: calm ? 'none' : 'blur(3px)' }, { opacity: 1, filter: 'none' }], { duration: calm ? 80 : 200, easing: 'ease-out' });
 }
 
 /* ============================================================

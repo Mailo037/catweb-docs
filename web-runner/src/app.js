@@ -32,9 +32,9 @@ import { ScriptsPanel } from './studio/scripts_panel.js';
 import { Selection } from './studio/selection.js';
 import { Stage } from './studio/stage.js';
 import { restsIn } from './ui/fields.js';
-import { copyText, debounce, h, icon, isPhone, isTyping, perFrame, saveFile, storage, swapIcon, track } from './ui/dom.js';
+import { copyText, debounce, enter, h, icon, isNarrow, isPhone, isTyping, perFrame, saveFile, storage, swapIcon, track } from './ui/dom.js';
 import { confirm, dialogOpen, toast } from './ui/dialog.js';
-import { closeMenus, openMenu } from './ui/menu.js';
+import { closeMenus, contextMenu, openMenu } from './ui/menu.js';
 import { initTooltips } from './ui/tooltip.js';
 import { validateCatWeb } from './validator.js';
 
@@ -50,6 +50,9 @@ const MODE_ICONS = { page: 'page', blocks: 'blocks', code: 'code', json: 'json' 
 const PANELS = { insert: ['Insert', 'insert'], layers: ['Layers', 'layers'], scripts: ['Scripts', 'script'] };
 const RESTART_DELAY = 500;
 const CHECK_DELAY = 250;
+/** What takes keys itself when it was reached with the keyboard. The layers and the blocks have shortcuts of their own. */
+const CONTROLS = 'button, a[href], [tabindex]:not(.wr-tree, .wr-blocks)';
+const CONTROL_KEYS = ['Enter', ' ', 'Delete', 'Backspace', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 
 export class CatWebRunnerApp {
   /**
@@ -74,7 +77,11 @@ export class CatWebRunnerApp {
     this.validationResult = null;
     this.currentFormat = 'site';
     this.audioEnabled = true;
-    this._window = { sidebar: true, preview: true, theme: 'system', ...readJson(WINDOW) };
+    this._window = { sidebar: true, properties: true, preview: true, theme: 'system', ...readJson(WINDOW) };
+    /** The one panel beside the work in a narrow window. */
+    this._sideOf = { page: 'right', blocks: 'left', code: 'left', json: 'left' };
+    /** Controls that have the focus because they were clicked. */
+    this._clicked = new WeakSet();
     this._sampleKey = null;
     this._keepSaved = false;
     this._urlDocument = null;
@@ -128,9 +135,14 @@ export class CatWebRunnerApp {
     this.selection.subscribe((origin) => this._selected(origin));
 
     this._on(document, 'keydown', (e) => this._key(e));
+    this._followFocus();
     this._on(document, 'keyup', (e) => { if (e.key === ' ') this.stage.setPanning(false); this.editors.blocks.onKeyUp(e); });
     this._on(document, 'paste', (e) => this._paste(e));
     this._on(window, 'resize', () => this._resized());
+    this._on(matchMedia('(prefers-color-scheme: light)'), 'change', () => this._applyTheme());
+    // Lists and the page have menus of their own, further inside
+    contextMenu(this.top, (e) => (e.target.closest('.wr-doc') ? this.documentMenu() : this.appMenu()), 'Web Runner');
+    contextMenu(this.rail, () => this.appMenu(), 'Web Runner');
     this._on(window, 'pagehide', () => { this.flush(); this._save.cancel(); this._persist(); });
     this._dropFiles();
     this.setMode('page');
@@ -171,16 +183,17 @@ export class CatWebRunnerApp {
     this.problemButton = h('button.wr-btn.is-problems', { hidden: true, 'data-tip': 'Problems', 'data-keys': 'D', onclick: () => this.dock.toggle('problems') }, icon('problems'), h('span'));
     this.runButton = h('button.wr-btn.is-main.wr-run', { 'data-keys': 'Mod+Enter', 'data-tip': 'Run', onclick: () => this.toggleRun() }, icon('play'), h('span', null, 'Run'));
     this.moreButton = button('more', 'More', '', () => openMenu(this.moreButton, this.appMenu(), { align: 'end', title: 'Web Runner' }));
+    this.sideButton = h('button.wr-icon-btn.wr-side-button', { 'data-keys': 'Mod+Shift+B', onclick: () => this._setSide('right') });
     this.top = h('header.wr-top', null,
       h('div.wr-top-side', null,
         h('span.wr-logo', { role: 'img', 'aria-label': 'CatWeb Web Runner' }, icon('logo', 24)), this.titleButton),
       h('div.wr-tabs.wr-modes', { role: 'tablist' }, this.tabs),
-      h('div.wr-top-side.is-end', null, this.undoButton, this.redoButton, this.problemButton, this.runButton, this.moreButton));
+      h('div.wr-top-side.is-end', null, this.undoButton, this.redoButton, this.problemButton, this.runButton, this.sideButton, this.moreButton));
 
     this.railButtons = Object.entries(PANELS).map(([id, [name, shape]]) => h('button.wr-icon-btn', {
       data: { panel: id }, 'data-tip': name, 'data-tip-side': 'right', 'aria-label': name, onclick: () => this.openPanel(id, true)
     }, icon(shape, 20)));
-    this.sidebarButton = h('button.wr-icon-btn', { 'data-tip': 'Hide the sidebar', 'data-keys': 'Mod+B', 'data-tip-side': 'right', 'aria-label': 'Hide the sidebar', onclick: () => this.toggleSidebar() }, icon('panel-left', 20));
+    this.sidebarButton = h('button.wr-icon-btn', { 'data-keys': 'Mod+B', 'data-tip-side': 'right', onclick: () => this.toggleSidebar() });
     this.consoleButton = h('button.wr-icon-btn', { 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', 'aria-label': 'Console', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span.wr-badge', { hidden: true }));
     this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.railButtons, h('span.wr-rail-gap'), this.consoleButton,
       h('button.wr-icon-btn', { 'data-tip': 'Shortcuts', 'data-keys': '?', 'data-tip-side': 'right', 'aria-label': 'Shortcuts', onclick: () => openShortcuts() }, icon('help', 20)), this.sidebarButton);
@@ -210,8 +223,6 @@ export class CatWebRunnerApp {
     this.dropHint = h('div.wr-drop-hint', { hidden: true }, icon('open', 28), h('b', null, 'Drop a CatWeb file here'), h('span', null, 'A whole site or a snippet'));
     this.app = h('div.wr-app', { id: 'appContainer' }, this.top, this.main, this.phoneBar, this.shade, this.dropHint);
     this.root.append(this.app);
-    this.app.classList.toggle('no-sidebar', !this._window.sidebar);
-    this.app.classList.toggle('no-preview', !this._window.preview);
   }
 
   /** @private */
@@ -229,6 +240,9 @@ export class CatWebRunnerApp {
     for (const tab of this.tabs) tab.setAttribute('aria-selected', String(tab.dataset.mode === mode));
     const pane = this.editors[mode];
     this.editorBox.replaceChildren(...(pane ? [pane.el] : []));
+    if (isPhone()) this.app.classList.remove('has-properties');
+    this._showSides();
+    if (mode !== before) for (const el of [pane?.el, this.stage.el, this.properties.el]) if (el?.offsetParent) enter(el);
     if ((mode === 'blocks' || mode === 'code') && this.store.doc) this._pickScript(before);
     this._showPanel();
     this._refreshEditor();
@@ -275,34 +289,73 @@ export class CatWebRunnerApp {
     }
     const panel = this.panel === 'insert' ? insert : this.panels[this.panel];
     this.sideTitle.textContent = this.panel === 'insert' ? { page: 'Insert', blocks: 'Blocks', code: 'Commands' }[this.mode] : PANELS[this.panel][0];
-    if (this.sideBody.firstElementChild !== panel.el) this.sideBody.replaceChildren(panel.el);
+    if (this.sideBody.firstElementChild !== panel.el) {
+      this.sideBody.replaceChildren(panel.el);
+      enter(panel.el);
+    }
     panel.render?.();
     this._shownPanel = panel;
   }
 
-  _sidebarOpen() {
-    return isPhone() ? this.app.classList.contains('has-drawer') : !this.app.classList.contains('no-sidebar');
+  /**
+   * @private
+   * Which panels are open beside the work: insert, layers and scripts on the left, the
+   * properties or the preview on the right.
+   */
+  _sides() {
+    const { classList } = this.app;
+    if (isPhone()) return { left: classList.contains('has-drawer'), right: classList.contains('has-properties') };
+    if (isNarrow()) return { left: this._sideOf[this.mode] === 'left', right: this._sideOf[this.mode] === 'right' };
+    return { left: this._window.sidebar, right: this._window[this.mode === 'page' ? 'properties' : 'preview'] };
   }
 
-  toggleSidebar(open = !this._sidebarOpen()) {
+  /** @private @param {'left'|'right'} side */
+  _setSide(side, open = !this._sides()[side]) {
     if (isPhone()) {
-      this.app.classList.toggle('has-drawer', open);
-      this.app.classList.remove('has-properties');
+      this.app.classList.toggle('has-drawer', side === 'left' && open);
+      this.app.classList.toggle('has-properties', side === 'right' && open);
+    } else if (isNarrow()) {
+      // There is only space for one of them
+      if (open || this._sides()[side]) this._sideOf[this.mode] = open ? side : null;
     } else {
-      this.app.classList.toggle('no-sidebar', !open);
-      this._window.sidebar = open;
+      this._window[side === 'left' ? 'sidebar' : this.mode === 'page' ? 'properties' : 'preview'] = open;
       this._saveWindow();
     }
-    this.sidebarButton.dataset.tip = open ? 'Hide the sidebar' : 'Show the sidebar';
-    this.sidebarButton.setAttribute('aria-label', this.sidebarButton.dataset.tip);
+    this._showSides();
     this._showPanel();
   }
 
-  toggleProperties(open = !this.app.classList.contains('has-properties')) {
-    this.app.classList.toggle('has-properties', open);
-    this.app.classList.remove('has-drawer');
+  /** @private */
+  _showSides() {
+    const { left, right } = this._sides();
+    const page = this.mode === 'page';
+    this.app.classList.toggle('no-sidebar', !left);
+    this.app.classList.toggle('no-properties', page && !right);
+    this.app.classList.toggle('no-preview', !page && !right);
+    const show = (button, open, name, shape, size) => {
+      button.dataset.tip = `${open ? 'Hide' : 'Show'} the ${name}`;
+      button.setAttribute('aria-label', button.dataset.tip);
+      swapIcon(button, open ? `${shape}-on` : shape, size);
+    };
+    show(this.sidebarButton, left, 'sidebar', 'panel-left', 20);
+    show(this.sideButton, right, page ? 'properties' : 'preview', 'panel-right', 18);
+  }
+
+  _sidebarOpen() {
+    return this._sides().left;
+  }
+
+  toggleSidebar(open) {
+    this._setSide('left', open);
+  }
+
+  toggleProperties(open) {
+    this._setSide('right', open);
     this.properties.refresh();
-    this._showPanel();
+  }
+
+  togglePreview(open) {
+    this._setSide('right', open);
   }
 
   /** @private */
@@ -311,14 +364,10 @@ export class CatWebRunnerApp {
     this._showPanel();
   }
 
-  togglePreview(open = this.app.classList.contains('no-preview')) {
-    this.app.classList.toggle('no-preview', !open);
-    this._window.preview = open;
-    this._saveWindow();
-  }
-
   /** @private */
   _resized() {
+    this._showSides();
+    this._showPanel();
     if (this.stage.zoom === 'fit') this.stage.setZoom('fit');
   }
 
@@ -841,7 +890,7 @@ export class CatWebRunnerApp {
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
       { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this._fileName()) },
       'line',
-      { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); if (isPhone()) this.toggleProperties(true); } }
+      { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); this.toggleProperties(true); } }
     ];
   }
 
@@ -857,10 +906,18 @@ export class CatWebRunnerApp {
   }
 
   appMenu() {
+    const { store } = this;
+    const preview = this._sides().right;
     return [
+      // The bar of a phone has no space for them
+      ...(isPhone() ? [
+        { label: 'Undo', icon: 'undo', hint: store.undoLabel, disabled: !store.canUndo, action: () => this.undo() },
+        { label: 'Redo', icon: 'redo', hint: store.redoLabel, disabled: !store.canRedo, action: () => this.redo() },
+        'line'
+      ] : []),
       { label: this.audioEnabled ? 'Turn the sound off' : 'Turn the sound on', icon: this.audioEnabled ? 'sound' : 'sound-off', keys: 'M', action: () => this.toggleAudio() },
       { label: 'Run from the start', icon: 'restart', keys: 'R', action: () => this.restart() },
-      this.mode !== 'page' && { label: this.app.classList.contains('no-preview') ? 'Show the preview' : 'Hide the preview', icon: 'eye', action: () => this.togglePreview() },
+      this.mode !== 'page' && !isPhone() && { label: preview ? 'Hide the preview' : 'Show the preview', icon: 'eye', keys: 'Mod+Shift+B', action: () => this.togglePreview() },
       'line',
       { label: 'Theme', icon: document.documentElement.dataset.theme === 'light' ? 'sun' : 'moon', items: ['system', 'dark', 'light'].map((theme) => ({ label: { system: 'Like the system', dark: 'Dark', light: 'Light' }[theme], checked: this._window.theme === theme, action: () => this.setTheme(theme) })) },
       { label: 'Shortcuts', icon: 'keyboard', keys: '?', action: () => openShortcuts() },
@@ -1074,6 +1131,23 @@ export class CatWebRunnerApp {
     if (this.store.redo()) this._chrome();
   }
 
+  /**
+   * @private
+   * Keys belong to the control with the focus, but only when somebody went there with the
+   * keyboard. After a click on a button, the keys still move and delete what is selected.
+   */
+  _followFocus() {
+    let pressing = false;
+    this._on(document, 'pointerdown', () => { pressing = true; }, true);
+    this._on(document, 'keydown', () => { pressing = false; }, true);
+    this._on(window, 'click', () => { pressing = false; });
+    this._on(document, 'focusin', (e) => {
+      if (pressing) this._clicked.add(e.target);
+      // A menu gives the focus back to the button that was clicked
+      else if (!e.relatedTarget?.closest?.('.wr-menu')) this._clicked.delete(e.target);
+    });
+  }
+
   /** @private */
   _key(e) {
     if (e.defaultPrevented || dialogOpen()) return;
@@ -1084,7 +1158,7 @@ export class CatWebRunnerApp {
     // These work everywhere
     if (mod && !e.altKey) {
       const everywhere = {
-        s: () => this.saveFile(), b: () => this.toggleSidebar(), Enter: () => (this.mode === 'json' && this.editors.json.isDirty ? this.editors.json.apply() : this.toggleRun())
+        s: () => this.saveFile(), b: () => this._setSide(e.shiftKey ? 'right' : 'left'), Enter: () => (this.mode === 'json' && this.editors.json.isDirty ? this.editors.json.apply() : this.toggleRun())
       }[key];
       if (everywhere) {
         e.preventDefault();
@@ -1096,8 +1170,13 @@ export class CatWebRunnerApp {
       if (!mod || !['z', 'y'].includes(key) || !restsIn(e.target)) return;
       e.target.blur();
     }
-    // A page that listens for a key gets it
-    if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) return;
+    const control = e.target.closest?.(CONTROLS);
+    if (!mod && control && CONTROL_KEYS.includes(e.key) && !this._clicked.has(control)) return;
+    // A page that listens for a key gets it, and not the button that was clicked before
+    if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) {
+      if (control) e.preventDefault();
+      return;
+    }
     if (this.mode === 'blocks' && this.editors.blocks.onKey(e)) {
       e.preventDefault();
       return;
