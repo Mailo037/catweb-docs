@@ -8,8 +8,11 @@ import { classOf, holdsChildren, MODIFIERS } from '../model/element_schema.js';
 import { layoutOf } from '../model/arrange.js';
 import { h, icon, isTouch, perFrame, track } from '../ui/dom.js';
 import { contextMenu } from '../ui/menu.js';
+import { scrollFrame } from '../ui/scroll_frame.js';
 
+/** How much further in a level is, and how much of a row its name should get at least. */
 const INDENT = 14;
+const NAME = 84;
 
 export class LayersPanel {
   constructor(studio) {
@@ -19,7 +22,7 @@ export class LayersPanel {
     this.rows = [];
     this.search = h('input.wr-input', { type: 'text', placeholder: 'Find a layer', 'aria-label': 'Find a layer', spellcheck: 'false' });
     this.list = h('div.wr-tree-rows', { role: 'tree', 'aria-label': 'Layers' });
-    this.scroller = h('div.wr-tree.wr-scrolls', { tabindex: '0' }, this.list);
+    this.scroller = scrollFrame(h('div.wr-tree', { tabindex: '0', 'aria-label': 'Layers' }, this.list));
     this.empty = h('div.wr-empty', null, icon('layers', 24), h('span', null, 'Nothing here yet'), h('button.wr-btn', { onclick: () => studio.openPanel('insert') }, 'Insert an element'));
     this.el = h('div.wr-panel-body', null, h('div.wr-search.wr-panel-search', null, icon('search', 16), this.search), this.scroller, this.empty);
     this.render = perFrame(() => this._render());
@@ -40,9 +43,12 @@ export class LayersPanel {
     });
     this.list.addEventListener('pointerover', (e) => studio.stage.point(this._rowAt(e)?.key ?? null));
     this.list.addEventListener('pointerleave', () => studio.stage.point(null));
-    contextMenu(this.list, (e) => {
+    contextMenu(this.el, (e) => {
       const row = this._rowAt(e);
-      if (!row) return null;
+      if (!row) {
+        studio.selection.clear();
+        return studio.elementMenu();
+      }
       if (!studio.selection.has(row.key)) studio.selection.set([row.key]);
       return studio.elementMenu({ rename: () => this.rename(row.key) });
     });
@@ -51,6 +57,13 @@ export class LayersPanel {
 
   get rowHeight() {
     return isTouch() ? 44 : 30;
+  }
+
+  /** @private Pixels for every level. Deeply nested elements move closer together, so that their names stay readable. */
+  get indent() {
+    const deepest = this.rows.reduce((most, row) => Math.max(most, row.depth), 1);
+    const around = isTouch() ? 116 : 76;
+    return Math.max(2, Math.min(INDENT, (this.list.clientWidth - around - NAME) / deepest));
   }
 
   /** Opens everything around an element and scrolls to it. */
@@ -111,6 +124,7 @@ export class LayersPanel {
     if (this._naming?.isConnected) return;
     const { selection, store } = this.studio;
     const height = this.rowHeight;
+    const { indent } = this;
     const from = Math.max(0, Math.floor(this.scroller.scrollTop / height) - 6);
     const to = Math.min(this.rows.length, from + Math.ceil(this.scroller.clientHeight / height) + 12);
     const selected = new Set(selection.keys);
@@ -125,12 +139,13 @@ export class LayersPanel {
       const row = h('div.wr-row.wr-tree-row', {
         role: 'treeitem', 'aria-selected': String(selected.has(key)), 'aria-expanded': opens ? String(open) : null,
         class: `${selected.has(key) ? 'is-selected' : ''} ${hidden || off ? 'is-off' : ''}`, data: { key },
-        style: { top: `${i * height}px`, paddingLeft: `${6 + depth * INDENT}px` }
+        style: { top: `${i * height}px`, paddingLeft: `${6 + Math.round(depth * indent)}px` }
       },
       h('button.wr-tree-arrow', { 'aria-label': open ? 'Close' : 'Open', class: `${opens ? '' : 'is-none'} ${open ? 'is-open' : ''}`, tabindex: '-1' }, icon('chevron-right', 14)),
       icon(classOf(node).icon, 16),
       h('span.wr-row-label', null, nameOf(node)),
       layout && h('span.wr-row-mark', { 'data-tip': MODIFIERS[layout.class].name }, icon(layout.class === 'UIGridLayout' ? 'grid' : layout.direction === 'Horizontal' ? 'row' : 'column', 14)),
+      off && h('span.wr-row-mark', { 'data-tip': 'Turned off' }, icon('eye-off', 14)),
       !isScript(node) && node.class !== 'Folder' && h('button.wr-tree-eye', { 'aria-label': hidden ? 'Show' : 'Hide', 'data-tip': hidden ? 'Show' : 'Hide', tabindex: '-1' }, icon(hidden ? 'eye-off' : 'eye', 16)));
       this.list.append(row);
     }

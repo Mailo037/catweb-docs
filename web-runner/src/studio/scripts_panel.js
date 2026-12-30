@@ -51,7 +51,7 @@ export class ScriptsPanel {
       this.list.append(h('div.wr-row.wr-script-row', {
         role: 'listitem', tabindex: '0', data: { key }, class: `${active ? 'is-selected' : ''} ${on ? '' : 'is-off'}`,
         onclick: () => studio.openScript(key),
-        onkeydown: (e) => { if (e.key === 'Enter') studio.openScript(key); if (e.key === 'F2') this.rename(key); }
+        onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) studio.openScript(key); if (e.key === 'F2') this.rename(key); }
       }, icon('script', 16), h('span.wr-row-label', null, nameOf(script), parent && h('small', null, `in ${nameOf(parent)}`)),
       h('span.wr-row-note', { 'data-tip': `${events} ${events === 1 ? 'event' : 'events'}` }, String(events)), enabled.el));
     }

@@ -18,7 +18,7 @@ import { openColorPicker } from '../ui/color_picker.js';
 import {
   anchorField, iconToggle, numberField, pickerField, segmentedField, selectField, stopsField, swatchField, textField, toggleField
 } from '../ui/fields.js';
-import { openMenu } from '../ui/menu.js';
+import { contextMenu, openMenu } from '../ui/menu.js';
 import { scrollFrame } from '../ui/scroll_frame.js';
 import { toast } from '../ui/dialog.js';
 
@@ -34,6 +34,11 @@ export class PropertiesPanel {
     this.body = h('div.wr-props');
     this.head = h('header.wr-props-head');
     this.el = h('aside.wr-side.is-right', { 'aria-label': 'Properties' }, this.head, scrollFrame(this.body));
+    contextMenu(this.el, (e) => {
+      // A finger that holds one of these is about to drag it
+      if (e.type === 'pointerdown' && e.target.closest('.wr-number-label, .wr-stops')) return null;
+      return this.nodes?.length ? studio.elementMenu() : studio.siteMenu();
+    }, () => (this.nodes?.length === 1 ? nameOf(this.nodes[0]) : null));
     this._sync = [];
     this._shape = '';
     this.refresh = perFrame(() => this._refresh());
@@ -58,7 +63,7 @@ export class PropertiesPanel {
         const inner = (node.children ?? []).filter((child) => child && isModifier(child));
         const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => fieldOf(item, k).when?.(item)).join());
         const extra = Object.keys(node).filter((k) => !HANDLED.has(k) && !keysOf(node.class).includes(k)).join();
-        return [key, node.class, extra, conditional, keyOf(placedBy(index, key) ?? node), layoutKind(index, key), readSize(node).x.hug, readSize(node).y.hug, inner.map((child) => keyOf(child)).join(), Array.isArray(node.attributes) ? node.attributes.length : 0, isScript(node) ? '' : usesOf(doc, node.globalid).map((use) => `${use.listens}${use.blocks}${keyOf(use.event)}`).join()].join(':');
+        return [key, node.class, extra, conditional, keyOf(placedBy(index, key) ?? node), layoutKind(index, key), readSize(node).x.hug, readSize(node).y.hug, inner.map((child) => keyOf(child)).join(), Array.isArray(node.attributes) ? node.attributes.length : 0, isScript(node) ? eventsOf(node).map((event) => `${eventLabel(event, index)}${actionsOf(event).length}`).join() : usesOf(doc, node.globalid).map((use) => `${use.listens}${use.blocks}${keyOf(use.event)}`).join()].join(':');
       }).join('|')
       : `site:${isSite(doc)}`;
     if (shape !== this._shape) {
@@ -83,6 +88,7 @@ export class PropertiesPanel {
       else if (this.nodes.some(isScript)) this.body.append(h('p.wr-hint', null, 'Scripts and elements have no properties in common.'));
       else this._element();
     }
+    this.head.append(h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.studio.toggleProperties(false) }, icon('x')));
     this.body.scrollTop = scroll;
   }
 
@@ -204,15 +210,21 @@ export class PropertiesPanel {
     const opacity = () => (alpha ? this._common(nodes, (node) => 1 - (Number.parseFloat(alpha === 'font_transparency' ? node.font_transparency ?? node.text_transparency ?? 0 : valueOf(node, alpha)) || 0)) : 1);
     const setOpacity = (n) => this._set(nodes, { [alpha]: String(Number((1 - n).toFixed(3))), ...(alpha === 'font_transparency' ? { text_transparency: undefined } : {}) }, 'Change transparency', alpha);
     const swatch = swatchField({
-      value: read(), opacity: opacity(), label: field.label,
+      value: read(), label: field.label,
       onclick: (at) => openColorPicker(at, {
         color: read() ?? '#ffffff', opacity: alpha ? opacity() ?? 1 : null, swatches: this.swatches(),
         oncolor: (color) => this._set(nodes, { [key]: color }, `Change ${field.label.toLowerCase()}`, key),
         onopacity: setOpacity, ondone: () => this._done()
       })
     });
-    this._sync.push(() => swatch.set(read(), opacity()));
-    if (!alpha) return this._row(field.label, swatch.el);
+    if (!alpha) return this._row(field.label, this._bind(swatch, read));
+    // The number beside it tells the opacity, so here it is only part of the picture
+    const show = () => {
+      swatch.set(read(), 1);
+      swatch.el.firstElementChild.style.setProperty('--alpha', String(opacity() ?? 1));
+    };
+    show();
+    this._sync.push(show);
     const number = numberField({ value: opacity(), name: `${field.label} opacity`, unit: '%', factor: 100, digits: 0, min: 0, max: 1, onchange: setOpacity, ondone: () => this._done() });
     return this._row(field.label, h('div.wr-prop-split.is-color', null, swatch.el, this._bind(number, opacity)));
   }
@@ -593,12 +605,20 @@ export class PropertiesPanel {
       keys.filter((name) => (corners.includes(name) ? some : true)).map((name) => this._field([node], name)));
   }
 
+  /** @private Opens an event. The row follows when an element in it gets another name. */
+  _eventRow(script, event, shape, note) {
+    const label = h('span.wr-row-label');
+    const name = () => { label.textContent = eventLabel(event, this.studio.store.index); };
+    name();
+    this._sync.push(name);
+    return h('button.wr-row', { onclick: () => this.studio.openEvent(keyOf(script), event) }, icon(shape, 16), label, h('span.wr-row-note', null, note));
+  }
+
   /** @private What scripts do with the element. */
   _behaviour(node) {
     const { studio } = this;
     const uses = usesOf(studio.store.doc, node.globalid);
-    const rows = uses.slice(0, 12).map(({ script, event, listens, blocks }) => h('button.wr-row', { onclick: () => studio.openEvent(keyOf(script), event) },
-      icon(listens ? 'event' : 'blocks', 16), h('span.wr-row-label', null, eventLabel(event)), h('span.wr-row-note', null, listens ? '' : `${blocks}×`)));
+    const rows = uses.slice(0, 12).map(({ script, event, listens, blocks }) => this._eventRow(script, event, listens ? 'event' : 'blocks', listens ? '' : `${blocks}×`));
     const isButton = ['TextButton', 'ImageButton'].includes(baseClass(node));
     const options = [
       isButton && ['When pressed', '1'], isButton && ['When right clicked', '13'], baseClass(node) === 'TextBox' && ['When submitted with Enter', '8'],
@@ -650,8 +670,7 @@ export class PropertiesPanel {
         h('button.wr-btn', { onclick: () => studio.openScript(key, 'blocks') }, icon('blocks'), 'Blocks'),
         h('button.wr-btn', { onclick: () => studio.openScript(key, 'code') }, icon('code'), 'Code')));
     if (events.length) {
-      this._section('Events', events.slice(0, 80).filter((event) => event && typeof event === 'object').map((event) => h('button.wr-row', { onclick: () => studio.openEvent(key, event) },
-        icon(String(event.id) === '6' ? 'function' : 'event', 16), h('span.wr-row-label', null, eventLabel(event)), h('span.wr-row-note', null, String(event.actions?.length ?? 0)))));
+      this._section('Events', events.slice(0, 80).filter((event) => event && typeof event === 'object').map((event) => this._eventRow(node, event, String(event.id) === '6' ? 'function' : 'event', String(actionsOf(event).length))));
     }
   }
 
@@ -711,10 +730,18 @@ export class PropertiesPanel {
 
 const same = (values) => (values.every((value) => value === values[0]) ? values[0] : null);
 
+/** What the blocks call an element. */
+function elementName(value, index) {
+  if (!value || /^\{.*\}$/.test(value)) return value;
+  const node = index.byId.get(value);
+  return node ? nameOf(node) : { '(parent)': 'Around the script', Page: 'Page' }[value] ?? 'Missing element';
+}
+
 /** "When button pressed" as text, for lists. */
-export function eventLabel(event) {
+export function eventLabel(event, index) {
   const parts = Array.isArray(event?.text) ? event.text : [];
-  const text = parts.map((part) => (typeof part === 'string' ? part : part?.value ?? '')).join(' ').replace(/\s*\.\.\.$/, '').replace(/\s+/g, ' ').trim();
+  const word = (part) => (part?.t === 'object' ? elementName(String(part.value ?? ''), index) : part?.value ?? '');
+  const text = parts.map((part) => (typeof part === 'string' ? part : word(part))).join(' ').replace(/\s*\.\.\.$/, '').replace(/\s+/g, ' ').trim();
   if (String(event?.id) === '6') return `Function ${parts.find((part) => part && typeof part === 'object')?.value ?? ''}`.trim();
   return text || (EVENT_BY_ID.has(String(event?.id)) ? labelOf(EVENT_BY_ID.get(String(event.id))) : 'Event');
 }
