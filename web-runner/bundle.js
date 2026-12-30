@@ -36,9 +36,11 @@
 
   const modules = {
   './allowed_values.js': function(module, exports, require) {
-/**
- * What the keys with a fixed set of values may hold. CatWeb refuses everything else.
- */
+/** How much fits into one script, and into one event of it. */
+const MAX_EVENTS = exports.MAX_EVENTS = 90;
+const MAX_ACTIONS = exports.MAX_ACTIONS = 360;
+
+/** What the keys with a fixed set of values may hold. CatWeb refuses everything else. */
 
 const VALID_VALUES = exports.VALID_VALUES = {
   visible:              ['true', 'false'],
@@ -71,6 +73,8 @@ const VALID_VALUES = exports.VALID_VALUES = {
 };
 
 /* Module Exports */
+exports.MAX_EVENTS = MAX_EVENTS;
+exports.MAX_ACTIONS = MAX_ACTIONS;
 exports.VALID_VALUES = VALID_VALUES;
 
   },
@@ -9931,6 +9935,7 @@ exports.keyMatches = keyMatches;
  * Everything here takes places in that flat list and never leaves a block half open.
  */
 
+const { MAX_ACTIONS, MAX_EVENTS } = require('./allowed_values.js');
 const { cloneJson, eventsOf, newId, patched } = require('./model/document.js');
 const {
   ACTION_BY_ID, ELSE_ID, END_ID, isCondition, isElse, isEnd, makeAction, opens, toTree
@@ -9939,10 +9944,10 @@ const { actionsOf } = require('./scripting/code_printer.js');
 
 exports.actionsOf = actionsOf;
 exports.eventsOf = eventsOf;
+exports.MAX_ACTIONS = MAX_ACTIONS;
+exports.MAX_EVENTS = MAX_EVENTS;
 
-/** Limits of the game. */
-const MAX_EVENTS = exports.MAX_EVENTS = 90;
-const MAX_ACTIONS = exports.MAX_ACTIONS = 360;
+/** How many values a function takes. */
 const MAX_ARGUMENTS = exports.MAX_ARGUMENTS = 6;
 
 /**
@@ -10165,8 +10170,6 @@ exports.findNode = findNode;
 exports.familyOf = familyOf;
 exports.turnBlock = turnBlock;
 exports.readBlocks = readBlocks;
-exports.MAX_EVENTS = MAX_EVENTS;
-exports.MAX_ACTIONS = MAX_ACTIONS;
 exports.MAX_ARGUMENTS = MAX_ARGUMENTS;
 exports.isKnown = isKnown;
 
@@ -24073,7 +24076,7 @@ exports.initTooltips = initTooltips;
  * Runs in both modern web browsers (via ES modules) and Node.js.
  */
 
-const { VALID_VALUES } = require('./allowed_values.js');
+const { MAX_ACTIONS, MAX_EVENTS, VALID_VALUES } = require('./allowed_values.js');
 const { takesKey } = require('./model/element_schema.js');
 const { parseCatWebJson } = require('./parser.js');
 const { isWholeSequence } = require('./script_values.js');
@@ -24665,17 +24668,15 @@ function validateCatWeb(input, options = {}) {
       return;
     }
 
-    if (scriptEl.content.length > 30) {
+    if (scriptEl.content.length > MAX_EVENTS) {
       warnings.push({
         path: `${scriptPath}.content`,
         code: 'SCRIPT_EVENT_LIMIT_EXCEEDED',
-        message: `Script contains ${scriptEl.content.length} events (CatWeb recommendation/limit is max 30 events per script, expanding to 90 in Unlimited Update).`,
+        message: `Script contains ${scriptEl.content.length} events (CatWeb's limit is ${MAX_EVENTS} events per script).`,
         suggestion: 'Split logic across multiple script elements.',
         globalid: scriptEl.globalid
       });
     }
-
-    let scriptTotalActions = 0;
 
     for (let i = 0; i < scriptEl.content.length; i++) {
       const block = scriptEl.content[i];
@@ -24754,17 +24755,15 @@ function validateCatWeb(input, options = {}) {
             globalid: block.globalid
           });
         } else {
-          if (block.actions.length > 120) {
+          if (block.actions.length > MAX_ACTIONS) {
             warnings.push({
               path: `${blockPath}.actions`,
               code: 'EVENT_ACTION_LIMIT_EXCEEDED',
-              message: `Event contains ${block.actions.length} actions (CatWeb limit is 120 actions per event, expanding to 360 in Unlimited Update).`,
+              message: `Event contains ${block.actions.length} actions (CatWeb's limit is ${MAX_ACTIONS} actions per event).`,
               suggestion: 'Decompose long action sequences using functions or broadcasts.',
               globalid: block.globalid
             });
           }
-
-          scriptTotalActions += block.actions.length;
 
           function validateActionList(actionsList, listPath) {
             for (let a = 0; a < actionsList.length; a++) {
@@ -24902,16 +24901,6 @@ function validateCatWeb(input, options = {}) {
           validateActionList(block.actions, `${blockPath}.actions`);
         }
       }
-    }
-
-    if (scriptTotalActions > 3600) {
-      warnings.push({
-        path: scriptPath,
-        code: 'SCRIPT_TOTAL_ACTION_LIMIT_EXCEEDED',
-        message: `Script contains ${scriptTotalActions} total actions (CatWeb max recommendation is 3,600, expanding in Unlimited Update).`,
-        suggestion: 'Decompose across multiple scripts.',
-        globalid: scriptEl.globalid
-      });
     }
   }
 

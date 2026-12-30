@@ -578,16 +578,14 @@ export function validateCatWeb(input, options = {}) {
       return;
     }
 
-    if (scriptEl.content.length > 30) {
+    if (scriptEl.content.length > 90) {
       warnings.push({
         path: `${scriptPath}.content`,
         code: 'SCRIPT_EVENT_LIMIT_EXCEEDED',
-        message: `Script contains ${scriptEl.content.length} events (CatWeb recommendation/limit is max 30 events per script, expanding to 90 in Unlimited Update).`,
+        message: `Script contains ${scriptEl.content.length} events (CatWeb's limit is 90 events per script).`,
         suggestion: 'Split logic across multiple script elements.'
       });
     }
-
-    let scriptTotalActions = 0;
 
     for (let i = 0; i < scriptEl.content.length; i++) {
       const block = scriptEl.content[i];
@@ -661,16 +659,14 @@ export function validateCatWeb(input, options = {}) {
             suggestion: 'Set "actions": [ ... ]'
           });
         } else {
-          if (block.actions.length > 120) {
+          if (block.actions.length > 360) {
             warnings.push({
               path: `${blockPath}.actions`,
               code: 'EVENT_ACTION_LIMIT_EXCEEDED',
-              message: `Event contains ${block.actions.length} actions (CatWeb limit is 120 actions per event, expanding to 360 in Unlimited Update).`,
+              message: `Event contains ${block.actions.length} actions (CatWeb's limit is 360 actions per event).`,
               suggestion: 'Decompose long action sequences using functions or broadcasts.'
             });
           }
-
-          scriptTotalActions += block.actions.length;
 
           function validateActionList(actionsList, listPath) {
             for (let a = 0; a < actionsList.length; a++) {
@@ -801,15 +797,6 @@ export function validateCatWeb(input, options = {}) {
           validateActionList(block.actions, `${blockPath}.actions`);
         }
       }
-    }
-
-    if (scriptTotalActions > 3600) {
-      warnings.push({
-        path: scriptPath,
-        code: 'SCRIPT_TOTAL_ACTION_LIMIT_EXCEEDED',
-        message: `Script contains ${scriptTotalActions} total actions (CatWeb max recommendation is 3,600, expanding in Unlimited Update).`,
-        suggestion: 'Decompose across multiple scripts.'
-      });
     }
   }
 

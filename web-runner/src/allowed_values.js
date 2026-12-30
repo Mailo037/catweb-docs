@@ -1,6 +1,8 @@
-/**
- * What the keys with a fixed set of values may hold. CatWeb refuses everything else.
- */
+/** How much fits into one script, and into one event of it. */
+export const MAX_EVENTS = 90;
+export const MAX_ACTIONS = 360;
+
+/** What the keys with a fixed set of values may hold. CatWeb refuses everything else. */
 
 export const VALID_VALUES = {
   visible:              ['true', 'false'],

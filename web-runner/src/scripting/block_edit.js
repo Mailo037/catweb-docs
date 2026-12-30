@@ -5,17 +5,16 @@
  * Everything here takes places in that flat list and never leaves a block half open.
  */
 
+import { MAX_ACTIONS, MAX_EVENTS } from '../allowed_values.js';
 import { cloneJson, eventsOf, newId, patched } from '../model/document.js';
 import {
   ACTION_BY_ID, ELSE_ID, END_ID, isCondition, isElse, isEnd, makeAction, opens, toTree
 } from './blocks.js';
 import { actionsOf } from './code_printer.js';
 
-export { actionsOf, eventsOf };
+export { actionsOf, eventsOf, MAX_ACTIONS, MAX_EVENTS };
 
-/** Limits of the game. */
-export const MAX_EVENTS = 90;
-export const MAX_ACTIONS = 360;
+/** How many values a function takes. */
 export const MAX_ARGUMENTS = 6;
 
 /**
