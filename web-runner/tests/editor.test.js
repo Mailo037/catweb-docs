@@ -3,96 +3,13 @@
  * Opens index.html in a real browser and uses it like a person: pressing, dragging and typing.
  */
 
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterAll, beforeAll, describe, expect, test } from './harness.js';
-import { openBrowser } from './browser.js';
-
-const INDEX = pathToFileURL(fileURLToPath(new URL('../index.html', import.meta.url))).href;
-
-let browser = null;
-let page = null;
-
-/* ---------------- what the page says ---------------- */
-
-const inApp = (fn, ...args) => page.run(`(...args) => (${fn})(window.__CATWEB_APP__, ...args)`, ...args);
-/** Opens a document that doesn't run. */
-const load = async (doc, mode = 'page') => {
-  await inApp((app, json, wanted) => {
-    app.loadDocument(json);
-    if (app.view.running) app.toggleRun(false);
-    app.setMode(wanted);
-  }, doc, mode);
-  await page.frames();
-};
-/** Place on the screen and properties of the element with this name. */
-const element = (alias) => inApp((app, name) => {
-  const node = app.store.index.byAlias.get(name)?.[0];
-  if (!node) return null;
-  const { keyOf } = window.CatWeb;
-  const box = app.view.elementOf(keyOf(node)).getBoundingClientRect();
-  const parent = app.store.index.parentOf(keyOf(node));
-  return { ...node, children: undefined, parent: parent?.alias ?? null, middle: [box.x + box.width / 2, box.y + box.height / 2], box: { x: box.x, y: box.y, width: box.width, height: box.height } };
-}, alias);
-const middle = async (alias) => (await element(alias)).middle;
-/** "panel(title go) column(one two)" */
-const tree = () => inApp((app) => {
-  const show = (nodes) => nodes.filter((node) => node.alias).map((node) => node.alias + (node.children?.some((child) => child.alias) ? `(${show(node.children)})` : '')).join(' ');
-  return show(app.store.index.childrenOf(null));
-});
-const selected = () => inApp((app) => app.selection.keys.map((key) => app.store.index.node(key).alias).join(' '));
-/** "0: 11 3 | 1: 12" for the open script */
-const script = () => inApp((app) => (app.store.index.node(app.scriptKey).content ?? []).map((event) => `${event.id}: ${event.actions.map((action) => action.id).join(' ')}`.trim()).join(' | '));
-const code = () => inApp((app) => app.editors.code.editor.text);
-const orders = (alias) => inApp((app, name) => app.store.index.byAlias.get(name)[0].children.filter((node) => node.alias).sort((a, b) => a.order - b.order).map((node) => node.alias).join(' '), alias);
-const undo = () => page.keys('Control+z');
-/** Left part of the block whose text starts like this, where there is no slot. */
-const block = (text, place = { x: 0, y: 0.5 }) => page.where('.wr-blocks .wr-block', text, place).then(([x, y]) => [x + 5, y]);
-const slot = (text, kind) => page.until((start, wanted) => {
-  const el = [...document.querySelectorAll('.wr-blocks :is(.wr-block, .wr-hat)')].find((one) => one.textContent.startsWith(start.replaceAll(' ', '')))?.querySelector(`.wr-slot.is-${wanted}`);
-  const box = el?.getBoundingClientRect();
-  return box && [box.x + box.width / 2, box.y + box.height / 2];
-}, text, kind);
-const menu = (label) => page.click('.wr-menu .wr-menu-item', label);
-const menuLabels = () => page.run(() => [...document.querySelectorAll('.wr-menu .wr-menu-item .wr-menu-label')].map((el) => el.firstChild.textContent));
-
-/* ---------------- documents ---------------- */
-
-const frame = (globalid, alias, position, size, more) => ({ class: 'Frame', globalid, alias, position, size, background_color: '#333333', ...more });
-const layoutPage = () => [
-  frame('a1', 'panel', '{0,100},{0,100}', '{0,600},{0,400}', { children: [
-    { class: 'TextLabel', globalid: 'a2', alias: 'title', size: '{0,200},{0,40}', position: '{0,20},{0,20}', text: 'Hello' },
-    { class: 'TextButton', globalid: 'a3', alias: 'go', size: '{0,120},{0,40}', position: '{0,20},{0,100}', text: 'Go' }
-  ] }),
-  frame('b1', 'column', '{0,900},{0,100}', '{0,300},{0,500}', { children: [
-    { class: 'UIListLayout', globalid: 'b2', padding: '{0,10}' },
-    frame('b3', 'one', undefined, '{1,0},{0,60}', { order: '1' }),
-    frame('b4', 'two', undefined, '{1,0},{0,60}', { order: '2' }),
-    frame('b5', 'three', undefined, '{1,0},{0,60}', { order: '3' })
-  ] })
-];
-const set = (globalid, name, value) => ({ id: '11', globalid, text: ['Set', { value: name, t: 'string', l: 'variable' }, 'to', { value, t: 'string', l: 'any' }] });
-const log = (globalid, value) => ({ id: '0', globalid, text: ['Log', { value, t: 'any' }] });
-const loaded = (globalid, actions, more) => ({ id: '0', globalid, text: ['When website loaded...'], actions, x: '40', y: '40', width: '350', ...more });
-const pressed = (globalid, button, actions, more) => ({ id: '1', globalid, text: ['When', { value: button, t: 'object', l: 'button' }, 'pressed...'], actions, x: '460', y: '40', width: '350', ...more });
-const scriptPage = (content = [loaded('e1', [set('x1', 'count', '0')]), pressed('e2', 'a3', [set('x2', 'count', '5')])]) => [
-  ...layoutPage(), { class: 'script', globalid: 's1', alias: 'logic', enabled: 'true', content }
-];
+import { describe, expect } from './harness.js';
+import {
+  INDEX, page, useEditor, works, inApp, load, element, middle, tree, selected, script, code, orders, undo, block, slot, menu, menuLabels, frame, layoutPage, set, log, loaded, pressed, scriptPage
+} from './editor_page.js';
 
 describe('The window', () => {
-  beforeAll(async () => {
-    browser = await openBrowser();
-    ({ page } = browser);
-    await page.open(INDEX);
-    if (page.errors.length) throw new Error(page.errors.join('\n'));
-  });
-  afterAll(() => browser?.close());
-
-  const works = (name, work) => test(name, async () => {
-    page.errors.length = 0;
-    await page.resize(1440, 900);
-    await work();
-    expect(page.errors).toEqual([]);
-  });
+  useEditor();
 
   describe('1. Opening documents', () => {
     works('1.1 starts with a page that runs', async () => {
