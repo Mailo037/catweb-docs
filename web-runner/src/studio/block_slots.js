@@ -13,7 +13,7 @@ import { functionTable } from '../scripting/code_sync.js';
 import { paramsOf } from '../scripting/code_printer.js';
 import { bareName, freeNumber, variablesOf } from '../scripting/variables.js';
 import { openColorPicker } from '../ui/color_picker.js';
-import { h, icon, isPhone } from '../ui/dom.js';
+import { h, icon, isPhone, visibleArea } from '../ui/dom.js';
 import { openPicker } from '../ui/menu.js';
 import { colorOf, kindOf } from './block_view.js';
 
@@ -82,7 +82,7 @@ export class SlotEditor {
       return;
     }
     if (kind === 'object') {
-      this._pickObject(el, value, part, set);
+      this._pickObject(el, value, part, hit, set);
       return;
     }
     if (kind === 'variable' || kind === 'table') {
@@ -138,7 +138,7 @@ export class SlotEditor {
   /* ---------------- lists ---------------- */
 
   /** @private */
-  _pickObject(el, value, part, set) {
+  _pickObject(el, value, part, hit, set) {
     const { studio } = this;
     const { index } = studio.store;
     const wanted = { button: ['TextButton', 'ImageButton'], input: ['TextBox'], avataritem: ['ImageButton'] }[part.l];
@@ -158,16 +158,15 @@ export class SlotEditor {
     const variables = this.names().map(({ name }) => ({ value: `{${name}}`, label: name, icon: 'variable', group: 'Element in a variable' }));
     openPicker(el, {
       value, items: [...items, ...special, ...variables], placeholder: 'Find an element', width: 280,
-      top: isPhone() ? [] : [{ value: '', label: 'Pick it on the page', icon: 'target', run: () => this._pickOnPage(set) }],
+      top: isPhone() ? [] : [{ value: '', label: 'Pick it on the page', icon: 'target', run: () => this._pickOnPage(hit, set) }],
       custom: (text) => (/^\{.*\}$/.test(text) ? [{ value: text, icon: 'variable' }] : []), onpick: set
     });
   }
 
   /** @private */
-  _pickOnPage(set) {
+  _pickOnPage(hit, set) {
     const { studio } = this;
-    studio.togglePreview(true);
-    studio.stage.pick((key) => {
+    studio.pickElement((key) => {
       const node = studio.store.index.node(key);
       if (!node) return;
       if (node.globalid) {
@@ -178,7 +177,7 @@ export class SlotEditor {
       const id = newId(studio.edit.freshIds());
       studio.edit.set({ globalid: id }, { keys: [key], label: 'Give an ID' });
       set(id);
-    });
+    }, () => this.editor.at(hit) !== null);
   }
 
   /** @private */
@@ -364,7 +363,7 @@ export class SlotEditor {
     const rect = this._open.box.getBoundingClientRect();
     const size = this._list.getBoundingClientRect();
     this._list.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - size.width - 8))}px`;
-    this._list.style.top = `${rect.bottom + 4 + size.height > innerHeight - 8 ? rect.top - size.height - 4 : rect.bottom + 4}px`;
+    this._list.style.top = `${rect.bottom + 4 + size.height > visibleArea().bottom - 8 ? rect.top - size.height - 4 : rect.bottom + 4}px`;
   }
 
   /** @private */

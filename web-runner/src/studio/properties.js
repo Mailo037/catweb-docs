@@ -24,6 +24,9 @@ import { toast } from '../ui/dialog.js';
 
 const FOLDED = 'catweb-runner:folded';
 const ALIGNMENTS = [['left', 'align-left'], ['center', 'align-center'], ['right', 'align-right'], ['top', 'align-top'], ['middle', 'align-middle'], ['bottom', 'align-bottom']];
+/** How many letters the options of a choice may have together to stand next to each other. */
+const SEGMENT_LETTERS = 20;
+const SIDES = { left: 'L', right: 'R', top: 'T', bottom: 'B' };
 /** Keys that the panel edits in another way than one row each. */
 const HANDLED = new Set(['class', 'globalid', 'alias', 'children', 'content', 'visible', 'position', 'size', 'width', 'height', 'anchor', 'image', 'text_transparency']);
 
@@ -66,7 +69,7 @@ export class PropertiesPanel {
       ? nodes.map((node) => {
         const key = keyOf(node);
         const inner = (node.children ?? []).filter((child) => child && isModifier(child));
-        const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => fieldOf(item, k).when?.(item)).join());
+        const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => comesAndGoes(item, k)).join());
         const extra = Object.keys(node).filter((k) => !HANDLED.has(k) && !keysOf(node.class).includes(k)).join();
         return [key, node.class, extra, conditional, keyOf(placedBy(index, key) ?? node), layoutKind(index, key), readSize(node).x.hug, readSize(node).y.hug, inner.map((child) => keyOf(child)).join(), Array.isArray(node.attributes) ? node.attributes.length : 0, isScript(node) ? eventsOf(node).map((event) => `${eventLabel(event, index)}${actionsOf(event).length}`).join() : usesOf(doc, node.globalid).map((use) => `${use.listens}${use.blocks}${keyOf(use.event)}`).join()].join(':');
       }).join('|')
@@ -82,6 +85,7 @@ export class PropertiesPanel {
   /** @private */
   _build() {
     const scroll = this.body.scrollTop;
+    const focus = this._focusPlace();
     this._sync = [];
     this.head.textContent = '';
     this.body.textContent = '';
@@ -95,6 +99,33 @@ export class PropertiesPanel {
     }
     this.head.append(h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.studio.toggleProperties(false) }, icon('x')));
     this.body.scrollTop = scroll;
+    if (focus) this._focusAgain(focus);
+  }
+
+  /** @private Controls with this name in a section of the panel, or beside the sections. */
+  _controls(name, section) {
+    return [...this.el.querySelectorAll('button, input, textarea')].filter((el) => controlName(el) === name && sectionName(el) === section);
+  }
+
+  /** @private Which control has the focus, in words that still fit after the panel was built again. */
+  _focusPlace() {
+    const el = document.activeElement;
+    if (!this.el.contains(el)) return null;
+    const name = controlName(el);
+    const section = sectionName(el);
+    return { el, name, section, number: this._controls(name, section).indexOf(el) };
+  }
+
+  /**
+   * @private
+   * The same control has the focus again. When it is gone, the title of its section gets it:
+   * without the focus, the next key would change the element instead of the panel.
+   */
+  _focusAgain({ el, name, section, number }) {
+    const alike = this._controls(name, section);
+    const titles = [...this.body.querySelectorAll('.wr-prop-title')];
+    const next = alike[number] ?? alike.at(-1) ?? titles.find((title) => sectionName(title) === section) ?? titles[0] ?? this.head.querySelector('button');
+    this.studio.passFocus(next, el);
   }
 
   /* ============================================================
@@ -169,7 +200,9 @@ export class PropertiesPanel {
       case 'boolean': return row(this._bind(toggleField({ value, label, onchange: (on) => change(String(on)) }), read));
       case 'choice': {
         const options = field.options;
-        if (field.icons || (options.length <= 3 && options.every((option) => (field.names?.[option] ?? option).length < 10))) {
+        // Side by side all of them are as wide as the longest one, and a word must not be cut off
+        const letters = Math.max(...options.map((option) => (field.names?.[option] ?? option).length)) * options.length;
+        if (field.icons || (options.length <= 3 && letters <= SEGMENT_LETTERS)) {
           return row(this._bind(segmentedField({ value, options, icons: field.icons, names: field.names, label, onchange: change }), read));
         }
         return row(this._bind(selectField({ value, options, names: field.names, label, onchange: change }), read));
@@ -278,7 +311,7 @@ export class PropertiesPanel {
     })));
   }
 
-  /** @private Two plain numbers; "inf" is shown as no limit. */
+  /** @private Two plain numbers; "inf" is shown as an empty field. */
   _pair(nodes, key, field) {
     const limits = field.type === 'limits';
     const parts = (node) => valueOf(node, key).split(',').map((part) => part.trim());
@@ -288,7 +321,7 @@ export class PropertiesPanel {
     });
     const write = (i, n) => this._setEach(nodes, (node) => ({ [key]: [0, 1].map((j) => (j === i ? (n === null ? 'inf' : String(n)) : parts(node)[j] ?? '0')).join(', ') }), `Change ${field.label.toLowerCase()}`, key);
     const make = (i, label) => {
-      const number = numberField({ value: read(i)(), label, name: `${field.label} ${label}`, unit: limits ? 'px' : '', step: limits ? 1 : 0.05, placeholder: limits ? 'No limit' : '', onchange: (n) => write(i, n), ondone: () => this._done() });
+      const number = numberField({ value: read(i)(), label, name: `${field.label} ${label}`, unit: limits ? 'px' : '', step: limits ? 1 : 0.05, placeholder: limits ? 'Any' : '', onchange: (n) => write(i, n), ondone: () => this._done() });
       if (limits) number.input.addEventListener('change', () => { if (!number.input.value.trim()) write(i, key === 'max_size' ? null : 0); });
       return this._bind(number, read(i));
     };
@@ -338,7 +371,7 @@ export class PropertiesPanel {
     const read = () => this._common(nodes, (node) => (/^auto/.test(valueOf(node, key)) ? (valueOf(node, key) === 'auto' ? 'auto_xy' : valueOf(node, key)) : 'fixed'));
     const select = selectField({
       value: read(), options: Object.keys(kinds), names: kinds, label: 'Content size',
-      onchange: (kind) => { this._set(nodes, { [key]: kind === 'fixed' ? '{0, 0},{2, 0}' : kind }, 'Change the content size'); this._shape = ''; this.refresh(); }
+      onchange: (kind) => this._set(nodes, { [key]: kind === 'fixed' ? '{0, 0},{2, 0}' : kind }, 'Change the content size')
     });
     const el = h('div.wr-prop-stack', null, this._bind(select, read));
     if (read() === 'fixed') el.append(this._udim2(nodes, key, { label: 'Content size' }));
@@ -526,20 +559,20 @@ export class PropertiesPanel {
       ] : this._row('Padding', h('button.wr-btn.is-quiet', { onclick: () => studio.edit.addModifier('UIPadding', [key]) }, icon('plus', 16), 'Add')));
   }
 
-  /** @private */
+  /** @private Two sides in a row. When one of them has a percentage, every side has a row with both numbers, like the size. */
   _padding(node) {
-    const side = (name, label) => {
-      const read = () => parseUDim(valueOf(this._fresh([node])[0], name));
-      const uses = () => read().scale !== 0 && read().offset === 0;
-      const number = numberField({
-        value: 0, label, name: `Padding ${name}`, unit: 'px',
-        onchange: (n) => this._set([node], { [name]: udimText({ ...read(), offset: n }) }, 'Change padding', `pad-${name}`), ondone: () => this._done()
+    const read = (name) => parseUDim(valueOf(this._fresh([node])[0], name));
+    const hasPercent = () => Object.keys(SIDES).some((name) => read(name).scale !== 0);
+    const both = hasPercent();
+    // "Undo" can bring a percentage back
+    if (!both) this._sync.push(() => { if (hasPercent()) { this._shape = ''; this.refresh(); } });
+    return h('div.wr-prop-grid', null, Object.entries(SIDES).map(([name, letter]) => {
+      const [percent, pixels] = this._udimPair([node], {
+        read: (padding) => parseUDim(valueOf(padding, name)), write: (padding, value) => ({ [name]: udimText(value) }),
+        name: `Padding ${name}`, names: both ? [letter, ''] : ['', letter], label: 'Change padding', merge: `pad-${name}`
       });
-      return [this._bind(number, () => read().offset), uses() || read().scale ? this._bind(numberField({
-        value: read().scale, name: `Padding ${name} in percent`, unit: '%', factor: 100, onchange: (n) => this._set([node], { [name]: udimText({ ...read(), scale: n }) }, 'Change padding', `pads-${name}`), ondone: () => this._done()
-      }), () => read().scale) : null];
-    };
-    return h('div.wr-prop-grid.is-padding', null, side('left', 'L'), side('right', 'R'), side('top', 'T'), side('bottom', 'B'));
+      return both ? [percent, pixels] : pixels;
+    }));
   }
 
   /** @private Corners, outlines, shadows and the other modifiers. */
@@ -565,11 +598,7 @@ export class PropertiesPanel {
     const some = corners.some((name) => node[name] !== undefined);
     const more = corners.length > 0 && h('button.wr-icon-btn', {
       'data-tip': 'Every corner on its own', 'aria-label': 'Every corner on its own', 'aria-pressed': String(some),
-      onclick: () => {
-        studio.edit.set(Object.fromEntries(corners.map((name) => [name, some ? undefined : valueOf(node, 'radius')])), { keys: [keyOf(node)], label: 'Change corners' });
-        this._shape = '';
-        this.refresh();
-      }
+      onclick: () => studio.edit.set(Object.fromEntries(corners.map((name) => [name, some ? undefined : valueOf(node, 'radius')])), { keys: [keyOf(node)], label: 'Change corners' })
     }, icon('corner', 16));
     return h('div.wr-effect', null,
       h('div.wr-prop-sub', null, icon(spec?.icon ?? 'frame', 16), h('span', null, spec?.name ?? node.class), more || null,
@@ -607,17 +636,15 @@ export class PropertiesPanel {
     const read = () => (Array.isArray(this._fresh([node])[0].attributes) ? this._fresh([node])[0].attributes : []);
     const write = (list, merge) => studio.edit.set({ attributes: list.length ? list : undefined }, { keys: [keyOf(node)], label: 'Change attributes', merge });
     const change = (i, part, value) => write(read().map((entry, at) => (at === i ? { ...entry, [part]: { ...entry?.[part], value } } : entry)), `attribute-${i}-${part}`);
-    const rebuild = () => { this._shape = ''; this.refresh(); };
     this._section('Attributes', read().map((entry, i) => h('div.wr-attribute', null,
       this._bind(textField({ value: String(entry?.name?.value ?? ''), label: 'Name', placeholder: 'Name', onchange: (text) => change(i, 'name', text), ondone: () => this._done() }), () => String(read()[i]?.name?.value ?? '')),
       this._bind(textField({ value: String(entry?.value?.value ?? ''), label: 'Value', placeholder: 'Value', onchange: (text) => change(i, 'value', text), ondone: () => this._done() }), () => String(read()[i]?.value?.value ?? '')),
-      h('button.wr-icon-btn', { 'data-tip': 'Remove', 'aria-label': 'Remove the attribute', onclick: () => { write(read().filter((_, at) => at !== i)); rebuild(); } }, icon('x', 16)))),
+      h('button.wr-icon-btn', { 'data-tip': 'Remove', 'aria-label': 'Remove the attribute', onclick: () => write(read().filter((_, at) => at !== i)) }, icon('x', 16)))),
     h('button.wr-btn.is-quiet.wr-prop-add', { onclick: () => {
       const names = read().map((other) => String(other?.name?.value));
       let n = 1;
       while (names.includes(String(n))) n++;
       write([...read(), { name: { value: String(n) }, value: { value: '' } }]);
-      rebuild();
     } }, icon('plus', 16), 'Add an attribute'));
   }
 
@@ -702,6 +729,16 @@ export class PropertiesPanel {
     this._sync.push(draw);
     this._section('Contents', numbers);
   }
+}
+
+const controlName = (el) => el.getAttribute('aria-label') ?? el.textContent;
+const sectionName = (el) => el.closest('.wr-prop-section')?.querySelector('.wr-prop-title').textContent;
+
+/** Is this one of the fields that are only there for some values, and does it have one of them? */
+function comesAndGoes(node, key) {
+  const { type, optional, when } = fieldOf(node, key);
+  if (type === 'canvas') return !/^auto/.test(valueOf(node, key));
+  return optional ? node[key] !== undefined : Boolean(when?.(node));
 }
 
 

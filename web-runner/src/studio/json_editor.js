@@ -72,7 +72,7 @@ export class JsonEditor {
     const show = h('button.wr-btn', { onclick: () => this._leaveText() }, 'Show the site');
     this.note.hidden = !this.foreign && !this.asks;
     if (this.foreign) this.note.replaceChildren(h('span', null, 'This text has a mistake and isn’t open yet.'), show);
-    else if (this.asks) this.note.replaceChildren(h('span', null, 'The site has changed since you wrote this.'), h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'), show);
+    else if (this.asks) this.note.replaceChildren(h('span', null, 'The site has changed since you wrote this.'), h('div', null, h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'), show));
   }
 
   /** Forgets what was typed. */
@@ -199,7 +199,7 @@ export class JsonEditor {
   _status(text, problem = false) {
     this.status.textContent = '';
     this.status.classList.toggle('is-problem', problem);
-    if (problem) this.status.append(h('button', { onclick: () => this.showError() }, icon('problems', 16), text));
+    if (problem) this.status.append(h('button', { onclick: () => this.showError() }, icon('problems', 16), h('span', null, text)));
     else this.status.append(text || (isTouch() ? '' : `${keyLabel('Mod+Enter')} applies it at once`));
   }
 

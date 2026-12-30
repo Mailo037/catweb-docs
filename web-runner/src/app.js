@@ -204,7 +204,7 @@ export class CatWebRunnerApp {
       data: { panel: id }, 'data-tip': name, 'data-tip-side': 'right', 'aria-label': name, onclick: () => this.openPanel(id, true)
     }, icon(shape, 20)));
     this.sidebarButton = h('button.wr-icon-btn', { 'data-keys': 'Mod+B', 'data-tip-side': 'right', onclick: () => this.toggleSidebar() });
-    this.consoleButton = h('button.wr-icon-btn', { 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', 'aria-label': 'Console', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span.wr-badge', { hidden: true }));
+    this.consoleButton = h('button.wr-icon-btn', { 'aria-pressed': 'false', 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', 'aria-label': 'Console', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span.wr-badge', { hidden: true }));
     this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.railButtons, h('span.wr-rail-gap'), this.consoleButton,
       h('button.wr-icon-btn', { 'data-tip': 'Shortcuts', 'data-keys': '?', 'data-tip-side': 'right', 'aria-label': 'Shortcuts', onclick: () => openShortcuts() }, icon('help', 20)), this.sidebarButton);
 
@@ -227,7 +227,7 @@ export class CatWebRunnerApp {
     this.phoneBar = h('nav.wr-phone-bar', { 'aria-label': 'Panels' },
       Object.entries(PANELS).map(([id, [name, shape]]) => h('button', { data: { panel: id }, onclick: () => this.openPanel(id, true) }, icon(shape, 20), h('span', null, name))),
       h('button', { data: { panel: 'properties' }, onclick: () => this.toggleProperties() }, icon('edit', 20), h('span', null, 'Edit')),
-      h('button', { data: { panel: 'console' }, onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Console')),
+      this.phoneConsole = h('button', { 'aria-pressed': 'false', data: { panel: 'console' }, onclick: () => this._toggleConsole() }, icon('terminal', 20), h('span', null, 'Console'), h('span.wr-badge', { hidden: true }), h('span.wr-count', { hidden: true })),
       h('div.wr-bin', { 'aria-hidden': 'true' }, icon('trash', 20), h('span', null, 'Drop here to delete')));
     this.shade = h('div.wr-side-shade', { onclick: () => this._closeDrawers() });
     this.dropHint = h('div.wr-drop-hint', { hidden: true }, icon('open', 28), h('b', null, 'Drop a CatWeb file here'), h('span', null, 'A whole site or a snippet'));
@@ -243,6 +243,8 @@ export class CatWebRunnerApp {
   /** @param {'page'|'blocks'|'code'|'json'} mode */
   setMode(mode) {
     if (!MODES[mode]) return;
+    // The panels it has opened belong to the mode before
+    this.stage.endPick();
     this.flush();
     const before = this.mode;
     this.mode = mode;
@@ -307,6 +309,7 @@ export class CatWebRunnerApp {
     const insert = this.inserts[this.mode];
     for (const button of [...this.railButtons, ...this.phoneBar.children]) {
       const id = button.dataset.panel;
+      if (id === 'console') continue;
       if (id === 'insert') button.hidden = !insert;
       button.setAttribute('aria-pressed', String(id === this.panel && this._sidebarOpen()));
     }
@@ -414,8 +417,12 @@ export class CatWebRunnerApp {
     const name = documentName(doc);
     this.titleButton.firstElementChild.textContent = name;
     document.title = `${name} – CatWeb Web Runner`;
+    const focused = document.activeElement;
     this.undoButton.disabled = !this.store.canUndo;
     this.redoButton.disabled = !this.store.canRedo;
+    // After the last step back, the button for the other direction is what can still be used
+    if (focused === this.undoButton && focused.disabled) this.passFocus(this.redoButton, focused);
+    else if (focused === this.redoButton && focused.disabled) this.passFocus(this.undoButton, focused);
     this.undoButton.dataset.tip = this.store.canUndo ? `Undo: ${this.store.undoLabel}` : 'Undo';
     this.redoButton.dataset.tip = this.store.canRedo ? `Redo: ${this.store.redoLabel}` : 'Redo';
     const running = this.view.running;
@@ -438,18 +445,30 @@ export class CatWebRunnerApp {
   /* ---------------- hooks of the panels ---------------- */
 
   onCounts({ error, warn, problems }) {
-    const badge = this.consoleButton?.querySelector('.wr-badge');
-    if (badge) {
-      badge.hidden = !(error + warn);
-      badge.classList.toggle('is-problem', error + warn > 0);
-    }
+    const text = problems === 1 ? '1 problem' : `${problems} problems`;
+    this.consoleButton.querySelector('.wr-badge').hidden = !(error + warn);
     this.problemButton.hidden = !problems;
     this.problemButton.lastElementChild.textContent = String(problems);
-    this.problemButton.dataset.tip = problems === 1 ? '1 problem' : `${problems} problems`;
+    this.problemButton.dataset.tip = text;
+    // The title bar of a phone has no room for that button
+    const count = this.phoneConsole.querySelector('.wr-count');
+    count.hidden = !problems;
+    count.textContent = String(problems);
+    this.phoneConsole.querySelector('.wr-badge').hidden = Boolean(problems) || !(error + warn);
+    this.phoneConsole.setAttribute('aria-label', problems ? `Console, ${text}` : 'Console');
   }
 
-  onDock() {
-    this.consoleButton.setAttribute('aria-pressed', String(this.dock.isOpen));
+  /** @private The button of a phone, which also stands for the problems. */
+  _toggleConsole() {
+    if (this.dock.isOpen) this.dock.close();
+    else this.dock.open(this.dock.problems.errors.length && !this.dock.entries.length ? 'problems' : 'console');
+  }
+
+  /** @param {Element|null} [focused] - What had the focus in the dock when it closed */
+  onDock(focused = null) {
+    const buttons = [this.consoleButton, this.phoneConsole];
+    for (const button of buttons) button.setAttribute('aria-pressed', String(this.dock.isOpen));
+    if (focused) this.passFocus(buttons.find((button) => button.offsetParent), focused);
   }
 
   /* ============================================================
@@ -553,8 +572,8 @@ export class CatWebRunnerApp {
     const pane = this.editors[this.mode];
     if (!pane || !this.store.doc) return;
     for (const sync of this._pickers) sync();
-    if (origin === this.mode) return;
-    pane.refresh();
+    if (origin !== this.mode) pane.refresh();
+    if (this.stage.picking?.isWanted() === false) this.stage.endPick();
   }
 
   validate() {
@@ -649,11 +668,31 @@ export class CatWebRunnerApp {
 
   /** @private While a page runs, clicks belong to the page. */
   _syncSelecting() {
+    this.stage.endPick();
     this.setSelecting(this.mode === 'page' && !this.view.running);
   }
 
   setSelecting(on) {
     this.stage.setSelecting(on);
+  }
+
+  /**
+   * Lets somebody press an element on the page. When that has to open the preview, the panels
+   * are as they were afterwards.
+   * @param {(key: number) => void} done - Not called when they changed their mind
+   * @param {() => boolean} isWanted - False once what asks for the element is gone
+   */
+  pickElement(done, isWanted) {
+    this.stage.endPick();
+    const { left, right } = this._sides();
+    if (!right) this.togglePreview(true);
+    this.stage.pick({ done, isWanted, onend: () => {
+      if (!right) {
+        this.togglePreview(false);
+        if (left) this.toggleSidebar(true);
+      }
+      this._syncSelecting();
+    } });
   }
 
   /** Runs one event right now, also when the page was stopped. */
@@ -957,7 +996,12 @@ export class CatWebRunnerApp {
    */
   _followFocus() {
     let pressing = false;
-    this._on(document, 'pointerdown', () => { pressing = true; }, true);
+    this._on(document, 'pointerdown', ({ target }) => {
+      pressing = true;
+      // It may have the focus already, from the keyboard
+      const control = target.closest?.(CONTROLS);
+      if (control && control === document.activeElement) this._clicked.add(control);
+    }, true);
     this._on(document, 'keydown', () => { pressing = false; }, true);
     this._on(window, 'click', () => { pressing = false; });
     this._on(document, 'focusin', (e) => {
@@ -965,6 +1009,14 @@ export class CatWebRunnerApp {
       // A menu gives the focus back to the button that was clicked
       else if (!e.relatedTarget?.closest?.('.wr-menu')) this._clicked.delete(e.target);
     });
+  }
+
+  /** Gives the focus to another control when the one that had it goes away. Whether it was clicked stays the same. */
+  passFocus(to, from) {
+    if (!to) return;
+    to.focus({ preventScroll: true });
+    if (this._clicked.has(from)) this._clicked.add(to);
+    else to.scrollIntoView({ block: 'nearest' });
   }
 
   /** @private */
@@ -991,6 +1043,8 @@ export class CatWebRunnerApp {
     }
     const control = e.target.closest?.(CONTROLS);
     if (!mod && control && CONTROL_KEYS.includes(e.key) && !this._clicked.has(control)) return;
+    // In the properties somebody may mean what they have just changed there, and not the whole element
+    if (['Delete', 'Backspace'].includes(e.key) && this.properties.el.contains(control)) return;
     // A page that listens for a key gets it, and not the button that was clicked before
     if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) {
       if (control) e.preventDefault();

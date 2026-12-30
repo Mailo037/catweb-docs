@@ -747,7 +747,7 @@ class CatWebRunnerApp {
       data: { panel: id }, 'data-tip': name, 'data-tip-side': 'right', 'aria-label': name, onclick: () => this.openPanel(id, true)
     }, icon(shape, 20)));
     this.sidebarButton = h('button.wr-icon-btn', { 'data-keys': 'Mod+B', 'data-tip-side': 'right', onclick: () => this.toggleSidebar() });
-    this.consoleButton = h('button.wr-icon-btn', { 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', 'aria-label': 'Console', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span.wr-badge', { hidden: true }));
+    this.consoleButton = h('button.wr-icon-btn', { 'aria-pressed': 'false', 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', 'aria-label': 'Console', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span.wr-badge', { hidden: true }));
     this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.railButtons, h('span.wr-rail-gap'), this.consoleButton,
       h('button.wr-icon-btn', { 'data-tip': 'Shortcuts', 'data-keys': '?', 'data-tip-side': 'right', 'aria-label': 'Shortcuts', onclick: () => openShortcuts() }, icon('help', 20)), this.sidebarButton);
 
@@ -770,7 +770,7 @@ class CatWebRunnerApp {
     this.phoneBar = h('nav.wr-phone-bar', { 'aria-label': 'Panels' },
       Object.entries(PANELS).map(([id, [name, shape]]) => h('button', { data: { panel: id }, onclick: () => this.openPanel(id, true) }, icon(shape, 20), h('span', null, name))),
       h('button', { data: { panel: 'properties' }, onclick: () => this.toggleProperties() }, icon('edit', 20), h('span', null, 'Edit')),
-      h('button', { data: { panel: 'console' }, onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Console')),
+      this.phoneConsole = h('button', { 'aria-pressed': 'false', data: { panel: 'console' }, onclick: () => this._toggleConsole() }, icon('terminal', 20), h('span', null, 'Console'), h('span.wr-badge', { hidden: true }), h('span.wr-count', { hidden: true })),
       h('div.wr-bin', { 'aria-hidden': 'true' }, icon('trash', 20), h('span', null, 'Drop here to delete')));
     this.shade = h('div.wr-side-shade', { onclick: () => this._closeDrawers() });
     this.dropHint = h('div.wr-drop-hint', { hidden: true }, icon('open', 28), h('b', null, 'Drop a CatWeb file here'), h('span', null, 'A whole site or a snippet'));
@@ -786,6 +786,8 @@ class CatWebRunnerApp {
   /** @param {'page'|'blocks'|'code'|'json'} mode */
   setMode(mode) {
     if (!MODES[mode]) return;
+    // The panels it has opened belong to the mode before
+    this.stage.endPick();
     this.flush();
     const before = this.mode;
     this.mode = mode;
@@ -850,6 +852,7 @@ class CatWebRunnerApp {
     const insert = this.inserts[this.mode];
     for (const button of [...this.railButtons, ...this.phoneBar.children]) {
       const id = button.dataset.panel;
+      if (id === 'console') continue;
       if (id === 'insert') button.hidden = !insert;
       button.setAttribute('aria-pressed', String(id === this.panel && this._sidebarOpen()));
     }
@@ -957,8 +960,12 @@ class CatWebRunnerApp {
     const name = documentName(doc);
     this.titleButton.firstElementChild.textContent = name;
     document.title = `${name} – CatWeb Web Runner`;
+    const focused = document.activeElement;
     this.undoButton.disabled = !this.store.canUndo;
     this.redoButton.disabled = !this.store.canRedo;
+    // After the last step back, the button for the other direction is what can still be used
+    if (focused === this.undoButton && focused.disabled) this.passFocus(this.redoButton, focused);
+    else if (focused === this.redoButton && focused.disabled) this.passFocus(this.undoButton, focused);
     this.undoButton.dataset.tip = this.store.canUndo ? `Undo: ${this.store.undoLabel}` : 'Undo';
     this.redoButton.dataset.tip = this.store.canRedo ? `Redo: ${this.store.redoLabel}` : 'Redo';
     const running = this.view.running;
@@ -981,18 +988,30 @@ class CatWebRunnerApp {
   /* ---------------- hooks of the panels ---------------- */
 
   onCounts({ error, warn, problems }) {
-    const badge = this.consoleButton?.querySelector('.wr-badge');
-    if (badge) {
-      badge.hidden = !(error + warn);
-      badge.classList.toggle('is-problem', error + warn > 0);
-    }
+    const text = problems === 1 ? '1 problem' : `${problems} problems`;
+    this.consoleButton.querySelector('.wr-badge').hidden = !(error + warn);
     this.problemButton.hidden = !problems;
     this.problemButton.lastElementChild.textContent = String(problems);
-    this.problemButton.dataset.tip = problems === 1 ? '1 problem' : `${problems} problems`;
+    this.problemButton.dataset.tip = text;
+    // The title bar of a phone has no room for that button
+    const count = this.phoneConsole.querySelector('.wr-count');
+    count.hidden = !problems;
+    count.textContent = String(problems);
+    this.phoneConsole.querySelector('.wr-badge').hidden = Boolean(problems) || !(error + warn);
+    this.phoneConsole.setAttribute('aria-label', problems ? `Console, ${text}` : 'Console');
   }
 
-  onDock() {
-    this.consoleButton.setAttribute('aria-pressed', String(this.dock.isOpen));
+  /** @private The button of a phone, which also stands for the problems. */
+  _toggleConsole() {
+    if (this.dock.isOpen) this.dock.close();
+    else this.dock.open(this.dock.problems.errors.length && !this.dock.entries.length ? 'problems' : 'console');
+  }
+
+  /** @param {Element|null} [focused] - What had the focus in the dock when it closed */
+  onDock(focused = null) {
+    const buttons = [this.consoleButton, this.phoneConsole];
+    for (const button of buttons) button.setAttribute('aria-pressed', String(this.dock.isOpen));
+    if (focused) this.passFocus(buttons.find((button) => button.offsetParent), focused);
   }
 
   /* ============================================================
@@ -1096,8 +1115,8 @@ class CatWebRunnerApp {
     const pane = this.editors[this.mode];
     if (!pane || !this.store.doc) return;
     for (const sync of this._pickers) sync();
-    if (origin === this.mode) return;
-    pane.refresh();
+    if (origin !== this.mode) pane.refresh();
+    if (this.stage.picking?.isWanted() === false) this.stage.endPick();
   }
 
   validate() {
@@ -1192,11 +1211,31 @@ class CatWebRunnerApp {
 
   /** @private While a page runs, clicks belong to the page. */
   _syncSelecting() {
+    this.stage.endPick();
     this.setSelecting(this.mode === 'page' && !this.view.running);
   }
 
   setSelecting(on) {
     this.stage.setSelecting(on);
+  }
+
+  /**
+   * Lets somebody press an element on the page. When that has to open the preview, the panels
+   * are as they were afterwards.
+   * @param {(key: number) => void} done - Not called when they changed their mind
+   * @param {() => boolean} isWanted - False once what asks for the element is gone
+   */
+  pickElement(done, isWanted) {
+    this.stage.endPick();
+    const { left, right } = this._sides();
+    if (!right) this.togglePreview(true);
+    this.stage.pick({ done, isWanted, onend: () => {
+      if (!right) {
+        this.togglePreview(false);
+        if (left) this.toggleSidebar(true);
+      }
+      this._syncSelecting();
+    } });
   }
 
   /** Runs one event right now, also when the page was stopped. */
@@ -1500,7 +1539,12 @@ class CatWebRunnerApp {
    */
   _followFocus() {
     let pressing = false;
-    this._on(document, 'pointerdown', () => { pressing = true; }, true);
+    this._on(document, 'pointerdown', ({ target }) => {
+      pressing = true;
+      // It may have the focus already, from the keyboard
+      const control = target.closest?.(CONTROLS);
+      if (control && control === document.activeElement) this._clicked.add(control);
+    }, true);
     this._on(document, 'keydown', () => { pressing = false; }, true);
     this._on(window, 'click', () => { pressing = false; });
     this._on(document, 'focusin', (e) => {
@@ -1508,6 +1552,14 @@ class CatWebRunnerApp {
       // A menu gives the focus back to the button that was clicked
       else if (!e.relatedTarget?.closest?.('.wr-menu')) this._clicked.delete(e.target);
     });
+  }
+
+  /** Gives the focus to another control when the one that had it goes away. Whether it was clicked stays the same. */
+  passFocus(to, from) {
+    if (!to) return;
+    to.focus({ preventScroll: true });
+    if (this._clicked.has(from)) this._clicked.add(to);
+    else to.scrollIntoView({ block: 'nearest' });
   }
 
   /** @private */
@@ -1534,6 +1586,8 @@ class CatWebRunnerApp {
     }
     const control = e.target.closest?.(CONTROLS);
     if (!mod && control && CONTROL_KEYS.includes(e.key) && !this._clicked.has(control)) return;
+    // In the properties somebody may mean what they have just changed there, and not the whole element
+    if (['Delete', 'Backspace'].includes(e.key) && this.properties.el.contains(control)) return;
     // A page that listens for a key gets it, and not the button that was clicked before
     if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) {
       if (control) e.preventDefault();
@@ -17637,7 +17691,7 @@ const { functionTable } = require('./scripting/code_sync.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 const { bareName, freeNumber, variablesOf } = require('./scripting/variables.js');
 const { openColorPicker } = require('./ui/color_picker.js');
-const { h, icon, isPhone } = require('./ui/dom.js');
+const { h, icon, isPhone, visibleArea } = require('./ui/dom.js');
 const { openPicker } = require('./ui/menu.js');
 const { colorOf, kindOf } = require('./studio/block_view.js');
 
@@ -17706,7 +17760,7 @@ class SlotEditor {
       return;
     }
     if (kind === 'object') {
-      this._pickObject(el, value, part, set);
+      this._pickObject(el, value, part, hit, set);
       return;
     }
     if (kind === 'variable' || kind === 'table') {
@@ -17762,7 +17816,7 @@ class SlotEditor {
   /* ---------------- lists ---------------- */
 
   /** @private */
-  _pickObject(el, value, part, set) {
+  _pickObject(el, value, part, hit, set) {
     const { studio } = this;
     const { index } = studio.store;
     const wanted = { button: ['TextButton', 'ImageButton'], input: ['TextBox'], avataritem: ['ImageButton'] }[part.l];
@@ -17782,16 +17836,15 @@ class SlotEditor {
     const variables = this.names().map(({ name }) => ({ value: `{${name}}`, label: name, icon: 'variable', group: 'Element in a variable' }));
     openPicker(el, {
       value, items: [...items, ...special, ...variables], placeholder: 'Find an element', width: 280,
-      top: isPhone() ? [] : [{ value: '', label: 'Pick it on the page', icon: 'target', run: () => this._pickOnPage(set) }],
+      top: isPhone() ? [] : [{ value: '', label: 'Pick it on the page', icon: 'target', run: () => this._pickOnPage(hit, set) }],
       custom: (text) => (/^\{.*\}$/.test(text) ? [{ value: text, icon: 'variable' }] : []), onpick: set
     });
   }
 
   /** @private */
-  _pickOnPage(set) {
+  _pickOnPage(hit, set) {
     const { studio } = this;
-    studio.togglePreview(true);
-    studio.stage.pick((key) => {
+    studio.pickElement((key) => {
       const node = studio.store.index.node(key);
       if (!node) return;
       if (node.globalid) {
@@ -17802,7 +17855,7 @@ class SlotEditor {
       const id = newId(studio.edit.freshIds());
       studio.edit.set({ globalid: id }, { keys: [key], label: 'Give an ID' });
       set(id);
-    });
+    }, () => this.editor.at(hit) !== null);
   }
 
   /** @private */
@@ -17988,7 +18041,7 @@ class SlotEditor {
     const rect = this._open.box.getBoundingClientRect();
     const size = this._list.getBoundingClientRect();
     this._list.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - size.width - 8))}px`;
-    this._list.style.top = `${rect.bottom + 4 + size.height > innerHeight - 8 ? rect.top - size.height - 4 : rect.bottom + 4}px`;
+    this._list.style.top = `${rect.bottom + 4 + size.height > visibleArea().bottom - 8 ? rect.top - size.height - 4 : rect.bottom + 4}px`;
   }
 
   /** @private */
@@ -18485,7 +18538,7 @@ class CodeEditor {
     this.places = result.places;
     const [first] = errors.length ? errors : warnings;
     if (conflicts?.length) this._ask(conflicts);
-    else if (errors.length) this._status(errors.length > 1 ? `Fix ${errors.length} problems to update the script` : 'Fix 1 problem to update the script', first);
+    else if (errors.length) this._status(`${errors.length > 1 ? `${errors.length} problems, line` : 'Line'} ${editor.position(first.from).line + 1}: ${first.message}`, first);
     else this._status(warnings.length ? `${warnings.length} ${warnings.length > 1 ? 'hints' : 'hint'}` : '', first);
     return result;
   }
@@ -18493,7 +18546,7 @@ class CodeEditor {
   /** @private With a problem, the text leads to it. */
   _status(text, problem) {
     this.status.classList.remove('is-question');
-    this.status.replaceChildren(...(problem ? [h('button', { onclick: () => this.editor.select(problem.from, problem.to) }, icon('problems', 16), text)] : text ? [text] : []));
+    this.status.replaceChildren(...(problem ? [h('button', { onclick: () => this.editor.select(problem.from, problem.to) }, icon('problems', 16), h('span', null, text))] : text ? [text] : []));
   }
 
   /** @private Both sides have changed these events. */
@@ -18881,7 +18934,7 @@ class Dock {
       h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'C', 'aria-label': 'Close', onclick: () => this.close() }, icon('x', 16)));
     this.body = h('div.wr-dock-body.wr-scrolls', { tabindex: '0', role: 'log', 'aria-live': 'polite' });
     const grip = h('div.wr-dock-grip', { 'aria-hidden': 'true' });
-    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, h('div.wr-tabs', { role: 'tablist' }, this.tabs), this.tools), scrollFrame(this.body));
+    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, scrollFrame(h('div.wr-tabs', { role: 'tablist' }, this.tabs), { sideways: true }), this.tools), scrollFrame(this.body));
     contextMenu(this.body, (e) => this._menu(e.target), 'Console');
     const size = (height) => this.el.style.setProperty('--dock', `${height}px`);
     const height = Number(storage.get(HEIGHT));
@@ -18914,13 +18967,28 @@ class Dock {
     this.tab = tab;
     this.el.classList.remove('is-closed');
     this._draw();
+    this._showTab();
     if (switches) enter(this.body);
     this.studio.onDock?.();
   }
 
+  /** @private In a narrow window the tabs scroll, and the open one is in the middle where it can be. */
+  _showTab() {
+    const tab = this.tabs.find((one) => one.dataset.tab === this.tab);
+    const list = tab.parentElement;
+    list.scrollLeft = tab.offsetLeft - list.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2;
+  }
+
   close() {
+    const focused = this._focused;
     this.el.classList.add('is-closed');
-    this.studio.onDock?.();
+    this.studio.onDock?.(focused);
+  }
+
+  /** @private What has the focus in here, or null */
+  get _focused() {
+    const el = document.activeElement;
+    return this.el.contains(el) ? el : null;
   }
 
   /** The same key opens a tab and closes it. */
@@ -18991,6 +19059,7 @@ class Dock {
   _draw() {
     for (const button of this.tabs) button.setAttribute('aria-selected', String(button.dataset.tab === this.tab));
     const { body } = this;
+    const focused = this._focused;
     const fresh = this._fresh;
     this._fresh = false;
     const stick = fresh || body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
@@ -19002,6 +19071,8 @@ class Dock {
     const keep = new Set(rows);
     for (const old of [...body.children]) if (!keep.has(old)) old.remove();
     rows.forEach((row, i) => { if (body.children[i] !== row) body.insertBefore(row, body.children[i] ?? null); });
+    // "Clear" and "Fix" are gone after they were pressed, and so is a group that was opened
+    if (focused && !focused.offsetParent) this.studio.passFocus(body, focused);
     if (this.tab === 'console' && stick) body.scrollTop = body.scrollHeight;
     else if (fresh) body.scrollTop = 0;
   }
@@ -20142,7 +20213,7 @@ class JsonEditor {
     const show = h('button.wr-btn', { onclick: () => this._leaveText() }, 'Show the site');
     this.note.hidden = !this.foreign && !this.asks;
     if (this.foreign) this.note.replaceChildren(h('span', null, 'This text has a mistake and isn’t open yet.'), show);
-    else if (this.asks) this.note.replaceChildren(h('span', null, 'The site has changed since you wrote this.'), h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'), show);
+    else if (this.asks) this.note.replaceChildren(h('span', null, 'The site has changed since you wrote this.'), h('div', null, h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'), show));
   }
 
   /** Forgets what was typed. */
@@ -20269,7 +20340,7 @@ class JsonEditor {
   _status(text, problem = false) {
     this.status.textContent = '';
     this.status.classList.toggle('is-problem', problem);
-    if (problem) this.status.append(h('button', { onclick: () => this.showError() }, icon('problems', 16), text));
+    if (problem) this.status.append(h('button', { onclick: () => this.showError() }, icon('problems', 16), h('span', null, text)));
     else this.status.append(text || (isTouch() ? '' : `${keyLabel('Mod+Enter')} applies it at once`));
   }
 
@@ -21005,6 +21076,9 @@ const { toast } = require('./ui/dialog.js');
 
 const FOLDED = 'catweb-runner:folded';
 const ALIGNMENTS = [['left', 'align-left'], ['center', 'align-center'], ['right', 'align-right'], ['top', 'align-top'], ['middle', 'align-middle'], ['bottom', 'align-bottom']];
+/** How many letters the options of a choice may have together to stand next to each other. */
+const SEGMENT_LETTERS = 20;
+const SIDES = { left: 'L', right: 'R', top: 'T', bottom: 'B' };
 /** Keys that the panel edits in another way than one row each. */
 const HANDLED = new Set(['class', 'globalid', 'alias', 'children', 'content', 'visible', 'position', 'size', 'width', 'height', 'anchor', 'image', 'text_transparency']);
 
@@ -21047,7 +21121,7 @@ class PropertiesPanel {
       ? nodes.map((node) => {
         const key = keyOf(node);
         const inner = (node.children ?? []).filter((child) => child && isModifier(child));
-        const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => fieldOf(item, k).when?.(item)).join());
+        const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => comesAndGoes(item, k)).join());
         const extra = Object.keys(node).filter((k) => !HANDLED.has(k) && !keysOf(node.class).includes(k)).join();
         return [key, node.class, extra, conditional, keyOf(placedBy(index, key) ?? node), layoutKind(index, key), readSize(node).x.hug, readSize(node).y.hug, inner.map((child) => keyOf(child)).join(), Array.isArray(node.attributes) ? node.attributes.length : 0, isScript(node) ? eventsOf(node).map((event) => `${eventLabel(event, index)}${actionsOf(event).length}`).join() : usesOf(doc, node.globalid).map((use) => `${use.listens}${use.blocks}${keyOf(use.event)}`).join()].join(':');
       }).join('|')
@@ -21063,6 +21137,7 @@ class PropertiesPanel {
   /** @private */
   _build() {
     const scroll = this.body.scrollTop;
+    const focus = this._focusPlace();
     this._sync = [];
     this.head.textContent = '';
     this.body.textContent = '';
@@ -21076,6 +21151,33 @@ class PropertiesPanel {
     }
     this.head.append(h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.studio.toggleProperties(false) }, icon('x')));
     this.body.scrollTop = scroll;
+    if (focus) this._focusAgain(focus);
+  }
+
+  /** @private Controls with this name in a section of the panel, or beside the sections. */
+  _controls(name, section) {
+    return [...this.el.querySelectorAll('button, input, textarea')].filter((el) => controlName(el) === name && sectionName(el) === section);
+  }
+
+  /** @private Which control has the focus, in words that still fit after the panel was built again. */
+  _focusPlace() {
+    const el = document.activeElement;
+    if (!this.el.contains(el)) return null;
+    const name = controlName(el);
+    const section = sectionName(el);
+    return { el, name, section, number: this._controls(name, section).indexOf(el) };
+  }
+
+  /**
+   * @private
+   * The same control has the focus again. When it is gone, the title of its section gets it:
+   * without the focus, the next key would change the element instead of the panel.
+   */
+  _focusAgain({ el, name, section, number }) {
+    const alike = this._controls(name, section);
+    const titles = [...this.body.querySelectorAll('.wr-prop-title')];
+    const next = alike[number] ?? alike.at(-1) ?? titles.find((title) => sectionName(title) === section) ?? titles[0] ?? this.head.querySelector('button');
+    this.studio.passFocus(next, el);
   }
 
   /* ============================================================
@@ -21150,7 +21252,9 @@ class PropertiesPanel {
       case 'boolean': return row(this._bind(toggleField({ value, label, onchange: (on) => change(String(on)) }), read));
       case 'choice': {
         const options = field.options;
-        if (field.icons || (options.length <= 3 && options.every((option) => (field.names?.[option] ?? option).length < 10))) {
+        // Side by side all of them are as wide as the longest one, and a word must not be cut off
+        const letters = Math.max(...options.map((option) => (field.names?.[option] ?? option).length)) * options.length;
+        if (field.icons || (options.length <= 3 && letters <= SEGMENT_LETTERS)) {
           return row(this._bind(segmentedField({ value, options, icons: field.icons, names: field.names, label, onchange: change }), read));
         }
         return row(this._bind(selectField({ value, options, names: field.names, label, onchange: change }), read));
@@ -21259,7 +21363,7 @@ class PropertiesPanel {
     })));
   }
 
-  /** @private Two plain numbers; "inf" is shown as no limit. */
+  /** @private Two plain numbers; "inf" is shown as an empty field. */
   _pair(nodes, key, field) {
     const limits = field.type === 'limits';
     const parts = (node) => valueOf(node, key).split(',').map((part) => part.trim());
@@ -21269,7 +21373,7 @@ class PropertiesPanel {
     });
     const write = (i, n) => this._setEach(nodes, (node) => ({ [key]: [0, 1].map((j) => (j === i ? (n === null ? 'inf' : String(n)) : parts(node)[j] ?? '0')).join(', ') }), `Change ${field.label.toLowerCase()}`, key);
     const make = (i, label) => {
-      const number = numberField({ value: read(i)(), label, name: `${field.label} ${label}`, unit: limits ? 'px' : '', step: limits ? 1 : 0.05, placeholder: limits ? 'No limit' : '', onchange: (n) => write(i, n), ondone: () => this._done() });
+      const number = numberField({ value: read(i)(), label, name: `${field.label} ${label}`, unit: limits ? 'px' : '', step: limits ? 1 : 0.05, placeholder: limits ? 'Any' : '', onchange: (n) => write(i, n), ondone: () => this._done() });
       if (limits) number.input.addEventListener('change', () => { if (!number.input.value.trim()) write(i, key === 'max_size' ? null : 0); });
       return this._bind(number, read(i));
     };
@@ -21319,7 +21423,7 @@ class PropertiesPanel {
     const read = () => this._common(nodes, (node) => (/^auto/.test(valueOf(node, key)) ? (valueOf(node, key) === 'auto' ? 'auto_xy' : valueOf(node, key)) : 'fixed'));
     const select = selectField({
       value: read(), options: Object.keys(kinds), names: kinds, label: 'Content size',
-      onchange: (kind) => { this._set(nodes, { [key]: kind === 'fixed' ? '{0, 0},{2, 0}' : kind }, 'Change the content size'); this._shape = ''; this.refresh(); }
+      onchange: (kind) => this._set(nodes, { [key]: kind === 'fixed' ? '{0, 0},{2, 0}' : kind }, 'Change the content size')
     });
     const el = h('div.wr-prop-stack', null, this._bind(select, read));
     if (read() === 'fixed') el.append(this._udim2(nodes, key, { label: 'Content size' }));
@@ -21507,20 +21611,20 @@ class PropertiesPanel {
       ] : this._row('Padding', h('button.wr-btn.is-quiet', { onclick: () => studio.edit.addModifier('UIPadding', [key]) }, icon('plus', 16), 'Add')));
   }
 
-  /** @private */
+  /** @private Two sides in a row. When one of them has a percentage, every side has a row with both numbers, like the size. */
   _padding(node) {
-    const side = (name, label) => {
-      const read = () => parseUDim(valueOf(this._fresh([node])[0], name));
-      const uses = () => read().scale !== 0 && read().offset === 0;
-      const number = numberField({
-        value: 0, label, name: `Padding ${name}`, unit: 'px',
-        onchange: (n) => this._set([node], { [name]: udimText({ ...read(), offset: n }) }, 'Change padding', `pad-${name}`), ondone: () => this._done()
+    const read = (name) => parseUDim(valueOf(this._fresh([node])[0], name));
+    const hasPercent = () => Object.keys(SIDES).some((name) => read(name).scale !== 0);
+    const both = hasPercent();
+    // "Undo" can bring a percentage back
+    if (!both) this._sync.push(() => { if (hasPercent()) { this._shape = ''; this.refresh(); } });
+    return h('div.wr-prop-grid', null, Object.entries(SIDES).map(([name, letter]) => {
+      const [percent, pixels] = this._udimPair([node], {
+        read: (padding) => parseUDim(valueOf(padding, name)), write: (padding, value) => ({ [name]: udimText(value) }),
+        name: `Padding ${name}`, names: both ? [letter, ''] : ['', letter], label: 'Change padding', merge: `pad-${name}`
       });
-      return [this._bind(number, () => read().offset), uses() || read().scale ? this._bind(numberField({
-        value: read().scale, name: `Padding ${name} in percent`, unit: '%', factor: 100, onchange: (n) => this._set([node], { [name]: udimText({ ...read(), scale: n }) }, 'Change padding', `pads-${name}`), ondone: () => this._done()
-      }), () => read().scale) : null];
-    };
-    return h('div.wr-prop-grid.is-padding', null, side('left', 'L'), side('right', 'R'), side('top', 'T'), side('bottom', 'B'));
+      return both ? [percent, pixels] : pixels;
+    }));
   }
 
   /** @private Corners, outlines, shadows and the other modifiers. */
@@ -21546,11 +21650,7 @@ class PropertiesPanel {
     const some = corners.some((name) => node[name] !== undefined);
     const more = corners.length > 0 && h('button.wr-icon-btn', {
       'data-tip': 'Every corner on its own', 'aria-label': 'Every corner on its own', 'aria-pressed': String(some),
-      onclick: () => {
-        studio.edit.set(Object.fromEntries(corners.map((name) => [name, some ? undefined : valueOf(node, 'radius')])), { keys: [keyOf(node)], label: 'Change corners' });
-        this._shape = '';
-        this.refresh();
-      }
+      onclick: () => studio.edit.set(Object.fromEntries(corners.map((name) => [name, some ? undefined : valueOf(node, 'radius')])), { keys: [keyOf(node)], label: 'Change corners' })
     }, icon('corner', 16));
     return h('div.wr-effect', null,
       h('div.wr-prop-sub', null, icon(spec?.icon ?? 'frame', 16), h('span', null, spec?.name ?? node.class), more || null,
@@ -21588,17 +21688,15 @@ class PropertiesPanel {
     const read = () => (Array.isArray(this._fresh([node])[0].attributes) ? this._fresh([node])[0].attributes : []);
     const write = (list, merge) => studio.edit.set({ attributes: list.length ? list : undefined }, { keys: [keyOf(node)], label: 'Change attributes', merge });
     const change = (i, part, value) => write(read().map((entry, at) => (at === i ? { ...entry, [part]: { ...entry?.[part], value } } : entry)), `attribute-${i}-${part}`);
-    const rebuild = () => { this._shape = ''; this.refresh(); };
     this._section('Attributes', read().map((entry, i) => h('div.wr-attribute', null,
       this._bind(textField({ value: String(entry?.name?.value ?? ''), label: 'Name', placeholder: 'Name', onchange: (text) => change(i, 'name', text), ondone: () => this._done() }), () => String(read()[i]?.name?.value ?? '')),
       this._bind(textField({ value: String(entry?.value?.value ?? ''), label: 'Value', placeholder: 'Value', onchange: (text) => change(i, 'value', text), ondone: () => this._done() }), () => String(read()[i]?.value?.value ?? '')),
-      h('button.wr-icon-btn', { 'data-tip': 'Remove', 'aria-label': 'Remove the attribute', onclick: () => { write(read().filter((_, at) => at !== i)); rebuild(); } }, icon('x', 16)))),
+      h('button.wr-icon-btn', { 'data-tip': 'Remove', 'aria-label': 'Remove the attribute', onclick: () => write(read().filter((_, at) => at !== i)) }, icon('x', 16)))),
     h('button.wr-btn.is-quiet.wr-prop-add', { onclick: () => {
       const names = read().map((other) => String(other?.name?.value));
       let n = 1;
       while (names.includes(String(n))) n++;
       write([...read(), { name: { value: String(n) }, value: { value: '' } }]);
-      rebuild();
     } }, icon('plus', 16), 'Add an attribute'));
   }
 
@@ -21683,6 +21781,16 @@ class PropertiesPanel {
     this._sync.push(draw);
     this._section('Contents', numbers);
   }
+}
+
+const controlName = (el) => el.getAttribute('aria-label') ?? el.textContent;
+const sectionName = (el) => el.closest('.wr-prop-section')?.querySelector('.wr-prop-title').textContent;
+
+/** Is this one of the fields that are only there for some values, and does it have one of them? */
+function comesAndGoes(node, key) {
+  const { type, optional, when } = fieldOf(node, key);
+  if (type === 'canvas') return !/^auto/.test(valueOf(node, key));
+  return optional ? node[key] !== undefined : Boolean(when?.(node));
 }
 
 
@@ -21873,7 +21981,7 @@ const { asDrawn, layoutOf, placedBy, reorder, shownOrder } = require('./model/ar
 const { DocumentIndex, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } = require('./model/document.js');
 const { classOf, holdsChildren } = require('./model/element_schema.js');
 const { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, turned, udim2Text } = require('./model/geometry.js');
-const { h, icon, isTouch, isTyping, perFrame, track } = require('./ui/dom.js');
+const { enter, h, icon, isTouch, isTyping, leave, perFrame, track } = require('./ui/dom.js');
 const { contextMenu, openMenu } = require('./ui/menu.js');
 
 const PAGE_WIDTH = exports.PAGE_WIDTH = 1920;
@@ -21895,6 +22003,8 @@ class Stage {
     this.zoom = 'fit';
     this.scale = 1;
     this.selecting = false;
+    /** While somebody chooses an element for something else */
+    this.picking = null;
     this.gesture = 0;
     this._hover = null;
     this._loop = 0;
@@ -22330,40 +22440,45 @@ class Stage {
 
   /**
    * Lets somebody choose an element with one press, for example for a block.
-   * @param {(key: number) => void} done - Not called when they press Escape or beside the page
+   * @param {object} options
+   * @param {(key: number) => void} options.done - Not called when they press Escape or beside the page
+   * @param {() => boolean} options.isWanted - Is what asks for the element still there?
+   * @param {() => void} options.onend - Called in any case, before `done`
    */
-  pick(done) {
-    this._endPick?.();
-    const before = this.selecting;
+  pick(options) {
     const hint = h('div.wr-pick-hint', null, 'Press the element you mean');
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();
-      this._endPick();
+      this.endPick();
     };
-    this._picked = done;
-    this._endPick = () => {
-      this._endPick = null;
-      this._picked = null;
-      hint.remove();
-      this.el.classList.remove('is-picking');
-      removeEventListener('keydown', onKey, true);
-      this.setSelecting(before);
-    };
+    this.picking = { ...options, onKey, hint };
     addEventListener('keydown', onKey, true);
     this.setSelecting(true);
     this.el.classList.add('is-picking');
     this.el.append(hint);
+    enter(hint, 'drop');
+  }
+
+  /** Whoever goes on with something else doesn't choose any more. */
+  endPick() {
+    if (!this.picking) return;
+    const { onend, onKey, hint } = this.picking;
+    this.picking = null;
+    removeEventListener('keydown', onKey, true);
+    this.el.classList.remove('is-picking');
+    leave(hint);
+    onend();
   }
 
   /** @private */
   _down(e) {
-    if (this._picked) {
+    if (this.picking) {
       e.preventDefault();
       const key = this.keyAt(e.clientX, e.clientY);
-      const done = this._picked;
-      this._endPick();
+      const { done } = this.picking;
+      this.endPick();
       if (key !== null) done(key);
       return;
     }
@@ -24213,10 +24328,10 @@ function openDialog({ title, body, buttons = [], width = 420, onclose }) {
       e.stopPropagation();
       dialog.close();
     } else if (e.key === 'Tab') {
-      // The focus stays inside
+      // The focus stays inside, and comes back when a click on a text or a toast took it away
       const stops = [...box.querySelectorAll('button, input, textarea, [tabindex="0"], a[href]')].filter((el) => !el.disabled && el.offsetParent);
       const edge = e.shiftKey ? stops[0] : stops.at(-1);
-      if (document.activeElement === edge) {
+      if (document.activeElement === edge || !box.contains(document.activeElement)) {
         e.preventDefault();
         (e.shiftKey ? stops.at(-1) : stops[0])?.focus();
       }
@@ -24227,14 +24342,15 @@ function openDialog({ title, body, buttons = [], width = 420, onclose }) {
     close() {
       if (open !== dialog) return;
       open = null;
-      box.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey);
       leave(shade);
       returnTo?.focus?.({ preventScroll: true });
       onclose?.();
     }
   };
   open = dialog;
-  box.addEventListener('keydown', onKey);
+  // Not on the box: after a click on a text nothing in it has the focus. A menu above it gets the key first
+  document.addEventListener('keydown', onKey);
   document.body.append(shade);
   scrollFrame(content);
   enter(shade, 'fade');
@@ -24363,6 +24479,14 @@ const isPhone = exports.isPhone = () => typeof matchMedia === 'function' && matc
 const isNarrow = exports.isNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches;
 const isTouch = exports.isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const isMac = exports.isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
+
+/** The top and the bottom of what a keyboard on the screen leaves free. Android makes the window smaller, iOS lies on top of it. */
+function visibleArea() {
+  const view = globalThis.visualViewport;
+  // While somebody has zoomed in, it is the part they look at
+  if (!view || Math.abs(view.scale - 1) > 0.01) return { top: 0, bottom: innerHeight };
+  return { top: view.offsetTop, bottom: view.offsetTop + view.height };
+}
 
 /** Shortcut as people of this system know it: "Mod+Shift+Z" */
 function keyLabel(keys) {
@@ -24589,6 +24713,7 @@ const storage = exports.storage = {
 exports.h = h;
 exports.fill = fill;
 exports.icon = icon;
+exports.visibleArea = visibleArea;
 exports.keyLabel = keyLabel;
 exports.enter = enter;
 exports.leave = leave;
@@ -25232,7 +25357,7 @@ exports.iconNames = iconNames;
  * Item: { label, icon, keys, hint, checked, disabled, danger, action, items } or 'line'.
  */
 
-const { enter, fill, h, icon, isPhone, keyLabel, leave } = require('./ui/dom.js');
+const { enter, fill, h, icon, isPhone, keyLabel, leave, visibleArea } = require('./ui/dom.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
 
 const LONG_PRESS = 480;
@@ -25354,7 +25479,10 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
   scrollFrame(content);
   if (width) box.style.width = `${width}px`;
 
-  const place = () => { if (!sheet) placeBox(box, at, { align, side, width }); };
+  const place = () => {
+    if (sheet) box.style.setProperty('--covered', `${innerHeight - visibleArea().bottom}px`);
+    else placeBox(box, at, { align, side, width });
+  };
   place();
   enter(box, sheet ? 'sheet' : 'drop', sheet ? 240 : 140);
 
@@ -25372,10 +25500,21 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
     if (parent) closeAfter(parent);
     else closeMenus();
   };
+  const windowWidth = innerWidth;
+  const onResize = () => {
+    if (innerWidth !== windowWidth) {
+      closeMenus();
+      return;
+    }
+    // Only the height has changed: that is the keyboard of a phone, and what somebody types into stays in sight
+    place();
+    if (box.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
+  };
   menu.close = () => {
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', onKey, true);
-    removeEventListener('resize', closeMenus);
+    removeEventListener('resize', onResize);
+    for (const type of ['resize', 'scroll']) globalThis.visualViewport?.removeEventListener(type, onResize);
     if (box.contains(document.activeElement)) returnTo?.focus?.({ preventScroll: true });
     leave(box, sheet ? 'sheet' : 'fade', sheet ? 180 : 100);
     if (shade) leave(shade);
@@ -25383,7 +25522,8 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
   };
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('keydown', onKey, true);
-  addEventListener('resize', closeMenus);
+  addEventListener('resize', onResize);
+  for (const type of ['resize', 'scroll']) globalThis.visualViewport?.addEventListener(type, onResize);
   openMenus.push(menu);
   return menu;
 }
@@ -25538,6 +25678,9 @@ function openPicker(at, { items, value, onpick, custom = false, top = [], placeh
 /** Puts a box next to a button or a point, on the side with enough space. */
 function placeBox(box, at, { align, side, width }) {
   const button = at instanceof Element;
+  // A button that was drawn again leaves the box where it is
+  if (button && !at.isConnected) return;
+  const { top, bottom } = visibleArea();
   const rect = button ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 };
   Object.assign(box.style, { left: '0', top: '0', bottom: '', maxHeight: '' });
   if (button && rect.width > 120 && !width && side === 'below') box.style.minWidth = `${rect.width}px`;
@@ -25548,16 +25691,19 @@ function placeBox(box, at, { align, side, width }) {
   if (side === 'right' && x + size.width > innerWidth - 8) x = rect.left - size.width - 4;
   box.style.left = `${Math.round(Math.max(8, Math.min(x, innerWidth - size.width - 8)))}px`;
   if (side === 'right') {
-    const y = Math.max(8, Math.min(rect.top - 6, innerHeight - 8 - size.height));
-    Object.assign(box.style, { top: `${Math.round(y)}px`, maxHeight: `${Math.round(innerHeight - 8 - y)}px` });
+    const y = Math.max(top + 8, Math.min(rect.top - 6, bottom - 8 - size.height));
+    Object.assign(box.style, { top: `${Math.round(y)}px`, maxHeight: `${Math.round(bottom - 8 - y)}px` });
     return;
   }
-  const below = innerHeight - 8 - rect.bottom - gap;
-  const above = rect.top - gap - 8;
+  // The button itself may be behind the keyboard
+  const end = Math.max(rect.bottom + gap, top + 8);
+  const start = Math.min(rect.top - gap, bottom - 8);
+  const below = bottom - 8 - end;
+  const above = start - 8 - top;
   if (size.height > below && above > below) {
     // Held at the bottom, so it stays at the button when it gets shorter
-    Object.assign(box.style, { top: 'auto', bottom: `${Math.round(innerHeight - rect.top + gap)}px`, maxHeight: `${Math.round(above)}px` });
-  } else Object.assign(box.style, { top: `${Math.round(rect.bottom + gap)}px`, maxHeight: `${Math.round(below)}px` });
+    Object.assign(box.style, { top: 'auto', bottom: `${Math.round(innerHeight - start)}px`, maxHeight: `${Math.round(above)}px` });
+  } else Object.assign(box.style, { top: `${Math.round(end)}px`, maxHeight: `${Math.round(below)}px` });
 }
 
 /* Module Exports */
@@ -25617,7 +25763,7 @@ exports.scrollFrame = scrollFrame;
  * undoing is not, see text_history.js.
  */
 
-const { h, isTouch, perFrame } = require('./ui/dom.js');
+const { h, isTouch, perFrame, visibleArea } = require('./ui/dom.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
 const { TextHistory, difference } = require('./ui/text_history.js');
 
@@ -26039,7 +26185,7 @@ class TextEditor {
     const x = rect.left + parseFloat(getComputedStyle(this.input).left || 0) + PAD_LEFT + column * this.charWidth;
     const y = (row?.getBoundingClientRect().top ?? rect.top) + this.lineHeight;
     const size = this._list.getBoundingClientRect();
-    const above = y + size.height > innerHeight - 8;
+    const above = y + size.height > visibleArea().bottom - 8;
     this._list.style.left = `${Math.max(8, Math.min(x - 10, innerWidth - size.width - 8))}px`;
     this._list.style.top = `${above ? y - this.lineHeight - size.height - 4 : y + 4}px`;
   }

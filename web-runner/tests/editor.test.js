@@ -402,7 +402,7 @@ describe('The window', () => {
       await page.type('    wait(');
       await page.run(() => new Promise((done) => setTimeout(done, 400)));
       expect(await script()).toBe('0: 11 | 1: 11');
-      expect(await page.run(() => document.querySelector('.wr-editor-status').textContent)).toContain('Fix 1 problem');
+      expect(await page.run(() => document.querySelector('.wr-editor-status').textContent)).toContain('Line ');
       await page.type('2)');
       await page.run(() => new Promise((done) => setTimeout(done, 400)));
       expect(await script()).toBe('0: 11 | 1: 11 3');

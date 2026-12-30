@@ -278,7 +278,7 @@ export class CodeEditor {
     this.places = result.places;
     const [first] = errors.length ? errors : warnings;
     if (conflicts?.length) this._ask(conflicts);
-    else if (errors.length) this._status(errors.length > 1 ? `Fix ${errors.length} problems to update the script` : 'Fix 1 problem to update the script', first);
+    else if (errors.length) this._status(`${errors.length > 1 ? `${errors.length} problems, line` : 'Line'} ${editor.position(first.from).line + 1}: ${first.message}`, first);
     else this._status(warnings.length ? `${warnings.length} ${warnings.length > 1 ? 'hints' : 'hint'}` : '', first);
     return result;
   }
@@ -286,7 +286,7 @@ export class CodeEditor {
   /** @private With a problem, the text leads to it. */
   _status(text, problem) {
     this.status.classList.remove('is-question');
-    this.status.replaceChildren(...(problem ? [h('button', { onclick: () => this.editor.select(problem.from, problem.to) }, icon('problems', 16), text)] : text ? [text] : []));
+    this.status.replaceChildren(...(problem ? [h('button', { onclick: () => this.editor.select(problem.from, problem.to) }, icon('problems', 16), h('span', null, text))] : text ? [text] : []));
   }
 
   /** @private Both sides have changed these events. */

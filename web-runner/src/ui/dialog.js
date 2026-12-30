@@ -39,10 +39,10 @@ export function openDialog({ title, body, buttons = [], width = 420, onclose }) 
       e.stopPropagation();
       dialog.close();
     } else if (e.key === 'Tab') {
-      // The focus stays inside
+      // The focus stays inside, and comes back when a click on a text or a toast took it away
       const stops = [...box.querySelectorAll('button, input, textarea, [tabindex="0"], a[href]')].filter((el) => !el.disabled && el.offsetParent);
       const edge = e.shiftKey ? stops[0] : stops.at(-1);
-      if (document.activeElement === edge) {
+      if (document.activeElement === edge || !box.contains(document.activeElement)) {
         e.preventDefault();
         (e.shiftKey ? stops.at(-1) : stops[0])?.focus();
       }
@@ -53,14 +53,15 @@ export function openDialog({ title, body, buttons = [], width = 420, onclose }) 
     close() {
       if (open !== dialog) return;
       open = null;
-      box.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey);
       leave(shade);
       returnTo?.focus?.({ preventScroll: true });
       onclose?.();
     }
   };
   open = dialog;
-  box.addEventListener('keydown', onKey);
+  // Not on the box: after a click on a text nothing in it has the focus. A menu above it gets the key first
+  document.addEventListener('keydown', onKey);
   document.body.append(shade);
   scrollFrame(content);
   enter(shade, 'fade');

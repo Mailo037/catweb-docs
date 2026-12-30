@@ -5,7 +5,7 @@
 
 import { describe, expect } from './harness.js';
 import {
-  page, useEditor, works, inApp, load, element, middle, tree, selected, code, menu, menuLabels, frame, layoutPage, set, log, loaded, pressed, scriptPage
+  page, useEditor, works, inApp, load, element, middle, tree, selected, code, undo, slot, menu, menuLabels, frame, layoutPage, set, log, loaded, pressed, scriptPage
 } from './editor_page.js';
 
 /* ---------------- sizes of the window ---------------- */
@@ -191,6 +191,26 @@ describe('The look', () => {
       await page.keys('Tab', 'Escape');
       expect(await page.until(() => !document.querySelector('.wr-dialog'))).toBe(true);
     });
+
+    works('1.4 has the keys also after a click on its text, and a menu above it has them first', async () => {
+      const inside = () => page.run(() => document.querySelector('.wr-dialog').contains(document.activeElement));
+      await page.keys('?');
+      for (const key of ['Tab', 'Shift+Tab']) {
+        await page.click('.wr-dialog h3');
+        expect(await inside()).toBe(false);
+        await page.keys(key);
+        expect(await inside()).toBe(true);
+      }
+      await page.click('.wr-dialog h3');
+      await closeDialog();
+      await inApp((app, json) => { app.documents.open({ title: 'Kept', favicon: '1', background: '#000000', webcontent: json }, { edit: true, edited: true }); app.documents.keep(); }, layoutPage());
+      await start('Your sites');
+      await page.click('.wr-dialog .wr-row', 'Kept', { button: 'right' });
+      await page.keys('Escape');
+      await page.until(() => !document.querySelector('.wr-menu'));
+      expect(await inside()).toBe(true);
+      await closeDialog();
+    });
   });
 
   describe('2. Keys and the focus', () => {
@@ -287,6 +307,92 @@ describe('The look', () => {
       expect(await field()).toBe(0);
       await inApp((app) => app.toggleRun(false));
       expect(await field()).toBe(-1);
+    });
+
+    /** What has the focus: "Grid in Content" */
+    const focused = () => page.run(() => {
+      const el = document.activeElement;
+      return [el.getAttribute('aria-label') ?? el.textContent, el.closest('.wr-prop-section')?.querySelector('.wr-prop-title').textContent].filter(Boolean).join(' in ');
+    });
+    const whole = 'panel(title go) column(one two three)';
+
+    works('2.8 the focus stays on a control of the properties when they are drawn again', async () => {
+      await load(layoutPage());
+      await inApp((app) => app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a1'))]));
+      await page.frames();
+      await page.keys('Tab');
+      const use = async (selector, text) => {
+        await focus(`.wr-props ${selector}`, text);
+        await page.keys('Enter');
+        await page.frames();
+        const now = await focused();
+        await page.keys('Backspace', 'Delete');
+        expect(await tree()).toBe(whole);
+        return now;
+      };
+      expect(await use('.wr-segmented button', 'Grid')).toBe('Grid in Content');
+      expect(await inApp((app) => app.store.index.byId.get('a1').children.map((node) => node.class))).toContain('UIGridLayout');
+      await page.keys('Tab');
+      expect(await focused()).toContain('in Content');
+      expect(await use('[aria-label="Height fits the content"]')).toBe('Height fits the content in Layout');
+      // What is gone hands it to its section
+      expect(await use('.wr-prop-section button.is-quiet', 'Add')).toBe('Content in Content');
+      expect(await use('[aria-label="Remove padding"]')).toBe('Content in Content');
+      await focus('.wr-prop-title', 'Attributes');
+      await page.keys('Enter');
+      for (const count of [1, 2]) {
+        expect(await use('button', 'Add an attribute')).toBe('Add an attribute in Attributes');
+        expect(await inApp((app) => app.store.index.byId.get('a1').attributes.length)).toBe(count);
+      }
+      expect(await use('[aria-label="Remove the attribute"]')).toBe('Remove the attribute in Attributes');
+      await focus('.wr-props [aria-label="Kind"]');
+      await page.keys('Enter', 'ArrowDown', 'Enter');
+      await page.frames();
+      expect([await focused(), (await element('panel')).class]).toEqual(['Kind', 'ScrollingFrame']);
+      await page.keys('Backspace');
+      expect(await tree()).toBe(whole);
+      await focus('.wr-prop-title', 'Attributes');
+      await page.keys('Enter');
+    });
+
+    works('2.9 after a click in the properties the arrows move the element, but nothing there deletes it', async () => {
+      await load(layoutPage());
+      await inApp((app) => app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a1'))]));
+      await page.click('.wr-props .wr-segmented button', 'List');
+      await page.frames();
+      expect(await focused()).toBe('List in Content');
+      await page.keys('ArrowRight', 'Backspace', 'Delete');
+      expect((await element('panel')).position).toBe('{0, 101},{0, 100}');
+      expect(await tree()).toBe(whole);
+      await page.click(await middle('panel'));
+      await page.keys('Delete');
+      expect(await tree()).toBe('column(one two three)');
+    });
+
+    works('2.10 the focus goes on when its button closes, hides or is used up', async () => {
+      await load(layoutPage());
+      await inApp((app) => { app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a3'))]); app.dock.open('console'); app.dock.add({ level: 'log', message: 'Hello', time: 0 }); });
+      await page.where('.wr-dock-tools button', 'Clear');
+      await page.keys('Tab');
+      await focus('.wr-dock-tools button', 'Clear');
+      await page.keys('Enter');
+      expect(await page.run(() => document.activeElement.className)).toContain('wr-dock-body');
+      await focus('.wr-dock [aria-label="Close"]');
+      await page.keys('Enter');
+      expect([await focused(), await shown('.wr-dock :focus')]).toEqual(['Console', false]);
+      await page.keys('Backspace');
+      expect(await tree()).toBe(whole);
+      await inApp((app) => app.edit.nudge(5, 0));
+      await page.frames();
+      await focus('[aria-label="Undo"]');
+      await page.keys('Enter');
+      expect(await focused()).toBe('Redo');
+      await page.keys('Enter');
+      expect([await focused(), (await element('go')).position]).toEqual(['Undo', '{0, 25},{0, 100}']);
+      // With the mouse the keys still belong to the page
+      await page.click('[aria-label="Undo"]');
+      await page.keys('ArrowRight');
+      expect((await element('go')).position).toBe('{0, 21},{0, 100}');
     });
   });
 
@@ -434,6 +540,94 @@ describe('The look', () => {
         expect([larger >= 44, wider >= 34, wider > slot]).toEqual([true, true, true]);
       });
     });
+
+    /** Is what has the focus in a menu, and can all of it be seen above this height? */
+    const typesAbove = (height) => page.until((bottom) => {
+      const el = document.querySelector('.wr-menu :focus');
+      const [field, menu] = [el, el?.closest('.wr-menu')].map((one) => one?.getBoundingClientRect());
+      return el && field.top >= menu.top && field.bottom <= menu.bottom && menu.top >= 0 && menu.bottom <= bottom;
+    }, height);
+    const variables = async () => {
+      await page.click('.wr-blocks .wr-slot.is-variable');
+      await page.until(() => document.querySelector('.wr-picker input') === document.activeElement);
+      await still();
+    };
+
+    for (const [number, name, width, height] of [['3.9', 'phone', 390, 844], ['3.10', 'tablet', 820, 1180]]) {
+      works(`${number} the keyboard of a ${name} leaves lists and colors open, above it`, () => inSize(width, height, true)(async () => {
+        const type = async () => {
+          for (const left of [0.6, 0.45, 1]) {
+            await page.resize(width, Math.round(height * left), { touch: true });
+            expect(await typesAbove(Math.round(height * left))).toBe(true);
+          }
+        };
+        await load(scriptPage(), 'blocks');
+        await variables();
+        await type();
+        await page.keys('Escape');
+        await inApp((app) => { app.setMode('page'); app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a1'))]); app.toggleProperties(true); });
+        await still();
+        await page.tap('.wr-props .wr-select.is-color');
+        await still();
+        await page.tap('.wr-color input');
+        await type();
+        // Another way of holding it changes the whole window
+        await page.resize(height, width, { touch: true });
+        await page.until(() => !document.querySelector('.wr-menu'));
+        await page.resize(width, height, { touch: true });
+        await inApp((app) => app.toggleProperties(false));
+      }));
+    }
+
+    works('3.11 stays above a keyboard that lies on top of the window', () => phone(async () => {
+      await load(scriptPage(), 'blocks');
+      await page.run(() => {
+        window.realArea = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: Object.assign(new EventTarget(), { offsetTop: 0, height: 844, scale: 1 }) });
+      });
+      try {
+        await variables();
+        await page.run(() => { visualViewport.height = 500; visualViewport.dispatchEvent(new Event('resize')); });
+        expect(await typesAbove(500)).toBe(true);
+        await page.keys('Escape');
+      } finally {
+        await page.run(() => { Object.defineProperty(window, 'visualViewport', window.realArea); });
+      }
+    }));
+
+    works('3.12 a phone has room for the name of the site, and counts the problems at the console', () => inSize(360, 740, true)(async () => {
+      await load({ title: 'Cats', favicon: '1', background: '#000000', webcontent: troublePage() });
+      await inApp((app) => { app.validate(); app.dock.clear(); app.setMode('blocks'); });
+      await page.frames();
+      const button = () => page.run(() => { const el = document.querySelector('.wr-phone-bar [data-panel="console"]'); return [el.querySelector('.wr-count').textContent, el.getAttribute('aria-pressed')]; });
+      const count = await inApp((app) => app.dock.problems.errors.length);
+      expect(count).toBeGreaterThan(0);
+      expect(await page.run(() => { const el = document.querySelector('.wr-doc > span'); return el.scrollWidth <= el.clientWidth; })).toBe(true);
+      expect(await shown('.is-problems')).toBe(false);
+      expect(await button()).toEqual([String(count), 'false']);
+      await page.tap('.wr-phone-bar button', 'Console');
+      expect(await inApp((app) => [app.dock.isOpen, app.dock.tab])).toEqual([true, 'problems']);
+      await inApp((app) => app.setMode('code'));
+      expect(await button()).toEqual([String(count), 'true']);
+      // The tabs go on at the side: the open one can be seen, the others fade out
+      expect(await page.until(() => {
+        const list = document.querySelector('.wr-dock .wr-tabs');
+        const [at, open] = [list, list.querySelector('[aria-selected="true"]')].map((el) => el.getBoundingClientRect());
+        const style = getComputedStyle(list);
+        return open.left >= at.left && open.right <= at.right + 1 && Number.parseFloat(style.getPropertyValue('--fade-a')) > 0 && style.maskImage.includes('to right');
+      })).toBe(true);
+      await page.tap('.wr-phone-bar button', 'Console');
+      expect([await inApp((app) => app.dock.isOpen), await button()]).toEqual([false, [String(count), 'false']]);
+    }));
+
+    works('3.13 keeps the two answers about changed JSON side by side', () => inSize(360, 740, true)(async () => {
+      await load(layoutPage(), 'json');
+      await inApp((app) => { const { editor } = app.editors.json; const at = editor.text.indexOf('"Go"'); editor.replace(at, at + 4, 'Go'); app.setMode('page'); app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a1'))]); app.edit.nudge(5, 0); app.setMode('json'); });
+      await page.where('.wr-editor-note button');
+      const [text, keep, show] = await page.run(() => [...document.querySelectorAll('.wr-editor-note :is(span, button)')].map((el) => el.getBoundingClientRect().toJSON()));
+      expect([keep.top === show.top, show.left > keep.right, text.bottom <= keep.top, show.right < 360]).toEqual([true, true, true, true]);
+      await page.click('.wr-editor-note button', 'Show the site');
+    }));
   });
 
   describe('4. Text that can be read', () => {
@@ -502,10 +696,6 @@ describe('The look', () => {
       expect((await places()).scrolled).toBe(0);
       await page.keys('Control+Home');
       expect((await places()).note).toBe(true);
-      await phone(async () => {
-        await page.frames();
-        expect((await places()).note).toBe(true);
-      });
       expect(await code()).toContain('foo long');
     });
 
@@ -624,6 +814,28 @@ describe('The look', () => {
         await system({});
       }
     });
+
+    works('4.9 a note never covers the mistake, and the head of the code says what is wrong where', () => phone(async () => {
+      await load(scriptPage(), 'code');
+      await page.click('.wr-code-input');
+      const write = (...lines) => inApp((app, text) => { const { editor } = app.editors.code; editor.replace(0, editor.text.length, text); }, lines.join('\n'));
+      const says = () => page.run(() => document.querySelector('.wr-editor-status').textContent);
+      const notes = () => page.run(() => [...document.querySelectorAll('.wr-code-note')].filter((el) => el.checkVisibility()).map((el) => {
+        const line = el.parentElement.getBoundingClientRect();
+        return [el.textContent, el.getBoundingClientRect().top >= line.bottom];
+      }));
+      await write('when loaded:', '    count = 0 +', '', 'when page.go.pressed:', '    count = 5', '');
+      const text = 'Expected a value at the end of this line';
+      await page.until(() => document.querySelector('.wr-editor-status button'));
+      expect(await says()).toBe(`Line 2: ${text}`);
+      expect(await notes()).toEqual([]);
+      await page.tap('.wr-editor-status button');
+      expect(await notes()).toEqual([[text, true]]);
+      await write('when loaded:', '    count = 0 +', '    count = 1 +', '');
+      await page.until(() => document.querySelector('.wr-editor-status').textContent.startsWith('2'));
+      expect(await says()).toBe(`2 problems, line 2: ${text}`);
+      await write('');
+    }));
   });
 
   describe('5. Fading and menus', () => {
@@ -723,5 +935,174 @@ describe('The look', () => {
       await page.swipe(label, label, { hold: 540 });
       expect(await menuLabels()).toEqual([]);
     }));
+  });
+
+  describe('6. Properties', () => {
+    const select = async (id) => {
+      await inApp((app, wanted) => { app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get(wanted))]); app.toggleProperties(true); }, id);
+      await page.frames();
+    };
+    /** The fields for the padding: "Padding left in pixels" is "left px" */
+    const padding = () => page.run(() => Object.fromEntries([...document.querySelectorAll('.wr-props [aria-label^="Padding "]')].map((el) => [el.getAttribute('aria-label').replace('Padding ', '').replace(' in pixels', ' px').replace(' in percent', ' %'), el.value])));
+
+    works('6.1 shows the padding of every element that is selected', async () => {
+      const inner = (id, sides) => ({ children: [{ class: 'UIPadding', globalid: id, ...sides }] });
+      await load([
+        frame('a1', 'even', '{0,0},{0,0}', '{0,300},{0,300}', inner('p1', { left: '0, 24', right: '0, 25', top: '0, 16', bottom: '0, 17' })),
+        frame('b1', 'share', '{0,400},{0,0}', '{0,300},{0,300}', inner('p2', { left: '0.05, 10', bottom: '0.1, 0' }))
+      ]);
+      const even = { 'left px': '24px', 'right px': '25px', 'top px': '16px', 'bottom px': '17px' };
+      for (let i = 0; i < 2; i++) {
+        await select('b1');
+        expect(await padding()).toEqual({ 'left %': '5%', 'left px': '10px', 'right %': '0%', 'right px': '0px', 'top %': '0%', 'top px': '0px', 'bottom %': '10%', 'bottom px': '0px' });
+        await select('a1');
+        expect(await padding()).toEqual(even);
+      }
+      await page.click('[aria-label="Padding left in pixels"]');
+      await page.keys('ArrowUp');
+      const left = () => inApp((app) => ['p1', 'p2'].map((id) => app.store.index.byId.get(id).left));
+      expect(await left()).toEqual(['0, 25', '0.05, 10']);
+      await page.keys('Escape');
+      await undo();
+      expect(await padding()).toEqual(even);
+      // Every letter starts a row or a half of one
+      await select('b1');
+      const starts = await page.run(() => [...document.querySelectorAll('.wr-props [aria-label^="Padding "][aria-label$="percent"]')].map((el) => el.closest('.wr-number').getBoundingClientRect().left));
+      expect(new Set(starts).size).toBe(1);
+      // A percentage that was taken away and comes back can be seen
+      await page.click('[aria-label="Padding left in percent"]');
+      await page.keys('Control+a');
+      await page.type('0\n');
+      await page.click('[aria-label="Padding bottom in percent"]');
+      await page.keys('Control+a');
+      await page.type('0\n');
+      await select('a1');
+      await select('b1');
+      expect(Object.keys(await padding()).length).toBe(4);
+      await inApp((app) => app.undo());
+      await page.until(() => document.querySelector('[aria-label="Padding bottom in percent"]')?.value === '10%');
+    });
+
+    works('6.2 cuts off no choice and no hint', async () => {
+      await load([
+        { class: 'TextButton?donation', globalid: 'd1', alias: 'give', size: '{0,200},{0,40}', product: '1', product_type: 'GamePass', children: [
+          { class: 'UISizeConstraint', globalid: 'd2' }, { class: 'UIStroke', globalid: 'd3' }, { class: 'UITextSizeConstraint', globalid: 'd4' }
+        ] },
+        { class: 'ImageLabel', globalid: 'i1', alias: 'photo', size: '{0,200},{0,40}' }
+      ]);
+      for (const width of [1440, 1024, 780]) {
+        await inSize(width, 900, false)(async () => {
+          for (const id of ['d1', 'i1']) {
+            await select(id);
+            const cut = await page.run(() => [...document.querySelectorAll('.wr-props :is(.wr-segmented button, .wr-number-input)')].filter((el) => {
+              if (el.tagName !== 'INPUT') {
+                const words = document.createRange();
+                words.selectNodeContents(el);
+                return words.getBoundingClientRect().width > el.clientWidth;
+              }
+              if (el.value) return false;
+              el.value = el.placeholder;
+              const tooLong = el.scrollWidth > el.clientWidth;
+              el.value = '';
+              return tooLong;
+            }).map((el) => el.textContent || el.placeholder));
+            expect([width, id, ...cut]).toEqual([width, id]);
+          }
+        });
+      }
+      await select('d1');
+      expect(await page.run(() => document.querySelector('.wr-props [aria-label="Product type"]').textContent)).toBe('Game pass');
+    });
+
+    works('6.3 follows undo with the fields that come and go', async () => {
+      await load([{ class: 'ScrollingFrame', globalid: 's1', alias: 'scroll', size: '{0,300},{0,300}', canvassize: 'auto_y', children: [{ class: 'UICorner', globalid: 'c1', radius: '0, 8' }] }]);
+      await select('s1');
+      const fields = () => page.run(() => document.querySelectorAll('.wr-props [aria-label^="Top left in"], .wr-props [aria-label^="Content size X"], .wr-props [aria-label^="Content size Y"]').length);
+      expect(await fields()).toBe(0);
+      await page.click('.wr-props [aria-label="Every corner on its own"]');
+      await page.frames();
+      expect(await fields()).toBe(2);
+      await page.click('.wr-props [aria-label="Content size"]');
+      await menu('Fixed size');
+      await page.frames();
+      expect(await fields()).toBe(6);
+      await undo();
+      await undo();
+      await page.frames();
+      expect(await fields()).toBe(0);
+    });
+  });
+
+  describe('7. An element picked on the page', () => {
+    const hide = () => scriptPage([loaded('e1', [{ id: '9', globalid: 'x1', text: ['Hide', { value: 'a3', t: 'object' }] }, log('x2', 'Hi')])]);
+    const picks = () => page.until(() => document.querySelector('.wr-pick-hint') && window.__CATWEB_APP__.stage.picking);
+    const ended = () => page.until(() => !document.querySelector('.wr-pick-hint') && !window.__CATWEB_APP__.stage.picking);
+    const ask = async () => {
+      await page.click(await slot('Hide', 'object'));
+      await menu('Pick it on the page');
+      await picks();
+      await still();
+    };
+    const target = () => inApp((app) => app.store.index.byId.get('s1')?.content[0].actions[0].text[1].value);
+
+    works('7.1 waits for it no longer after another mode, a start or another site', async () => {
+      const ways = [
+        (app) => app.setMode('page'), (app) => app.setMode('code'), (app) => app.toggleRun(true), (app) => app.restart(), (app) => app.loadDocument(app.store.doc),
+        (app) => app.editors.blocks.remove({ event: app.editors.blocks.selected.event, from: 0, to: 1 }), (app) => app.newScript()
+      ];
+      for (const way of ways) {
+        await load(hide(), 'blocks');
+        await ask();
+        await inApp(way);
+        await ended();
+        await inApp((app) => { app.toggleRun(false); app.setMode('page'); });
+        await still();
+        const before = await target();
+        await page.click(await middle('title'));
+        expect([await selected(), await target()]).toEqual(['title', before]);
+      }
+      // An edit of something else doesn't disturb it
+      await load(hide(), 'blocks');
+      await ask();
+      await inApp((app) => app.edit.rename(window.CatWeb.keyOf(app.store.index.byId.get('b1')), 'other'));
+      await page.frames();
+      await page.click(await middle('title'));
+      await ended();
+      expect(await target()).toBe('a2');
+    });
+
+    works('7.2 puts the panels back that were open', async () => {
+      const sides = () => inApp((app) => app._sides());
+      const both = async (before) => {
+        await load(hide(), 'blocks');
+        await inApp((app) => { app.toggleSidebar(true); app.togglePreview(false); app.toggleSidebar(true); });
+        await still();
+        expect(await sides()).toEqual(before);
+        for (const answer of [() => page.keys('Escape'), async () => page.click(await middle('title')), () => page.click('.wr-modes button', 'Page').then(() => page.keys('2'))]) {
+          await ask();
+          expect((await sides()).right).toBe(true);
+          await answer();
+          await ended();
+          await still();
+          expect(await sides()).toEqual(before);
+        }
+        await inApp((app) => app.togglePreview(true));
+      };
+      await both({ left: true, right: false });
+      await inSize(820, 900, false)(() => both({ left: true, right: false }));
+    });
+
+    works('7.3 fades its hint in and out', async () => {
+      await load(hide(), 'blocks');
+      await page.click(await slot('Hide', 'object'));
+      await inApp(() => { [...document.querySelectorAll('.wr-menu-item')].find((el) => el.textContent.startsWith('Pick it')).click(); });
+      const fades = async () => (await moving()).some((one) => /opacity.* on wr-pick-hint/.test(one));
+      expect(await fades()).toBe(true);
+      await still();
+      expect(await fades()).toBe(false);
+      await inApp((app) => app.stage.endPick());
+      expect(await fades()).toBe(true);
+      await ended();
+    });
   });
 });

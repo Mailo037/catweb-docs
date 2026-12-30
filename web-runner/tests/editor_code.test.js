@@ -97,16 +97,16 @@ describe('Writing code', () => {
     works('2.1 stays while another script is open, and after a reload', async () => {
       await open(logic('s1', 'first'), logic('s2', 'second'));
       await write(broken);
-      expect(await status()).toContain('Fix 1 problem');
+      expect(await status()).toContain('Line 3: Expected');
       await pick('second');
       expect(await code()).toBe('');
       expect(await status()).toBe('');
       await pick('first');
       expect(await code()).toBe(broken);
-      expect(await status()).toContain('Fix 1 problem');
+      expect(await status()).toContain('Line 3: Expected');
       await reload();
       expect(await code()).toBe(broken);
-      expect(await status()).toContain('Fix 1 problem');
+      expect(await status()).toContain('Line 3: Expected');
       expect(await script()).toBe('');
       // Once it can be read it belongs to the blocks
       await write(broken.replace('"one"', '"one")'));
@@ -317,7 +317,7 @@ describe('Writing code', () => {
       await undo();
       expect(await code()).toBe('when loaded:\n    a = 1\n    log(');
       expect(await values()).toBe('a=1');
-      expect(await status()).toContain('Fix 1 problem');
+      expect(await status()).toContain('Line 3: Expected');
       await undo();
       expect(await code()).toBe('when loaded:\n    a = 1\n');
       expect(await status()).toBe('');

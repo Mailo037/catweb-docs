@@ -125,7 +125,8 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
 .wr-swatch-chip::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.14); }
 .wr-select.is-color { padding-left: 7px; font-variant-numeric: tabular-nums; }
 
-.wr-color { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-2); }
+.wr-color { display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; padding: var(--s-2); overflow-y: auto; scroll-padding: var(--s-6); }
+.wr-color > * { flex: none; }
 .wr-color-area {
   position: relative; height: 148px; border-radius: var(--radius-sm); cursor: crosshair; touch-action: none;
   background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), var(--hue-color);
@@ -189,7 +190,7 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
 .wr-empty-line { padding: var(--s-4) var(--s-2); color: var(--text-3); text-align: center; }
 
 .wr-menu.is-sheet {
-  left: 8px !important; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); top: auto !important; width: auto !important; max-width: none; max-height: 70vh;
+  left: 8px !important; right: 8px; bottom: calc(8px + max(env(safe-area-inset-bottom), var(--covered, 0px))); top: auto !important; width: auto !important; max-width: none; max-height: min(70vh, 100vh - var(--covered, 0px) - 16px);
 }
 .wr-menu.is-sheet .wr-menu-item { min-height: 46px; padding: 8px var(--s-3); font-size: var(--fs-l); }
 .wr-menu.is-sheet .wr-picker { max-height: 66vh; }

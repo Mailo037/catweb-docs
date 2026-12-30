@@ -66,6 +66,14 @@ export const isNarrow = () => typeof matchMedia === 'function' && matchMedia('(m
 export const isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 export const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
 
+/** The top and the bottom of what a keyboard on the screen leaves free. Android makes the window smaller, iOS lies on top of it. */
+export function visibleArea() {
+  const view = globalThis.visualViewport;
+  // While somebody has zoomed in, it is the part they look at
+  if (!view || Math.abs(view.scale - 1) > 0.01) return { top: 0, bottom: innerHeight };
+  return { top: view.offsetTop, bottom: view.offsetTop + view.height };
+}
+
 /** Shortcut as people of this system know it: "Mod+Shift+Z" */
 export function keyLabel(keys) {
   const mac = isMac();
