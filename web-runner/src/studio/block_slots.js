@@ -82,7 +82,7 @@ export class SlotEditor {
       return;
     }
     if (kind === 'object') {
-      this._pickObject(el, value, part, set);
+      this._pickObject(el, value, part, hit, set);
       return;
     }
     if (kind === 'variable' || kind === 'table') {
@@ -138,7 +138,7 @@ export class SlotEditor {
   /* ---------------- lists ---------------- */
 
   /** @private */
-  _pickObject(el, value, part, set) {
+  _pickObject(el, value, part, hit, set) {
     const { studio } = this;
     const { index } = studio.store;
     const wanted = { button: ['TextButton', 'ImageButton'], input: ['TextBox'], avataritem: ['ImageButton'] }[part.l];
@@ -158,16 +158,15 @@ export class SlotEditor {
     const variables = this.names().map(({ name }) => ({ value: `{${name}}`, label: name, icon: 'variable', group: 'Element in a variable' }));
     openPicker(el, {
       value, items: [...items, ...special, ...variables], placeholder: 'Find an element', width: 280,
-      top: isPhone() ? [] : [{ value: '', label: 'Pick it on the page', icon: 'target', run: () => this._pickOnPage(set) }],
+      top: isPhone() ? [] : [{ value: '', label: 'Pick it on the page', icon: 'target', run: () => this._pickOnPage(hit, set) }],
       custom: (text) => (/^\{.*\}$/.test(text) ? [{ value: text, icon: 'variable' }] : []), onpick: set
     });
   }
 
   /** @private */
-  _pickOnPage(set) {
+  _pickOnPage(hit, set) {
     const { studio } = this;
-    studio.togglePreview(true);
-    studio.stage.pick((key) => {
+    studio.pickElement((key) => {
       const node = studio.store.index.node(key);
       if (!node) return;
       if (node.globalid) {
@@ -178,7 +177,7 @@ export class SlotEditor {
       const id = newId(studio.edit.freshIds());
       studio.edit.set({ globalid: id }, { keys: [key], label: 'Give an ID' });
       set(id);
-    });
+    }, () => this.editor.at(hit) !== null);
   }
 
   /** @private */

@@ -243,6 +243,8 @@ export class CatWebRunnerApp {
   /** @param {'page'|'blocks'|'code'|'json'} mode */
   setMode(mode) {
     if (!MODES[mode]) return;
+    // The panels it has opened belong to the mode before
+    this.stage.endPick();
     this.flush();
     const before = this.mode;
     this.mode = mode;
@@ -572,8 +574,8 @@ export class CatWebRunnerApp {
     const pane = this.editors[this.mode];
     if (!pane || !this.store.doc) return;
     for (const sync of this._pickers) sync();
-    if (origin === this.mode) return;
-    pane.refresh();
+    if (origin !== this.mode) pane.refresh();
+    if (this.stage.picking?.isWanted() === false) this.stage.endPick();
   }
 
   validate() {
@@ -668,11 +670,31 @@ export class CatWebRunnerApp {
 
   /** @private While a page runs, clicks belong to the page. */
   _syncSelecting() {
+    this.stage.endPick();
     this.setSelecting(this.mode === 'page' && !this.view.running);
   }
 
   setSelecting(on) {
     this.stage.setSelecting(on);
+  }
+
+  /**
+   * Lets somebody press an element on the page. When that has to open the preview, the panels
+   * are as they were afterwards.
+   * @param {(key: number) => void} done - Not called when they changed their mind
+   * @param {() => boolean} isWanted - False once what asks for the element is gone
+   */
+  pickElement(done, isWanted) {
+    this.stage.endPick();
+    const { left, right } = this._sides();
+    if (!right) this.togglePreview(true);
+    this.stage.pick({ done, isWanted, onend: () => {
+      if (!right) {
+        this.togglePreview(false);
+        if (left) this.toggleSidebar(true);
+      }
+      this._syncSelecting();
+    } });
   }
 
   /** Runs one event right now, also when the page was stopped. */

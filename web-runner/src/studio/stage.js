@@ -12,7 +12,7 @@ import { asDrawn, layoutOf, placedBy, reorder, shownOrder } from '../model/arran
 import { DocumentIndex, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } from '../model/document.js';
 import { classOf, holdsChildren } from '../model/element_schema.js';
 import { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } from '../model/geometry.js';
-import { h, icon, isTouch, isTyping, perFrame, track } from '../ui/dom.js';
+import { enter, h, icon, isTouch, isTyping, leave, perFrame, track } from '../ui/dom.js';
 import { contextMenu, openMenu } from '../ui/menu.js';
 
 export const PAGE_WIDTH = 1920;
@@ -31,6 +31,8 @@ export class Stage {
     this.zoom = 'fit';
     this.scale = 1;
     this.selecting = false;
+    /** While somebody chooses an element for something else */
+    this.picking = null;
     this.gesture = 0;
     this._hover = null;
     this._loop = 0;
@@ -460,40 +462,45 @@ export class Stage {
 
   /**
    * Lets somebody choose an element with one press, for example for a block.
-   * @param {(key: number) => void} done - Not called when they press Escape or beside the page
+   * @param {object} options
+   * @param {(key: number) => void} options.done - Not called when they press Escape or beside the page
+   * @param {() => boolean} options.isWanted - Is what asks for the element still there?
+   * @param {() => void} options.onend - Called in any case, before `done`
    */
-  pick(done) {
-    this._endPick?.();
-    const before = this.selecting;
+  pick(options) {
     const hint = h('div.wr-pick-hint', null, 'Press the element you mean');
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();
-      this._endPick();
+      this.endPick();
     };
-    this._picked = done;
-    this._endPick = () => {
-      this._endPick = null;
-      this._picked = null;
-      hint.remove();
-      this.el.classList.remove('is-picking');
-      removeEventListener('keydown', onKey, true);
-      this.setSelecting(before);
-    };
+    this.picking = { ...options, onKey, hint };
     addEventListener('keydown', onKey, true);
     this.setSelecting(true);
     this.el.classList.add('is-picking');
     this.el.append(hint);
+    enter(hint, 'drop');
+  }
+
+  /** Whoever goes on with something else doesn't choose any more. */
+  endPick() {
+    if (!this.picking) return;
+    const { onend, onKey, hint } = this.picking;
+    this.picking = null;
+    removeEventListener('keydown', onKey, true);
+    this.el.classList.remove('is-picking');
+    leave(hint);
+    onend();
   }
 
   /** @private */
   _down(e) {
-    if (this._picked) {
+    if (this.picking) {
       e.preventDefault();
       const key = this.keyAt(e.clientX, e.clientY);
-      const done = this._picked;
-      this._endPick();
+      const { done } = this.picking;
+      this.endPick();
       if (key !== null) done(key);
       return;
     }

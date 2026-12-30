@@ -830,4 +830,173 @@ describe('The look', () => {
       expect(await menuLabels()).toEqual([]);
     }));
   });
+
+  describe('6. Properties', () => {
+    const select = async (id) => {
+      await inApp((app, wanted) => { app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get(wanted))]); app.toggleProperties(true); }, id);
+      await page.frames();
+    };
+    /** The fields for the padding: "Padding left in pixels" is "left px" */
+    const padding = () => page.run(() => Object.fromEntries([...document.querySelectorAll('.wr-props [aria-label^="Padding "]')].map((el) => [el.getAttribute('aria-label').replace('Padding ', '').replace(' in pixels', ' px').replace(' in percent', ' %'), el.value])));
+
+    works('6.1 shows the padding of every element that is selected', async () => {
+      const inner = (id, sides) => ({ children: [{ class: 'UIPadding', globalid: id, ...sides }] });
+      await load([
+        frame('a1', 'even', '{0,0},{0,0}', '{0,300},{0,300}', inner('p1', { left: '0, 24', right: '0, 25', top: '0, 16', bottom: '0, 17' })),
+        frame('b1', 'share', '{0,400},{0,0}', '{0,300},{0,300}', inner('p2', { left: '0.05, 10', bottom: '0.1, 0' }))
+      ]);
+      const even = { 'left px': '24px', 'right px': '25px', 'top px': '16px', 'bottom px': '17px' };
+      for (let i = 0; i < 2; i++) {
+        await select('b1');
+        expect(await padding()).toEqual({ 'left %': '5%', 'left px': '10px', 'right %': '0%', 'right px': '0px', 'top %': '0%', 'top px': '0px', 'bottom %': '10%', 'bottom px': '0px' });
+        await select('a1');
+        expect(await padding()).toEqual(even);
+      }
+      await page.click('[aria-label="Padding left in pixels"]');
+      await page.keys('ArrowUp');
+      const left = () => inApp((app) => ['p1', 'p2'].map((id) => app.store.index.byId.get(id).left));
+      expect(await left()).toEqual(['0, 25', '0.05, 10']);
+      await page.keys('Escape');
+      await undo();
+      expect(await padding()).toEqual(even);
+      // Every letter starts a row or a half of one
+      await select('b1');
+      const starts = await page.run(() => [...document.querySelectorAll('.wr-props [aria-label^="Padding "][aria-label$="percent"]')].map((el) => el.closest('.wr-number').getBoundingClientRect().left));
+      expect(new Set(starts).size).toBe(1);
+      // A percentage that was taken away and comes back can be seen
+      await page.click('[aria-label="Padding left in percent"]');
+      await page.keys('Control+a');
+      await page.type('0\n');
+      await page.click('[aria-label="Padding bottom in percent"]');
+      await page.keys('Control+a');
+      await page.type('0\n');
+      await select('a1');
+      await select('b1');
+      expect(Object.keys(await padding()).length).toBe(4);
+      await inApp((app) => app.undo());
+      await page.until(() => document.querySelector('[aria-label="Padding bottom in percent"]')?.value === '10%');
+    });
+
+    works('6.2 cuts off no choice and no hint', async () => {
+      await load([
+        { class: 'TextButton?donation', globalid: 'd1', alias: 'give', size: '{0,200},{0,40}', product: '1', product_type: 'GamePass', children: [
+          { class: 'UISizeConstraint', globalid: 'd2' }, { class: 'UIStroke', globalid: 'd3' }, { class: 'UITextSizeConstraint', globalid: 'd4' }
+        ] },
+        { class: 'ImageLabel', globalid: 'i1', alias: 'photo', size: '{0,200},{0,40}' }
+      ]);
+      for (const width of [1440, 1024, 780]) {
+        await inSize(width, 900, false)(async () => {
+          for (const id of ['d1', 'i1']) {
+            await select(id);
+            const cut = await page.run(() => [...document.querySelectorAll('.wr-props :is(.wr-segmented button, .wr-number-input)')].filter((el) => {
+              if (el.tagName !== 'INPUT') {
+                const words = document.createRange();
+                words.selectNodeContents(el);
+                return words.getBoundingClientRect().width > el.clientWidth;
+              }
+              if (el.value) return false;
+              el.value = el.placeholder;
+              const tooLong = el.scrollWidth > el.clientWidth;
+              el.value = '';
+              return tooLong;
+            }).map((el) => el.textContent || el.placeholder));
+            expect([width, id, ...cut]).toEqual([width, id]);
+          }
+        });
+      }
+      await select('d1');
+      expect(await page.run(() => document.querySelector('.wr-props [aria-label="Product type"]').textContent)).toBe('Game pass');
+    });
+
+    works('6.3 follows undo with the fields that come and go', async () => {
+      await load([{ class: 'ScrollingFrame', globalid: 's1', alias: 'scroll', size: '{0,300},{0,300}', canvassize: 'auto_y', children: [{ class: 'UICorner', globalid: 'c1', radius: '0, 8' }] }]);
+      await select('s1');
+      const fields = () => page.run(() => document.querySelectorAll('.wr-props [aria-label^="Top left in"], .wr-props [aria-label^="Content size X"], .wr-props [aria-label^="Content size Y"]').length);
+      expect(await fields()).toBe(0);
+      await page.click('.wr-props [aria-label="Every corner on its own"]');
+      await page.frames();
+      expect(await fields()).toBe(2);
+      await page.click('.wr-props [aria-label="Content size"]');
+      await menu('Fixed size');
+      await page.frames();
+      expect(await fields()).toBe(6);
+      await undo();
+      await undo();
+      await page.frames();
+      expect(await fields()).toBe(0);
+    });
+  });
+
+  describe('7. An element picked on the page', () => {
+    const hide = () => scriptPage([loaded('e1', [{ id: '9', globalid: 'x1', text: ['Hide', { value: 'a3', t: 'object' }] }, log('x2', 'Hi')])]);
+    const picks = () => page.until(() => document.querySelector('.wr-pick-hint') && window.__CATWEB_APP__.stage.picking);
+    const ended = () => page.until(() => !document.querySelector('.wr-pick-hint') && !window.__CATWEB_APP__.stage.picking);
+    const ask = async () => {
+      await page.click(await slot('Hide', 'object'));
+      await menu('Pick it on the page');
+      await picks();
+      await still();
+    };
+    const target = () => inApp((app) => app.store.index.byId.get('s1')?.content[0].actions[0].text[1].value);
+
+    works('7.1 waits for it no longer after another mode, a start or another site', async () => {
+      const ways = [
+        (app) => app.setMode('page'), (app) => app.setMode('code'), (app) => app.toggleRun(true), (app) => app.restart(), (app) => app.loadDocument(app.store.doc),
+        (app) => app.editors.blocks.remove({ event: app.editors.blocks.selected.event, from: 0, to: 1 }), (app) => app.newScript()
+      ];
+      for (const way of ways) {
+        await load(hide(), 'blocks');
+        await ask();
+        await inApp(way);
+        await ended();
+        await inApp((app) => { app.toggleRun(false); app.setMode('page'); });
+        await still();
+        const before = await target();
+        await page.click(await middle('title'));
+        expect([await selected(), await target()]).toEqual(['title', before]);
+      }
+      // An edit of something else doesn't disturb it
+      await load(hide(), 'blocks');
+      await ask();
+      await inApp((app) => app.edit.rename(window.CatWeb.keyOf(app.store.index.byId.get('b1')), 'other'));
+      await page.frames();
+      await page.click(await middle('title'));
+      await ended();
+      expect(await target()).toBe('a2');
+    });
+
+    works('7.2 puts the panels back that were open', async () => {
+      const sides = () => inApp((app) => app._sides());
+      const both = async (before) => {
+        await load(hide(), 'blocks');
+        await inApp((app) => { app.toggleSidebar(true); app.togglePreview(false); app.toggleSidebar(true); });
+        await still();
+        expect(await sides()).toEqual(before);
+        for (const answer of [() => page.keys('Escape'), async () => page.click(await middle('title')), () => page.click('.wr-modes button', 'Page').then(() => page.keys('2'))]) {
+          await ask();
+          expect((await sides()).right).toBe(true);
+          await answer();
+          await ended();
+          await still();
+          expect(await sides()).toEqual(before);
+        }
+        await inApp((app) => app.togglePreview(true));
+      };
+      await both({ left: true, right: false });
+      await inSize(820, 900, false)(() => both({ left: true, right: false }));
+    });
+
+    works('7.3 fades its hint in and out', async () => {
+      await load(hide(), 'blocks');
+      await page.click(await slot('Hide', 'object'));
+      await inApp(() => { [...document.querySelectorAll('.wr-menu-item')].find((el) => el.textContent.startsWith('Pick it')).click(); });
+      const fades = async () => (await moving()).some((one) => /opacity.* on wr-pick-hint/.test(one));
+      expect(await fades()).toBe(true);
+      await still();
+      expect(await fades()).toBe(false);
+      await inApp((app) => app.stage.endPick());
+      expect(await fades()).toBe(true);
+      await ended();
+    });
+  });
 });
