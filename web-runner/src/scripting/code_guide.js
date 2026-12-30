@@ -109,6 +109,17 @@ const audio = () => [
   ...inCategory(METHODS, 'audio', methodEntry)
 ];
 
+/** Ways to say what doesn't fit into a word. */
+const special = () => [
+  entry('page.box', 'page.|', 'An element by its name'),
+  entry('page["my box"]', 'page["|"]', 'An element whose name is not one word, or its ID'),
+  entry('object("{found}")', 'object("{|}")', 'An element that a variable holds, where only an element fits'),
+  entry('var("my name")', 'var("|")', 'A variable whose name is not one word'),
+  entry('call("my function", value)', 'call("|")', 'Runs a function whose name is not one word'),
+  entry('table["run"] = function(greet)', 'table["|"] = function()', 'Puts a function into a table'),
+  entry('# note', '# |', 'A comment. Inside of an event it becomes a block of its own')
+];
+
 const OWN = { events, logic: flow, loops, variables, looks, functions, tables, cookies, audio };
 
 /** @returns {Array<{id: string, name: string, entries: Array<{code: string, insert: string, detail: string}>}>} */
@@ -118,6 +129,7 @@ export function guide() {
     name: CATEGORIES[id].name,
     entries: OWN[id]?.() ?? [...inCategory(COMMANDS, id, commandEntry), ...inCategory(METHODS, id, methodEntry)]
   }));
+  sections.push({ id: 'special', name: 'Names', entries: special() });
   sections.push({ id: 'properties', name: 'Properties', entries: PROPERTY_CODES.map((code) => entry(`page.box.${code}`, `page.|.${code} = `, propertyFromCode(code))) });
   return sections.filter((section) => section.entries.length);
 }

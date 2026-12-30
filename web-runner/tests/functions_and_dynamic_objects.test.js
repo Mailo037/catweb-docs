@@ -6,7 +6,7 @@
 
 import { describe, test, it, expect } from './harness.js';
 import { validateInput, CatWebRuntime } from './reference_adapter.js';
-import { getActionCategory } from '../src/script_blocks.js';
+import { CATEGORIES, categoryOf } from '../src/scripting/blocks.js';
 
 describe('Functions, Dynamic Object Variables & Limits', () => {
 
@@ -69,8 +69,8 @@ describe('Functions, Dynamic Object Variables & Limits', () => {
     });
 
     test('1.2 categorizes Action 87 and Action 115 as function category', () => {
-      expect(getActionCategory('87').name).toBe('Functions');
-      expect(getActionCategory('115').name).toBe('Functions');
+      expect(CATEGORIES[categoryOf({ id: '87' })].name).toBe('Functions');
+      expect(CATEGORIES[categoryOf({ id: '115' })].name).toBe('Functions');
     });
   });
 

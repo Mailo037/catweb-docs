@@ -1,5 +1,5 @@
 /**
- * Small DOM helpers shared by the renderer, runtime, inspector and script workspace.
+ * Small DOM helpers shared by the renderer and the runtime.
  */
 
 /**

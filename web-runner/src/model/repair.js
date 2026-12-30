@@ -3,6 +3,8 @@
  */
 
 import { normalizeCatWeb } from '../parser.js';
+import { toHexColor } from '../script_values.js';
+import { COLOR_KEYS, GLOBAL_ID_REGEX, HEX_COLOR_REGEX } from '../validator.js';
 import { isSite, newId, rootsOf } from './document.js';
 
 /**
@@ -31,38 +33,66 @@ export function nodeAtPath(doc, path) {
 }
 
 const FIXABLE = new Set([
-  'RAW_NUMBER_SCALAR', 'RAW_BOOLEAN_SCALAR', 'FORBIDDEN_PROPERTY', 'INVALID_HEX_COLOR', 'DUPLICATE_GLOBALID', 'MISSING_GLOBALID', 'INVALID_ENUM_VALUE', 'INVALID_TRANSPARENCY', 'MISSING_ROOT_KEY', 'INVALID_GLOBALID'
+  'RAW_NUMBER_SCALAR', 'RAW_BOOLEAN_SCALAR', 'FORBIDDEN_PROPERTY', 'INVALID_HEX_COLOR', 'DUPLICATE_GLOBALID', 'MISSING_GLOBALID', 'INVALID_ENUM_VALUE', 'INVALID_TRANSPARENCY', 'MISSING_ROOT_KEY', 'INVALID_GLOBALID', 'INVALID_GLOBALID_FORMAT'
 ]);
+
+/** People write these; CatWeb only knows hex colors. */
+const COLOR_NAMES = {
+  black: '#000000', white: '#ffffff', gray: '#808080', grey: '#808080', silver: '#c0c0c0', red: '#ff0000', green: '#008000', lime: '#00ff00', blue: '#0000ff',
+  yellow: '#ffff00', orange: '#ffa500', pink: '#ffc0cb', purple: '#800080', violet: '#ee82ee', brown: '#a52a2a', cyan: '#00ffff', teal: '#008080', navy: '#000080', gold: '#ffd700'
+};
+
+const readColor = (value) => COLOR_NAMES[String(value).trim().toLowerCase()] ?? toHexColor(String(value));
 
 export const canFix = (problem) => FIXABLE.has(problem?.code);
 
-/** Repairs what has only one sensible repair. IDs that are used twice keep their first owner. */
+/**
+ * Repairs what has only one sensible repair. IDs that are used twice keep their first owner,
+ * scripts follow an element whose ID had to change, and a color that is none makes way for
+ * the usual one.
+ */
 export function repair(doc) {
   const fixed = normalizeCatWeb(doc).normalized;
-  const seen = new Set();
-  const used = new Set();
-  const everyId = (item) => {
-    if (!item || typeof item !== 'object') return;
-    if (item.globalid) used.add(String(item.globalid));
-    for (const list of [item.children, item.content, item.actions]) if (Array.isArray(list)) list.forEach(everyId);
-  };
+  const roots = rootsOf(fixed);
+  const everything = [];
   const visit = (item) => {
     if (!item || typeof item !== 'object') return;
-    const id = item.globalid === undefined || item.globalid === null ? '' : String(item.globalid);
-    if (!id || seen.has(id)) item.globalid = newId(used);
-    seen.add(String(item.globalid));
-    for (const key of Object.keys(item)) {
-      if (!key.endsWith('_transparency')) continue;
-      const n = Number(item[key]);
-      if (Number.isFinite(n) && (n < 0 || n > 1)) item[key] = String(n > 1 && n <= 100 ? n / 100 : Math.max(0, Math.min(1, n)));
-    }
+    everything.push(item);
     for (const list of [item.children, item.content, item.actions]) if (Array.isArray(list)) list.forEach(visit);
   };
-  rootsOf(fixed).forEach(everyId);
-  rootsOf(fixed).forEach(visit);
+  roots.forEach(visit);
+
+  const used = new Set(everything.map((item) => String(item.globalid ?? '')));
+  const seen = new Set();
+  const renamed = new Map();
+  for (const item of everything) {
+    const id = String(item.globalid ?? '');
+    const isNew = !seen.has(id);
+    if (!isNew || !GLOBAL_ID_REGEX.test(id)) {
+      item.globalid = newId(used);
+      if (isNew && id && item.class) renamed.set(id, item.globalid);
+    }
+    seen.add(id).add(item.globalid);
+    for (const key of Object.keys(item)) {
+      if (key.endsWith('_transparency')) {
+        const n = Number(item[key]);
+        if (Number.isFinite(n) && (n < 0 || n > 1)) item[key] = String(n > 1 && n <= 100 ? n / 100 : Math.max(0, Math.min(1, n)));
+      } else if (COLOR_KEYS.has(key) && !HEX_COLOR_REGEX.test(item[key])) {
+        const color = readColor(item[key]);
+        if (color) item[key] = color;
+        else delete item[key];
+      }
+    }
+  }
+  if (renamed.size) {
+    for (const block of everything) {
+      if (!Array.isArray(block.text)) continue;
+      for (const slot of block.text) if (slot?.t === 'object' && renamed.has(String(slot.value))) slot.value = renamed.get(String(slot.value));
+    }
+  }
   if (isSite(fixed)) {
     fixed.title ??= 'Untitled';
-    fixed.background ??= '#ffffff';
+    if (!HEX_COLOR_REGEX.test(fixed.background)) fixed.background = readColor(fixed.background) ?? '#ffffff';
     fixed.favicon ??= '';
     fixed.webcontent ??= [];
   }

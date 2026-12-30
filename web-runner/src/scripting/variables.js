@@ -5,8 +5,8 @@
 import { NAME_KINDS, slotKind, slotsOf } from './blocks.js';
 import { paramsOf } from './code_printer.js';
 
-// Positions like {0,20} have braces as well
-const REFERENCE = /\{((?:[lo]!)?[^{}.,\s]+)(?:\.[^{}]*)?\}/g;
+// Positions like {0,20} and {0.5,-10} have braces as well
+const REFERENCE = /\{(?!\s*-?[\d.]+\s*,)((?:[lo]!)?[^{}.,\s]+)(?:\.[^{}]*)?\}/g;
 const clean = (name) => String(name ?? '').trim().replace(/^\{|\}$/g, '').split('.')[0];
 
 /**

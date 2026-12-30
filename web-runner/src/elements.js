@@ -9,7 +9,7 @@
  *   - Styling modifiers (corner, stroke, gradient, shadow).
  *
  * Every element is styled by small `update*` passes that read its JSON node and can run
- * again at any time. Scripts and the inspector change the node and call
+ * again at any time. Scripts and the editor change the node and call
  * `refreshElement(el, key)`, so a live change always looks like a fresh render.
  *
  * What CSS can't express (TextScaled, corner radius relative to the shorter side, …) is

@@ -36,6 +36,8 @@ const SUITES = [
   'rendering_and_objects',
   'scheduling_and_input',
   'code_language',
+  'document_model',
+  'block_edits',
   'editor'
 ];
 
