@@ -4,7 +4,7 @@
 
 import { highlight } from '../scripting/code_highlight.js';
 import { guide } from '../scripting/code_guide.js';
-import { h, icon } from '../ui/dom.js';
+import { h, icon, isPhone } from '../ui/dom.js';
 import { scrollFrame } from '../ui/scroll_frame.js';
 
 /** Coloured code that can't be edited. */
@@ -58,6 +58,7 @@ export class CodeReference {
   _insert(code) {
     if (this.studio.scriptKey === null) this.studio.newScript();
     this.studio.editors.code.insert(code);
+    if (isPhone()) this.studio.toggleSidebar(false);
   }
 
   /** @private */

@@ -237,11 +237,12 @@ when page.hero_button.pressed:
       button('upgrade', 'Upgrade: 20 points', { position: '{0.5, 0},{0.5, 170}', anchor: '0.5, 0.5', size: '{0, 280},{0, 52}', background_color: '#26262b' }, [corner(12)]),
       {
         class: 'script', alias: 'game', enabled: 'true', code: `when loaded:
+    # Cookies need the Cookies gamepass of CatWeb
     points = cookies["points"]
     power = cookies["power"]
-    if not points:
+    if not exists(points):
         points = 0
-    if not power:
+    if not exists(power):
         power = 1
     show()
 

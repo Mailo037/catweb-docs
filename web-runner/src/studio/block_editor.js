@@ -11,7 +11,7 @@ import {
 import { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, slotsOf } from '../scripting/blocks.js';
 import { paramsOf } from '../scripting/code_printer.js';
 import { functionNames } from '../scripting/code_sync.js';
-import { copyText, h, icon, isTouch, perFrame, track } from '../ui/dom.js';
+import { copyText, h, icon, isTouch, perFrame, track, isPhone } from '../ui/dom.js';
 import { toast } from '../ui/dialog.js';
 import { contextMenu, openMenu } from '../ui/menu.js';
 import { eventEl, nodeEl } from './block_view.js';
@@ -1148,7 +1148,7 @@ export class BlockEditor {
     this.select({ event: target.event, from: at, to: at + blocks.length });
   }
 
-  /** @private The sidebar takes blocks to delete them. */
+  /** @private The sidebar takes blocks to delete them, on phones the bar at the bottom. */
   _bin(on) {
     this.studio.app.classList.toggle('has-bin', on);
     if (!on) this.studio.app.classList.remove('is-over-bin');
@@ -1156,8 +1156,9 @@ export class BlockEditor {
 
   /** @private */
   _overBin(e) {
-    const rect = this.studio.sidebar.getBoundingClientRect();
-    return rect.width > 0 && getComputedStyle(this.studio.sidebar).visibility !== 'hidden' && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+    const area = isPhone() ? this.studio.phoneBar : this.studio.sidebar;
+    const rect = area.getBoundingClientRect();
+    return rect.width > 0 && getComputedStyle(area).visibility !== 'hidden' && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
   }
 
   /** @private Moves the view while something is dragged to its edge. */

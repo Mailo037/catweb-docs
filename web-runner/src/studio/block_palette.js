@@ -4,9 +4,12 @@
 
 import { ACTIONS, CATEGORIES, EVENTS, labelOf, makeAction, makeEvent } from '../scripting/blocks.js';
 import { variablesOf } from '../scripting/variables.js';
-import { h, icon, perFrame } from '../ui/dom.js';
+import { h, icon, isPhone, perFrame } from '../ui/dom.js';
 import { scrollFrame } from '../ui/scroll_frame.js';
 import { parts } from './block_view.js';
+
+/** Milliseconds until a resting finger holds a block */
+const HOLD = 260;
 
 export class BlockPalette {
   constructor(studio) {
@@ -73,14 +76,28 @@ export class BlockPalette {
         el._pressed = false;
         return;
       }
-      if (what.variable === undefined) editor().add(what.id, what.isEvent);
+      if (what.variable !== undefined) return;
+      editor().add(what.id, what.isEvent);
+      if (isPhone()) this.studio.toggleSidebar(false);
     });
   }
 
-  /** @private A finger scrolls the list; moving sideways takes the block. */
+  /** @private A finger scrolls the list. Moving sideways takes the block, and so does holding it. */
   _touch(e, el, what) {
     const { clientX, clientY, pointerId } = e;
+    let held = false;
+    const hold = setTimeout(() => {
+      held = true;
+      el.classList.add('is-held');
+      navigator.vibrate?.(8);
+    }, HOLD);
+    // Only this keeps the browser from scrolling after a finger rested on the list
+    const still = (event) => { if (held) event.preventDefault(); };
+    el.addEventListener('touchmove', still, { passive: false });
+    el.addEventListener('touchend', () => el.removeEventListener('touchmove', still), { once: true });
     const stop = () => {
+      clearTimeout(hold);
+      el.classList.remove('is-held');
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', stop);
       removeEventListener('pointercancel', stop);
@@ -91,7 +108,7 @@ export class BlockPalette {
       const dy = event.clientY - clientY;
       if (Math.hypot(dx, dy) < 10) return;
       stop();
-      if (Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      if (!held && Math.abs(dx) < Math.abs(dy) * 1.2) return;
       el.setPointerCapture?.(pointerId);
       this.studio.editors.blocks.carryNew(event, what, el);
       if (this.studio.app.classList.contains('has-drawer')) this.studio.toggleSidebar(false);

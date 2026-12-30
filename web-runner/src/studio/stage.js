@@ -12,7 +12,7 @@ import { layoutOf, placedBy, reorder, shownOrder } from '../model/arrange.js';
 import { DocumentIndex, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } from '../model/document.js';
 import { classOf, holdsChildren } from '../model/element_schema.js';
 import { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } from '../model/geometry.js';
-import { h, icon, isTyping, perFrame, track } from '../ui/dom.js';
+import { h, icon, isTouch, isTyping, perFrame, track } from '../ui/dom.js';
 import { contextMenu, openMenu } from '../ui/menu.js';
 
 export const PAGE_WIDTH = 1920;
@@ -362,7 +362,16 @@ export class Stage {
       const single = boxes.length === 1;
       const el = this._frame(box, 'is-selected', single && !this.busy ? nameOf(store.index.node(key)) : '');
       if (single && this.selecting && !isModifier(store.index.node(selection.keys[0])) && this._canResize(key)) {
-        for (const [x, y] of HANDLES) el.append(h('span.wr-handle', { data: { x, y }, style: { left: `${(x + 1) * 50}%`, top: `${(y + 1) * 50}%`, cursor: cursorFor(x, y, box.angle) } }));
+        // Around something small there is only space for the corners, a little outside
+        const room = isTouch() ? 64 : 28;
+        const tight = { x: box.width * this.scale < room, y: box.height * this.scale < room };
+        const out = isTouch() ? 9 : 4;
+        for (const [x, y] of HANDLES) {
+          if ((x === 0 && tight.x) || (y === 0 && tight.y)) continue;
+          el.append(h('span.wr-handle', { data: { x, y }, style: {
+            left: `calc(${(x + 1) * 50}% + ${tight.x ? x * out : 0}px)`, top: `calc(${(y + 1) * 50}% + ${tight.y ? y * out : 0}px)`, cursor: cursorFor(x, y, box.angle)
+          } }));
+        }
       }
       this.marks.append(el);
     }
@@ -415,7 +424,10 @@ export class Stage {
     let distance = reach;
     for (const handle of this.marks.querySelectorAll('.wr-handle')) {
       const rect = handle.getBoundingClientRect();
-      const d = Math.hypot(rect.left + rect.width / 2 - e.clientX, rect.top + rect.height / 2 - e.clientY);
+      let d = Math.hypot(rect.left + rect.width / 2 - e.clientX, rect.top + rect.height / 2 - e.clientY);
+      // Inside of the element it is more likely meant as moving
+      const around = handle.parentElement.getBoundingClientRect();
+      if (e.clientX > around.left && e.clientX < around.right && e.clientY > around.top && e.clientY < around.bottom) d *= 2;
       if (d < distance) {
         best = handle;
         distance = d;

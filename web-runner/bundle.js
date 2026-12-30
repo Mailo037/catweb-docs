@@ -502,7 +502,7 @@ exports.decodeShareData = decodeShareData;
 
 const { hasUrlPayload, initAiProtocol, removeUrlPayload } = require('./api_protocol.js');
 const { keepSite } = require('./model/library.js');
-const { insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } = require('./model/document.js');
+const { DocumentIndex, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } = require('./model/document.js');
 const { classOf, holdsChildren, relativesOf } = require('./model/element_schema.js');
 const { nodeAtPath, repair } = require('./model/repair.js');
 const { PRELOADED_SAMPLES } = require('./model/samples.js');
@@ -510,7 +510,7 @@ const { DocumentStore } = require('./model/store.js');
 const { COMPONENTS, ELEMENTS, LAYOUTS } = require('./model/templates.js');
 const { makeEvent } = require('./scripting/blocks.js');
 const { freePlace, SourceCache } = require('./scripting/code_sync.js');
-const { variablesOf } = require('./scripting/variables.js');
+const { namedVariables, numberVariables, variablesOf } = require('./scripting/variables.js');
 const { BlockEditor } = require('./studio/block_editor.js');
 const { BlockPalette } = require('./studio/block_palette.js');
 const { CodeEditor } = require('./studio/code_editor.js');
@@ -699,7 +699,8 @@ class CatWebRunnerApp {
     this.phoneBar = h('nav.wr-phone-bar', { 'aria-label': 'Panels' },
       Object.entries(PANELS).map(([id, [name, shape]]) => h('button', { data: { panel: id }, onclick: () => this.openPanel(id, true) }, icon(shape, 20), h('span', null, name))),
       h('button', { data: { panel: 'properties' }, onclick: () => this.toggleProperties() }, icon('edit', 20), h('span', null, 'Edit')),
-      h('button', { data: { panel: 'console' }, onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Console')));
+      h('button', { data: { panel: 'console' }, onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Console')),
+      h('div.wr-bin', { 'aria-hidden': 'true' }, icon('trash', 20), h('span', null, 'Drop here to delete')));
     this.shade = h('div.wr-side-shade', { onclick: () => this._closeDrawers() });
     this.dropHint = h('div.wr-drop-hint', { hidden: true }, icon('open', 28), h('b', null, 'Drop a CatWeb file here'), h('span', null, 'A whole site or a snippet'));
     this.app = h('div.wr-app', { id: 'appContainer' }, this.top, this.main, this.phoneBar, this.shade, this.dropHint);
@@ -1328,6 +1329,7 @@ class CatWebRunnerApp {
       { label: 'Open a file', icon: 'open', action: () => this.pickFile() },
       'line',
       { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.copyForGame() },
+      namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.copyForGame({ numbers: true }) },
       { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
       { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this._fileName()) },
@@ -1461,16 +1463,25 @@ class CatWebRunnerApp {
     saveFile(`${this._fileName()}.json`, JSON.stringify(this.store.doc, null, 2), 'application/json');
   }
 
-  async copyForGame() {
+  /**
+   * Copies the site so that it can be pasted into the game.
+   * @param {boolean} [numbers] - With numbers instead of the names of variables
+   */
+  async copyForGame({ numbers = false } = {}) {
     this.flush();
     this._validate();
     const errors = this.validationResult.errors.length;
-    if (!await copyText(JSON.stringify(this.store.doc))) {
+    let { doc } = this.store;
+    const { scripts } = this.store.index;
+    const named = namedVariables(scripts);
+    if (numbers && named.length) numberVariables(scripts).scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
+    if (!await copyText(JSON.stringify(doc))) {
       toast('The browser didn’t allow the clipboard. Save it as a file instead.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
       return;
     }
     if (errors) toast(`Copied, but CatWeb may refuse it: ${errors === 1 ? '1 problem' : `${errors} problems`}`, { kind: 'problem', action: { label: 'Show', run: () => this.dock.open('problems') } });
-    else toast('Copied. Paste it into the import of CatWeb.');
+    else if (named.length && !numbers) toast(`Copied. Roblox can censor names like “${named[0].replace(/^[lo]!/, '')}”.`, { action: { label: 'Use numbers', run: () => this.copyForGame({ numbers: true }) } });
+    else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
   }
 
   /** @private */
@@ -6229,11 +6240,12 @@ when page.hero_button.pressed:
       button('upgrade', 'Upgrade: 20 points', { position: '{0.5, 0},{0.5, 170}', anchor: '0.5, 0.5', size: '{0, 280},{0, 52}', background_color: '#26262b' }, [corner(12)]),
       {
         class: 'script', alias: 'game', enabled: 'true', code: `when loaded:
+    # Cookies need the Cookies gamepass of CatWeb
     points = cookies["points"]
     power = cookies["power"]
-    if not points:
+    if not exists(points):
         points = 0
-    if not power:
+    if not exists(power):
         power = 1
     show()
 
@@ -14179,26 +14191,29 @@ exports.SourceCache = SourceCache;
 const { NAME_KINDS, slotKind, slotsOf } = require('./scripting/blocks.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 
-const REFERENCE = /\{((?:[lo]!)?[^{}.\s]+)(?:\.[^{}]*)?\}/g;
+// Positions like {0,20} have braces as well
+const REFERENCE = /\{((?:[lo]!)?[^{}.,\s]+)(?:\.[^{}]*)?\}/g;
 const clean = (name) => String(name ?? '').trim().replace(/^\{|\}$/g, '').split('.')[0];
 
 /**
  * @param {object[]} scripts
- * @returns {Map<string, { count: number, table: boolean }>} Name -> how often it is used
+ * @returns {Map<string, { count: number, table: boolean, set: boolean }>} Name -> how often it
+ *   is used, and whether a block changes it
  */
 function variablesOf(scripts) {
   const found = new Map();
-  const add = (name, table = false) => {
+  const add = (name, { table = false, set = false } = {}) => {
     if (!name || name === '_') return;
-    const entry = found.get(name) ?? { count: 0, table: false };
+    const entry = found.get(name) ?? { count: 0, table: false, set: false };
     entry.count++;
     entry.table ||= table;
+    entry.set ||= set;
     found.set(name, entry);
   };
   const visit = (block) => {
     for (const slot of slotsOf(block)) {
       const kind = slotKind(block, slot);
-      if (NAME_KINDS.has(kind)) add(clean(slot.value), kind === 'table');
+      if (NAME_KINDS.has(kind)) add(clean(slot.value), { table: kind === 'table', set: true });
       else if (typeof slot?.value === 'string') for (const [, name] of slot.value.matchAll(REFERENCE)) add(name);
       else if (Array.isArray(slot?.value)) for (const part of slot.value) for (const [, name] of String(part?.value ?? '').matchAll(REFERENCE)) add(name);
     }
@@ -14207,15 +14222,103 @@ function variablesOf(scripts) {
     for (const event of script?.content ?? []) {
       if (!event || typeof event !== 'object') continue;
       visit(event);
-      for (const param of paramsOf(event)) add(`l!${param}`);
+      for (const param of paramsOf(event)) add(`l!${param}`, { set: true });
       for (const action of Array.isArray(event.actions) ? event.actions : []) if (action && typeof action === 'object') visit(action);
     }
   }
   return found;
 }
 
+/** What the game fills in by itself, with or without l!. It only exists under these names. */
+const GIVEN = new Set(['key', 'messageContent', 'messageSenderId', 'messageSenderName', 'sourceDomain', 'changedProperty', 'clone', 'index', 'value']);
+const NUMBERED = /^\d+$/;
+const PARTS = /^([lo]!)?(.*)$/su;
+
+/** Do the scripts use names Roblox could censor? */
+function namedVariables(scripts) {
+  return [...variablesOf(scripts)].filter(([, { set }]) => set).map(([name]) => name).filter((name) => {
+    const [, scope, bare] = PARTS.exec(name);
+    return !NUMBERED.test(bare) && !/[{}]/.test(bare) && !(scope !== 'o!' && GIVEN.has(bare));
+  });
+}
+
+/**
+ * The scripts with numbers instead of names: {count} becomes {1}. Roblox filters the names
+ * of variables like chat messages, numbers always get through.
+ *
+ * A name that is put together while the script runs ("item{i}") can't be followed, so it
+ * and everything it could mean keep their names.
+ * @param {object[]} scripts
+ * @returns {{ scripts: object[], names: Map<string, string> }} The new scripts (the old ones
+ *   stay as they are) and what became of every name
+ */
+function numberVariables(scripts) {
+  const used = new Set();
+  const built = [];
+  for (const name of variablesOf(scripts).keys()) if (NUMBERED.test(PARTS.exec(name)[2])) used.add(PARTS.exec(name)[2]);
+  for (const script of scripts) {
+    for (const event of script?.content ?? []) {
+      for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) {
+        for (const slot of slotsOf(block)) {
+          const kind = slotKind(block, slot);
+          // A function must not have the number of a variable
+          if (kind === 'function') used.add(String(slot.value ?? ''));
+          if (NAME_KINDS.has(kind) && /.\{|\}./.test(String(slot.value ?? ''))) {
+            built.push(new RegExp(`^${String(slot.value).split(/\{[^{}]*\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'su'));
+          }
+        }
+      }
+    }
+  }
+  const names = new Map();
+  let next = 0;
+  for (const name of namedVariables(scripts)) {
+    if (built.some((pattern) => pattern.test(name))) continue;
+    do next++; while (used.has(String(next)));
+    names.set(name, `${PARTS.exec(name)[1] ?? ''}${next}`);
+  }
+  if (!names.size) return { scripts, names };
+
+  const inText = (text) => text.replace(/\{([^{}.]+)(?=[.}])/g, (match, name) => (names.has(name) ? `{${names.get(name)}` : match));
+  const asName = (text) => text.replace(/^(\{?)([^{}.]+)/, (match, brace, name) => (names.has(name.trim()) ? brace + names.get(name.trim()) : match));
+  const change = (block) => {
+    if (!block || typeof block !== 'object' || !Array.isArray(block.text)) return block;
+    return {
+      ...block,
+      text: block.text.map((slot) => {
+        if (!slot || typeof slot !== 'object') return slot;
+        if (Array.isArray(slot.value)) return { ...slot, value: slot.value.map((part) => (typeof part?.value === 'string' ? { ...part, value: inText(part.value) } : part)) };
+        if (typeof slot.value !== 'string') return slot;
+        return { ...slot, value: NAME_KINDS.has(slotKind(block, slot)) && !/.\{|\}./.test(slot.value) ? asName(slot.value) : inText(slot.value) };
+      })
+    };
+  };
+  return {
+    names,
+    scripts: scripts.map((script) => ({
+      ...script,
+      content: (script.content ?? []).map((event) => {
+        if (!event || typeof event !== 'object') return event;
+        const next = change(event);
+        if (Array.isArray(event.actions)) next.actions = event.actions.map(change);
+        if (Array.isArray(event.variable_overrides)) {
+          next.variable_overrides = event.variable_overrides.map((param) => {
+            const name = String((typeof param === 'object' ? param?.value : param) ?? '');
+            const number = names.get(`l!${name}`)?.slice(2);
+            if (!number) return param;
+            return typeof param === 'object' ? { ...param, value: number } : number;
+          });
+        }
+        return next;
+      })
+    }))
+  };
+}
+
 /* Module Exports */
 exports.variablesOf = variablesOf;
+exports.namedVariables = namedVariables;
+exports.numberVariables = numberVariables;
 
   },
 
@@ -14233,7 +14336,7 @@ const {
 const { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, slotsOf } = require('./scripting/blocks.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 const { functionNames } = require('./scripting/code_sync.js');
-const { copyText, h, icon, isTouch, perFrame, track } = require('./ui/dom.js');
+const { copyText, h, icon, isTouch, perFrame, track, isPhone } = require('./ui/dom.js');
 const { toast } = require('./ui/dialog.js');
 const { contextMenu, openMenu } = require('./ui/menu.js');
 const { eventEl, nodeEl } = require('./studio/block_view.js');
@@ -15370,7 +15473,7 @@ class BlockEditor {
     this.select({ event: target.event, from: at, to: at + blocks.length });
   }
 
-  /** @private The sidebar takes blocks to delete them. */
+  /** @private The sidebar takes blocks to delete them, on phones the bar at the bottom. */
   _bin(on) {
     this.studio.app.classList.toggle('has-bin', on);
     if (!on) this.studio.app.classList.remove('is-over-bin');
@@ -15378,8 +15481,9 @@ class BlockEditor {
 
   /** @private */
   _overBin(e) {
-    const rect = this.studio.sidebar.getBoundingClientRect();
-    return rect.width > 0 && getComputedStyle(this.studio.sidebar).visibility !== 'hidden' && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+    const area = isPhone() ? this.studio.phoneBar : this.studio.sidebar;
+    const rect = area.getBoundingClientRect();
+    return rect.width > 0 && getComputedStyle(area).visibility !== 'hidden' && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
   }
 
   /** @private Moves the view while something is dragged to its edge. */
@@ -15588,9 +15692,12 @@ exports.BlockEditor = BlockEditor;
 
 const { ACTIONS, CATEGORIES, EVENTS, labelOf, makeAction, makeEvent } = require('./scripting/blocks.js');
 const { variablesOf } = require('./scripting/variables.js');
-const { h, icon, perFrame } = require('./ui/dom.js');
+const { h, icon, isPhone, perFrame } = require('./ui/dom.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
 const { parts } = require('./studio/block_view.js');
+
+/** Milliseconds until a resting finger holds a block */
+const HOLD = 260;
 
 class BlockPalette {
   constructor(studio) {
@@ -15657,14 +15764,28 @@ class BlockPalette {
         el._pressed = false;
         return;
       }
-      if (what.variable === undefined) editor().add(what.id, what.isEvent);
+      if (what.variable !== undefined) return;
+      editor().add(what.id, what.isEvent);
+      if (isPhone()) this.studio.toggleSidebar(false);
     });
   }
 
-  /** @private A finger scrolls the list; moving sideways takes the block. */
+  /** @private A finger scrolls the list. Moving sideways takes the block, and so does holding it. */
   _touch(e, el, what) {
     const { clientX, clientY, pointerId } = e;
+    let held = false;
+    const hold = setTimeout(() => {
+      held = true;
+      el.classList.add('is-held');
+      navigator.vibrate?.(8);
+    }, HOLD);
+    // Only this keeps the browser from scrolling after a finger rested on the list
+    const still = (event) => { if (held) event.preventDefault(); };
+    el.addEventListener('touchmove', still, { passive: false });
+    el.addEventListener('touchend', () => el.removeEventListener('touchmove', still), { once: true });
     const stop = () => {
+      clearTimeout(hold);
+      el.classList.remove('is-held');
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', stop);
       removeEventListener('pointercancel', stop);
@@ -15675,7 +15796,7 @@ class BlockPalette {
       const dy = event.clientY - clientY;
       if (Math.hypot(dx, dy) < 10) return;
       stop();
-      if (Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      if (!held && Math.abs(dx) < Math.abs(dy) * 1.2) return;
       el.setPointerCapture?.(pointerId);
       this.studio.editors.blocks.carryNew(event, what, el);
       if (this.studio.app.classList.contains('has-drawer')) this.studio.toggleSidebar(false);
@@ -16488,7 +16609,7 @@ exports.CodeEditor = CodeEditor;
 
 const { highlight } = require('./scripting/code_highlight.js');
 const { guide } = require('./scripting/code_guide.js');
-const { h, icon } = require('./ui/dom.js');
+const { h, icon, isPhone } = require('./ui/dom.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
 
 /** Coloured code that can't be edited. */
@@ -16542,6 +16663,7 @@ class CodeReference {
   _insert(code) {
     if (this.studio.scriptKey === null) this.studio.newScript();
     this.studio.editors.code.insert(code);
+    if (isPhone()) this.studio.toggleSidebar(false);
   }
 
   /** @private */
@@ -19020,7 +19142,7 @@ const { layoutOf, placedBy, reorder, shownOrder } = require('./model/arrange.js'
 const { DocumentIndex, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } = require('./model/document.js');
 const { classOf, holdsChildren } = require('./model/element_schema.js');
 const { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } = require('./model/geometry.js');
-const { h, icon, isTyping, perFrame, track } = require('./ui/dom.js');
+const { h, icon, isTouch, isTyping, perFrame, track } = require('./ui/dom.js');
 const { contextMenu, openMenu } = require('./ui/menu.js');
 
 const PAGE_WIDTH = exports.PAGE_WIDTH = 1920;
@@ -19370,7 +19492,16 @@ class Stage {
       const single = boxes.length === 1;
       const el = this._frame(box, 'is-selected', single && !this.busy ? nameOf(store.index.node(key)) : '');
       if (single && this.selecting && !isModifier(store.index.node(selection.keys[0])) && this._canResize(key)) {
-        for (const [x, y] of HANDLES) el.append(h('span.wr-handle', { data: { x, y }, style: { left: `${(x + 1) * 50}%`, top: `${(y + 1) * 50}%`, cursor: cursorFor(x, y, box.angle) } }));
+        // Around something small there is only space for the corners, a little outside
+        const room = isTouch() ? 64 : 28;
+        const tight = { x: box.width * this.scale < room, y: box.height * this.scale < room };
+        const out = isTouch() ? 9 : 4;
+        for (const [x, y] of HANDLES) {
+          if ((x === 0 && tight.x) || (y === 0 && tight.y)) continue;
+          el.append(h('span.wr-handle', { data: { x, y }, style: {
+            left: `calc(${(x + 1) * 50}% + ${tight.x ? x * out : 0}px)`, top: `calc(${(y + 1) * 50}% + ${tight.y ? y * out : 0}px)`, cursor: cursorFor(x, y, box.angle)
+          } }));
+        }
       }
       this.marks.append(el);
     }
@@ -19423,7 +19554,10 @@ class Stage {
     let distance = reach;
     for (const handle of this.marks.querySelectorAll('.wr-handle')) {
       const rect = handle.getBoundingClientRect();
-      const d = Math.hypot(rect.left + rect.width / 2 - e.clientX, rect.top + rect.height / 2 - e.clientY);
+      let d = Math.hypot(rect.left + rect.width / 2 - e.clientX, rect.top + rect.height / 2 - e.clientY);
+      // Inside of the element it is more likely meant as moving
+      const around = handle.parentElement.getBoundingClientRect();
+      if (e.clientX > around.left && e.clientX < around.right && e.clientY > around.top && e.clientY < around.bottom) d *= 2;
       if (d < distance) {
         best = handle;
         distance = d;

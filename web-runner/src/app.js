@@ -7,7 +7,7 @@
 
 import { hasUrlPayload, initAiProtocol, removeUrlPayload } from './api_protocol.js';
 import { keepSite } from './model/library.js';
-import { insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } from './model/document.js';
+import { DocumentIndex, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } from './model/document.js';
 import { classOf, holdsChildren, relativesOf } from './model/element_schema.js';
 import { nodeAtPath, repair } from './model/repair.js';
 import { PRELOADED_SAMPLES } from './model/samples.js';
@@ -15,7 +15,7 @@ import { DocumentStore } from './model/store.js';
 import { COMPONENTS, ELEMENTS, LAYOUTS } from './model/templates.js';
 import { makeEvent } from './scripting/blocks.js';
 import { freePlace, SourceCache } from './scripting/code_sync.js';
-import { variablesOf } from './scripting/variables.js';
+import { namedVariables, numberVariables, variablesOf } from './scripting/variables.js';
 import { BlockEditor } from './studio/block_editor.js';
 import { BlockPalette } from './studio/block_palette.js';
 import { CodeEditor } from './studio/code_editor.js';
@@ -203,7 +203,8 @@ export class CatWebRunnerApp {
     this.phoneBar = h('nav.wr-phone-bar', { 'aria-label': 'Panels' },
       Object.entries(PANELS).map(([id, [name, shape]]) => h('button', { data: { panel: id }, onclick: () => this.openPanel(id, true) }, icon(shape, 20), h('span', null, name))),
       h('button', { data: { panel: 'properties' }, onclick: () => this.toggleProperties() }, icon('edit', 20), h('span', null, 'Edit')),
-      h('button', { data: { panel: 'console' }, onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Console')));
+      h('button', { data: { panel: 'console' }, onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Console')),
+      h('div.wr-bin', { 'aria-hidden': 'true' }, icon('trash', 20), h('span', null, 'Drop here to delete')));
     this.shade = h('div.wr-side-shade', { onclick: () => this._closeDrawers() });
     this.dropHint = h('div.wr-drop-hint', { hidden: true }, icon('open', 28), h('b', null, 'Drop a CatWeb file here'), h('span', null, 'A whole site or a snippet'));
     this.app = h('div.wr-app', { id: 'appContainer' }, this.top, this.main, this.phoneBar, this.shade, this.dropHint);
@@ -832,6 +833,7 @@ export class CatWebRunnerApp {
       { label: 'Open a file', icon: 'open', action: () => this.pickFile() },
       'line',
       { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.copyForGame() },
+      namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.copyForGame({ numbers: true }) },
       { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
       { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this._fileName()) },
@@ -965,16 +967,25 @@ export class CatWebRunnerApp {
     saveFile(`${this._fileName()}.json`, JSON.stringify(this.store.doc, null, 2), 'application/json');
   }
 
-  async copyForGame() {
+  /**
+   * Copies the site so that it can be pasted into the game.
+   * @param {boolean} [numbers] - With numbers instead of the names of variables
+   */
+  async copyForGame({ numbers = false } = {}) {
     this.flush();
     this._validate();
     const errors = this.validationResult.errors.length;
-    if (!await copyText(JSON.stringify(this.store.doc))) {
+    let { doc } = this.store;
+    const { scripts } = this.store.index;
+    const named = namedVariables(scripts);
+    if (numbers && named.length) numberVariables(scripts).scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
+    if (!await copyText(JSON.stringify(doc))) {
       toast('The browser didn’t allow the clipboard. Save it as a file instead.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
       return;
     }
     if (errors) toast(`Copied, but CatWeb may refuse it: ${errors === 1 ? '1 problem' : `${errors} problems`}`, { kind: 'problem', action: { label: 'Show', run: () => this.dock.open('problems') } });
-    else toast('Copied. Paste it into the import of CatWeb.');
+    else if (named.length && !numbers) toast(`Copied. Roblox can censor names like “${named[0].replace(/^[lo]!/, '')}”.`, { action: { label: 'Use numbers', run: () => this.copyForGame({ numbers: true }) } });
+    else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
   }
 
   /** @private */
