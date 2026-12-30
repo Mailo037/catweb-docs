@@ -91,10 +91,12 @@ A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightn
 - Everything that can be acted on has a menu on right click, on a long press and behind "…". It is the same menu.
 - Whatever can be undone happens at once. Whatever can't asks first, with a red button.
 - Panels on both sides can be closed, and the window remembers that. Up to 1000 px there is one of them beside the page at a time (`isNarrow()`), so the page stays the largest part.
-- Up to 760 px (`isPhone()`) the left panel is a drawer over the page, and the properties are a sheet from the bottom. The page moves into the space above the sheet, so every change can be seen. On a phone on its side they are beside the page.
+- Up to 760 px (`isPhone()`) the left panel is a drawer over the page, and the properties are a sheet from the bottom. The page moves into the space above the sheet, so every change can be seen. On a phone on its side they are beside the page. How many problems there are stands at the button of the console, because the title bar has only room for the name of the site.
 - Targets are at least 28 px, 40 px on touch. Where the drawing should stay small, an invisible `::after` makes the area larger. Slots inside of blocks are 36 px high, because blocks can be zoomed.
-- Keys belong to the button that was reached with the keyboard. After a click on a button they still work on the page.
-- What is wrong is said where it is, inside of the window: notes in the code stay in sight when a long line is scrolled, and so do the line numbers.
+- Keys belong to the button that was reached with the keyboard. After a click on a button they still work on the page, except for Delete and Backspace: from the properties they never delete the element.
+- When a part of the window is drawn again, the same control has the focus again (`_focusAgain()` in the properties). When a button goes away, the nearest one that is left gets it (`passFocus()`).
+- What is wrong is said where it is, inside of the window: notes in the code stay in sight when a long line is scrolled, and so do the line numbers. Where there is no room beside the lines, only the line somebody writes in shows its note. The head of the code names the line and the reason.
+- A menu stays open above the keyboard of a phone. What floats is placed inside of `visibleArea()`.
 - A disabled button stays where it is. An empty section is not shown at all.
 - Texts say what happens, in plain words: "Copy for CatWeb", not "Export".
 
