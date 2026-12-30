@@ -2,6 +2,7 @@
  * Which variables and functions the scripts of a document use.
  */
 
+import { eventsOf } from '../model/document.js';
 import { NAME_KINDS, slotKind, slotsOf } from './blocks.js';
 import { paramsOf } from './code_printer.js';
 
@@ -33,7 +34,7 @@ export function variablesOf(scripts) {
     }
   };
   for (const script of scripts) {
-    for (const event of script?.content ?? []) {
+    for (const event of eventsOf(script)) {
       if (!event || typeof event !== 'object') continue;
       visit(event);
       for (const param of paramsOf(event)) add(`l!${param}`, { set: true });
@@ -71,7 +72,7 @@ export function numberVariables(scripts) {
   const built = [];
   for (const name of variablesOf(scripts).keys()) if (NUMBERED.test(PARTS.exec(name)[2])) used.add(PARTS.exec(name)[2]);
   for (const script of scripts) {
-    for (const event of script?.content ?? []) {
+    for (const event of eventsOf(script)) {
       for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) {
         for (const slot of slotsOf(block)) {
           const kind = slotKind(block, slot);
@@ -111,7 +112,7 @@ export function numberVariables(scripts) {
     names,
     scripts: scripts.map((script) => ({
       ...script,
-      content: (script.content ?? []).map((event) => {
+      content: eventsOf(script).map((event) => {
         if (!event || typeof event !== 'object') return event;
         const next = change(event);
         if (Array.isArray(event.actions)) next.actions = event.actions.map(change);

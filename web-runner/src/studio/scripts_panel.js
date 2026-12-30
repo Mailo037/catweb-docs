@@ -2,7 +2,7 @@
  * The scripts of the document.
  */
 
-import { keyOf, nameOf } from '../model/document.js';
+import { eventsOf, keyOf, nameOf } from '../model/document.js';
 import { h, icon, perFrame } from '../ui/dom.js';
 import { iconToggle } from '../ui/fields.js';
 import { contextMenu } from '../ui/menu.js';
@@ -40,7 +40,7 @@ export class ScriptsPanel {
     for (const script of index.scripts) {
       const key = keyOf(script);
       const parent = index.parentOf(key);
-      const events = script.content?.length ?? 0;
+      const events = eventsOf(script).length;
       const on = script.enabled !== 'false' && script.enabled !== false;
       const active = studio.mode === 'page' ? studio.selection.has(key) : studio.scriptKey === key;
       const enabled = iconToggle({

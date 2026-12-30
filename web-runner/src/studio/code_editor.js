@@ -3,7 +3,7 @@
  * when the blocks do.
  */
 
-import { replaceNode } from '../model/document.js';
+import { eventsOf, replaceNode } from '../model/document.js';
 import { propertyNames } from '../properties.js';
 import { complete } from '../scripting/code_complete.js';
 import { highlight } from '../scripting/code_highlight.js';
@@ -140,7 +140,7 @@ export class CodeEditor {
   currentEvent() {
     const at = this.editor.input.selectionStart;
     let best = null;
-    for (const event of this._script?.content ?? []) {
+    for (const event of eventsOf(this._script)) {
       const place = this.places.get(event);
       if (place && place.from <= at) best = event;
     }

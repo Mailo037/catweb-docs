@@ -502,7 +502,7 @@ exports.decodeShareData = decodeShareData;
 
 const { hasUrlPayload, initAiProtocol, removeUrlPayload } = require('./api_protocol.js');
 const { keepSite } = require('./model/library.js');
-const { DocumentIndex, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } = require('./model/document.js');
+const { DocumentIndex, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } = require('./model/document.js');
 const { classOf, holdsChildren, relativesOf } = require('./model/element_schema.js');
 const { nodeAtPath, repair } = require('./model/repair.js');
 const { PRELOADED_SAMPLES } = require('./model/samples.js');
@@ -1091,7 +1091,7 @@ class CatWebRunnerApp {
 
   documentName() {
     const { doc } = this.store;
-    if (isSite(doc)) return doc.title || 'Untitled';
+    if (isSite(doc)) return String(doc.title || 'Untitled');
     return rootsOf(doc)[0] ? nameOf(rootsOf(doc)[0]) : 'Snippet';
   }
 
@@ -1211,7 +1211,7 @@ class CatWebRunnerApp {
       this._blocksOf = this.store.doc;
       this._blocks = new Map();
       for (const script of this.store.index.scripts) {
-        for (const event of script.content ?? []) {
+        for (const event of eventsOf(script)) {
           for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) if (block?.globalid && !this._blocks.has(block.globalid)) this._blocks.set(block.globalid, { block, script, event });
         }
       }
@@ -1269,7 +1269,7 @@ class CatWebRunnerApp {
       script = { class: 'script', globalid: newId(used), alias: 'script', enabled: 'true', content: [] };
       doc = insertNodes(doc, index, null, undefined, [script]);
     }
-    const events = script.content ?? [];
+    const events = eventsOf(script);
     const event = makeEvent(id, newId(used), [node.globalid], {});
     Object.assign(event, freePlace(events));
     const next = patched(script, { content: [...events, event] });
@@ -1312,7 +1312,7 @@ class CatWebRunnerApp {
       { label: 'Copy', icon: 'copy', action: () => { this.selection.set([key]); this.edit.copy(); } },
       'line',
       { label: 'Delete', icon: 'trash', danger: true, action: async () => {
-        const count = node.content?.length ?? 0;
+        const count = eventsOf(node).length;
         if (count > 2 && !await confirm({ title: `Delete ${nameOf(node)}?`, text: `The script has ${count} events.` })) return;
         this.edit.remove([key]);
       } }
@@ -4824,6 +4824,8 @@ function withRoots(doc, roots) {
 
 const isSite = exports.isSite = (doc) => Boolean(doc) && !Array.isArray(doc) && !doc.class;
 const isScript = exports.isScript = (node) => node?.class === 'script';
+/** The events of a script. Broken documents have anything in there. */
+const eventsOf = exports.eventsOf = (script) => (Array.isArray(script?.content) ? script.content : []);
 const isModifier = exports.isModifier = (node) => isModifierClass(String(node?.class ?? ''));
 
 /** What a list of layers calls an element. */
@@ -5090,7 +5092,7 @@ function usesOf(doc, id) {
   const uses = [];
   if (!id) return uses;
   for (const script of new DocumentIndex(doc).scripts) {
-    for (const event of Array.isArray(script.content) ? script.content : []) {
+    for (const event of eventsOf(script)) {
       const listens = mentions(event, id);
       const blocks = (Array.isArray(event?.actions) ? event.actions : []).filter((action) => mentions(action, id)).length;
       if (listens || blocks) uses.push({ script, event, listens, blocks });
@@ -5126,6 +5128,7 @@ exports.usesOf = usesOf;
 exports.DocumentIndex = DocumentIndex;
 exports.isSite = isSite;
 exports.isScript = isScript;
+exports.eventsOf = eventsOf;
 exports.isModifier = isModifier;
 
   },
@@ -9655,14 +9658,14 @@ exports.keyMatches = keyMatches;
  * Everything here takes places in that flat list and never leaves a block half open.
  */
 
-const { cloneJson, newId, patched } = require('./model/document.js');
+const { cloneJson, eventsOf, newId, patched } = require('./model/document.js');
 const {
   ACTION_BY_ID, ELSE_ID, END_ID, isCondition, isElse, isEnd, makeAction, opens, toTree
 } = require('./scripting/blocks.js');
 const { actionsOf } = require('./scripting/code_printer.js');
 
 exports.actionsOf = actionsOf;
-const eventsOf = exports.eventsOf = (script) => (Array.isArray(script?.content) ? script.content : []);
+exports.eventsOf = eventsOf;
 
 /** Limits of the game. */
 const MAX_EVENTS = exports.MAX_EVENTS = 90;
@@ -9889,7 +9892,6 @@ exports.findNode = findNode;
 exports.familyOf = familyOf;
 exports.turnBlock = turnBlock;
 exports.readBlocks = readBlocks;
-exports.eventsOf = eventsOf;
 exports.MAX_EVENTS = MAX_EVENTS;
 exports.MAX_ACTIONS = MAX_ACTIONS;
 exports.MAX_ARGUMENTS = MAX_ARGUMENTS;
@@ -13941,7 +13943,7 @@ exports.actionsOf = actionsOf;
 const { FUNCTION_ID, slotsOf } = require('./scripting/blocks.js');
 const { compileCode } = require('./scripting/code_compiler.js');
 const { actionKey, actionsOf, eventKey, paramsOf, printEvent } = require('./scripting/code_printer.js');
-const { newId, patched } = require('./model/document.js');
+const { eventsOf, newId, patched } = require('./model/document.js');
 
 const COLUMN_GAP = 40;
 const MAX_SOURCES = 400;
@@ -13950,7 +13952,7 @@ const MAX_SOURCES = 400;
 function functionNames(scripts) {
   const names = new Set();
   for (const script of scripts) {
-    for (const event of script.content ?? []) {
+    for (const event of eventsOf(script)) {
       if (String(event?.id) !== FUNCTION_ID) continue;
       const name = slotsOf(event)[0]?.value;
       if (name !== undefined && name !== '') names.add(String(name));
@@ -13963,7 +13965,7 @@ function functionNames(scripts) {
 function functionTable(scripts) {
   const table = new Map();
   for (const script of scripts) {
-    for (const event of script.content ?? []) {
+    for (const event of eventsOf(script)) {
       if (String(event?.id) !== FUNCTION_ID) continue;
       const name = String(slotsOf(event)[0]?.value ?? '');
       if (name && !table.has(name)) table.set(name, paramsOf(event));
@@ -14034,7 +14036,7 @@ function hashOf(event) {
  *   where every event and action is in the text
  */
 function scriptToCode(script, { index, functions, cache }) {
-  const events = script.content ?? [];
+  const events = eventsOf(script);
   const parts = events.map((event) => {
     const source = cache?.get(event);
     if (source && saysTheSame(source, event, { index, functions })) return source;
@@ -14079,7 +14081,7 @@ function placesOf(compiled, events) {
 function codeToScript(text, script, options) {
   const { events, errors, warnings } = compileCode(text, options);
   if (errors.length) return { script: null, errors, warnings, places: new Map() };
-  const before = script.content ?? [];
+  const before = eventsOf(script);
   const merged = mergeEvents(before, events.map((entry) => entry.event), options.used ?? new Set());
   const same = merged.length === before.length && merged.every((event, i) => event === before[i]);
   const result = same ? script : patched(script, { content: merged });
@@ -14255,6 +14257,7 @@ exports.SourceCache = SourceCache;
  * Which variables and functions the scripts of a document use.
  */
 
+const { eventsOf } = require('./model/document.js');
 const { NAME_KINDS, slotKind, slotsOf } = require('./scripting/blocks.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 
@@ -14286,7 +14289,7 @@ function variablesOf(scripts) {
     }
   };
   for (const script of scripts) {
-    for (const event of script?.content ?? []) {
+    for (const event of eventsOf(script)) {
       if (!event || typeof event !== 'object') continue;
       visit(event);
       for (const param of paramsOf(event)) add(`l!${param}`, { set: true });
@@ -14324,7 +14327,7 @@ function numberVariables(scripts) {
   const built = [];
   for (const name of variablesOf(scripts).keys()) if (NUMBERED.test(PARTS.exec(name)[2])) used.add(PARTS.exec(name)[2]);
   for (const script of scripts) {
-    for (const event of script?.content ?? []) {
+    for (const event of eventsOf(script)) {
       for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) {
         for (const slot of slotsOf(block)) {
           const kind = slotKind(block, slot);
@@ -14364,7 +14367,7 @@ function numberVariables(scripts) {
     names,
     scripts: scripts.map((script) => ({
       ...script,
-      content: (script.content ?? []).map((event) => {
+      content: eventsOf(script).map((event) => {
         if (!event || typeof event !== 'object') return event;
         const next = change(event);
         if (Array.isArray(event.actions)) next.actions = event.actions.map(change);
@@ -16492,7 +16495,7 @@ exports.colorOf = colorOf;
  * when the blocks do.
  */
 
-const { replaceNode } = require('./model/document.js');
+const { eventsOf, replaceNode } = require('./model/document.js');
 const { propertyNames } = require('./properties.js');
 const { complete } = require('./scripting/code_complete.js');
 const { highlight } = require('./scripting/code_highlight.js');
@@ -16629,7 +16632,7 @@ class CodeEditor {
   currentEvent() {
     const at = this.editor.input.selectionStart;
     let best = null;
-    for (const event of this._script?.content ?? []) {
+    for (const event of eventsOf(this._script)) {
       const place = this.places.get(event);
       if (place && place.from <= at) best = event;
     }
@@ -18333,7 +18336,7 @@ exports.PageView = PageView;
  */
 
 const { layoutKind, layoutOf, placedBy } = require('./model/arrange.js');
-const { isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } = require('./model/document.js');
+const { eventsOf, isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } = require('./model/document.js');
 const {
   changesForClass, classOf, fieldOf, FONTS, holdsChildren, imageChanges, keysOf, MODIFIERS, relativesOf, SITE_FIELDS, valueOf
 } = require('./model/element_schema.js');
@@ -18341,6 +18344,7 @@ const { parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text, u
 const { baseClass } = require('./properties.js');
 const { hexToRgb } = require('./script_values.js');
 const { EVENT_BY_ID, labelOf } = require('./scripting/blocks.js');
+const { actionsOf } = require('./scripting/code_printer.js');
 const { parseColorSequence, parseNumberSequence } = require('./styling.js');
 const { copyText, h, icon, perFrame, storage } = require('./ui/dom.js');
 const { openColorPicker } = require('./ui/color_picker.js');
@@ -18973,7 +18977,7 @@ class PropertiesPanel {
       this._section('Script', this._field(this.nodes, 'enabled'));
       return;
     }
-    const events = Array.isArray(node.content) ? node.content : [];
+    const events = eventsOf(node);
     this._section('Script', this._field([node], 'enabled'),
       h('div.wr-prop-buttons', null,
         h('button.wr-btn', { onclick: () => studio.openScript(key, 'blocks') }, icon('blocks'), 'Blocks'),
@@ -19020,7 +19024,7 @@ class PropertiesPanel {
       let elements = 0;
       let blocks = 0;
       for (const { node } of studio.store.index.places.values()) {
-        if (isScript(node)) blocks += (node.content ?? []).reduce((sum, event) => sum + 1 + (event?.actions?.length ?? 0), 0);
+        if (isScript(node)) blocks += eventsOf(node).reduce((sum, event) => sum + 1 + actionsOf(event).length, 0);
         else if (!isModifier(node)) elements++;
       }
       return [elements, studio.store.index.scripts.length, blocks];
@@ -19059,7 +19063,7 @@ exports.PropertiesPanel = PropertiesPanel;
  * The scripts of the document.
  */
 
-const { keyOf, nameOf } = require('./model/document.js');
+const { eventsOf, keyOf, nameOf } = require('./model/document.js');
 const { h, icon, perFrame } = require('./ui/dom.js');
 const { iconToggle } = require('./ui/fields.js');
 const { contextMenu } = require('./ui/menu.js');
@@ -19097,7 +19101,7 @@ class ScriptsPanel {
     for (const script of index.scripts) {
       const key = keyOf(script);
       const parent = index.parentOf(key);
-      const events = script.content?.length ?? 0;
+      const events = eventsOf(script).length;
       const on = script.enabled !== 'false' && script.enabled !== false;
       const active = studio.mode === 'page' ? studio.selection.has(key) : studio.scriptKey === key;
       const enabled = iconToggle({

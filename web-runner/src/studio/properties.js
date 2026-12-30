@@ -3,7 +3,7 @@
  */
 
 import { layoutKind, layoutOf, placedBy } from '../model/arrange.js';
-import { isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } from '../model/document.js';
+import { eventsOf, isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } from '../model/document.js';
 import {
   changesForClass, classOf, fieldOf, FONTS, holdsChildren, imageChanges, keysOf, MODIFIERS, relativesOf, SITE_FIELDS, valueOf
 } from '../model/element_schema.js';
@@ -11,6 +11,7 @@ import { parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text, 
 import { baseClass } from '../properties.js';
 import { hexToRgb } from '../script_values.js';
 import { EVENT_BY_ID, labelOf } from '../scripting/blocks.js';
+import { actionsOf } from '../scripting/code_printer.js';
 import { parseColorSequence, parseNumberSequence } from '../styling.js';
 import { copyText, h, icon, perFrame, storage } from '../ui/dom.js';
 import { openColorPicker } from '../ui/color_picker.js';
@@ -643,7 +644,7 @@ export class PropertiesPanel {
       this._section('Script', this._field(this.nodes, 'enabled'));
       return;
     }
-    const events = Array.isArray(node.content) ? node.content : [];
+    const events = eventsOf(node);
     this._section('Script', this._field([node], 'enabled'),
       h('div.wr-prop-buttons', null,
         h('button.wr-btn', { onclick: () => studio.openScript(key, 'blocks') }, icon('blocks'), 'Blocks'),
@@ -690,7 +691,7 @@ export class PropertiesPanel {
       let elements = 0;
       let blocks = 0;
       for (const { node } of studio.store.index.places.values()) {
-        if (isScript(node)) blocks += (node.content ?? []).reduce((sum, event) => sum + 1 + (event?.actions?.length ?? 0), 0);
+        if (isScript(node)) blocks += eventsOf(node).reduce((sum, event) => sum + 1 + actionsOf(event).length, 0);
         else if (!isModifier(node)) elements++;
       }
       return [elements, studio.store.index.scripts.length, blocks];

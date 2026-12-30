@@ -5,14 +5,13 @@
  * Everything here takes places in that flat list and never leaves a block half open.
  */
 
-import { cloneJson, newId, patched } from '../model/document.js';
+import { cloneJson, eventsOf, newId, patched } from '../model/document.js';
 import {
   ACTION_BY_ID, ELSE_ID, END_ID, isCondition, isElse, isEnd, makeAction, opens, toTree
 } from './blocks.js';
 import { actionsOf } from './code_printer.js';
 
-export { actionsOf };
-export const eventsOf = (script) => (Array.isArray(script?.content) ? script.content : []);
+export { actionsOf, eventsOf };
 
 /** Limits of the game. */
 export const MAX_EVENTS = 90;

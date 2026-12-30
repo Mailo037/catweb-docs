@@ -85,6 +85,8 @@ export function withRoots(doc, roots) {
 
 export const isSite = (doc) => Boolean(doc) && !Array.isArray(doc) && !doc.class;
 export const isScript = (node) => node?.class === 'script';
+/** The events of a script. Broken documents have anything in there. */
+export const eventsOf = (script) => (Array.isArray(script?.content) ? script.content : []);
 export const isModifier = (node) => isModifierClass(String(node?.class ?? ''));
 
 /** What a list of layers calls an element. */
@@ -351,7 +353,7 @@ export function usesOf(doc, id) {
   const uses = [];
   if (!id) return uses;
   for (const script of new DocumentIndex(doc).scripts) {
-    for (const event of Array.isArray(script.content) ? script.content : []) {
+    for (const event of eventsOf(script)) {
       const listens = mentions(event, id);
       const blocks = (Array.isArray(event?.actions) ? event.actions : []).filter((action) => mentions(action, id)).length;
       if (listens || blocks) uses.push({ script, event, listens, blocks });

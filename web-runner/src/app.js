@@ -7,7 +7,7 @@
 
 import { hasUrlPayload, initAiProtocol, removeUrlPayload } from './api_protocol.js';
 import { keepSite } from './model/library.js';
-import { DocumentIndex, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } from './model/document.js';
+import { DocumentIndex, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } from './model/document.js';
 import { classOf, holdsChildren, relativesOf } from './model/element_schema.js';
 import { nodeAtPath, repair } from './model/repair.js';
 import { PRELOADED_SAMPLES } from './model/samples.js';
@@ -595,7 +595,7 @@ export class CatWebRunnerApp {
 
   documentName() {
     const { doc } = this.store;
-    if (isSite(doc)) return doc.title || 'Untitled';
+    if (isSite(doc)) return String(doc.title || 'Untitled');
     return rootsOf(doc)[0] ? nameOf(rootsOf(doc)[0]) : 'Snippet';
   }
 
@@ -715,7 +715,7 @@ export class CatWebRunnerApp {
       this._blocksOf = this.store.doc;
       this._blocks = new Map();
       for (const script of this.store.index.scripts) {
-        for (const event of script.content ?? []) {
+        for (const event of eventsOf(script)) {
           for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) if (block?.globalid && !this._blocks.has(block.globalid)) this._blocks.set(block.globalid, { block, script, event });
         }
       }
@@ -773,7 +773,7 @@ export class CatWebRunnerApp {
       script = { class: 'script', globalid: newId(used), alias: 'script', enabled: 'true', content: [] };
       doc = insertNodes(doc, index, null, undefined, [script]);
     }
-    const events = script.content ?? [];
+    const events = eventsOf(script);
     const event = makeEvent(id, newId(used), [node.globalid], {});
     Object.assign(event, freePlace(events));
     const next = patched(script, { content: [...events, event] });
@@ -816,7 +816,7 @@ export class CatWebRunnerApp {
       { label: 'Copy', icon: 'copy', action: () => { this.selection.set([key]); this.edit.copy(); } },
       'line',
       { label: 'Delete', icon: 'trash', danger: true, action: async () => {
-        const count = node.content?.length ?? 0;
+        const count = eventsOf(node).length;
         if (count > 2 && !await confirm({ title: `Delete ${nameOf(node)}?`, text: `The script has ${count} events.` })) return;
         this.edit.remove([key]);
       } }

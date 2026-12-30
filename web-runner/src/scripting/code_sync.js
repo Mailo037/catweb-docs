@@ -14,7 +14,7 @@
 import { FUNCTION_ID, slotsOf } from './blocks.js';
 import { compileCode } from './code_compiler.js';
 import { actionKey, actionsOf, eventKey, paramsOf, printEvent } from './code_printer.js';
-import { newId, patched } from '../model/document.js';
+import { eventsOf, newId, patched } from '../model/document.js';
 
 const COLUMN_GAP = 40;
 const MAX_SOURCES = 400;
@@ -23,7 +23,7 @@ const MAX_SOURCES = 400;
 export function functionNames(scripts) {
   const names = new Set();
   for (const script of scripts) {
-    for (const event of script.content ?? []) {
+    for (const event of eventsOf(script)) {
       if (String(event?.id) !== FUNCTION_ID) continue;
       const name = slotsOf(event)[0]?.value;
       if (name !== undefined && name !== '') names.add(String(name));
@@ -36,7 +36,7 @@ export function functionNames(scripts) {
 export function functionTable(scripts) {
   const table = new Map();
   for (const script of scripts) {
-    for (const event of script.content ?? []) {
+    for (const event of eventsOf(script)) {
       if (String(event?.id) !== FUNCTION_ID) continue;
       const name = String(slotsOf(event)[0]?.value ?? '');
       if (name && !table.has(name)) table.set(name, paramsOf(event));
@@ -107,7 +107,7 @@ function hashOf(event) {
  *   where every event and action is in the text
  */
 export function scriptToCode(script, { index, functions, cache }) {
-  const events = script.content ?? [];
+  const events = eventsOf(script);
   const parts = events.map((event) => {
     const source = cache?.get(event);
     if (source && saysTheSame(source, event, { index, functions })) return source;
@@ -152,7 +152,7 @@ function placesOf(compiled, events) {
 export function codeToScript(text, script, options) {
   const { events, errors, warnings } = compileCode(text, options);
   if (errors.length) return { script: null, errors, warnings, places: new Map() };
-  const before = script.content ?? [];
+  const before = eventsOf(script);
   const merged = mergeEvents(before, events.map((entry) => entry.event), options.used ?? new Set());
   const same = merged.length === before.length && merged.every((event, i) => event === before[i]);
   const result = same ? script : patched(script, { content: merged });
