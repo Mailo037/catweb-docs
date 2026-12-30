@@ -353,18 +353,6 @@ describe('Blocks and the console', () => {
       await inApp((app) => app.toggleRun(false));
     });
 
-    works('3.6 a line of the console has a menu', async () => {
-      await open([loaded('e1', [log('x1', 'one'), log('x2', 'two')])]);
-      await inApp((app) => { app.toggleRun(true); app.dock.open('console'); });
-      await page.until(() => [...document.querySelectorAll('.wr-log')].some((row) => row.textContent.includes('two')));
-      await wait(300);
-      await page.click('.wr-log:last-child .wr-log-text', null, { button: 'right' });
-      expect(await menuLabels()).toEqual(['Copy', 'Show the block', 'Copy everything', 'Clear', 'Close']);
-      await menu('Show the block');
-      expect(await inApp((app) => app.editors.blocks.selected.from)).toBe(1);
-      await inApp((app) => app.toggleRun(false));
-    });
-
     works('3.3 shows the block that ran, also when IDs are shared or missing', async () => {
       const run = (id, name) => act(id, 132, 'Run function', text(name, { l: 'function' }), { t: 'tuple', value: [] });
       const second = { class: 'script', globalid: 's2', alias: 'second', enabled: 'true', content: [loaded('e1', [log('x1', 'fine too'), run('x2', 'missing')])] };
@@ -449,6 +437,18 @@ describe('Blocks and the console', () => {
       await page.drag([x, y - 100], [x, y]);
       expect(await height()).toBe(220);
       await inApp((app) => app.dock.close());
+    });
+
+    works('3.6 a line of the console has a menu', async () => {
+      await open([loaded('e1', [log('x1', 'one'), log('x2', 'two')])]);
+      await inApp((app) => { app.toggleRun(true); app.dock.open('console'); });
+      await page.until(() => [...document.querySelectorAll('.wr-log')].some((row) => row.textContent.includes('two')));
+      await wait(300);
+      await page.click('.wr-log:last-child .wr-log-text', null, { button: 'right' });
+      expect(await menuLabels()).toEqual(['Copy', 'Show the block', 'Copy everything', 'Clear', 'Close']);
+      await menu('Show the block');
+      expect(await inApp((app) => app.editors.blocks.selected.from)).toBe(1);
+      await inApp((app) => app.toggleRun(false));
     });
   });
 

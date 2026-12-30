@@ -270,6 +270,15 @@ describe('The look', () => {
       expect(await inApp((app) => app.mode)).toBe('blocks');
     });
 
+    works('2.6 the layers show that they have the focus', async () => {
+      await load(layoutPage());
+      await inApp((app) => app.openPanel('layers'));
+      await page.click('.wr-tree-row', 'column');
+      await page.click('.wr-panel-search input');
+      await page.keys('Tab');
+      expect(await page.run(() => [document.activeElement.className.includes('wr-tree'), getComputedStyle(document.querySelector('.wr-tree-row.is-selected')).outlineStyle])).toEqual([true, 'solid']);
+    });
+
     works('2.7 the Tab key goes past the text boxes of the page while it is edited', async () => {
       await load([{ class: 'TextBox', globalid: 't', alias: 'name', size: '{0, 200},{0, 40}', position: '{0, 20},{0, 20}' }]);
       const field = () => page.run(() => document.querySelector('#previewCanvas input').tabIndex);
@@ -278,15 +287,6 @@ describe('The look', () => {
       expect(await field()).toBe(0);
       await inApp((app) => app.toggleRun(false));
       expect(await field()).toBe(-1);
-    });
-
-    works('2.6 the layers show that they have the focus', async () => {
-      await load(layoutPage());
-      await inApp((app) => app.openPanel('layers'));
-      await page.click('.wr-tree-row', 'column');
-      await page.click('.wr-panel-search input');
-      await page.keys('Tab');
-      expect(await page.run(() => [document.activeElement.className.includes('wr-tree'), getComputedStyle(document.querySelector('.wr-tree-row.is-selected')).outlineStyle])).toEqual([true, 'solid']);
     });
   });
 
