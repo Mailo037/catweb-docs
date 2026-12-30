@@ -169,6 +169,22 @@ describe('Opening, keeping and pasting', () => {
       expect(await openName()).toBe('Elsewhere');
     });
 
+    works('2.5 a file with a mistake opens once it is repaired, and the site before is kept', async () => {
+      await workOn(site('Mine', box('a')));
+      await inApp((app) => app.documents.openFile(new File(['{"title":"From a file" "background":"#000000","webcontent":[]}'], 'x.json')));
+      expect([await openName(), await toastText()]).toEqual(['Mine!', 'x.json has a mistake in its JSON']);
+      await typeJson('file" "', 'file", "');
+      await inApp((app) => app.flush());
+      expect([await openName(), await kept()]).toEqual(['From a file', ['Mine!']]);
+    });
+
+    works('2.6 another document takes the old mistake away', async () => {
+      await load(site('One', box('a')), 'json');
+      await inApp((app) => { app.loadDocument('[{"class":"Frame" "globalid":"f"}]'); });
+      await inApp((app, doc) => { app.loadDocument(doc); app.setMode('json'); }, site('Two', box('b')));
+      expect(await inApp((app) => [app.editors.json.draft, app.editors.json.editor.text.includes('"Two"')])).toEqual([null, true]);
+    });
+
     works('2.7 unfinished code belongs to its site, not to a copy of it', async () => {
       const script = { class: 'script', globalid: 's1', alias: 'main', content: [] };
       const code = () => inApp((app) => app.editors.code.editor.text);
@@ -186,28 +202,12 @@ describe('Opening, keeping and pasting', () => {
       expect(await toastText()).toBe('Copied without your last changes: the code of main isn’t finished');
     });
 
-    works('2.5 a file with a mistake opens once it is repaired, and the site before is kept', async () => {
-      await workOn(site('Mine', box('a')));
-      await inApp((app) => app.documents.openFile(new File(['{"title":"From a file" "background":"#000000","webcontent":[]}'], 'x.json')));
-      expect([await openName(), await toastText()]).toEqual(['Mine!', 'x.json has a mistake in its JSON']);
-      await typeJson('file" "', 'file", "');
-      await inApp((app) => app.flush());
-      expect([await openName(), await kept()]).toEqual(['From a file', ['Mine!']]);
-    });
-
     works('2.8 says when names have to stay', async () => {
       const act = (id, ...text) => ({ id, globalid: `x${id}`, text });
       const name = (value) => ({ value, t: 'string', l: 'variable' });
       await load(site('One', { class: 'script', globalid: 's1', alias: 'main', content: [{ id: '0', globalid: 'e1', x: '0', y: '0', width: '350', text: ['When website loaded...'], actions: [act('11', 'Set', name('item1'), 'to', { value: '5', t: 'string', l: 'any' }), act('0', 'Log', { value: '{item{i}}', t: 'any' })] }] }));
       await inApp((app) => app.documents.copyForGame({ numbers: true }));
       expect(await toastText()).toContain('had to stay');
-    });
-
-    works('2.6 another document takes the old mistake away', async () => {
-      await load(site('One', box('a')), 'json');
-      await inApp((app) => { app.loadDocument('[{"class":"Frame" "globalid":"f"}]'); });
-      await inApp((app, doc) => { app.loadDocument(doc); app.setMode('json'); }, site('Two', box('b')));
-      expect(await inApp((app) => [app.editors.json.draft, app.editors.json.editor.text.includes('"Two"')])).toEqual([null, true]);
     });
   });
 
