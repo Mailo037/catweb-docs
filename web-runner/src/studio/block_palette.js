@@ -136,12 +136,13 @@ export class BlockPalette {
   _filter() {
     const words = this.search.value.toLowerCase().split(/\s+/).filter(Boolean);
     let any = false;
-    for (const { el, text } of this.entries) {
+    const variables = [...this.variables.children].map((el) => ({ el, text: el.textContent.toLowerCase() }));
+    for (const { el, text } of [...this.entries, ...variables]) {
       el.hidden = !words.every((word) => text.includes(word));
       any ||= !el.hidden;
     }
-    for (const section of this.sections.values()) section.hidden = !section.querySelector('.wr-palette-item:not([hidden])');
-    this.variables.hidden = words.length > 0 || !this.variables.children.length;
+    for (const section of this.sections.values()) section.hidden = !section.querySelector('button:not([hidden])');
+    this.variables.hidden = variables.every(({ el }) => el.hidden);
     this.none.hidden = any;
     this.body.scrollTop = 0;
     this._mark();
@@ -157,12 +158,13 @@ export class BlockPalette {
     const own = index.node(this._key);
     const names = new Map([...variablesOf(index.scripts.filter((script) => script !== own))].filter(([name]) => !/^[lo]!/.test(name)));
     for (const [name, info] of variablesOf(own ? [own] : [])) names.set(name, info);
-    this.variables.replaceChildren(...[...names.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, 80).map((name) => {
+    this.variables.replaceChildren(...[...names.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((name) => {
       const el = h('button.wr-palette-var', { 'data-tip': 'Drag it into a block', 'data-tip-side': 'right' }, name);
       this._takes(el, { variable: name });
       return el;
     }));
-    this.variables.hidden = !this.variables.children.length || Boolean(this.search.value.trim());
+    if (this.search.value.trim()) this._filter();
+    else this.variables.hidden = !this.variables.children.length;
     this._mark();
     return undefined;
   }

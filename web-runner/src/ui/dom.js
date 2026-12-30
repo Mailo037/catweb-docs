@@ -130,6 +130,8 @@ export function swapIcon(holder, name, size = 18) {
 /**
  * Follows a pointer from its press to its release, also outside of the element.
  * `move(event, dx, dy)` starts after `threshold` pixels; `end(event, moved)` always runs.
+ * Until then the keyboard has to wait, or a shortcut would change what is being held. Only
+ * Escape gets through: it cancels.
  */
 export function track(down, { move, end, start, threshold = 3 }) {
   const { pointerId, clientX, clientY } = down;
@@ -147,16 +149,16 @@ export function track(down, { move, end, start, threshold = 3 }) {
   };
   const stop = (e) => {
     if (e.pointerId !== undefined && e.pointerId !== pointerId) return;
-    if (e.type === 'keydown' && e.key !== 'Escape') return;
+    if (e.type === 'keydown') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key !== 'Escape') return;
+    }
     removeEventListener('pointermove', onMove);
     removeEventListener('pointerup', stop);
     removeEventListener('pointercancel', stop);
     removeEventListener('keydown', stop, true);
     const cancelled = e.type !== 'pointerup';
-    if (e.type === 'keydown') {
-      e.preventDefault();
-      e.stopPropagation();
-    }
     if (moved) swallowClick();
     end?.(e, moved, cancelled);
   };
