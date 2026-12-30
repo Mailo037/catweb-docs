@@ -178,7 +178,8 @@ export function turnBlock(block, spec) {
   const left = [...values];
   const text = spec.text.map((part) => {
     if (typeof part === 'string') return part;
-    const at = left.findIndex((old) => (old.t === 'tuple') === (part.t === 'tuple') && (old.t === part.t || part.t !== 'object'));
+    const named = part.l === 'variable' ? left.findIndex((old) => old.l === 'variable') : -1;
+    const at = named >= 0 ? named : left.findIndex((old) => (old.t === 'tuple') === (part.t === 'tuple') && (old.t === part.t || part.t !== 'object'));
     if (at < 0) return { ...part };
     const [old] = left.splice(at, 1);
     return old.value === undefined ? { ...part } : { ...part, value: old.value };

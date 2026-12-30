@@ -108,17 +108,17 @@ export const PRELOADED_SAMPLES = {
               {
                 "id": "0", "globalid": "ev0", "text": ["When website loaded..."],
                 "actions": [
-                  { "id": "11", "globalid": "ac0", "text": ["Set", {"value":"1","t":"string","l":"variable"}, "to", {"value":"0","t":"string","l":"any"}] }
+                  { "id": "11", "globalid": "ac0", "text": ["Set", {"value":"count","t":"string","l":"variable"}, "to", {"value":"0","t":"string","l":"any"}] }
                 ]
               },
               {
                 "id": "1", "globalid": "ev1", "text": ["When", {"value":"btn","t":"object","l":"button"}, "pressed..."],
                 "actions": [
-                  { "id": "12", "globalid": "ac1", "text": ["Add", {"value":"1","t":"string","l":"any"}, "to", {"value":"1","t":"string","l":"variable"}] },
-                  { "id": "31", "globalid": "ac2", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Count: {1}","t":"any"}] },
+                  { "id": "12", "globalid": "ac1", "text": ["Increase", {"value":"count","t":"string","l":"variable"}, "by", {"value":"1","t":"string","l":"any"}] },
+                  { "id": "31", "globalid": "ac2", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Count: {count}","t":"any"}] },
                   { "id": "5", "globalid": "ac3", "text": ["Play audio", {"value":"88442833509532","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}] },
-                  { "id": "18", "globalid": "ac4", "text": ["If", {"value":"{1}","t":"string","l":"any"}, "is equal to", {"value":"10","t":"string","l":"any"}] },
-                  { "id": "31", "globalid": "ac5", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Goal reached: {1}!","t":"any"}] },
+                  { "id": "18", "globalid": "ac4", "text": ["If", {"value":"{count}","t":"string","l":"any"}, "is equal to", {"value":"10","t":"string","l":"any"}] },
+                  { "id": "31", "globalid": "ac5", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Goal reached: {count}!","t":"any"}] },
                   { "id": "5", "globalid": "ac6", "text": ["Play audio", {"value":"136211732441165","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}] },
                   { "id": "25", "globalid": "ac7", "text": ["end"] }
                 ]
@@ -126,7 +126,7 @@ export const PRELOADED_SAMPLES = {
               {
                 "id": "1", "globalid": "ev2", "text": ["When", {"value":"rst","t":"object","l":"button"}, "pressed..."],
                 "actions": [
-                  { "id": "11", "globalid": "ac8", "text": ["Set", {"value":"1","t":"string","l":"variable"}, "to", {"value":"0","t":"string","l":"any"}] },
+                  { "id": "11", "globalid": "ac8", "text": ["Set", {"value":"count","t":"string","l":"variable"}, "to", {"value":"0","t":"string","l":"any"}] },
                   { "id": "31", "globalid": "ac9", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Count: 0","t":"any"}] },
                   { "id": "5", "globalid": "aca", "text": ["Play audio", {"value":"88442833509532","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}] }
                 ]

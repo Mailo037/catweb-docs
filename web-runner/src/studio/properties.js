@@ -603,7 +603,7 @@ export class PropertiesPanel {
       isButton && ['When pressed', '1'], isButton && ['When right clicked', '13'], baseClass(node) === 'TextBox' && ['When submitted with Enter', '8'],
       ['When the mouse is over it', '3'], ['When the mouse leaves', '5'], ['When the mouse button goes down', '11'], ['When the mouse button goes up', '12'], ['When something about it changes', '10']
     ].filter(Boolean).filter(([, id]) => EVENT_BY_ID.has(id));
-    this._section('Behaviour', rows, h('button.wr-btn.is-quiet.wr-prop-add', { onclick: (e) => openMenu(e.currentTarget, options.map(([label, id]) => ({
+    this._section('Behavior', rows, h('button.wr-btn.is-quiet.wr-prop-add', { onclick: (e) => openMenu(e.currentTarget, options.map(([label, id]) => ({
       label, icon: 'event', action: () => studio.addEventFor(node, id)
     })), { title: 'Start a script' }) }, icon('plus', 16), 'Add an event'));
   }
@@ -679,7 +679,7 @@ export class PropertiesPanel {
         onclick: (at) => openColorPicker(at, { color: read('background')(), swatches: this.swatches(), oncolor: (color) => set('background', color), ondone: () => this._done() })
       });
       this._sync.push(() => swatch.set(read('background')()));
-      this._section('Site',
+      this._section('General',
         this._row('Title', this._bind(textField({ value: read('title')(), label: 'Title', placeholder: 'Untitled', onchange: (text) => set('title', text), ondone: () => this._done() }), read('title'))),
         this._row('Background', swatch.el), id('favicon'), id('thumbnail_id'));
     } else {
@@ -702,7 +702,7 @@ export class PropertiesPanel {
     };
     draw();
     this._sync.push(draw);
-    this._section('Size', numbers);
+    this._section('Contents', numbers);
     void index;
     void copyText;
   }

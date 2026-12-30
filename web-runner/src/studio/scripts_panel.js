@@ -15,6 +15,12 @@ export class ScriptsPanel {
     this.el = h('div.wr-panel-body', null, scrollFrame(this.list),
       h('div.wr-panel-foot', null, h('button.wr-btn', { onclick: () => studio.newScript() }, icon('plus'), 'New script')));
     this.render = perFrame(() => this._render());
+    // The first press draws the rows again, so a row never sees the second one
+    this.list.addEventListener('dblclick', (e) => {
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      const key = Number(target?.closest('[data-key]')?.dataset.key);
+      if (key && !target.closest('button:not([data-key])')) this.rename(key);
+    });
     contextMenu(this.list, (e) => {
       const key = Number(e.target.closest('[data-key]')?.dataset.key);
       return key ? studio.scriptMenu(key, { rename: () => this.rename(key) }) : null;
@@ -45,7 +51,6 @@ export class ScriptsPanel {
       this.list.append(h('div.wr-row.wr-script-row', {
         role: 'listitem', tabindex: '0', data: { key }, class: `${active ? 'is-selected' : ''} ${on ? '' : 'is-off'}`,
         onclick: () => studio.openScript(key),
-        ondblclick: () => this.rename(key),
         onkeydown: (e) => { if (e.key === 'Enter') studio.openScript(key); if (e.key === 'F2') this.rename(key); }
       }, icon('script', 16), h('span.wr-row-label', null, nameOf(script), parent && h('small', null, `in ${nameOf(parent)}`)),
       h('span.wr-row-note', { 'data-tip': `${events} ${events === 1 ? 'event' : 'events'}` }, String(events)), enabled.el));

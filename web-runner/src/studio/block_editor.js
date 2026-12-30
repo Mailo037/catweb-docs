@@ -58,7 +58,7 @@ export class BlockEditor {
     this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), h('span.wr-editor-status'), this.tidy), this.viewport, this.empty, this.bar);
 
     this.viewport.addEventListener('pointerdown', (e) => this._down(e));
-    this.viewport.addEventListener('dblclick', (e) => { if (!this._hit(e.target)) this.studio.openPanel('insert'); });
+    this.viewport.addEventListener('dblclick', (e) => { if (!this._hit(document.elementFromPoint(e.clientX, e.clientY) ?? e.target)) this.studio.openPanel('insert'); });
     this.viewport.addEventListener('wheel', (e) => this._wheel(e), { passive: false });
     this.viewport.addEventListener('pointerover', (e) => this._over(e));
     this.viewport.addEventListener('pointerleave', () => studio.stage.point(null));
@@ -248,7 +248,7 @@ export class BlockEditor {
     if (!box) return;
     const { clientWidth: width, clientHeight: height } = this.viewport;
     const scale = Math.max(0.15, Math.min(1, (width - 2 * MARGIN) / box.width, (height - 2 * MARGIN) / box.height));
-    Object.assign(this.view, { scale, x: (width - box.width * scale) / 2 - box.x * scale, y: Math.max(MARGIN, (height - box.height * scale) / 2) - box.y * scale });
+    Object.assign(this.view, { scale, x: (width - box.width * scale) / 2 - box.x * scale, y: MARGIN - box.y * scale });
     this._applyView();
   }
 

@@ -33,8 +33,10 @@ export class LayersPanel {
     this.scroller.addEventListener('keydown', (e) => this._key(e));
     this.list.addEventListener('pointerdown', (e) => this._press(e));
     this.list.addEventListener('dblclick', (e) => {
-      const row = this._rowAt(e);
-      if (row && !e.target.closest('button')) this.rename(row.key);
+      // The first press drew the rows again, so the event is about the list and not about a row
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      const row = target && this._rowAt({ target });
+      if (row && !target.closest('button')) this.rename(row.key);
     });
     this.list.addEventListener('pointerover', (e) => studio.stage.point(this._rowAt(e)?.key ?? null));
     this.list.addEventListener('pointerleave', () => studio.stage.point(null));
@@ -105,6 +107,8 @@ export class LayersPanel {
 
   /** @private */
   _drawRows() {
+    // While a name is typed the rows have to stay
+    if (this._naming?.isConnected) return;
     const { selection, store } = this.studio;
     const height = this.rowHeight;
     const from = Math.max(0, Math.floor(this.scroller.scrollTop / height) - 6);
@@ -277,6 +281,7 @@ export class LayersPanel {
     const close = (keep) => {
       if (done) return;
       done = true;
+      this._naming = null;
       if (keep && input.value.trim() !== (node.alias ?? '')) this.studio.edit.rename(key, input.value);
       this._render();
     };
@@ -287,6 +292,7 @@ export class LayersPanel {
     });
     input.addEventListener('blur', () => close(true));
     label.replaceWith(input);
+    this._naming = input;
     input.focus();
     input.select();
   }

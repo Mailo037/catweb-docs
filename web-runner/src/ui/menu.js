@@ -86,6 +86,7 @@ export function openMenu(at, items, options = {}) {
     e.preventDefault();
     e.stopPropagation();
   });
+  menu.place();
   if (!options.parent || options.focus) list.querySelector('.wr-menu-item:not(:disabled)')?.focus({ preventScroll: true });
   return menu;
 }
@@ -121,25 +122,11 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
   scrollFrame(content);
   if (width) box.style.width = `${width}px`;
 
-  if (!sheet) {
-    const rect = at instanceof Element ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 };
-    if (at instanceof Element && rect.width > 120 && !width && side === 'below') box.style.minWidth = `${rect.width}px`;
-    const size = box.getBoundingClientRect();
-    const gap = at instanceof Element ? 6 : 2;
-    let x = side === 'right' ? rect.right + 4 : align === 'end' ? rect.right - size.width : rect.left;
-    let y = side === 'right' ? rect.top - 6 : rect.bottom + gap;
-    if (side === 'right' && x + size.width > innerWidth - 8) x = rect.left - size.width - 4;
-    const below = innerHeight - 8 - y;
-    if (side === 'below' && size.height > below && rect.top - gap > below) y = Math.max(8, rect.top - gap - size.height);
-    y = Math.max(8, Math.min(y, innerHeight - 8 - Math.min(size.height, innerHeight - 16)));
-    x = Math.max(8, Math.min(x, innerWidth - size.width - 8));
-    box.style.left = `${Math.round(x)}px`;
-    box.style.top = `${Math.round(y)}px`;
-    box.style.maxHeight = `${Math.round(innerHeight - 8 - y)}px`;
-  }
+  const place = () => { if (!sheet) placeBox(box, at, { align, side, width }); };
+  place();
   enter(box, sheet ? 'sheet' : 'drop', sheet ? 240 : 140);
 
-  const menu = { at, box, close: null };
+  const menu = { at, box, place, close: null };
   const outside = (e) => {
     if (openMenus.some((open) => open.box.contains(e.target))) return;
     // A press on the button that opened the menu closes it, through its own click
@@ -311,24 +298,32 @@ export function openPicker(at, { items, value, onpick, custom = false, top = [],
     e.stopPropagation();
   });
   render();
-  place(menu, at);
+  menu.place();
   input.focus({ preventScroll: true });
   return menu;
 }
 
-/** Measures again once the content is in. */
-function place(menu, at) {
-  if (menu.box.classList.contains('is-sheet') || !(at instanceof Element)) return;
-  const rect = at.getBoundingClientRect();
-  const size = menu.box.getBoundingClientRect();
-  menu.box.style.maxHeight = '';
-  const below = innerHeight - 8 - rect.bottom - 6;
-  if (size.height > below && rect.top > below) {
-    menu.box.style.top = 'auto';
-    menu.box.style.bottom = `${Math.round(innerHeight - rect.top + 6)}px`;
-    menu.box.style.maxHeight = `${Math.round(rect.top - 14)}px`;
-  } else {
-    menu.box.style.maxHeight = `${Math.round(below)}px`;
+/** Puts a box next to a button or a point, on the side with enough space. */
+function placeBox(box, at, { align, side, width }) {
+  const button = at instanceof Element;
+  const rect = button ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 };
+  Object.assign(box.style, { left: '0', top: '0', bottom: '', maxHeight: '' });
+  if (button && rect.width > 120 && !width && side === 'below') box.style.minWidth = `${rect.width}px`;
+  // Not the rectangle: the box may still be growing in
+  const size = { width: box.offsetWidth, height: box.offsetHeight };
+  const gap = button ? 6 : 2;
+  let x = side === 'right' ? rect.right + 4 : align === 'end' ? rect.right - size.width : rect.left;
+  if (side === 'right' && x + size.width > innerWidth - 8) x = rect.left - size.width - 4;
+  box.style.left = `${Math.round(Math.max(8, Math.min(x, innerWidth - size.width - 8)))}px`;
+  if (side === 'right') {
+    const y = Math.max(8, Math.min(rect.top - 6, innerHeight - 8 - size.height));
+    Object.assign(box.style, { top: `${Math.round(y)}px`, maxHeight: `${Math.round(innerHeight - 8 - y)}px` });
+    return;
   }
-  menu.box.style.left = `${Math.round(Math.max(8, Math.min(rect.left, innerWidth - size.width - 8)))}px`;
+  const below = innerHeight - 8 - rect.bottom - gap;
+  const above = rect.top - gap - 8;
+  if (size.height > below && above > below) {
+    // Held at the bottom, so it stays at the button when it gets shorter
+    Object.assign(box.style, { top: 'auto', bottom: `${Math.round(innerHeight - rect.top + gap)}px`, maxHeight: `${Math.round(above)}px` });
+  } else Object.assign(box.style, { top: `${Math.round(rect.bottom + gap)}px`, maxHeight: `${Math.round(below)}px` });
 }

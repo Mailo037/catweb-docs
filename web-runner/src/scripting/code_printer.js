@@ -31,6 +31,9 @@ const GATE_OF = flip(GATE_IDS);
 const BUTTON_OF = flip(MOUSE_BUTTONS);
 const IN_PLACE = new Set([...COMMANDS].filter(([, spec]) => spec.inPlace !== undefined).map(([, spec]) => spec.id));
 
+/** Blocks that change a variable by a value */
+const CHANGES = new Set(Object.values(ASSIGN_IDS));
+
 const INDENT = '    ';
 
 /* ============================================================
@@ -70,7 +73,10 @@ export function valuesOf(block, isEvent = false) {
     values.push(NAME_KINDS.has(slotKind(spec, wanted)) ? text.replace(/^\{([^{}]+)\}$/, '$1') : text);
     i++;
   }
-  return i === have.length ? values : null;
+  if (i !== have.length) return null;
+  // Older exports: "Add 1 to count" instead of "Increase count by 1"
+  if (!isEvent && CHANGES.has(spec.id) && have[0].l !== 'variable' && have[1].l === 'variable') return [have[1], have[0]].map((slot, n) => (n ? String(slot.value ?? '') : String(slot.value ?? '').replace(/^\{([^{}]+)\}$/, '$1')));
+  return values;
 }
 
 const actionKeys = new WeakMap();

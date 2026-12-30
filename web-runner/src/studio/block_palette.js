@@ -45,7 +45,10 @@ export class BlockPalette {
       h('div.wr-bin', { 'aria-hidden': 'true' }, icon('trash', 28), h('span', null, 'Drop here to delete')));
     this.search.addEventListener('input', () => this._filter());
     this.search.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') this.entries.find(({ el }) => !el.hidden)?.el.click();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.entries.find(({ el }) => !el.hidden)?.el.click();
+      }
       if (e.key === 'Escape') { this.search.value = ''; this._filter(); this.search.blur(); }
     });
     this.body.addEventListener('scroll', perFrame(() => this._mark()), { passive: true });

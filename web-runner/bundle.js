@@ -5744,17 +5744,17 @@ const PRELOADED_SAMPLES = exports.PRELOADED_SAMPLES = {
               {
                 "id": "0", "globalid": "ev0", "text": ["When website loaded..."],
                 "actions": [
-                  { "id": "11", "globalid": "ac0", "text": ["Set", {"value":"1","t":"string","l":"variable"}, "to", {"value":"0","t":"string","l":"any"}] }
+                  { "id": "11", "globalid": "ac0", "text": ["Set", {"value":"count","t":"string","l":"variable"}, "to", {"value":"0","t":"string","l":"any"}] }
                 ]
               },
               {
                 "id": "1", "globalid": "ev1", "text": ["When", {"value":"btn","t":"object","l":"button"}, "pressed..."],
                 "actions": [
-                  { "id": "12", "globalid": "ac1", "text": ["Add", {"value":"1","t":"string","l":"any"}, "to", {"value":"1","t":"string","l":"variable"}] },
-                  { "id": "31", "globalid": "ac2", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Count: {1}","t":"any"}] },
+                  { "id": "12", "globalid": "ac1", "text": ["Increase", {"value":"count","t":"string","l":"variable"}, "by", {"value":"1","t":"string","l":"any"}] },
+                  { "id": "31", "globalid": "ac2", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Count: {count}","t":"any"}] },
                   { "id": "5", "globalid": "ac3", "text": ["Play audio", {"value":"88442833509532","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}] },
-                  { "id": "18", "globalid": "ac4", "text": ["If", {"value":"{1}","t":"string","l":"any"}, "is equal to", {"value":"10","t":"string","l":"any"}] },
-                  { "id": "31", "globalid": "ac5", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Goal reached: {1}!","t":"any"}] },
+                  { "id": "18", "globalid": "ac4", "text": ["If", {"value":"{count}","t":"string","l":"any"}, "is equal to", {"value":"10","t":"string","l":"any"}] },
+                  { "id": "31", "globalid": "ac5", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Goal reached: {count}!","t":"any"}] },
                   { "id": "5", "globalid": "ac6", "text": ["Play audio", {"value":"136211732441165","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}] },
                   { "id": "25", "globalid": "ac7", "text": ["end"] }
                 ]
@@ -5762,7 +5762,7 @@ const PRELOADED_SAMPLES = exports.PRELOADED_SAMPLES = {
               {
                 "id": "1", "globalid": "ev2", "text": ["When", {"value":"rst","t":"object","l":"button"}, "pressed..."],
                 "actions": [
-                  { "id": "11", "globalid": "ac8", "text": ["Set", {"value":"1","t":"string","l":"variable"}, "to", {"value":"0","t":"string","l":"any"}] },
+                  { "id": "11", "globalid": "ac8", "text": ["Set", {"value":"count","t":"string","l":"variable"}, "to", {"value":"0","t":"string","l":"any"}] },
                   { "id": "31", "globalid": "ac9", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Count: 0","t":"any"}] },
                   { "id": "5", "globalid": "aca", "text": ["Play audio", {"value":"88442833509532","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}] }
                 ]
@@ -9777,7 +9777,8 @@ function turnBlock(block, spec) {
   const left = [...values];
   const text = spec.text.map((part) => {
     if (typeof part === 'string') return part;
-    const at = left.findIndex((old) => (old.t === 'tuple') === (part.t === 'tuple') && (old.t === part.t || part.t !== 'object'));
+    const named = part.l === 'variable' ? left.findIndex((old) => old.l === 'variable') : -1;
+    const at = named >= 0 ? named : left.findIndex((old) => (old.t === 'tuple') === (part.t === 'tuple') && (old.t === part.t || part.t !== 'object'));
     if (at < 0) return { ...part };
     const [old] = left.splice(at, 1);
     return old.value === undefined ? { ...part } : { ...part, value: old.value };
@@ -12034,6 +12035,136 @@ exports.complete = complete;
 
   },
 
+  './scripting/code_guide.js': function(module, exports, require) {
+/**
+ * Everything the code language can do, as a list to look through. It is made from the same
+ * tables as the language itself, so nothing can be missing.
+ *
+ * An entry is { code, insert, detail }. `|` in `insert` marks the place for the caret.
+ */
+
+const { ACTION_BY_ID, CATEGORIES, EVENT_BY_ID, MATH_FUNCTIONS } = require('./scripting/blocks.js');
+const { CHECKS, COMMANDS, ELEMENT_TRIGGERS, METHODS, METHOD_CHECKS, TRIGGERS } = require('./scripting/code_commands.js');
+const { PROPERTY_CODES, propertyFromCode } = require('./scripting/code_names.js');
+
+const entry = (code, insert, detail = '') => ({ code, insert, detail });
+const signature = (name, { params, optional = 0 }) => `${name}(${params.map((param, i) => (i < params.length - optional ? param : `${param}?`)).join(', ')})`;
+/** The caret goes to the first argument, the commas are there already. */
+const holes = ({ params, optional = 0 }) => {
+  const needed = params.length - optional;
+  return needed ? `(|${', '.repeat(needed - 1)})` : '()';
+};
+const hint = (id) => ACTION_BY_ID.get(id)?.hint ?? '';
+/** What a result is called until somebody finds a better name */
+const RESULTS = { cursor_position: 'x, y', viewport_size: 'width, height', random: 'number', len: 'count', length: 'count', split: 'parts', join: 'text', concat: 'text', loop_sound: 'sound', objects_at: 'found', username: 'name', display_name: 'name', user_id: 'id', get_url: 'url', get_parent: 'parent', get_children: 'children', get_descendants: 'children', clone: 'copy', find_child: 'found', find_descendant: 'found', find_ancestor: 'found', get_text: 'text' };
+
+const commandEntry = ([name, spec]) => {
+  const call = name + holes(spec);
+  if (spec.inPlace !== undefined) return entry(signature(name, spec), `text = ${name}(text${', |'.repeat(Math.min(1, spec.params.length - 1))}${', '.repeat(Math.max(0, spec.params.length - 2))})`, hint(spec.id));
+  const keeps = spec.outs.length && name !== 'play_sound';
+  return entry(signature(name, spec), keeps ? `${RESULTS[name] ?? 'result'} = ${call}` : call, hint(spec.id));
+};
+
+const methodEntry = ([name, spec]) => {
+  const on = { array: 'list', sound: 'sound' }[spec.on] ?? 'page.|';
+  if (name === 'tween') return entry('page.box.tween(property=value, time)', 'page.|.tween(position="{0.5,0},{0.5,0}", time=0.3)', hint(spec.id));
+  const call = on === 'page.|' ? `${name}${holes(spec).replace('|', '')}` : name + holes(spec);
+  return entry(`${on === 'page.|' ? 'page.box' : on}.${signature(name, spec)}`, `${spec.outs.length ? `${RESULTS[name] ?? 'result'} = ` : ''}${on}.${call}`, hint(spec.id));
+};
+
+const inCategory = (table, category, make) => [...table].filter(([, spec]) => !spec.legacy && ACTION_BY_ID.get(spec.id)?.category === category).map(make);
+
+const events = () => [
+  ...[...TRIGGERS].filter(([, id]) => !EVENT_BY_ID.get(id).legacy).map(([name, id]) => entry(`when ${name}:`, `when ${name}:\n    |`, EVENT_BY_ID.get(id).hint)),
+  entry('when key("E"):', 'when key("|"):\n    ', EVENT_BY_ID.get('2').hint),
+  ...[...ELEMENT_TRIGGERS].map(([name, id]) => entry(`when page.box.${name}:`, `when page.|.${name}:\n    `, EVENT_BY_ID.get(id).hint)),
+  entry('def name(value):', 'def |():\n    ', 'A function. Its blocks run when the function is called')
+];
+
+const flow = () => [
+  entry('if a == b:', 'if | == :\n    ', 'Runs the lines below only when it is true. Also != > >= < <=, and, or, not'),
+  entry('elif …: / else:', 'if | == :\n    \nelse:\n    ', 'Runs when the if above it was not true'),
+  entry('if "a" in text:', 'if "|" in text:\n    ', 'Is a text part of another one?'),
+  ...[...CHECKS].map(([name, spec]) => entry(`if ${signature(name, spec)}:`, `if ${name}${name === 'mouse_down' ? '("left|")' : holes(spec)}:\n    `, hint(spec.id))),
+  ...[...METHOD_CHECKS].map(([name, spec]) => entry(`if page.box.${signature(name, spec)}:`, `if page.|.${name}():\n    `, hint(spec.id))),
+  entry('wait(seconds)', 'wait(|1)', hint('3'))
+];
+
+const loops = () => [
+  entry('repeat 10:', 'repeat 10|:\n    ', 'Runs the lines below a number of times'),
+  entry('forever:', 'forever:\n    |\n    wait(1)', 'Runs the lines below again and again, until break'),
+  entry('while a < b:', 'while | < :\n    ', 'Runs the lines below as long as it is true'),
+  entry('for item in list:', 'for item in |:\n    ', 'Runs the lines below once per entry of a table'),
+  entry('for key, value in table:', 'for key, value in |:\n    ', 'The same with the names of the entries'),
+  entry('for i in range(10):', 'for i in range(10|):\n    ', 'Counts from 0 to 9'),
+  entry('break', 'break', hint('24'))
+];
+
+const variables = () => [
+  entry('name = value', 'name = |', 'A variable for all scripts of the page'),
+  entry('o!name = value', 'o!name = |', 'Only for this script'),
+  entry('l!name = value', 'l!name = |', 'Only for this run of the event'),
+  entry('name += 1', 'name += 1|', 'Also -= *= /= %= **='),
+  entry('"Hi {name}"', 'text = "Hi {|}"', 'A text with a variable in it'),
+  entry('del name', 'del |', 'Removes a variable'),
+  ...inCategory(COMMANDS, 'variables', commandEntry),
+  ...MATH_FUNCTIONS.map((name) => entry(`math.${name}(${['pi', 'huge'].includes(name) ? '' : 'value'})`, ['pi', 'huge'].includes(name) ? `result = math.${name}()` : `result = math.${name}(|)`))
+];
+
+const looks = () => [
+  entry('page.box.property = value', 'page.| = ', 'Changes an element. The properties are at the end of this list'),
+  entry('value = page.box.property', 'value = page.|', 'Reads what an element looks like'),
+  entry('page.box.attributes["key"] = value', 'page.|.attributes["key"] = ', 'Keeps a value on an element'),
+  ...inCategory(METHODS, 'looks', methodEntry)
+];
+
+const functions = () => [
+  entry('name(value)', '|()', 'Runs a function'),
+  entry('result = name(value)', 'result = |()', 'Runs a function and keeps what it returns'),
+  entry('spawn name(value)', 'spawn |()', 'Runs a function without waiting for it'),
+  entry('return value', 'return |', 'Ends the function and gives a value back')
+];
+
+const tables = () => [
+  entry('list = [1, 2, 3]', 'list = [|]', 'A table with entries in order, the first one is number 1'),
+  entry('table = {"name": "Mia"}', 'table = {"|": ""}', 'A table with names'),
+  entry('table["name"] = value', 'table["|"] = ', 'Also reads: value = table["name"]'),
+  entry('del table["name"]', 'del table["|"]', 'Removes an entry'),
+  ...inCategory(METHODS, 'tables', methodEntry),
+  ...inCategory(COMMANDS, 'tables', commandEntry)
+];
+
+const cookies = () => [
+  entry('cookies["name"] = value', 'cookies["|"] = ', 'Kept for the next visit'),
+  entry('value = cookies["name"]', 'value = cookies["|"]', 'Reads it'),
+  entry('del cookies["name"]', 'del cookies["|"]', 'Deletes it')
+];
+
+const audio = () => [
+  ...inCategory(COMMANDS, 'audio', commandEntry),
+  entry('sound.volume = 0.5', 'sound.volume = |', 'Changes the volume of a sound'),
+  entry('sound.speed = 1', 'sound.speed = |', 'Changes the speed of a sound'),
+  ...inCategory(METHODS, 'audio', methodEntry)
+];
+
+const OWN = { events, logic: flow, loops, variables, looks, functions, tables, cookies, audio };
+
+/** @returns {Array<{id: string, name: string, entries: Array<{code: string, insert: string, detail: string}>}>} */
+function guide() {
+  const sections = Object.keys(CATEGORIES).map((id) => ({
+    id,
+    name: CATEGORIES[id].name,
+    entries: OWN[id]?.() ?? [...inCategory(COMMANDS, id, commandEntry), ...inCategory(METHODS, id, methodEntry)]
+  }));
+  sections.push({ id: 'properties', name: 'Properties', entries: PROPERTY_CODES.map((code) => entry(`page.box.${code}`, `page.|.${code} = `, propertyFromCode(code))) });
+  return sections.filter((section) => section.entries.length);
+}
+
+/* Module Exports */
+exports.guide = guide;
+
+  },
+
   './scripting/code_highlight.js': function(module, exports, require) {
 /**
  * Tells the code editor what every piece of the code is, so it can be coloured.
@@ -13283,6 +13414,9 @@ const GATE_OF = flip(GATE_IDS);
 const BUTTON_OF = flip(MOUSE_BUTTONS);
 const IN_PLACE = new Set([...COMMANDS].filter(([, spec]) => spec.inPlace !== undefined).map(([, spec]) => spec.id));
 
+/** Blocks that change a variable by a value */
+const CHANGES = new Set(Object.values(ASSIGN_IDS));
+
 const INDENT = '    ';
 
 /* ============================================================
@@ -13322,7 +13456,10 @@ function valuesOf(block, isEvent = false) {
     values.push(NAME_KINDS.has(slotKind(spec, wanted)) ? text.replace(/^\{([^{}]+)\}$/, '$1') : text);
     i++;
   }
-  return i === have.length ? values : null;
+  if (i !== have.length) return null;
+  // Older exports: "Add 1 to count" instead of "Increase count by 1"
+  if (!isEvent && CHANGES.has(spec.id) && have[0].l !== 'variable' && have[1].l === 'variable') return [have[1], have[0]].map((slot, n) => (n ? String(slot.value ?? '') : String(slot.value ?? '').replace(/^\{([^{}]+)\}$/, '$1')));
+  return values;
 }
 
 const actionKeys = new WeakMap();
@@ -14143,7 +14280,7 @@ class BlockEditor {
     this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), h('span.wr-editor-status'), this.tidy), this.viewport, this.empty, this.bar);
 
     this.viewport.addEventListener('pointerdown', (e) => this._down(e));
-    this.viewport.addEventListener('dblclick', (e) => { if (!this._hit(e.target)) this.studio.openPanel('insert'); });
+    this.viewport.addEventListener('dblclick', (e) => { if (!this._hit(document.elementFromPoint(e.clientX, e.clientY) ?? e.target)) this.studio.openPanel('insert'); });
     this.viewport.addEventListener('wheel', (e) => this._wheel(e), { passive: false });
     this.viewport.addEventListener('pointerover', (e) => this._over(e));
     this.viewport.addEventListener('pointerleave', () => studio.stage.point(null));
@@ -14333,7 +14470,7 @@ class BlockEditor {
     if (!box) return;
     const { clientWidth: width, clientHeight: height } = this.viewport;
     const scale = Math.max(0.15, Math.min(1, (width - 2 * MARGIN) / box.width, (height - 2 * MARGIN) / box.height));
-    Object.assign(this.view, { scale, x: (width - box.width * scale) / 2 - box.x * scale, y: Math.max(MARGIN, (height - box.height * scale) / 2) - box.y * scale });
+    Object.assign(this.view, { scale, x: (width - box.width * scale) / 2 - box.x * scale, y: MARGIN - box.y * scale });
     this._applyView();
   }
 
@@ -15492,7 +15629,10 @@ class BlockPalette {
       h('div.wr-bin', { 'aria-hidden': 'true' }, icon('trash', 28), h('span', null, 'Drop here to delete')));
     this.search.addEventListener('input', () => this._filter());
     this.search.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') this.entries.find(({ el }) => !el.hidden)?.el.click();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.entries.find(({ el }) => !el.hidden)?.el.click();
+      }
       if (e.key === 'Escape') { this.search.value = ''; this._filter(); this.search.blur(); }
     });
     this.body.addEventListener('scroll', perFrame(() => this._mark()), { passive: true });
@@ -16190,7 +16330,10 @@ class CodeEditor {
       placeholder: 'when loaded:\n    log("Hello")'
     });
     this.status = h('span.wr-editor-status', { role: 'status' });
-    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), this.status), this.editor.el);
+    this.empty = h('div.wr-blocks-empty', { hidden: true },
+      h('span', null, 'Write what should happen when somebody uses the page'),
+      h('div', null, h('button.wr-btn.is-main', { onclick: () => studio.newScript() }, icon('plus'), 'New script')));
+    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), this.status), this.editor.el, this.empty);
     this._apply = debounce(() => this.apply(), DELAY);
     this._flashes = new Set();
   }
@@ -16219,6 +16362,7 @@ class CodeEditor {
     const key = this.studio.scriptKey;
     const script = key === null ? null : this.studio.store.index.node(key);
     this.editor.el.hidden = !script;
+    this.empty.hidden = Boolean(script);
     if (!script) {
       this.key = null;
       this._script = null;
@@ -16338,8 +16482,81 @@ exports.CodeEditor = CodeEditor;
   },
 
   './studio/code_reference.js': function(module, exports, require) {
-const { h } = require('./ui/dom.js');
-class CodeReference { constructor() { this.el = h('div.wr-panel-body', null, 'reference'); } }
+/**
+ * What can be written in the code of a script. One press puts it into the code.
+ */
+
+const { highlight } = require('./scripting/code_highlight.js');
+const { guide } = require('./scripting/code_guide.js');
+const { h, icon } = require('./ui/dom.js');
+const { scrollFrame } = require('./ui/scroll_frame.js');
+
+/** Coloured code that can't be edited. */
+function codeEl(text) {
+  const el = h('code.wr-ref-code');
+  let at = 0;
+  for (const { from, to, type } of highlight(text)) {
+    if (from > at) el.append(text.slice(at, from));
+    el.append(h(`span.is-${type}`, null, text.slice(from, to)));
+    at = to;
+  }
+  el.append(text.slice(at));
+  return el;
+}
+
+class CodeReference {
+  constructor(studio) {
+    this.studio = studio;
+    this.search = h('input.wr-input', { type: 'text', placeholder: 'Find a command', 'aria-label': 'Find a command', spellcheck: 'false' });
+    this.body = h('div.wr-ref');
+    this.none = h('p.wr-empty-line', { hidden: true }, 'Nothing found');
+    this.el = h('div.wr-panel-body', null, h('div.wr-search.wr-panel-search', null, icon('search', 16), this.search), this.none, scrollFrame(this.body));
+    this.search.addEventListener('input', () => this._filter());
+    this.search.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { this.search.value = ''; this._filter(); this.search.blur(); }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      this.entries.find(({ el }) => !el.hidden && !el.parentElement.hidden)?.el.click();
+    });
+    this.body.addEventListener('click', (e) => {
+      const el = e.target.closest('.wr-ref-item');
+      if (el) this._insert(this.entries[Number(el.dataset.n)].insert);
+    });
+    this.entries = null;
+  }
+
+  /** The list is only made once somebody looks at it. */
+  render() {
+    if (this.entries) return;
+    this.entries = [];
+    for (const section of guide()) {
+      this.body.append(h('section', null, h('h3', null, section.name), section.entries.map(({ code, insert, detail }) => {
+        const el = h('button.wr-ref-item', { 'data-n': this.entries.length }, codeEl(code), detail && h('small', null, detail));
+        this.entries.push({ el, insert, words: `${code} ${detail} ${section.name}`.toLowerCase() });
+        return el;
+      })));
+    }
+  }
+
+  /** @private */
+  _insert(code) {
+    if (this.studio.scriptKey === null) this.studio.newScript();
+    this.studio.editors.code.insert(code);
+  }
+
+  /** @private */
+  _filter() {
+    this.render();
+    const words = this.search.value.trim().toLowerCase().split(/\s+/);
+    let found = 0;
+    for (const entry of this.entries) {
+      entry.el.hidden = !words.every((word) => entry.words.includes(word));
+      if (!entry.el.hidden) found += 1;
+    }
+    for (const section of this.body.children) section.hidden = ![...section.querySelectorAll('.wr-ref-item')].some((el) => !el.hidden);
+    this.none.hidden = found > 0;
+  }
+}
 
 /* Module Exports */
 exports.CodeReference = CodeReference;
@@ -17365,8 +17582,10 @@ class LayersPanel {
     this.scroller.addEventListener('keydown', (e) => this._key(e));
     this.list.addEventListener('pointerdown', (e) => this._press(e));
     this.list.addEventListener('dblclick', (e) => {
-      const row = this._rowAt(e);
-      if (row && !e.target.closest('button')) this.rename(row.key);
+      // The first press drew the rows again, so the event is about the list and not about a row
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      const row = target && this._rowAt({ target });
+      if (row && !target.closest('button')) this.rename(row.key);
     });
     this.list.addEventListener('pointerover', (e) => studio.stage.point(this._rowAt(e)?.key ?? null));
     this.list.addEventListener('pointerleave', () => studio.stage.point(null));
@@ -17437,6 +17656,8 @@ class LayersPanel {
 
   /** @private */
   _drawRows() {
+    // While a name is typed the rows have to stay
+    if (this._naming?.isConnected) return;
     const { selection, store } = this.studio;
     const height = this.rowHeight;
     const from = Math.max(0, Math.floor(this.scroller.scrollTop / height) - 6);
@@ -17609,6 +17830,7 @@ class LayersPanel {
     const close = (keep) => {
       if (done) return;
       done = true;
+      this._naming = null;
       if (keep && input.value.trim() !== (node.alias ?? '')) this.studio.edit.rename(key, input.value);
       this._render();
     };
@@ -17619,6 +17841,7 @@ class LayersPanel {
     });
     input.addEventListener('blur', () => close(true));
     label.replaceWith(input);
+    this._naming = input;
     input.focus();
     input.select();
   }
@@ -18517,7 +18740,7 @@ class PropertiesPanel {
       isButton && ['When pressed', '1'], isButton && ['When right clicked', '13'], baseClass(node) === 'TextBox' && ['When submitted with Enter', '8'],
       ['When the mouse is over it', '3'], ['When the mouse leaves', '5'], ['When the mouse button goes down', '11'], ['When the mouse button goes up', '12'], ['When something about it changes', '10']
     ].filter(Boolean).filter(([, id]) => EVENT_BY_ID.has(id));
-    this._section('Behaviour', rows, h('button.wr-btn.is-quiet.wr-prop-add', { onclick: (e) => openMenu(e.currentTarget, options.map(([label, id]) => ({
+    this._section('Behavior', rows, h('button.wr-btn.is-quiet.wr-prop-add', { onclick: (e) => openMenu(e.currentTarget, options.map(([label, id]) => ({
       label, icon: 'event', action: () => studio.addEventFor(node, id)
     })), { title: 'Start a script' }) }, icon('plus', 16), 'Add an event'));
   }
@@ -18593,7 +18816,7 @@ class PropertiesPanel {
         onclick: (at) => openColorPicker(at, { color: read('background')(), swatches: this.swatches(), oncolor: (color) => set('background', color), ondone: () => this._done() })
       });
       this._sync.push(() => swatch.set(read('background')()));
-      this._section('Site',
+      this._section('General',
         this._row('Title', this._bind(textField({ value: read('title')(), label: 'Title', placeholder: 'Untitled', onchange: (text) => set('title', text), ondone: () => this._done() }), read('title'))),
         this._row('Background', swatch.el), id('favicon'), id('thumbnail_id'));
     } else {
@@ -18616,7 +18839,7 @@ class PropertiesPanel {
     };
     draw();
     this._sync.push(draw);
-    this._section('Size', numbers);
+    this._section('Contents', numbers);
     void index;
     void copyText;
   }
@@ -18656,6 +18879,12 @@ class ScriptsPanel {
     this.el = h('div.wr-panel-body', null, scrollFrame(this.list),
       h('div.wr-panel-foot', null, h('button.wr-btn', { onclick: () => studio.newScript() }, icon('plus'), 'New script')));
     this.render = perFrame(() => this._render());
+    // The first press draws the rows again, so a row never sees the second one
+    this.list.addEventListener('dblclick', (e) => {
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      const key = Number(target?.closest('[data-key]')?.dataset.key);
+      if (key && !target.closest('button:not([data-key])')) this.rename(key);
+    });
     contextMenu(this.list, (e) => {
       const key = Number(e.target.closest('[data-key]')?.dataset.key);
       return key ? studio.scriptMenu(key, { rename: () => this.rename(key) }) : null;
@@ -18686,7 +18915,6 @@ class ScriptsPanel {
       this.list.append(h('div.wr-row.wr-script-row', {
         role: 'listitem', tabindex: '0', data: { key }, class: `${active ? 'is-selected' : ''} ${on ? '' : 'is-off'}`,
         onclick: () => studio.openScript(key),
-        ondblclick: () => this.rename(key),
         onkeydown: (e) => { if (e.key === 'Enter') studio.openScript(key); if (e.key === 'F2') this.rename(key); }
       }, icon('script', 16), h('span.wr-row-label', null, nameOf(script), parent && h('small', null, `in ${nameOf(parent)}`)),
       h('span.wr-row-note', { 'data-tip': `${events} ${events === 1 ? 'event' : 'events'}` }, String(events)), enabled.el));
@@ -19376,8 +19604,9 @@ class Stage {
         this._guides = [];
         // Ctrl puts the elements into the frame below the pointer; what is in a list always moves like that
         const point = this._point(event);
-        const leaves = !free.length || event.ctrlKey || event.metaKey;
-        target = leaves ? this._dropTarget(event.clientX, event.clientY, items.map((item) => item.key), items[0].parent) : null;
+        const deeper = event.ctrlKey || event.metaKey;
+        const leaves = !free.length || deeper;
+        target = leaves ? this._dropTarget(event.clientX, event.clientY, items.map((item) => item.key), items[0].parent, !deeper) : null;
         if (free.length) {
           if (event.shiftKey) {
             if (Math.abs(dx) > Math.abs(dy)) dy = 0;
@@ -19435,7 +19664,10 @@ class Stage {
     }
     const origin = this.contentOf(target.parentKey);
     let doc = store.doc;
-    if (target.position === undefined) {
+    if (target.position !== undefined) {
+      // The list decides from now on, so the way there doesn't need to be kept
+      for (const { key, node } of items) doc = setProps(doc, [key], { position: node.position });
+    } else {
       // It stays where it is on the page
       for (const key of keys) {
         const node = index.node(key);
@@ -19455,11 +19687,15 @@ class Stage {
    * @private
    * Where something would go at this point: { parentKey, position } — with a position only
    * when the element there arranges its content.
+   * @param {number[]} moving - What is being dragged
+   * @param {number|null} home - Where it comes from
+   * @param {boolean} sorts - Inside of its home it only changes its place there
    */
-  _dropTarget(x, y, moving = [], home = null) {
+  _dropTarget(x, y, moving = [], home = null, sorts = false) {
     const { index } = this.studio.store;
     const inside = (key) => moving.some((other) => other === key || index.contains(other, key));
     let parentKey = this.keyAt(x, y, inside);
+    if (sorts && home !== null && parentKey !== null && index.contains(home, parentKey)) parentKey = home;
     // Only frames take others; a picture or text next to it means the frame around both
     while (parentKey !== null && !(['Frame', 'ScrollingFrame'].includes(index.node(parentKey)?.class) || (parentKey === home && holdsChildren(index.node(parentKey))))) parentKey = index.places.get(parentKey).parent;
     const layout = layoutOf(index, parentKey);
@@ -22097,6 +22333,7 @@ function openMenu(at, items, options = {}) {
     e.preventDefault();
     e.stopPropagation();
   });
+  menu.place();
   if (!options.parent || options.focus) list.querySelector('.wr-menu-item:not(:disabled)')?.focus({ preventScroll: true });
   return menu;
 }
@@ -22132,25 +22369,11 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
   scrollFrame(content);
   if (width) box.style.width = `${width}px`;
 
-  if (!sheet) {
-    const rect = at instanceof Element ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 };
-    if (at instanceof Element && rect.width > 120 && !width && side === 'below') box.style.minWidth = `${rect.width}px`;
-    const size = box.getBoundingClientRect();
-    const gap = at instanceof Element ? 6 : 2;
-    let x = side === 'right' ? rect.right + 4 : align === 'end' ? rect.right - size.width : rect.left;
-    let y = side === 'right' ? rect.top - 6 : rect.bottom + gap;
-    if (side === 'right' && x + size.width > innerWidth - 8) x = rect.left - size.width - 4;
-    const below = innerHeight - 8 - y;
-    if (side === 'below' && size.height > below && rect.top - gap > below) y = Math.max(8, rect.top - gap - size.height);
-    y = Math.max(8, Math.min(y, innerHeight - 8 - Math.min(size.height, innerHeight - 16)));
-    x = Math.max(8, Math.min(x, innerWidth - size.width - 8));
-    box.style.left = `${Math.round(x)}px`;
-    box.style.top = `${Math.round(y)}px`;
-    box.style.maxHeight = `${Math.round(innerHeight - 8 - y)}px`;
-  }
+  const place = () => { if (!sheet) placeBox(box, at, { align, side, width }); };
+  place();
   enter(box, sheet ? 'sheet' : 'drop', sheet ? 240 : 140);
 
-  const menu = { at, box, close: null };
+  const menu = { at, box, place, close: null };
   const outside = (e) => {
     if (openMenus.some((open) => open.box.contains(e.target))) return;
     // A press on the button that opened the menu closes it, through its own click
@@ -22322,26 +22545,34 @@ function openPicker(at, { items, value, onpick, custom = false, top = [], placeh
     e.stopPropagation();
   });
   render();
-  place(menu, at);
+  menu.place();
   input.focus({ preventScroll: true });
   return menu;
 }
 
-/** Measures again once the content is in. */
-function place(menu, at) {
-  if (menu.box.classList.contains('is-sheet') || !(at instanceof Element)) return;
-  const rect = at.getBoundingClientRect();
-  const size = menu.box.getBoundingClientRect();
-  menu.box.style.maxHeight = '';
-  const below = innerHeight - 8 - rect.bottom - 6;
-  if (size.height > below && rect.top > below) {
-    menu.box.style.top = 'auto';
-    menu.box.style.bottom = `${Math.round(innerHeight - rect.top + 6)}px`;
-    menu.box.style.maxHeight = `${Math.round(rect.top - 14)}px`;
-  } else {
-    menu.box.style.maxHeight = `${Math.round(below)}px`;
+/** Puts a box next to a button or a point, on the side with enough space. */
+function placeBox(box, at, { align, side, width }) {
+  const button = at instanceof Element;
+  const rect = button ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 };
+  Object.assign(box.style, { left: '0', top: '0', bottom: '', maxHeight: '' });
+  if (button && rect.width > 120 && !width && side === 'below') box.style.minWidth = `${rect.width}px`;
+  // Not the rectangle: the box may still be growing in
+  const size = { width: box.offsetWidth, height: box.offsetHeight };
+  const gap = button ? 6 : 2;
+  let x = side === 'right' ? rect.right + 4 : align === 'end' ? rect.right - size.width : rect.left;
+  if (side === 'right' && x + size.width > innerWidth - 8) x = rect.left - size.width - 4;
+  box.style.left = `${Math.round(Math.max(8, Math.min(x, innerWidth - size.width - 8)))}px`;
+  if (side === 'right') {
+    const y = Math.max(8, Math.min(rect.top - 6, innerHeight - 8 - size.height));
+    Object.assign(box.style, { top: `${Math.round(y)}px`, maxHeight: `${Math.round(innerHeight - 8 - y)}px` });
+    return;
   }
-  menu.box.style.left = `${Math.round(Math.max(8, Math.min(rect.left, innerWidth - size.width - 8)))}px`;
+  const below = innerHeight - 8 - rect.bottom - gap;
+  const above = rect.top - gap - 8;
+  if (size.height > below && above > below) {
+    // Held at the bottom, so it stays at the button when it gets shorter
+    Object.assign(box.style, { top: 'auto', bottom: `${Math.round(innerHeight - rect.top + gap)}px`, maxHeight: `${Math.round(above)}px` });
+  } else Object.assign(box.style, { top: `${Math.round(rect.bottom + gap)}px`, maxHeight: `${Math.round(below)}px` });
 }
 
 /* Module Exports */

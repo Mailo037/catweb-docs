@@ -28,7 +28,10 @@ export class CodeEditor {
       placeholder: 'when loaded:\n    log("Hello")'
     });
     this.status = h('span.wr-editor-status', { role: 'status' });
-    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), this.status), this.editor.el);
+    this.empty = h('div.wr-blocks-empty', { hidden: true },
+      h('span', null, 'Write what should happen when somebody uses the page'),
+      h('div', null, h('button.wr-btn.is-main', { onclick: () => studio.newScript() }, icon('plus'), 'New script')));
+    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), this.status), this.editor.el, this.empty);
     this._apply = debounce(() => this.apply(), DELAY);
     this._flashes = new Set();
   }
@@ -57,6 +60,7 @@ export class CodeEditor {
     const key = this.studio.scriptKey;
     const script = key === null ? null : this.studio.store.index.node(key);
     this.editor.el.hidden = !script;
+    this.empty.hidden = Boolean(script);
     if (!script) {
       this.key = null;
       this._script = null;

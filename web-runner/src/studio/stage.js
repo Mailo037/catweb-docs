@@ -596,8 +596,9 @@ export class Stage {
         this._guides = [];
         // Ctrl puts the elements into the frame below the pointer; what is in a list always moves like that
         const point = this._point(event);
-        const leaves = !free.length || event.ctrlKey || event.metaKey;
-        target = leaves ? this._dropTarget(event.clientX, event.clientY, items.map((item) => item.key), items[0].parent) : null;
+        const deeper = event.ctrlKey || event.metaKey;
+        const leaves = !free.length || deeper;
+        target = leaves ? this._dropTarget(event.clientX, event.clientY, items.map((item) => item.key), items[0].parent, !deeper) : null;
         if (free.length) {
           if (event.shiftKey) {
             if (Math.abs(dx) > Math.abs(dy)) dy = 0;
@@ -655,7 +656,10 @@ export class Stage {
     }
     const origin = this.contentOf(target.parentKey);
     let doc = store.doc;
-    if (target.position === undefined) {
+    if (target.position !== undefined) {
+      // The list decides from now on, so the way there doesn't need to be kept
+      for (const { key, node } of items) doc = setProps(doc, [key], { position: node.position });
+    } else {
       // It stays where it is on the page
       for (const key of keys) {
         const node = index.node(key);
@@ -675,11 +679,15 @@ export class Stage {
    * @private
    * Where something would go at this point: { parentKey, position } — with a position only
    * when the element there arranges its content.
+   * @param {number[]} moving - What is being dragged
+   * @param {number|null} home - Where it comes from
+   * @param {boolean} sorts - Inside of its home it only changes its place there
    */
-  _dropTarget(x, y, moving = [], home = null) {
+  _dropTarget(x, y, moving = [], home = null, sorts = false) {
     const { index } = this.studio.store;
     const inside = (key) => moving.some((other) => other === key || index.contains(other, key));
     let parentKey = this.keyAt(x, y, inside);
+    if (sorts && home !== null && parentKey !== null && index.contains(home, parentKey)) parentKey = home;
     // Only frames take others; a picture or text next to it means the frame around both
     while (parentKey !== null && !(['Frame', 'ScrollingFrame'].includes(index.node(parentKey)?.class) || (parentKey === home && holdsChildren(index.node(parentKey))))) parentKey = index.places.get(parentKey).parent;
     const layout = layoutOf(index, parentKey);
