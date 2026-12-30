@@ -38,7 +38,7 @@ Each of these makes CatWeb reject the file (`[INVALIDATED]`) or refuse to publis
 8. **Use only event/action IDs from [`JSONScript.md` §7](game/JSONScript.md).** Never guess an ID.
 9. **Name variables with numbers** (`{1}`, `{o!2}`, `{l!3}`). Words like `{score}` can be censored to `{######}` by Roblox.
 10. **No comments in JSON.**
-11. **Only documented keys.** Any key not listed for that class fails with `default not found for property <key>`. CSS-style keys (`padding`, `gap`, `margin`, `border-radius`) don't exist; use modifier children. The validator only catches the keys in rule 5, so check the class tables in [`UIGPT.md`](game/UIGPT.md).
+11. **Only documented keys.** Any key not listed for that class fails with `default not found for property <key>`. CSS-style keys (`padding`, `gap`, `margin`, `border-radius`) don't exist; use modifier children. `tools/validate.js` only catches the keys in rule 5, so check the class tables in [`UIGPT.md`](game/UIGPT.md). The Web Runner reports every key an element can't have.
 
 Also keep in mind (not import errors, but they break pages): `20` is *greater than* and `21` is *lower than* (swapping them silently inverts the condition), no emoji or arrow glyphs in site text (use icons), keep pages under ~500 elements, and center fixed-width blocks with `position` x `0.5` + `anchor` x `0.5`.
 

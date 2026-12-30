@@ -37,6 +37,8 @@ web-runner/
 
 **The page** runs on a copy of the document, since scripts change what they run on. `studio/page_view.js` knows which copy belongs to which node, and draws only what an edit has changed.
 
+**What the browser remembers** is in `localStorage`: the open site under one key, saved with every change, and one key for each of "Your sites". Everything that opens another document goes through `studio/documents.js`, which first puts an edited one into that list. The open site is shared by all windows, so it is checked before it is overwritten. Nothing is deleted to make room: when the browser is full, the app asks.
+
 ## The bundle
 
 `tools/bundle_runner.js` starts at `src/app.js` and follows its imports. It is small and only understands
@@ -63,7 +65,7 @@ node web-runner/tests/runner.js editor        # suites with this in their name
 node web-runner/tests/runner.js editor 3.1    # only the tests with this number
 ```
 
-`tests/editor.test.js` uses the app like a person does: it clicks, drags, types and swipes in a real browser without a window. `tests/browser.js` finds an installed one. Set `CHROME_PATH` if yours is somewhere else.
+The suites that start with `editor` use the app like a person does: they click, drag, type and swipe in a real browser without a window. `tests/editor_page.js` has what they share, and `tests/browser.js` finds an installed one. Set `CHROME_PATH` if yours is somewhere else.
 
 `docs/CODE.md` is tested too: every example in it has to compile.
 

@@ -28,7 +28,7 @@ node web-runner/tests/runner.js <suite>    # while you work
 npm test                                   # once at the end
 ```
 
-- A changed behaviour has a test. What people do with the mouse belongs into `tests/editor.test.js`.
+- A changed behaviour has a test. What people do with the mouse belongs into one of the `tests/editor….test.js`.
 - Look at a screenshot of every state you changed, dark and light, and at 390 px width.
 - DESIGN.md, CODE.md and README.md still say the truth.
 - `bundle.js` is part of the commit.

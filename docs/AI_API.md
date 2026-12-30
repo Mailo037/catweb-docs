@@ -241,6 +241,11 @@ iframe.contentWindow.postMessage({
 }, '*');
 ```
 
+A page drawn this way is not remembered: the next visit opens what the person had saved. A site somebody is working on moves to their list of sites first. The answer is `success: false` with the error code `DOCUMENT_IN_USE` when
+
+- the message comes from another window, not from the page around the frame, while somebody is editing a site there
+- the browser has no room left to keep the open site
+
 ---
 
 ## 7. In-Page Programmatic API (`window.CatWebAPI`)
