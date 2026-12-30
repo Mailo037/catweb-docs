@@ -1,13 +1,16 @@
 /**
  * Text editor for code: a transparent textarea above coloured text. Only the lines that can
- * be seen are drawn, so long texts stay quick. Editing, selecting and undoing are the
- * browser's own.
+ * be seen are drawn, so long texts stay quick. Editing and selecting are the browser's own,
+ * undoing is not, see text_history.js.
  */
 
 import { h, isTouch, perFrame } from './dom.js';
+import { TextHistory, difference } from './text_history.js';
 
 const PAD_TOP = 12;
 const PAD_LEFT = 12;
+/** What the browser calls the changes that belong together while somebody types. */
+const KINDS = { insertText: 'type', insertCompositionText: 'type', deleteContentBackward: 'delete', deleteContentForward: 'delete' };
 
 export class TextEditor {
   /**
@@ -16,15 +19,17 @@ export class TextEditor {
    * @param {(text: string) => void} options.onchange
    * @param {(text: string, from: number, to: number) => Array<{from: number, to: number, type: string}>} options.highlight -
    *   Coloured ranges of the part of the text between two offsets
-   * @param {(text: string, pos: number) => object|null} [options.complete] - See scripting/code_complete.js
+   * @param {(text: string, pos: number, asked: boolean) => object|null} [options.complete] - See scripting/code_complete.js
    * @param {(line: string) => boolean} [options.opens] - Does the next line start further in?
    * @param {string} [options.comment] - What a comment starts with
    * @param {number} [options.indent]
    * @param {(line: number) => void} [options.oncaret]
+   * @param {(direction: -1|1) => void} [options.onundo] - Does more than going through the steps of the text
    */
-  constructor({ label, onchange, highlight, complete, opens, comment, indent = 4, oncaret, placeholder = '' }) {
-    this.options = { onchange, highlight, complete, opens, comment, oncaret };
+  constructor({ label, onchange, highlight, complete, opens, comment, indent = 4, oncaret, onundo, placeholder = '' }) {
+    this.options = { onchange, highlight, complete, opens, comment, oncaret, onundo };
     this.indent = ' '.repeat(indent);
+    this.history = new TextHistory();
     this.marks = [];
     this.current = null;
     this.input = h('textarea.wr-code-input', { spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', wrap: 'off', 'aria-label': label, placeholder });
@@ -36,8 +41,16 @@ export class TextEditor {
     this.draw = perFrame(() => this._draw());
     this._starts = [0];
 
-    this.input.addEventListener('input', () => {
+    this.input.addEventListener('beforeinput', (e) => {
+      this._before = this.input.selectionStart;
+      // The menu of the browser and the keyboard of a phone have an undo too
+      if (e.inputType !== 'historyUndo' && e.inputType !== 'historyRedo') return;
+      e.preventDefault();
+      this._undo(e.inputType === 'historyUndo' ? -1 : 1);
+    });
+    this.input.addEventListener('input', (e) => {
       if (this.input.value.includes('\t')) this._replaceTabs();
+      this.history.add(this.input.value, { kind: KINDS[e.inputType], before: this._before, after: this.input.selectionStart, ...this._edit });
       this._changed();
       onchange(this.input.value);
       this._suggest();
@@ -59,17 +72,67 @@ export class TextEditor {
     return this.input.value;
   }
 
-  /** Shows another text. The caret stays in its line as far as possible. */
-  setText(text) {
+  /**
+   * Shows another text. The caret stays where it was in what both texts have in common.
+   * With `step` it can be undone, otherwise it is a new beginning.
+   */
+  setText(text, { step = false } = {}) {
     if (this.input.value === text) return;
-    const { line, column } = this.position(this.input.selectionStart);
-    const focused = document.activeElement === this.input;
+    if (this.history.steps[this.history.at - 1]?.text === text) this.history.go(-1);
+    else if (this.history.steps[this.history.at + 1]?.text === text) this.history.go(1);
+    else if (step) this.history.add(text);
+    else this.history = new TextHistory(text);
+    this._follow(text);
+  }
+
+  /** Changes something in the text and in all its steps, such as a name. It is no step of its own. */
+  rewrite(change) {
+    this.history.rewrite(change);
+    this._follow(this.history.step.text);
+  }
+
+  /** @private */
+  _follow(text) {
+    const old = this.input.value;
+    if (old === text) return;
+    const { from, a, b } = difference(old, text);
+    const caret = this.input.selectionStart;
+    this._show(text, caret <= from ? caret : caret >= a ? caret + b - a : Math.min(caret, b));
+  }
+
+  /** The text with its history and the place somebody looks at, to come back to it later. */
+  get view() {
+    return { history: this.history, caret: this.input.selectionStart, top: this.el.scrollTop, left: this.el.scrollLeft };
+  }
+
+  set view({ history, caret, top, left }) {
+    this.history = history;
+    this._show(history.step.text, caret);
+    this.el.scrollTo(left, top);
+  }
+
+  /** Goes one step back (-1) or forward (1) and shows where it was. False when there is none. */
+  go(direction) {
+    const old = this.input.value;
+    if (!this.history.go(direction)) return false;
+    const { text } = this.history.step;
+    const { b } = difference(old, text);
+    this._show(text, b);
+    this.reveal(b);
+    return true;
+  }
+
+  /** @private */
+  _undo(direction) {
+    if (this.options.onundo) this.options.onundo(direction);
+    else if (this.go(direction)) this.options.onchange(this.input.value);
+  }
+
+  /** @private */
+  _show(text, caret) {
     this.input.value = text;
+    this.input.setSelectionRange(caret, caret);
     this._changed();
-    if (focused) {
-      const at = Math.min((this._starts[line] ?? text.length) + column, text.length);
-      this.input.setSelectionRange(at, at);
-    }
     this.closeList();
   }
 
@@ -220,10 +283,11 @@ export class TextEditor {
 
   /* ---------------- typing ---------------- */
 
-  /** Replaces a part of the text so that the browser can undo it. */
-  replace(from, to, text, caret = from + text.length) {
+  /** Replaces a part of the text as if it was typed. `step` says how it can be undone. */
+  replace(from, to, text, caret = from + text.length, step = { kind: null }) {
     this.input.focus({ preventScroll: true });
     this.input.setSelectionRange(from, to);
+    this._edit = step;
     let done = false;
     try {
       done = text === '' ? (from === to || document.execCommand('delete')) : document.execCommand('insertText', false, text);
@@ -234,6 +298,7 @@ export class TextEditor {
       this.input.setRangeText(text, from, to, 'end');
       this.input.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    this._edit = null;
     this.input.setSelectionRange(caret, caret);
   }
 
@@ -254,7 +319,11 @@ export class TextEditor {
     }
     const { value, selectionStart: from, selectionEnd: to } = this.input;
     const mod = e.ctrlKey || e.metaKey;
-    if (e.key === 'Tab' && !mod && !e.altKey) {
+    const letter = e.key.toLowerCase();
+    if (mod && !e.altKey && (letter === 'z' || letter === 'y')) {
+      e.preventDefault();
+      this._undo(letter === 'z' && !e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Tab' && !mod && !e.altKey) {
       e.preventDefault();
       if (from !== to || e.shiftKey) this._shiftLines(e.shiftKey ? -1 : 1);
       else this.replace(from, from, ' '.repeat(this.indent.length - this.position(from).column % this.indent.length));
@@ -262,7 +331,8 @@ export class TextEditor {
       e.preventDefault();
       const line = value.slice(this.lineStart(this.position(from).line), from);
       const space = /^ */.exec(line)[0];
-      this.replace(from, to, `\n${space}${this.options.opens?.(line) ? this.indent : ''}`);
+      // Every line is a step of its own, together with what is typed into it
+      this.replace(from, to, `\n${space}${this.options.opens?.(line) ? this.indent : ''}`, undefined, { kind: 'type', starts: true });
     } else if (e.key === 'Backspace' && from === to && !mod) {
       const line = value.slice(this.lineStart(this.position(from).line), from);
       if (line && /^ +$/.test(line)) {
@@ -328,19 +398,18 @@ export class TextEditor {
     if (pos !== this.input.selectionEnd) return this.closeList();
     const typed = this.input.value[pos - 1] ?? '\n';
     if (!asked && !/[\p{L}\p{N}_.!"({]/u.test(typed)) return this.closeList();
-    const found = complete(this.input.value, pos);
+    const found = complete(this.input.value, pos, asked);
     const word = this.input.value.slice(found?.from ?? pos, pos);
     if (!found?.items.length || (!asked && !word && !/[.({"!]/.test(typed))) return this.closeList();
-    // What is written out already needs no suggestion
-    if (!asked && found.items.length === 1 && found.items[0].insert === word) return this.closeList();
     this._found = found;
-    this._active = 0;
+    // Without a good match, Enter still starts a new line
+    this._active = found.sure ? 0 : -1;
     if (!this._list) {
       this._list = h('div.wr-menu.wr-suggest', { role: 'listbox' });
       document.body.append(this._list);
     }
     this._list.replaceChildren(...found.items.slice(0, 60).map((item, i) => h('button.wr-menu-item', {
-      role: 'option', tabindex: '-1', class: i === 0 ? 'is-active' : '',
+      role: 'option', tabindex: '-1', class: i === this._active ? 'is-active' : '',
       onpointerdown: (e) => { e.preventDefault(); this._take(i); }
     }, h('span.wr-menu-label', { class: `is-${item.kind}` }, item.label), h('small', null, item.name && item.name !== item.label ? item.name : item.detail ?? ''))));
     this._placeList();
@@ -366,21 +435,21 @@ export class TextEditor {
     const count = this._list.children.length;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       this._list.children[this._active]?.classList.remove('is-active');
-      this._active = (this._active + (e.key === 'ArrowDown' ? 1 : -1) + count) % count;
+      this._active = e.key === 'ArrowDown' ? (this._active + 1) % count : (Math.max(this._active, 0) - 1 + count) % count;
       const row = this._list.children[this._active];
       row.classList.add('is-active');
       row.scrollIntoView({ block: 'nearest' });
       return true;
     }
-    if (e.key === 'Enter' || e.key === 'Tab') {
-      this._take(this._active);
+    if (e.key === 'Tab' || (e.key === 'Enter' && this._active >= 0)) {
+      this._take(Math.max(this._active, 0));
       return true;
     }
     if (e.key === 'Escape') {
       this.closeList();
       return true;
     }
-    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) this.closeList();
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key)) this.closeList();
     return false;
   }
 

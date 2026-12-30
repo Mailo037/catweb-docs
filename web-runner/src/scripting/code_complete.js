@@ -24,6 +24,8 @@ const SNIPPETS = {
   line: [
     ['if …:', 'if |:\n    ', 'Only when something is true'],
     ['if … else …', 'if |:\n    \nelse:\n    ', 'One or the other'],
+    ['elif …:', 'elif |:\n    ', 'Another try, when the if above was not true'],
+    ['else:', 'else:\n    |', 'When the if above was not true'],
     ['for … in …:', 'for item in |:\n    ', 'Once per entry of a table'],
     ['for i in range(…):', 'for i in range(|):\n    ', 'Counts along'],
     ['repeat …:', 'repeat |:\n    ', 'A number of times'],
@@ -31,6 +33,7 @@ const SNIPPETS = {
     ['forever:', 'forever:\n    |\n    wait(1)', 'Until break'],
     ['return', 'return |', 'Gives a value back'],
     ['break', 'break', 'Leaves the loop'],
+    ['pass', 'pass', 'Does nothing, for a block that stays empty'],
     ['spawn …()', 'spawn |()', 'Runs a function in the background'],
     ['del …', 'del |', 'Removes a variable']
   ]
@@ -82,10 +85,12 @@ export function variablesIn(text, except = -1) {
  * @param {Map<string, string[]>} [context.functions] - Name -> parameters
  * @param {Iterable<string>} [context.variables] - Names from the other scripts
  * @param {(node: object) => string[]} [context.propertiesOf] - Script properties an element has
- * @returns {{from: number, to: number, items: object[]}|null} Best match first. `|` in
- *   `insert` marks the place for the caret
+ * @param {boolean} [context.asked] - Show what there is, also behind a word that is complete
+ * @returns {{from: number, to: number, items: object[], sure: boolean}|null} Best match first. `|`
+ *   in `insert` marks the place for the caret. Only when `sure`, the first one is likely to be
+ *   what is being typed
  */
-export function complete(text, pos, { index, functions = new Map(), variables = [], propertiesOf } = {}) {
+export function complete(text, pos, { index, functions = new Map(), variables = [], propertiesOf, asked = false } = {}) {
   const lineStart = text.lastIndexOf('\n', pos - 1) + 1;
   const line = text.slice(lineStart, pos);
   const place = placeOf(line);
@@ -93,9 +98,12 @@ export function complete(text, pos, { index, functions = new Map(), variables = 
   const word = /(?:[lo]!)?[\p{L}\p{N}_]*$/u.exec(line)[0];
   const from = pos - word.length;
   const before = line.slice(0, line.length - word.length);
-  const result = (items, start = from, typed = word) => {
+  const result = (items, start = from, typed = word, letters = 1) => {
+    if (!asked && items.some((item) => isWritten(item, typed))) return null;
     const found = rank(items, typed);
-    return found.length ? { from: start, to: pos, items: found } : null;
+    if (!found.length) return null;
+    const sure = !typed || (typed.length >= letters && found[0].name.toLowerCase().startsWith(typed.toLowerCase()));
+    return { from: start, to: pos, items: found, sure };
   };
   const elements = () => [...index.byAlias].map(([alias, nodes]) => ({
     label: alias,
@@ -189,7 +197,8 @@ export function complete(text, pos, { index, functions = new Map(), variables = 
   ];
   const words = isStart ? [] : ['true', 'false', 'none', 'and', 'or', 'not', 'in'].map((name) => ({ label: name, name, insert: name, kind: 'keyword', detail: '' }));
   const commands = COMMAND_ITEMS.filter((item) => (isStart ? true : COMMANDS.get(item.name).outs.length || COMMANDS.get(item.name).inPlace !== undefined));
-  return result([...(isStart ? SNIPPETS.line.map(snippet) : CHECK_ITEMS), ...variableItems(), ...functionItems, ...roots, ...commands, ...words]);
+  // One letter can always be the name of a new variable
+  return result([...(isStart ? SNIPPETS.line.map(snippet) : CHECK_ITEMS), ...variableItems(), ...functionItems, ...roots, ...commands, ...words], from, word, 2);
 }
 
 /** Is the caret in a text or a comment? `quote` is where the open text starts. */
@@ -214,6 +223,12 @@ function elementBefore(before, index) {
   return index.byAlias.get(name)?.[0] ?? index.byId.get(name) ?? null;
 }
 
+/** Is there nothing left to add? `size` is a property, even if `absolute_size` is one too. */
+function isWritten({ name, insert, kind }, typed) {
+  if (kind === 'keyword') return name === typed.toLowerCase();
+  return name === typed && insert !== null && insert.replace('|', '').trim() === typed;
+}
+
 function rank(items, typed) {
   const wanted = typed.toLowerCase();
   const scored = [];
@@ -224,7 +239,7 @@ function rank(items, typed) {
     else if (name.startsWith(wanted)) score = 3;
     else if (name.includes(wanted)) score = 2;
     else if (wanted.length > 1 && isSubsequence(wanted, name)) score = 1;
-    if (score < 0 || (item.name === typed && item.insert === typed)) return;
+    if (score < 0 || isWritten(item, typed)) return;
     scored.push({ item, score, order });
   });
   scored.sort((a, b) => b.score - a.score || a.order - b.order);

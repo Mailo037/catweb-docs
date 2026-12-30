@@ -28,6 +28,10 @@ const NUMBER = /\d+(?:\.\d+)?|\.\d+/y;
 /** These take plain JSON between their parentheses. */
 const JSON_CALLS = new Set(['block', 'event', 'json']);
 const TAB = 4;
+/** Words that stand between or behind values, so a line can start with them inside of brackets. */
+const JOINTS = new Set(['if', 'else', 'and', 'or', 'nor', 'xor', 'in', 'not']);
+/** Words that only start a statement. */
+const STARTS = new Set(['when', 'def', 'if', 'elif', 'else', 'for', 'while', 'forever', 'repeat', 'return', 'break', 'pass', 'del', 'spawn']);
 
 /* ============================================================
  * TOKENS
@@ -43,6 +47,7 @@ export function tokenize(text) {
   const indents = [0];
   let pos = 0;
   let depth = 0;       // open brackets; a line may go on inside of them
+  let unclosed = false; // one of them has no end
   let lineStart = true;
 
   const add = (type, from, to, value) => tokens.push({ type, from, to, value });
@@ -83,11 +88,15 @@ export function tokenize(text) {
 
     const ch = text[pos];
     if (ch === '\n' || ch === '\r') {
+      const after = pos + (ch === '\r' && text[pos + 1] === '\n' ? 2 : 1);
+      // A forgotten ")" is a mistake of this line, not of everything below it
+      if (unclosed && !goesOn(text, after, tokens.at(-1))) depth = 0;
       if (depth === 0) {
         add('newline', pos, pos + 1);
         lineStart = true;
+        unclosed = false;
       }
-      pos += ch === '\r' && text[pos + 1] === '\n' ? 2 : 1;
+      pos = after;
       continue;
     }
     if (ch === ' ' || ch === '\t') {
@@ -113,6 +122,7 @@ export function tokenize(text) {
       const read = readString(text, pos);
       if (read.error) errors.push(new CodeError('This text has no closing quote', from, read.to));
       add('string', from, read.to, read.value);
+      if (prefixed) tokens.at(-1).format = true;
       pos = read.to;
       continue;
     }
@@ -160,8 +170,10 @@ export function tokenize(text) {
       pos += symbol.length;
       continue;
     }
-    if ('([{'.includes(op)) depth++;
-    else if (')]}'.includes(op)) depth = Math.max(0, depth - 1);
+    if ('([{'.includes(op)) {
+      depth++;
+      unclosed ||= !isClosed(text, pos + 1);
+    } else if (')]}'.includes(op)) depth = Math.max(0, depth - 1);
     add('op', pos, pos + op.length, op);
     pos += op.length;
   }
@@ -178,6 +190,29 @@ export function tokenize(text) {
 function lineEnd(text, pos) {
   const end = text.indexOf('\n', pos);
   return end < 0 ? text.length : end;
+}
+
+/** Is there an end for a bracket, before the next event starts? `pos` is behind the bracket. */
+function isClosed(text, pos) {
+  let depth = 0;
+  for (let i = pos; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'") i = readString(text, i).to - 1;
+    else if (ch === '#') i = lineEnd(text, i) - 1;
+    else if (ch === '\n' && /^(?:when|def)\b/.test(text.slice(i + 1, i + 6))) return false;
+    else if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch) && depth-- === 0) return true;
+  }
+  return false;
+}
+
+/** Can the next line belong to what is still open at the end of this one? */
+function goesOn(text, pos, last) {
+  const ahead = /^(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]*(?:([\p{L}_]\w*)|(["'])|(\d)|(\S))?/u.exec(text.slice(pos));
+  const [, word, quote, digit, sign] = ahead;
+  const isValue = ['number', 'string', 'json'].includes(last.type) || (last.type === 'name' && !JOINTS.has(last.value)) || (last.type === 'op' && ')]}'.includes(last.value));
+  if (!isValue) return Boolean(sign || quote || digit || (word && !STARTS.has(word)));
+  return Boolean(sign || JOINTS.has(word) || (quote && last.type === 'string'));
 }
 
 /** Reads a literal. Only the quote itself can be escaped, everything else is for CatWeb. */
@@ -242,8 +277,9 @@ const HINTS = {
 
 /**
  * @param {string} text
- * @returns {{ events: object[], errors: CodeError[], notes: number }} `notes` counts the
- *   comments that no block can hold
+ * @returns {{ events: object[], parts: Array<{from: number, to: number}>, errors: CodeError[], notes: number }}
+ *   `parts` are the places of all events, also of those that can't be read. `notes` counts
+ *   the comments that no block can hold
  */
 export function parseCode(text) {
   const { tokens, errors } = tokenize(text);
@@ -312,6 +348,7 @@ class Parser {
 
   program() {
     const events = [];
+    const parts = [];
     while (!this.is('end')) {
       if (this.take('newline') || this.take('indent') || this.take('dedent')) continue;
       if (this.take('comment')) {
@@ -326,8 +363,9 @@ class Parser {
       } catch (error) {
         this.recover(error, start);
       }
+      parts.push({ from: start.from, to: this.lastTo() });
     }
-    return { events, errors: this.errors, notes: this.notes };
+    return { events, parts, errors: this.errors, notes: this.notes };
   }
 
   /** Notes a mistake and skips the rest of the line with everything indented below it. */
@@ -399,11 +437,16 @@ class Parser {
     return 0;
   }
 
-  /** `:` and the indented lines after it, or one statement on the same line. */
+  /** `:` and the indented lines after it, or statements on the same line. */
   block() {
     this.expect(':', `Expected ":" ${this.where()}`);
     const colon = this.tokens[this.pos - 1];
-    if (!this.is('newline')) return [this.statement()].filter(Boolean);
+    if (!this.is('newline')) {
+      const line = [];
+      do line.push(this.statement());
+      while (this.tokens[this.pos - 1].value === ';' && !this.take('newline') && !this.is('end'));
+      return line.filter(Boolean);
+    }
     this.next();
     // Comments above the first line belong to the block, also if there is nothing else in it
     const body = [];
@@ -480,8 +523,10 @@ class Parser {
         this.endLine();
         return done({ type: 'raw', block: token.value.json });
       }
+      const headTo = this.lastTo();
       const body = this.block();
-      return done({ type: 'raw', block: token.value.json, body, otherwise: this.take('name', 'else') ? this.block() : null });
+      const elseFrom = this.word('else') ? this.next().from : null;
+      return done({ type: 'raw', block: token.value.json, headTo, body, elseFrom, otherwise: elseFrom === null ? null : this.block() });
     }
 
     if (this.token.type === 'name') {
@@ -495,14 +540,13 @@ class Parser {
         }
         case 'forever':
           this.next();
-          return done({ type: 'forever', body: this.loopBody() });
+          return done({ type: 'forever', headTo: this.lastTo(), body: this.loopBody() });
         case 'repeat': {
           this.next();
-          if (this.op(':')) return done({ type: 'forever', body: this.loopBody() });
-          if (this.take('name', 'forever')) return done({ type: 'forever', body: this.loopBody() });
+          if (this.op(':') || this.take('name', 'forever')) return done({ type: 'forever', headTo: this.lastTo(), body: this.loopBody() });
           const count = this.expression();
           this.take('name', 'times');
-          return done({ type: 'repeat', count, body: this.loopBody() });
+          return done({ type: 'repeat', count, headTo: this.lastTo(), body: this.loopBody() });
         }
         case 'for': return done(this.forStatement());
         case 'break':
@@ -624,7 +668,7 @@ class Parser {
     if (!this.take('name', 'in')) this.fail('Expected "in", for example "for item in items:"');
     const source = this.expression();
     if (names.length > 2) throw new CodeError('A loop has at most two variables: the key and the value', names[2].from, names.at(-1).to);
-    return { type: 'for', names, source, body: this.loopBody() };
+    return { type: 'for', names, source, headTo: this.lastTo(), body: this.loopBody() };
   }
 
   /* ---------------- expressions ---------------- */
@@ -690,7 +734,11 @@ class Parser {
         op = 'not in';
       } else break;
       const right = this.sum();
-      const part = { type: 'compare', op, left, right, from: left.from, to: right.to };
+      // In a < b < c, the b stands in two comparisons, but it is worked out once
+      if (result) left.shared = true;
+      const part = op.endsWith('in') && ['list', 'table'].includes(right.type)
+        ? oneOf(left, right, op === 'not in')
+        : { type: 'compare', op, left, right, from: left.from, to: right.to };
       result = result ? { type: 'gate', op: 'and', left: result, right: part, from: result.from, to: right.to } : part;
       left = right;
     }
@@ -788,13 +836,13 @@ class Parser {
     }
     if (token.type === 'string') {
       this.next();
-      let { value } = token;
-      let { to } = token;
+      let { value, to, format } = token;
       while (this.is('string')) {
+        format ||= this.token.format;
         value += this.token.value;
         to = this.next().to;
       }
-      return { type: 'string', value, from: token.from, to };
+      return { type: 'string', value, format, from: token.from, to };
     }
     if (token.type === 'json') {
       if (token.value.call !== 'json') this.fail(`${token.value.call}(…) has to stand on a line of its own`);
@@ -843,4 +891,13 @@ class Parser {
     if (this.op('=')) this.fail('Something is missing in front of "="');
     return this.fail(`Expected a value ${this.where()}`);
   }
+}
+
+/** `x in [1, 2]` is `x == 1 or x == 2`. The block "contains" only looks into texts. */
+function oneOf(left, right, contrary) {
+  const place = { from: left.from, to: right.to };
+  left.shared = true;
+  const tests = (right.items ?? right.entries.map((entry) => entry.key)).map((item) => ({ type: 'compare', op: '==', left, right: item, ...place }));
+  const test = tests.length ? tests.reduce((a, b) => ({ type: 'gate', op: 'or', left: a, right: b, ...place })) : { type: 'bool', value: 'false', ...place };
+  return contrary ? { type: 'not', value: test, ...place } : test;
 }

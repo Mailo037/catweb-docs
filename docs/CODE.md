@@ -26,10 +26,11 @@ when page.click.pressed:
 - [Cookies, sounds and messages](#cookies-sounds-and-messages)
 - [Special cases](#special-cases)
 - [What becomes of a line](#what-becomes-of-a-line)
+- [When both sides change](#when-both-sides-change)
 
 ## Events
 
-Everything runs inside of an event. A script starts with `when …:`, and the lines below it are indented by four spaces.
+Everything runs inside of an event. A script starts with `when …:`, and the lines below it are indented by four spaces. `pass` stands for "nothing", because an event, an `if` and a loop need at least one line.
 
 ```python
 when loaded:
@@ -90,6 +91,18 @@ when loaded:
     loud = upper("hello")
 ```
 
+Only names and entries fit between the braces: `"{score}"`, `"{prices.apple}"`, `"{list.{i}}"`. For anything else, put the result into a variable first.
+
+`+` puts texts together when one side is surely a text, such as `"Hi "` in quotes, `str(x)` or `upper(x)`. Between two variables it always counts, because the game doesn't know what they hold. Then write both into one text:
+
+```python
+when key("1"):
+    pin += "1"
+    full_name = "{first}{last}"
+    label = "Level " + level
+    total = price + tax
+```
+
 ## Conditions
 
 ```python
@@ -110,6 +123,20 @@ when page.buy.pressed:
 ```
 
 `==` `!=` `>` `>=` `<` `<=` `in` `not in` `and` `or` `xor` `nor` `not` all work, and so do `exists(x)`, `key_down("W")`, `mouse_down("left")` and `dark_theme()`.
+
+`in` looks for a part of a text. With a list written out it compares with every entry. To look through a list in a variable, use a loop:
+
+```python
+when loaded:
+    if level in [5, 10, 15]:
+        log("A new world")
+    has_sword = false
+    for item in bag:
+        if item == "sword":
+            has_sword = true
+```
+
+`or` stops at the first side that is true, and `and` at the first one that isn't. So `if vip == true or buy():` only runs `buy` when it has to.
 
 ## Loops
 
@@ -173,7 +200,9 @@ def count_down(seconds):
     log("Done")
 ```
 
-Parameters and `l!` variables belong to one run of the function. CatWeb has no local scope for other names.
+Parameters and `l!` variables belong to one run of the function. CatWeb has no local scope for other names. A function has at most six parameters, each with a name of its own.
+
+When a function ends without `return`, `x = greet()` leaves `x` as it was. Inside of something larger, as in `if is_big(5):` or `log(greet())`, the result is an empty text.
 
 ## Tables
 
@@ -234,9 +263,20 @@ Most lines are exactly one block. What the game has no block for is made of seve
 | `x = a + b * 2` | Set, Set, Multiply, Increase. The value in between goes into a variable from `l!9001` up |
 | `elif` | An If inside of the else |
 | `a and b` | One If inside of the other, or the block for AND when both sides are variables |
+| `a or b` | An If for each side that notes in a variable whether it is true, and one more for what follows |
+| `1 < f() < 10` | The middle is worked out once and goes into a variable |
+| `log(f() + 1)` | Set the variable for the result to nothing, Run function, and then the line itself |
 | `while a < b:` | Repeat forever with an If and a Break |
 | `for i in range(5):` | Repeat with a counter |
 
-When blocks change, only the lines they belong to are written again. The rest of your code keeps its comments and empty lines. While the code has a mistake, the blocks stay as they were, and the editor says what is wrong and in which line.
-
 The game allows 90 events in a script and 360 blocks in an event. The editor tells you when a script gets too large.
+
+## When both sides change
+
+When blocks change, only the lines they belong to are written again. The rest of your code keeps its comments, formulas and empty lines. When an element gets another name, the code follows. An element that was deleted stays in the code with its ID, as in `page["k3"]`.
+
+While the code has a mistake, the blocks stay as they were, and the editor says what is wrong and in which line. What you have typed is kept in this browser until it can be read, also when you open another script or reload the page.
+
+You can go on with the blocks meanwhile. Changes in other events come into your code. Only when you have changed the same event on both sides does the editor ask: **Keep the code** or **Use the blocks**.
+
+`Ctrl+Z` in the code takes back what was typed, also after a look at the blocks or another script. When nothing typed is left, it goes on with the other changes of the site.

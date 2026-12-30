@@ -72,6 +72,11 @@ export const COMMANDS = new Map(Object.entries({
 /** Other spellings people try first. */
 export const COMMAND_ALIASES = { print: 'log', sleep: 'wait', substring: 'sub', concatenate: 'concat', lerp_color: 'mix_colors' };
 
+/** Commands whose result is a text, so "+" puts it together with what stands beside it. */
+export const GIVES_TEXT = new Set(['upper', 'lower', 'sub', 'replace', 'join', 'concat', 'username', 'display_name']);
+/** Commands and functions of elements that give a table. */
+export const GIVES_TABLE = new Set(['split', 'objects_at', 'get_children', 'get_descendants']);
+
 /** Calls the compiler knows itself. A function with such a name has to be run with call("…"). */
 export const BUILT_IN = new Set([
   ...COMMANDS.keys(), ...Object.keys(COMMAND_ALIASES),

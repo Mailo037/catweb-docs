@@ -40,6 +40,7 @@ const SUITES = [
   'block_edits',
   'editor',
   'editor_build',
+  'editor_code',
   'editor_files'
 ];
 
