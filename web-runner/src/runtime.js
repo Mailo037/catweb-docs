@@ -13,8 +13,9 @@
  *   - It is synchronous until the first Wait, so callers that don't await still see the
  *     result of everything before it.
  *   - Waits end on a screen frame (see FrameClock in tween.js), like in the game.
- *   - Long calculations give the browser a break every few milliseconds. No other script
- *     runs during that break, because in the game only a Wait interrupts one.
+ *   - Long calculations give the browser a break every few milliseconds. Other scripts have
+ *     to wait during the first few breaks, so they don't see half-finished work. After that
+ *     they take turns, like in the game, which slows a script down after 400 blocks a frame.
  *   - A Repeat forever without a Wait goes on once per frame, so it can't freeze the tab.
  *
  * What the browser can't do (purchases, network, asset info, …) is skipped and reported
@@ -32,6 +33,7 @@ import {
   compare,
   copyTable,
   currentTable,
+  editArray,
   formatDate,
   formatValue,
   getEntry,
@@ -40,6 +42,7 @@ import {
   hsvToRgb,
   keyMatches,
   keyNames,
+  leadingEntries,
   legacyOperator,
   params,
   parseTemplate,
@@ -166,6 +169,10 @@ const MAX_RUNTIME_OBJECTS = 2000;
 const MAX_CALL_DEPTH = 10000;
 /** Background functions that start themselves inside each other before the next frame has to come. */
 const MAX_BACKGROUND_DEPTH = 100;
+/** How often they may do so in all before they are slowed to one round per frame. */
+const MAX_BACKGROUND_RUNS = 10000;
+/** Frames in a row a long calculation may keep all other scripts waiting (a quarter of a second). */
+const MAX_EXCLUSIVE_SLICES = 15;
 /** "When object changed" events that cause each other without a Wait. */
 const MAX_CHANGE_DEPTH = 8;
 
@@ -240,7 +247,7 @@ export class CatWebRuntime {
     this._deadScripts = new WeakSet();
     this._polledKeys = new Set();        // keys used by "If <key> down"
     this._dom = new Map();               // globalid -> element
-    this._boundElements = new WeakSet();
+    this._boundEvents = new WeakMap();   // element -> IDs of the events it reports
     this._deadVariables = new WeakMap(); // script node -> its {o!…} variables
     this._clones = new Map();            // globalid -> { source, scripts, uses, deleted }
     this._liveClones = new Set();
@@ -251,6 +258,7 @@ export class CatWebRuntime {
     this._reported = new Set();
     this._heldKeys = new Map();          // key code -> names of the key
     this._touchedAt = -Infinity;
+    this._touchPath = null;              // what the last touch started on, from the inside out
     this._mouseButtons = new Set();
     this._cursor = { x: 0, y: 0 };
     this._generation = 0;
@@ -536,7 +544,9 @@ export class CatWebRuntime {
     if (Array.isArray(table)) return table;
     if (table && typeof table === 'object') {
       if (!isArray) return table;
-      if (Object.keys(table).length === 0) return replaceTable(table, []);
+      const keys = Object.keys(table);
+      if (keys.length === 0) return replaceTable(table, []);
+      if (keys.every((key) => /^[1-9]\d*$/.test(key))) return table;
     }
     this._reportOnce(`table-${act.globalid}-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act, 'warn');
     return null;
@@ -611,7 +621,8 @@ export class CatWebRuntime {
    *   - a promise: goes on when it resolves
    *   - { callee }: runs that generator first and passes on what it returns. Calls are kept
    *     on a stack of their own, so functions may call each other as deep as they like.
-   *   - SLICE: goes on in the next frame, and everything else waits until then
+   *   - SLICE: goes on in the next frame. Everything else waits until then, unless this run
+   *     has kept it waiting for MAX_EXCLUSIVE_SLICES frames already
    *   - TURN: goes on after the run that is paused
    * @private
    */
@@ -672,11 +683,18 @@ export class CatWebRuntime {
         else step();
       });
       const pause = () => {
-        this._paused = true;
-        this._queueFront = 0;
+        const isExclusive = ++ctx.run.burst.slices <= MAX_EXCLUSIVE_SLICES;
+        const wasDead = this._deadScripts.has(ctx.script);
+        if (isExclusive) {
+          this._paused = true;
+          this._queueFront = 0;
+        }
         this.clock.wait(0).then(() => {
-          if (this._generation === generation) this._paused = false;
-          resume();
+          if (isExclusive && this._generation === generation) this._paused = false;
+          takeTurn(() => {
+            if (!wasDead && this._deadScripts.has(ctx.script)) resolve(STOP);
+            else step();
+          });
           this._flushQueue();
         });
       };
@@ -691,6 +709,19 @@ export class CatWebRuntime {
   _enqueue(turn) {
     if (this._syncDepth > 0) this._queue.splice(this._queueFront++, 0, turn);
     else this._queue.push(turn);
+  }
+
+  /** @private Calls `fn` on a fresh JS stack. Every run that is going on now continues after it. */
+  _startFirst(fn) {
+    const generation = this._generation;
+    this._paused = true;
+    this._queueFront = 0;
+    Promise.resolve().then(() => {
+      if (this._generation !== generation) return;
+      this._paused = false;
+      fn();
+      this._flushQueue();
+    });
   }
 
   /** @private */
@@ -714,7 +745,7 @@ export class CatWebRuntime {
 
   /** @private Waits at least one frame, like Wait in the game. */
   _sleep(seconds, ctx) {
-    Object.assign(ctx.run, { waits: ctx.run.waits + 1, depth: 0, changes: 0 });
+    Object.assign(ctx.run, { waits: ctx.run.waits + 1, depth: 0, changes: 0, burst: { slices: 0 } });
     return this.clock.wait(seconds);
   }
 
@@ -738,6 +769,7 @@ export class CatWebRuntime {
     table = { ids: actions.map((a) => (a && typeof a === 'object' ? String(a.id) : '')), end: new Map(), else: new Map(), exits: new Set(), conditional: new Set() };
     const stack = [];
     let mayHaveLeft = false;
+    const calls = [];
     table.ids.forEach((id, i) => {
       if (IF_IDS.has(id) || LOOP_IDS.has(id)) {
         stack.push({ i, id });
@@ -753,10 +785,18 @@ export class CatWebRuntime {
       } else if (id === '115' || id === '2') {
         for (const s of stack) table.exits.add(s.i);
         if (stack.some((s) => IF_IDS.has(s.id))) mayHaveLeft = true;
-      } else if (CALL_IDS[id] && (mayHaveLeft || stack.some((s) => IF_IDS.has(s.id)))) {
-        table.conditional.add(i);
+      } else if (CALL_IDS[id] === 'background') {
+        const isInLoop = stack.some((s) => LOOP_IDS.has(s.id));
+        const branches = new Map(stack.map((s) => [s.i, table.else.has(s.i)]));
+        calls.push({ i, name: params(actions[i])[0]?.value, isInLoop, branches, isConditional: isInLoop || mayHaveLeft || stack.length > 0 });
       }
     });
+    // One call of its own per round is a game loop, even if a condition ends it some day. Of
+    // several, each has to run at once, or they would read each other's global variables.
+    const excludes = (a, b) => [...a.branches].some(([i, isElse]) => b.branches.has(i) && b.branches.get(i) !== isElse);
+    for (const a of calls) {
+      if (a.isConditional && (a.isInLoop || calls.some((b) => b !== a && b.name === a.name && !excludes(a, b)))) table.conditional.add(a.i);
+    }
     for (const open of stack) table.end.set(open.i, actions.length);
     this._jumpTables.set(actions, table);
     return table;
@@ -878,12 +918,16 @@ export class CatWebRuntime {
 
     if (mode === 'background') {
       const calls = new Set(ctx.run.calls).add(fn.node);
-      const { changes, nested } = ctx.run;
+      const { changes, nested, burst, chain } = ctx.run;
       const start = (state) => { this._run(actions, { ...inner, run: newRun({ calls, ...state }) }); };
       const canSpin = ctx.run.calls.has(fn.node) && ctx.run.waits === 0;
-      if (!canSpin) start({ changes });
-      else if (isConditional && nested < MAX_BACKGROUND_DEPTH) start({ changes, nested: nested + 1 });
-      else this._restartNextFrame(fn, isConditional ? null : formatValue([...locals]), start);
+      if (!canSpin) start({ changes, burst });
+      else if (!isConditional) this._restartNextFrame(fn, formatValue([...locals]), start);
+      else if (++chain.runs > MAX_BACKGROUND_RUNS) {
+        this._reportOnce(`background-${act.globalid}`, `Function "${name}" keeps starting itself in the background without a Wait. The Web Runner goes on once per frame. Add a Wait inside it.`, ctx, act, 'warn');
+        this._restartNextFrame(fn, formatValue([...locals]), () => start({ chain }));
+      } else if (nested < MAX_BACKGROUND_DEPTH) start({ changes, burst, chain, nested: nested + 1 });
+      else this._startFirst(() => start({ changes, burst, chain }));
       if (this._paused) yield TURN;
       return undefined;
     }
@@ -929,14 +973,14 @@ export class CatWebRuntime {
    * every frame.
    * @private
    * @param {{ script: object, node: object }} fn
-   * @param {string|null} key - Equal for equal calls, null when each one counts
+   * @param {string} key - Equal for equal calls
    * @param {() => void} start
    */
   _restartNextFrame({ script, node }, key, start) {
     if (!this._restarts.has(node)) this._restarts.set(node, new Set());
     const waiting = this._restarts.get(node);
-    if (key !== null && waiting.has(key)) return;
-    if (key !== null) waiting.add(key);
+    if (waiting.has(key)) return;
+    waiting.add(key);
     this._nextFrame(() => {
       waiting.delete(key);
       if (!this._deadScripts.has(script)) start();
@@ -1124,8 +1168,11 @@ export class CatWebRuntime {
         const array = this._table(slot, ctx, act, true);
         if (!array) return undefined;
         const position = this._str(p[1], ctx);
-        const index = position === '' ? array.length : Math.floor(toNumber(position)) - 1;
-        array.splice(Math.max(0, Math.min(array.length, index)), 0, this._any(p[0], ctx));
+        const value = this._any(p[0], ctx);
+        editArray(array, (list) => {
+          const index = position === '' ? list.length : Math.floor(toNumber(position)) - 1;
+          list.splice(Math.max(0, Math.min(list.length, index)), 0, value);
+        });
         write(array, slot);
         return undefined;
       }
@@ -1134,8 +1181,10 @@ export class CatWebRuntime {
         const array = this._table(slot, ctx, act, true);
         if (!array) return undefined;
         const position = this._str(p[0], ctx);
-        const index = position === '' ? array.length - 1 : Math.floor(toNumber(position)) - 1;
-        if (index >= 0) array.splice(index, 1);
+        editArray(array, (list) => {
+          const index = position === '' ? list.length - 1 : Math.floor(toNumber(position)) - 1;
+          if (index >= 0) list.splice(index, 1);
+        });
         write(array, slot);
         return undefined;
       }
@@ -1146,7 +1195,7 @@ export class CatWebRuntime {
       }
       case '110': {
         const array = this._get(this._name(p[0], ctx), ctx);
-        write(Array.isArray(array) ? array.map(formatValue).join(this._str(p[1], ctx)) : '', out ?? p[2]);
+        write(leadingEntries(array).map(formatValue).join(this._str(p[1], ctx)), out ?? p[2]);
         return undefined;
       }
 
@@ -1719,6 +1768,7 @@ export class CatWebRuntime {
     if (!Array.isArray(parent.children)) parent.children = [];
     parent.children.push(node);
     this._parents.set(node, parent);
+    if (node.class === 'script') this._bindTargets(node); // its "(parent)" is another element now
 
     if (isModifier) {
       this._refreshModifiers(oldParent);
@@ -1747,10 +1797,13 @@ export class CatWebRuntime {
         for (const [id, list] of this._handlers) this._handlers.set(id, list.filter((h) => h.script !== n));
         // Blocks up to the next Wait still run and may use them.
         this._deadVariables.set(n, this.objectVariables.get(n.globalid) ?? new Map());
-        this.objectVariables.delete(n.globalid);
+        if (!this.scripts.some((other) => other.globalid === n.globalid)) this.objectVariables.delete(n.globalid);
       } else {
-        this._unlisten(this._dom.get(gid));
-        this._dom.delete(gid);
+        const shown = this._dom.get(gid);
+        if ((getElementNode(shown) ?? n) === n) { // not another element with the same globalid
+          this._unlisten(shown);
+          this._dom.delete(gid);
+        }
         this._forgetClone(gid);
         for (const tween of this._tweens.get(n)?.values() || []) this.clock.cancel(tween);
       }
@@ -1816,11 +1869,14 @@ export class CatWebRuntime {
   /** @private Connects an element with the mouse and input events written for it. */
   _bindElement(node) {
     const el = this._elementOf(node);
-    if (!el || this._boundElements.has(el)) return;
+    if (!el) return;
+    if (!this._boundEvents.has(el)) this._boundEvents.set(el, new Set());
+    const bound = this._boundEvents.get(el);
     for (const [id, type] of Object.entries(TARGETED_EVENTS)) {
+      if (bound.has(id)) continue;
       const listens = (this._handlers.get(id) || []).some((h) => params(h.event)[0]?.value && this._targets(h, node.globalid));
       if (!listens) continue;
-      this._boundElements.add(el);
+      bound.add(id);
       const isClone = this._clones.has(node.globalid);
       const fire = () => {
         if (this.isRunning) this.triggerEvent(node.globalid, id, isClone ? { locals: { clone: node.globalid } } : null);
@@ -1839,7 +1895,7 @@ export class CatWebRuntime {
       }
       this._listen(el, type, (e) => {
         if (type === 'contextmenu') e?.preventDefault?.();
-        if (type.startsWith('mouse') || !hitsInnerButton(e, el)) fire();
+        if (type.startsWith('mouse') || (this._wasPressed(el) && !hitsInnerButton(e, el))) fire();
       });
     }
   }
@@ -1851,17 +1907,40 @@ export class CatWebRuntime {
    */
   _listenForPress(el, type, fire) {
     this._listen(el, type, (e) => {
-      const isFromTouch = now() - this._touchedAt < TOUCH_ECHO_MS;
-      if (!isFromTouch && (e?.button ?? 0) === 0 && !hitsInnerButton(e, el)) fire();
+      if (!this._isTouchEcho() && (e?.button ?? 0) === 0 && !hitsInnerButton(e, el)) fire();
     });
-    // Otherwise moving the finger would scroll the page and end the press.
-    if (el.style && !el.closest?.('.cw-scrollingframe')) el.style.touchAction = 'none';
+    el.classList?.add('cw-press-target');
     const onTouch = (e) => {
-      if (!e.pointerType || e.pointerType === 'mouse') return;
+      if (!isTouch(e)) return;
       this._touchedAt = now();
       if (!hitsInnerButton(e, el)) fire();
     };
     for (const name of type === 'mousedown' ? ['pointerdown'] : ['pointerup', 'pointercancel']) this._listen(el, name, onTouch);
+  }
+
+  /** @private Is this mouse event only the browser's echo of a touch? */
+  _isTouchEcho() {
+    return now() - this._touchedAt < TOUCH_ECHO_MS;
+  }
+
+  /**
+   * After a touch the browser clicks whatever is at that place by then. That is another
+   * element if the press opened a menu or closed one.
+   * @private
+   */
+  _wasPressed(el) {
+    return !this._touchPath || !this._isTouchEcho() || this._touchPath.includes(el);
+  }
+
+  /** @private Connects the elements that events are written for, of all scripts or of one. */
+  _bindTargets(only = null) {
+    for (const id of Object.keys(TARGETED_EVENTS)) {
+      for (const { script, event } of this._handlers.get(id) || []) {
+        if (only && script !== only) continue;
+        const node = this._findObject(params(event)[0]?.value, { script });
+        if (node && node !== this.page) this._bindElement(node);
+      }
+    }
   }
 
   /** @private */
@@ -1870,12 +1949,7 @@ export class CatWebRuntime {
     if (!root) return;
     if (root.querySelectorAll) this._collectElements(root);
 
-    for (const id of Object.keys(TARGETED_EVENTS)) {
-      for (const { script, event } of this._handlers.get(id) || []) {
-        const node = this._findObject(params(event)[0]?.value, { script });
-        if (node && node !== this.page) this._bindElement(node);
-      }
-    }
+    this._bindTargets();
 
     // Typing changes a text box
     this._listen(root, 'input', (e) => {
@@ -1885,8 +1959,9 @@ export class CatWebRuntime {
 
     // Links and products lead out of the page
     this._listen(root, 'click', (e) => {
-      const node = getElementNode(e.target?.closest?.('[data-subtype]'));
-      if (!node || !this.isRunning) return;
+      const el = e.target?.closest?.('[data-subtype]');
+      const node = getElementNode(el);
+      if (!node || !this.isRunning || !this._wasPressed(el)) return;
       const kind = String(node.class).split('?')[1];
       if (kind === 'link') {
         if (!node.href) return;
@@ -1908,10 +1983,22 @@ export class CatWebRuntime {
       const scale = (root.offsetWidth ? box.width / root.offsetWidth : 1) || 1;
       this._cursor = { x: (e.clientX - box.left) / scale, y: (e.clientY - box.top) / scale };
     };
-    for (const type of ['pointerdown', 'mousedown']) this._listen(root, type, (e) => { track(e); press(e); });
-    for (const type of ['pointermove', 'mousemove']) this._listen(root, type, track);
+    const touched = (e) => { if (isTouch(e)) this._touchedAt = now(); };
+    // In the capture phase, so that the events of an element already see the new state.
+    this._listen(root, 'pointerdown', (e) => {
+      track(e);
+      press(e);
+      touched(e);
+      this._touchPath = isTouch(e) ? e.composedPath?.() ?? null : null;
+    }, true);
+    this._listen(root, 'mousedown', (e) => {
+      track(e);
+      press(e);
+      if (!this._wasPressed(e.target)) e.preventDefault(); // would focus a text box that just appeared
+    }, true);
+    for (const type of ['pointermove', 'mousemove']) this._listen(root, type, track, true);
     if (win) {
-      for (const type of ['pointerup', 'pointercancel', 'mouseup']) this._listen(win, type, release);
+      for (const type of ['pointerup', 'pointercancel', 'mouseup']) this._listen(win, type, (e) => { release(e); touched(e); }, true);
       this._listen(win, 'blur', () => { this._mouseButtons.clear(); this._heldKeys.clear(); });
     }
 
@@ -1951,7 +2038,7 @@ export class CatWebRuntime {
   /** @private */
   _unbindDomListeners() {
     for (const el of [...this.domListeners.keys()]) this._unlisten(el);
-    this._boundElements = new WeakSet();
+    this._boundEvents = new WeakMap();
   }
 }
 
@@ -1975,10 +2062,15 @@ function setPath(table, path, value) {
  *   calls    functions being called, including those that started this run in the background
  *   nested   times a background function started itself on the way here
  *   changes  "When object changed" events that led here without a Wait
+ *   burst    frames it took since the last Wait, together with its background functions
+ *   chain    how often a background function and its copies started themselves
  */
-function newRun({ calls = new Set(), nested = 0, changes = 0 } = {}) {
-  return { waits: 0, depth: 0, guards: 0, calls, nested, changes };
+function newRun({ calls = new Set(), nested = 0, changes = 0, burst = { slices: 0 }, chain = { runs: 0 } } = {}) {
+  return { waits: 0, depth: 0, guards: 0, calls, nested, changes, burst, chain };
 }
+
+/** A finger or pen, which have no hover and send their mouse events late. */
+const isTouch = (e) => Boolean(e?.pointerType) && e.pointerType !== 'mouse';
 
 /** In the game the topmost button takes a click, the one around it gets nothing. */
 function hitsInnerButton(e, el) {

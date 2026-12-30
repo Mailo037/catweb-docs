@@ -200,6 +200,27 @@ export function setEntry(table, key, value) {
   return table;
 }
 
+/** Entries 1, 2, 3 … up to the first gap, which is what Luau's table functions work on. */
+export function leadingEntries(table) {
+  if (Array.isArray(table)) return table.map(currentTable);
+  const entries = [];
+  while (getEntry(table, entries.length + 1) !== undefined) entries.push(getEntry(table, entries.length + 1));
+  return entries;
+}
+
+/** Changes a table as a list. A table with number keys keeps the entries behind a gap. */
+export function editArray(table, edit) {
+  if (Array.isArray(table)) {
+    edit(table);
+    return;
+  }
+  const list = leadingEntries(table);
+  const { length } = list;
+  edit(list);
+  list.forEach((value, i) => { table[i + 1] = value; });
+  for (let i = list.length; i < length; i++) delete table[i + 1];
+}
+
 /** [key, value] pairs, in order; holes in an array are skipped. */
 export function tableEntries(table) {
   const entries = Array.isArray(table) ? table.map((v, i) => [i + 1, v]) : Object.entries(table && typeof table === 'object' ? table : {});

@@ -625,6 +625,24 @@ async function runTests() {
     app.restart();
     assertEqual(app.editorTextarea.value, broken, '"Reload page" does not throw away text that is not rendered');
     assert(app.diagnosticsDrawer.innerHTML.includes('JSON_SYNTAX_ERROR'), 'and keeps showing what is wrong with it');
+
+    // An error that Chromium reports without a position
+    const parse = JSON.parse;
+    JSON.parse = () => { throw new SyntaxError('Unexpected token'); };
+    app.loadDocument('[{"class":x}]', { fromUrl: true });
+    JSON.parse = parse;
+    app.restart();
+    assert(app.diagnosticsDrawer.innerHTML.includes('JSON_SYNTAX_ERROR'), 'An error without a position stays visible as well');
+    assert(app._urlDocument, 'A broken share link stays in the address while its text is not repaired');
+
+    let saved = 0;
+    app._persistDocument = () => { saved++; };
+    app.loadDocument([{ class: 'Frame', globalid: 'f1' }], { keepSaved: true });
+    assertEqual(app._urlDocument, null, 'and leaves it with the next document');
+    app.restart();
+    assertEqual(saved, 0, '"Reload page" does not overwrite a document that could not be restored');
+    delete app._persistDocument;
+
     assertEqual(app.loadDocument([{ class: 'Frame', globalid: 'f1' }]), true, 'loadDocument reports that the page was rendered');
     app.restart();
     assert(app.editorTextarea.value.includes('"f1"') && !app.editorTextarea.value.includes(broken), 'The editor follows the next document');

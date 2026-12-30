@@ -572,7 +572,9 @@ export class CatWebRunnerApp {
     this._liveRenderTimer = null;
     this._toastTimer = null;
     this._lastSyntaxErrorPos = null;
+    this._hasSyntaxError = false;
     this._renderedText = null;
+    this._keepSaved = false;
     this._urlDocument = null;
     this._liveEvents = new WeakMap();
 
@@ -781,7 +783,7 @@ export class CatWebRunnerApp {
         } else {
           // Dropped text, e.g. JSON dragged out of another tab or editor.
           const text = e.dataTransfer?.getData?.('text/plain');
-          if (text && /^\s*[[{]/.test(text)) this.loadDocument(text);
+          if (text && /^\s*[[{]/.test(text) && !this.loadDocument(text)) this._showBrokenJson('The dropped text');
         }
       });
     }
@@ -1025,6 +1027,7 @@ export class CatWebRunnerApp {
         parsedData = JSON.parse(rawJsonOrObj);
       } catch (err) {
         if (this.editorTextarea && this.editorTextarea.value !== rawJsonOrObj) this.editorTextarea.value = rawJsonOrObj;
+        if (meta.fromUrl) this._urlDocument = {}; // whatever is loaded next takes its place
         this.showSyntaxError(err, rawJsonOrObj);
         return false;
       }
@@ -1040,12 +1043,16 @@ export class CatWebRunnerApp {
     }
 
     if (meta.fromUrl) this._urlDocument = parsedData;
-    else if (meta.fromWorkspace || parsedData !== this._urlDocument) this.leaveUrlDocument();
+    else if (!meta.keepEditor && (meta.fromWorkspace || parsedData !== this._urlDocument)) this.leaveUrlDocument();
     this.currentDocument = parsedData;
-    if (!meta.keepEditor) this._lastSyntaxErrorPos = null;
+    if (!meta.keepEditor) {
+      this._hasSyntaxError = false;
+      this._lastSyntaxErrorPos = null;
+    }
     if (!meta.fromWorkspace && !meta.keepConsole) this.console?.clear();
     this._syncSampleSelect(meta.sampleKey);
-    if (!meta.keepSaved) this._persistDocument(parsedData, meta.sampleKey);
+    this._keepSaved = Boolean(meta.keepSaved);
+    if (!this._keepSaved) this._persistDocument(parsedData, meta.sampleKey);
 
     // Update raw editor textarea
     if (!meta.keepEditor) {
@@ -1059,7 +1066,7 @@ export class CatWebRunnerApp {
     this.currentFormat = validation.format;
 
     // Surface diagnostics; a syntax error in the text that is kept stays visible
-    if (this._lastSyntaxErrorPos === null) this.showDiagnostics(validation.errors || [], validation.warnings || []);
+    if (!this._hasSyntaxError) this.showDiagnostics(validation.errors || [], validation.warnings || []);
 
     // Clean up previous runtime
     if (this.runtime) {
@@ -1254,6 +1261,7 @@ export class CatWebRunnerApp {
    */
   showSyntaxError(err, rawText) {
     const loc = locateJsonError(err, rawText);
+    this._hasSyntaxError = true;
     this._lastSyntaxErrorPos = loc ? loc.position : null;
     const where = loc ? `line ${loc.line}, column ${loc.column}` : null;
 
@@ -1582,6 +1590,7 @@ export class CatWebRunnerApp {
     this.console?.add({ level: 'info', message: 'Page reloaded', time: Date.now() });
     this.loadDocument(this.currentDocument, {
       keepConsole: true,
+      keepSaved: this._keepSaved,
       keepEditor: Boolean(this.editorTextarea) && this._renderedText !== null && this.editorTextarea.value !== this._renderedText,
       sampleKey: PRELOADED_SAMPLES[key] ? key : null
     });

@@ -240,40 +240,91 @@ const RICH_TAGS = {
 };
 
 /**
- * Turns Roblox rich text into safe HTML. Everything that isn't a known tag is escaped,
+ * Splits rich text into its characters and tags. Everything that isn't a known tag is text,
  * unclosed tags are closed, and stray closing tags are dropped.
+ * @returns {Array<{ text: string }|{ br: true }|{ open: string, attrs: object }|{ close: string }>}
+ */
+function parseRichText(source) {
+  const src = String(source).replace(/<!--[\s\S]*?-->/g, '');
+  const parts = [];
+  const open = [];
+  const addText = (from, to) => { if (to > from) parts.push({ text: decodeEntities(src.slice(from, to)) }); };
+  const re = /<(\/?)([a-z]+)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))*)\s*(\/?)>/gi;
+  let last = 0;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const name = m[2].toLowerCase();
+    if (name !== 'br' && !Object.prototype.hasOwnProperty.call(RICH_TAGS, name)) continue;
+    addText(last, m.index);
+    last = re.lastIndex;
+    if (name === 'br') {
+      parts.push({ br: true });
+    } else if (m[1]) {
+      const at = open.lastIndexOf(name);
+      if (at !== -1) for (const tag of open.splice(at).reverse()) parts.push({ close: tag });
+    } else {
+      parts.push({ open: name, attrs: parseAttributes(m[3]) });
+      if (m[4]) parts.push({ close: name });
+      else open.push(name);
+    }
+  }
+  addText(last, src.length);
+  for (const tag of open.reverse()) parts.push({ close: tag });
+  return parts;
+}
+
+/**
+ * Turns Roblox rich text into safe HTML.
  *
  * @param {string} text
  * @returns {string}
  */
 export function renderRichText(text) {
   if (!text) return '';
-  const src = String(text).replace(/<!--[\s\S]*?-->/g, '');
-  const open = [];
-  let out = '';
-  let last = 0;
-  const re = /<(\/?)([a-z]+)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))*)\s*(\/?)>/gi;
-  let m;
-  while ((m = re.exec(src)) !== null) {
-    const name = m[2].toLowerCase();
-    if (name !== 'br' && !Object.prototype.hasOwnProperty.call(RICH_TAGS, name)) continue;
-    out += escapeHtml(decodeEntities(src.slice(last, m.index)));
-    last = re.lastIndex;
-    if (name === 'br') {
-      out += '<br>';
-    } else if (m[1]) {
-      const at = open.map((t) => t.name).lastIndexOf(name);
-      if (at !== -1) for (const t of open.splice(at).reverse()) out += t.close;
-    } else {
-      const [start, close] = RICH_TAGS[name](parseAttributes(m[3]));
-      out += start;
-      if (m[4]) out += close;
-      else open.push({ name, close });
-    }
+  const closing = [];
+  return parseRichText(text).map((part) => {
+    if (part.text !== undefined) return escapeHtml(part.text);
+    if (part.br) return '<br>';
+    if (part.close) return closing.pop();
+    const [start, end] = RICH_TAGS[part.open](part.attrs);
+    closing.push(end);
+    return start;
+  }).join('');
+}
+
+/** How tags change the font text is measured with. Sizes stay out of it: they don't scale. */
+const FONT_TAGS = {
+  b: (font) => ({ ...font, weight: 700 }),
+  i: (font) => ({ ...font, style: 'italic' }),
+  font: (font, attrs) => {
+    const name = attrs.face || (attrs.family ? attrs.family.replace(/^.*\//, '') : '');
+    const face = name ? resolveFont(name) : null;
+    return { ...font, family: face?.family ?? font.family, weight: fontWeightToCss(attrs.weight).toLowerCase() || face?.weight || font.weight };
   }
-  out += escapeHtml(decodeEntities(src.slice(last)));
-  for (const t of open.reverse()) out += t.close;
-  return out;
+};
+for (const tag of ['uc', 'uppercase', 'sc', 'smallcaps']) FONT_TAGS[tag] = (font) => ({ ...font, isUpper: true });
+
+/**
+ * The visible text of a rich text string in pieces of one font each, for fitTextSize.
+ * @param {string} text
+ * @param {{ style: string, weight: string|number, family: string }} baseFont
+ * @returns {Array<{ text: string, font: string }>}
+ */
+export function richTextPieces(text, baseFont) {
+  const fonts = [baseFont];
+  const pieces = [];
+  for (const part of parseRichText(text)) {
+    const font = fonts[fonts.length - 1];
+    if (part.open) fonts.push(FONT_TAGS[part.open]?.(font, part.attrs) ?? font);
+    else if (part.close) fonts.pop();
+    else pieces.push({ text: part.br ? '\n' : (font.isUpper ? part.text.toUpperCase() : part.text), font: cssFont(font) });
+  }
+  return pieces;
+}
+
+/** CSS font with a place for the size, see measureEm. */
+export function cssFont({ style, weight, family }) {
+  return `${style || 'normal'} ${weight || 400} {size} ${family}`;
 }
 
 /** The characters a rich text string shows, for measuring. */
@@ -324,14 +375,37 @@ function measureEm(text, font) {
   return em;
 }
 
+/** Widths (em) of the words in each line. A word can consist of several pieces. */
+function splitWords(pieces) {
+  const lines = [[]];
+  let isInWord = false;
+  for (const { text, font } of pieces) {
+    for (const part of text.split(/(\n|[ \t]+)/)) {
+      if (part === '') continue;
+      const line = lines[lines.length - 1];
+      if (part === '\n') lines.push([]);
+      else if (!/[ \t]/.test(part)) {
+        const em = measureEm(part, font);
+        if (isInWord) line[line.length - 1] += em;
+        else line.push(em);
+        isInWord = true;
+        continue;
+      }
+      isInWord = false;
+    }
+  }
+  return lines;
+}
+
 /**
  * Largest whole text size (line height in px) at which `text` fits width × height,
  * wrapping between words like Roblox's TextScaled.
  *
- * @param {string} text - Plain text (use stripRichText first)
+ * @param {string|Array<{ text: string, font: string }>} text - Plain text, or richTextPieces
  * @param {number} width
  * @param {number} height
- * @param {{ font?: string, minSize?: number, maxSize?: number, lineHeight?: number }} [options]
+ * @param {{ font?: string, minSize?: number, maxSize?: number, lineHeight?: number, slack?: number }} [options]
+ *   `slack` is how many pixels a line may be too wide
  * @returns {number}
  */
 export function fitTextSize(text, width, height, options = {}) {
@@ -342,20 +416,20 @@ export function fitTextSize(text, width, height, options = {}) {
   const font = options.font || `{size} ${SANS}`;
   const lineHeight = options.lineHeight > 0 ? options.lineHeight : 1;
   const space = measureEm(' ', font);
-  const paragraphs = String(text || ' ').split('\n').map((line) =>
-    line.split(/[ \t]+/).filter(Boolean).map((word) => measureEm(word, font)));
+  const paragraphs = splitWords(Array.isArray(text) && text.length > 0 ? text : [{ text: String(text || ' '), font }]);
   const widest = Math.max(0, ...paragraphs.flat());
+  const maxWidth = width + (options.slack ?? 0);
 
   const fits = (size) => {
     const em = size * TEXT_EM;
-    if (widest * em > width) return false;
+    if (widest * em > maxWidth) return false;
     let lines = 0;
     for (const words of paragraphs) {
       lines++;
       let x = 0;
       for (const w of words) {
         const next = x === 0 ? w : x + space + w;
-        if (x > 0 && next * em > width) {
+        if (x > 0 && next * em > maxWidth) {
           lines++;
           x = w;
         } else {

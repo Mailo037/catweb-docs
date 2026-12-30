@@ -6,6 +6,7 @@
 import { describe, test, expect, getDocument } from './harness.js';
 import { ANY, OBJ, P, V, act, defineFunction, end, event, getProperty, onLoad, open, pause, script, setProperty, setVar } from './blocks.js';
 import { renderCatWebTree } from '../src/elements.js';
+import { TEXT_EM, cssFont, fitTextSize, richTextPieces } from '../src/text.js';
 import { copyTable, currentTable, robloxKeyName, setEntry, tableEntries } from '../src/script_values.js';
 
 const wait = (seconds) => act(3, 'Wait', P(seconds, 'number'), 'seconds');
@@ -49,6 +50,24 @@ describe('Scheduling: only a Wait interrupts a script', () => {
     await finished;
     await pause(60);
     expect(messages(logs)).toEqual(['built', 'caller 20000', 'second event', 'waited']);
+  });
+
+  test('a very long calculation only keeps the others waiting for a moment', async () => {
+    const { rt } = open([script('s1',
+      onLoad(...repeat(100000000, add('n'))),
+      onLoad(setVar('other', 'yes'))
+    )]);
+    expect(rt.getVariable('other')).toBe(0);
+    await pause(700);
+    rt.stop();
+    expect(rt.getVariable('other')).toBe('yes');
+  });
+
+  test('a script that deleted itself still finishes its calculation', async () => {
+    const { rt } = open([script('s1', onLoad(remove('s1'), ...manyInserts, length, setVar('done', '{length}')))]);
+    await pause(300);
+    rt.stop();
+    expect(rt.getVariable('done')).toBe(20000);
   });
 
   test('stopping the page in the middle of a calculation ends every event', async () => {
@@ -102,6 +121,49 @@ describe('Scheduling: functions that call themselves', () => {
     }
   });
 
+  test('a game loop in the background runs once per frame, also with a condition that ends it', async () => {
+    const loops = {
+      ended: ifLess('{n}', '1000000', runInBackground('loop')),
+      'one of two ways': [act(21, 'If', ANY('{n}'), 'is lower than', ANY('5')), runInBackground('loop'), act(112, 'else'), runInBackground('loop'), end()]
+    };
+    for (const body of Object.values(loops)) {
+      const { rt } = open([script('s1', defineFunction('loop', [], add('n'), ...body), onLoad(runInBackground('loop')))]);
+      await pause(200);
+      rt.stop();
+      expect(rt.getVariable('n')).toBeGreaterThan(4);
+      expect(rt.getVariable('n')).toBeLessThan(400); // frames are shorter without a screen
+    }
+  });
+
+  test('two background calls that never end do not lock the page', async () => {
+    const { rt, logs } = open([script('s1',
+      defineFunction('twice', [], add('n'), ...ifLess('0', '1', runInBackground('twice'), runInBackground('twice'))),
+      onLoad(runInBackground('twice')),
+      onLoad(wait('0'), setVar('other', 'yes'))
+    )]);
+    await pause(1500);
+    rt.stop();
+    expect(rt.getVariable('other')).toBe('yes');
+    expect(messages(logs).join()).toContain('keeps starting itself in the background');
+  });
+
+  test('background calls read the global variables their caller has set, however deep they are', async () => {
+    // Visits a chain of 300 rooms, and leaves a wrong number behind after each call.
+    const { finished, rt } = open([script('s1',
+      defineFunction('visit', [], setVar('l!room', '{next}'), add('rooms {l!room}'), add('visits'),
+        ...ifLess('{l!room}', '300',
+          act(11, 'Set', V('next'), 'to', ANY('{l!room}')), add('next'), runInBackground('visit'),
+          setVar('next', '1000'), runInBackground('visit'))),
+      onLoad(setVar('next', '1'), runInBackground('visit'))
+    )]);
+    await finished;
+    await pause(300);
+    rt.stop();
+    expect([1, 2, 150, 299, 300].map((room) => rt.getVariable(`rooms ${room}`))).toEqual([1, 1, 1, 1, 1]);
+    expect(rt.getVariable('rooms 1000')).toBe(299);
+    expect(rt.getVariable('visits')).toBe(599);
+  });
+
   test('a loop in the background ends with the script it belongs to', async () => {
     const { rt } = open([
       { class: 'Frame', globalid: 'fr', children: [script('s1', defineFunction('loop', [], add('rounds'), runInBackground('loop')), onLoad(runInBackground('loop')))] },
@@ -149,6 +211,20 @@ describe('Tables keep their identity', () => {
     expect(tableEntries(table)).toEqual([['1', 'a'], ['156000000', 'b']]);
     expect(currentTable(array)).toBe(table);
     expect(setEntry([], 'name', 'x')).toEqual({ name: 'x' });
+  });
+
+  test('a table with number keys is a list up to its first gap', () => {
+    const { rt } = open([script('s1', onLoad(
+      act(54, 'Create table', P('t', 'string', 'table')),
+      ...['3', '1', '5'].map((key) => act(55, 'Set entry', P(key, 'string', 'entry'), 'of', P('t', 'string', 'table'), 'to', ANY(`v${key}`))),
+      act(110, 'Join', P('t', 'string', 'array'), 'using', P(','), '→', V('first')),
+      act(89, 'Insert', ANY('v2'), 'at', P('', 'string', 'number?'), 'of', P('t', 'string', 'array')),
+      act(110, 'Join', P('t', 'string', 'array'), 'using', P(','), '→', V('second')),
+      act(91, 'Remove entry at', P('1', 'string', 'number?'), 'of', P('t', 'string', 'array')),
+      act(110, 'Join', P('t', 'string', 'array'), 'using', P(','), '→', V('third')),
+      setVar('fifth', '{t.5}')
+    ))]);
+    expect(['first', 'second', 'third', 'fifth'].map((name) => rt.getVariable(name))).toEqual(['v1', 'v1,v2,v3', 'v2,v3', 'v5']);
   });
 
   test('cookies are a copy, also of tables inside tables', async () => {
@@ -217,6 +293,42 @@ describe('Scripts are objects too', () => {
   });
 });
 
+describe('Objects that share an ID, and scripts that move', () => {
+  const button = (id, ...children) => ({ class: 'TextButton', globalid: id, children });
+  const onPress = (target) => event(1, ['When', P(target, 'object'), 'pressed'], log('pressed'));
+
+  test('"(parent)" is the element a script was moved to', async () => {
+    for (const isCopy of [false, true]) {
+      const { rt, logs, find } = open([
+        button('b1', script('sp', onPress('(parent)'))),
+        button('b2'),
+        script('s2',
+          event(3, ['When', P('b2', 'object'), 'hovered'], log('hovered')),
+          onLoad(...(isCopy ? [duplicate('sp', 'moved')] : [setVar('moved', 'sp')]), act(58, 'Parent', OBJ('{moved}'), 'under', OBJ('b2'))))
+      ]);
+      await pause(40);
+      send(find('b1'), 'click');
+      expect(messages(logs)).toEqual(isCopy ? ['pressed'] : []);
+      send(find('b2'), 'click');
+      expect(messages(logs)).toEqual(isCopy ? ['pressed', 'pressed'] : ['pressed']);
+      rt.stop();
+    }
+  });
+
+  test('deleting one of two objects with the same ID leaves the other one alone', () => {
+    const { rt, logs, page } = open([
+      { class: 'Frame', globalid: 'fr', children: [button('b1'), script('s1')] },
+      button('b1'),
+      script('s1', onPress('b1'), onLoad(setVar('o!n', '5'), remove('fr'), setVar('n', '{o!n}'))),
+      script('s3', event(1, ['When', P('b1', 'object'), 'pressed'], log('also')))
+    ]);
+    expect(rt.getVariable('n')).toBe(5);
+    send(page.querySelectorAll('[data-globalid="b1"]').at(-1), 'click');
+    expect(messages(logs)).toEqual(['pressed', 'also']);
+    rt.stop();
+  });
+});
+
 describe('Input and messages', () => {
   test('a broadcast also reaches the older event "When global message received"', async () => {
     const { rt, logs } = open([script('s1',
@@ -264,6 +376,33 @@ describe('Input and messages', () => {
     expect(messages(logs).slice(3)).toEqual(['down', 'up']);
   });
 
+  test('a touch only presses what the finger was on', () => {
+    const { page, find, logs, rt } = open([
+      { class: 'TextButton', globalid: 'bt' },
+      { class: 'TextButton', globalid: 'below' },
+      script('s1', press(11, 'down'), press(1, 'pressed'), event(1, ['When', P('below', 'object'), 'pressed'], log('below')))
+    ]);
+    const [button, below] = [find('bt'), find('below')];
+    let isPrevented = false;
+    const touch = { pointerType: 'touch', button: 0, target: button, composedPath: () => [button, page] };
+    const echo = { button: 0, target: below, preventDefault() { isPrevented = true; } };
+    send(page, 'pointerdown', touch);
+    send(button, 'pointerdown', touch); // hides the button
+    send(page, 'mousedown', echo);
+    send(below, 'click', echo);
+    expect(messages(logs)).toEqual(['down']);
+    expect(isPrevented).toBe(true); // or a text box under the finger would get the focus
+
+    send(page, 'pointerdown', touch);
+    send(button, 'click');
+    expect(messages(logs)).toEqual(['down', 'pressed']);
+    send(page, 'pointerdown', { pointerType: 'mouse', button: 0, target: below });
+    send(below, 'click');
+    expect(messages(logs)).toEqual(['down', 'pressed', 'below']);
+    expect(button.classList.contains('cw-press-target')).toBe(true);
+    rt.stop();
+  });
+
   test('a key released after Shift is not stuck, and keeps its name while Shift is down', () => {
     expect(robloxKeyName({ key: '!', code: 'Digit1' })).toBe('One');
     expect(robloxKeyName({ key: '?', code: 'Slash' })).toBe('Slash');
@@ -292,6 +431,32 @@ describe('Rendering: values from scripts', () => {
   test('layers are whole numbers in the range of CSS', () => {
     const { find } = open(['450.7', '1e20', 'abc', '-0.4', '-3'].map((z_index, i) => ({ class: 'Frame', globalid: `f${i}`, z_index })));
     expect([0, 1, 2, 3, 4].map((i) => find(`f${i}`).style.zIndex)).toEqual(['450', '2147483647', '1', '0', '-3']);
+  });
+
+  test('a size below zero is zero, not the size from before', async () => {
+    const { rt, find } = open([{ class: 'Frame', globalid: 'bar', size: '{0,200},{0,30}' }, script('s1', onLoad(setProperty('Size', 'bar', '{0,-10},{0,30}')))]);
+    expect(find('bar').style.width).toBe('calc(-10px)');
+    expect(find('bar').style.height).toBe('30px');
+    rt.stop();
+  });
+
+  test('scaled rich text is measured as it is drawn', () => {
+    const font = { family: 'Arial' };
+    const fit = (text, width, options) => fitTextSize(text, width, 100, { font: cssFont(font), ...options });
+    expect(richTextPieces('a <b>b</b>c<br/><uc>d</uc>', font)).toEqual([
+      { text: 'a ', font: 'normal 400 {size} Arial' },
+      { text: 'b', font: 'normal 700 {size} Arial' },
+      { text: 'c', font: 'normal 400 {size} Arial' },
+      { text: '\n', font: 'normal 400 {size} Arial' },
+      { text: 'D', font: 'normal 400 {size} Arial' }
+    ]);
+    for (const width of [40, 90, 200]) {
+      expect(fit(richTextPieces('Hello wo<b>rl</b>d<br/>and <i>more</i>', font), width)).toBe(fit('Hello world\nand more', width));
+    }
+    // Text that is a little wider than its box, because the box was made for it and rounded
+    const width = fit('Start', 1000) * TEXT_EM * 5 * 0.55;
+    expect(fit('Start', width - 0.4)).toBeLessThan(fit('Start', width));
+    expect(fit('Start', width - 0.4, { slack: 0.5 })).toBe(fit('Start', width));
   });
 
   test('the next document does not inherit the padding of the page', () => {

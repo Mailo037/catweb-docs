@@ -48,11 +48,12 @@ import {
   DEFAULT_TEXT_SIZE,
   MAX_SCALED_TEXT_SIZE,
   TEXT_EM,
+  cssFont,
   fitTextSize,
   fontWeightToCss,
   renderRichText,
   resolveFont,
-  stripRichText
+  richTextPieces
 } from './text.js';
 
 export { getActiveDocument, renderRichText };
@@ -680,17 +681,16 @@ function updateText(el, info) {
   if (info.box) fitText(el, info);
 }
 
-/** Finishes text that depends on the element's size: TextScaled and multi-line truncation. */
-/** Bold, uppercase or resized parts are wider than the plain text that was measured. */
-function shrinkRichText(info, width, height) {
-  const { textEl } = info;
-  for (let i = 0; i < 40 && info.textSize > 1; i++) {
-    if (!(textEl.offsetHeight > height + 1 || textEl.scrollWidth > width + 1)) return;
-    info.textSize -= Math.max(1, Math.floor(info.textSize * 0.05));
-    textEl.style.fontSize = `${Number((info.textSize * TEXT_EM).toFixed(2))}px`;
+/** Does the width of the text decide how wide this element is? */
+function isWidthFromText(info) {
+  for (let cur = info; cur; cur = layoutContext(cur).parent) {
+    if (autoAxes(cur.node.size).x) return true;
+    if (!isUDim2(cur.node.size) || parseUDim2(cur.node.size).scaleX === 0) return false;
   }
+  return false;
 }
 
+/** Finishes text that depends on the element's size: TextScaled and multi-line truncation. */
 function fitText(el, info) {
   const { node, mods, textEl, box } = info;
   if (!textEl || !box) return;
@@ -708,22 +708,21 @@ function fitText(el, info) {
 
   const isInput = baseClassOf(node) === 'TextBox';
   let text = String(node.text ?? '');
-  if (isTrue(node.rich) && !isInput) text = stripRichText(text);
   if (isInput && !text) text = String(node.placeholder ?? '');
   // A single-line input can't wrap, so its spaces count as part of one long word.
   if (isInput && !isTrue(node.multiline)) text = text.replace(/\s/g, '\u00a0');
 
-  const { style } = el;
-  const size = fitTextSize(text, contentWidth, contentHeight, {
-    font: `${style.fontStyle || 'normal'} ${style.fontWeight || 400} {size} ${style.fontFamily}`,
+  const font = { style: el.style.fontStyle, weight: el.style.fontWeight, family: el.style.fontFamily };
+  const size = fitTextSize(isTrue(node.rich) && !isInput ? richTextPieces(text, font) : text, contentWidth, contentHeight, {
+    font: cssFont(font),
+    slack: isWidthFromText(info) ? 0.5 : 0, // its own width, rounded, must not make it smaller
     lineHeight: parseFloat(node.line_height) || 1,
     minSize: parseFloat(mods.textSizeConstraint?.min_text_size) || 1,
     maxSize: Math.min(parseFloat(mods.textSizeConstraint?.max_text_size) || MAX_SCALED_TEXT_SIZE, MAX_SCALED_TEXT_SIZE)
   });
-  if (size !== info.textSize || !textEl.style.fontSize || isTrue(node.rich)) {
+  if (size !== info.textSize || !textEl.style.fontSize) {
     info.textSize = size;
     textEl.style.fontSize = `${Number((size * TEXT_EM).toFixed(2))}px`;
-    if (isTrue(node.rich) && textEl.children?.length) shrinkRichText(info, contentWidth, contentHeight);
     if (mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize')) paintText(el, info);
   }
 }

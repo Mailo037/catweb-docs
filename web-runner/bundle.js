@@ -9,7 +9,7 @@
   'use strict';
 
   // Image export puts the engine stylesheet into the picture (api_protocol.js).
-  const CATWEB_ENGINE_CSS = ".cw-node {\n  position: absolute;\n  z-index: 1;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  box-sizing: border-box;\n  color: inherit;\n  display: block;\n  user-select: none;\n  -webkit-user-select: none;\n  pointer-events: none;\n}\n.cw-textbutton,\n.cw-imagebutton,\n.cw-textbox,\n.cw-scrollingframe,\n.cw-node.cw-listens,\n.cw-inspect-mode .cw-node {\n  pointer-events: auto;\n}\n.cw-scrollingframe {\n  overflow: hidden auto;\n  scrollbar-width: auto;\n  scrollbar-color: auto;\n  --cw-scrollbar-size: 12px;\n  --cw-scrollbar-color: rgba(0, 0, 0, 0.6);\n}\n.cw-scrollingframe::-webkit-scrollbar {\n  width: var(--cw-scrollbar-size);\n  height: var(--cw-scrollbar-size);\n}\n.cw-scrollingframe::-webkit-scrollbar-track,\n.cw-scrollingframe::-webkit-scrollbar-corner {\n  background: transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb {\n  background-color: var(--cw-scrollbar-color);\n  border-radius: 999px;\n}\n@supports not selector(::-webkit-scrollbar) {\n  .cw-scrollingframe {\n    scrollbar-color: var(--cw-scrollbar-color) transparent;\n  }\n}\n.cw-scroll-canvas {\n  position: relative;\n  box-sizing: border-box;\n  min-width: 100%;\n  min-height: 100%;\n}\n.cw-text-element {\n  display: flex;\n  font-size: 14px;\n}\n.cw-text {\n  flex: none;\n  min-width: 0;\n  font-size: 0.82em;\n  line-height: 1.22;\n  white-space: pre;\n}\n.cw-text-align-x-left   { justify-content: flex-start; text-align: left; }\n.cw-text-align-x-center { justify-content: center;     text-align: center; }\n.cw-text-align-x-right  { justify-content: flex-end;   text-align: right; }\n.cw-text-align-y-top    { align-items: flex-start; }\n.cw-text-align-y-center { align-items: center; }\n.cw-text-align-y-bottom { align-items: flex-end; }\n.cw-text-wrap {\n  flex: 0 1 auto;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n[data-text-scaled] > .cw-text-wrap {\n  overflow-wrap: normal;\n}\n.cw-text-split {\n  word-break: break-all;\n}\n.cw-text-truncate {\n  flex: 0 1 auto;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.cw-text-clamp {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 1;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n.cw-text-float {\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 50%;\n  transform: translateY(-50%);\n}\n.cw-text-align-y-top > .cw-text-float {\n  top: 0;\n  transform: none;\n}\n.cw-text-align-y-bottom > .cw-text-float {\n  top: auto;\n  bottom: 0;\n  transform: none;\n}\n.cw-text-gradient {\n  -webkit-background-clip: text;\n  background-clip: text;\n  -webkit-text-fill-color: transparent;\n}\n.cw-text-input {\n  flex: 1 1 auto;\n  width: 100%;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: inherit;\n  font-family: inherit;\n  font-weight: inherit;\n  font-style: inherit;\n  text-align: inherit;\n  letter-spacing: inherit;\n  user-select: text;\n  -webkit-user-select: text;\n}\ntextarea.cw-text-input {\n  align-self: stretch;\n  height: 100%;\n  resize: none;\n  white-space: pre-wrap;\n}\n.cw-text-input::placeholder {\n  color: var(--cw-placeholder, #b2b2b2);\n  opacity: 1;\n}\n.cw-auto-color::before {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  background: #000000;\n  opacity: 0;\n  pointer-events: none;\n}\n.cw-auto-color:hover::before {\n  opacity: calc(var(--cw-press, 0.3) * 0.5);\n  border-radius: inherit; \n}\n.cw-auto-color:active::before {\n  opacity: var(--cw-press, 0.3);\n}\n.cw-imagebutton.cw-auto-color:hover > .cw-image {\n  filter: brightness(0.85);\n}\n.cw-imagebutton.cw-auto-color:active > .cw-image {\n  filter: brightness(0.7);\n}\n.cw-image {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  pointer-events: none;\n}\n.cw-image > svg {\n  display: block;\n  width: 100%;\n  height: 100%;\n}\n.cw-image-badge {\n  --cw-image-alpha: 1;\n  background: rgba(45, 45, 50, calc(0.5 * var(--cw-image-alpha)));\n}\n.cw-image-badge > svg {\n  opacity: calc(0.75 * var(--cw-image-alpha));\n}\n.cw-image-large > svg {\n  position: absolute;\n  top: 8px;\n  left: 8px;\n  width: 110px;\n  height: 110px;\n  opacity: calc(0.55 * var(--cw-image-alpha));\n}\n.cw-stroke-ring {\n  position: absolute;\n  pointer-events: none;\n  box-sizing: border-box;\n  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);\n  -webkit-mask-composite: xor;\n  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);\n}";
+  const CATWEB_ENGINE_CSS = ".cw-node {\n  position: absolute;\n  z-index: 1;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  box-sizing: border-box;\n  color: inherit;\n  display: block;\n  user-select: none;\n  -webkit-user-select: none;\n  pointer-events: none;\n}\n.cw-textbutton,\n.cw-imagebutton,\n.cw-textbox,\n.cw-scrollingframe,\n.cw-node.cw-listens,\n.cw-inspect-mode .cw-node {\n  pointer-events: auto;\n}\n.cw-scrollingframe {\n  overflow: hidden auto;\n  scrollbar-width: auto;\n  scrollbar-color: auto;\n  --cw-scrollbar-size: 12px;\n  --cw-scrollbar-color: rgba(0, 0, 0, 0.6);\n}\n.cw-scrollingframe::-webkit-scrollbar {\n  width: var(--cw-scrollbar-size);\n  height: var(--cw-scrollbar-size);\n}\n.cw-scrollingframe::-webkit-scrollbar-track,\n.cw-scrollingframe::-webkit-scrollbar-corner {\n  background: transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb {\n  background-color: var(--cw-scrollbar-color);\n  border-radius: 999px;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:hover,\n.cw-scrollingframe::-webkit-scrollbar-thumb:active {\n  background-color: var(--cw-scrollbar-color);\n}\n.cw-press-target {\n  touch-action: none;\n}\n.cw-scrollingframe.cw-press-target,\n.cw-scrollingframe .cw-press-target {\n  touch-action: auto;\n}\n@supports not selector(::-webkit-scrollbar) {\n  .cw-scrollingframe {\n    scrollbar-color: var(--cw-scrollbar-color) transparent;\n  }\n}\n.cw-scroll-canvas {\n  position: relative;\n  box-sizing: border-box;\n  min-width: 100%;\n  min-height: 100%;\n}\n.cw-text-element {\n  display: flex;\n  font-size: 14px;\n}\n.cw-text {\n  flex: none;\n  min-width: 0;\n  font-size: 0.82em;\n  line-height: 1.22;\n  white-space: pre;\n}\n.cw-text-align-x-left   { justify-content: flex-start; text-align: left; }\n.cw-text-align-x-center { justify-content: center;     text-align: center; }\n.cw-text-align-x-right  { justify-content: flex-end;   text-align: right; }\n.cw-text-align-y-top    { align-items: flex-start; }\n.cw-text-align-y-center { align-items: center; }\n.cw-text-align-y-bottom { align-items: flex-end; }\n.cw-text-wrap {\n  flex: 0 1 auto;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n[data-text-scaled] > .cw-text-wrap {\n  overflow-wrap: normal;\n}\n.cw-text-split {\n  word-break: break-all;\n}\n.cw-text-truncate {\n  flex: 0 1 auto;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.cw-text-clamp {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 1;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n.cw-text-float {\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 50%;\n  transform: translateY(-50%);\n}\n.cw-text-align-y-top > .cw-text-float {\n  top: 0;\n  transform: none;\n}\n.cw-text-align-y-bottom > .cw-text-float {\n  top: auto;\n  bottom: 0;\n  transform: none;\n}\n.cw-text-gradient {\n  -webkit-background-clip: text;\n  background-clip: text;\n  -webkit-text-fill-color: transparent;\n}\n.cw-text-input {\n  flex: 1 1 auto;\n  width: 100%;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: inherit;\n  font-family: inherit;\n  font-weight: inherit;\n  font-style: inherit;\n  text-align: inherit;\n  letter-spacing: inherit;\n  user-select: text;\n  -webkit-user-select: text;\n}\ntextarea.cw-text-input {\n  align-self: stretch;\n  height: 100%;\n  resize: none;\n  white-space: pre-wrap;\n}\n.cw-text-input::placeholder {\n  color: var(--cw-placeholder, #b2b2b2);\n  opacity: 1;\n}\n.cw-auto-color::before {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  background: #000000;\n  opacity: 0;\n  pointer-events: none;\n}\n.cw-auto-color:hover::before {\n  opacity: calc(var(--cw-press, 0.3) * 0.5);\n  border-radius: inherit; \n}\n.cw-auto-color:active::before {\n  opacity: var(--cw-press, 0.3);\n}\n.cw-imagebutton.cw-auto-color:hover > .cw-image {\n  filter: brightness(0.85);\n}\n.cw-imagebutton.cw-auto-color:active > .cw-image {\n  filter: brightness(0.7);\n}\n.cw-image {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  pointer-events: none;\n}\n.cw-image > svg {\n  display: block;\n  width: 100%;\n  height: 100%;\n}\n.cw-image-badge {\n  --cw-image-alpha: 1;\n  background: rgba(45, 45, 50, calc(0.5 * var(--cw-image-alpha)));\n}\n.cw-image-badge > svg {\n  opacity: calc(0.75 * var(--cw-image-alpha));\n}\n.cw-image-large > svg {\n  position: absolute;\n  top: 8px;\n  left: 8px;\n  width: 110px;\n  height: 110px;\n  opacity: calc(0.55 * var(--cw-image-alpha));\n}\n.cw-stroke-ring {\n  position: absolute;\n  pointer-events: none;\n  box-sizing: border-box;\n  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);\n  -webkit-mask-composite: xor;\n  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);\n}";
 
   const installedModules = {};
 
@@ -1954,7 +1954,8 @@ function formatUDimCss(scale, offset) {
   const s = parseFloat(scale) || 0;
   const o = parseFloat(offset) || 0;
   if (s === 0) {
-    return `${o}px`;
+    // As a size "-10px" is invalid and would be ignored; calc() makes it 0.
+    return o < 0 ? `calc(${o}px)` : `${o}px`;
   }
   if (o === 0) {
     return `calc(${s * 100}% + 0px)`;
@@ -2226,40 +2227,91 @@ const RICH_TAGS = {
 };
 
 /**
- * Turns Roblox rich text into safe HTML. Everything that isn't a known tag is escaped,
+ * Splits rich text into its characters and tags. Everything that isn't a known tag is text,
  * unclosed tags are closed, and stray closing tags are dropped.
+ * @returns {Array<{ text: string }|{ br: true }|{ open: string, attrs: object }|{ close: string }>}
+ */
+function parseRichText(source) {
+  const src = String(source).replace(/<!--[\s\S]*?-->/g, '');
+  const parts = [];
+  const open = [];
+  const addText = (from, to) => { if (to > from) parts.push({ text: decodeEntities(src.slice(from, to)) }); };
+  const re = /<(\/?)([a-z]+)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))*)\s*(\/?)>/gi;
+  let last = 0;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const name = m[2].toLowerCase();
+    if (name !== 'br' && !Object.prototype.hasOwnProperty.call(RICH_TAGS, name)) continue;
+    addText(last, m.index);
+    last = re.lastIndex;
+    if (name === 'br') {
+      parts.push({ br: true });
+    } else if (m[1]) {
+      const at = open.lastIndexOf(name);
+      if (at !== -1) for (const tag of open.splice(at).reverse()) parts.push({ close: tag });
+    } else {
+      parts.push({ open: name, attrs: parseAttributes(m[3]) });
+      if (m[4]) parts.push({ close: name });
+      else open.push(name);
+    }
+  }
+  addText(last, src.length);
+  for (const tag of open.reverse()) parts.push({ close: tag });
+  return parts;
+}
+
+/**
+ * Turns Roblox rich text into safe HTML.
  *
  * @param {string} text
  * @returns {string}
  */
 function renderRichText(text) {
   if (!text) return '';
-  const src = String(text).replace(/<!--[\s\S]*?-->/g, '');
-  const open = [];
-  let out = '';
-  let last = 0;
-  const re = /<(\/?)([a-z]+)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))*)\s*(\/?)>/gi;
-  let m;
-  while ((m = re.exec(src)) !== null) {
-    const name = m[2].toLowerCase();
-    if (name !== 'br' && !Object.prototype.hasOwnProperty.call(RICH_TAGS, name)) continue;
-    out += escapeHtml(decodeEntities(src.slice(last, m.index)));
-    last = re.lastIndex;
-    if (name === 'br') {
-      out += '<br>';
-    } else if (m[1]) {
-      const at = open.map((t) => t.name).lastIndexOf(name);
-      if (at !== -1) for (const t of open.splice(at).reverse()) out += t.close;
-    } else {
-      const [start, close] = RICH_TAGS[name](parseAttributes(m[3]));
-      out += start;
-      if (m[4]) out += close;
-      else open.push({ name, close });
-    }
+  const closing = [];
+  return parseRichText(text).map((part) => {
+    if (part.text !== undefined) return escapeHtml(part.text);
+    if (part.br) return '<br>';
+    if (part.close) return closing.pop();
+    const [start, end] = RICH_TAGS[part.open](part.attrs);
+    closing.push(end);
+    return start;
+  }).join('');
+}
+
+/** How tags change the font text is measured with. Sizes stay out of it: they don't scale. */
+const FONT_TAGS = {
+  b: (font) => ({ ...font, weight: 700 }),
+  i: (font) => ({ ...font, style: 'italic' }),
+  font: (font, attrs) => {
+    const name = attrs.face || (attrs.family ? attrs.family.replace(/^.*\//, '') : '');
+    const face = name ? resolveFont(name) : null;
+    return { ...font, family: face?.family ?? font.family, weight: fontWeightToCss(attrs.weight).toLowerCase() || face?.weight || font.weight };
   }
-  out += escapeHtml(decodeEntities(src.slice(last)));
-  for (const t of open.reverse()) out += t.close;
-  return out;
+};
+for (const tag of ['uc', 'uppercase', 'sc', 'smallcaps']) FONT_TAGS[tag] = (font) => ({ ...font, isUpper: true });
+
+/**
+ * The visible text of a rich text string in pieces of one font each, for fitTextSize.
+ * @param {string} text
+ * @param {{ style: string, weight: string|number, family: string }} baseFont
+ * @returns {Array<{ text: string, font: string }>}
+ */
+function richTextPieces(text, baseFont) {
+  const fonts = [baseFont];
+  const pieces = [];
+  for (const part of parseRichText(text)) {
+    const font = fonts[fonts.length - 1];
+    if (part.open) fonts.push(FONT_TAGS[part.open]?.(font, part.attrs) ?? font);
+    else if (part.close) fonts.pop();
+    else pieces.push({ text: part.br ? '\n' : (font.isUpper ? part.text.toUpperCase() : part.text), font: cssFont(font) });
+  }
+  return pieces;
+}
+
+/** CSS font with a place for the size, see measureEm. */
+function cssFont({ style, weight, family }) {
+  return `${style || 'normal'} ${weight || 400} {size} ${family}`;
 }
 
 /** The characters a rich text string shows, for measuring. */
@@ -2310,14 +2362,37 @@ function measureEm(text, font) {
   return em;
 }
 
+/** Widths (em) of the words in each line. A word can consist of several pieces. */
+function splitWords(pieces) {
+  const lines = [[]];
+  let isInWord = false;
+  for (const { text, font } of pieces) {
+    for (const part of text.split(/(\n|[ \t]+)/)) {
+      if (part === '') continue;
+      const line = lines[lines.length - 1];
+      if (part === '\n') lines.push([]);
+      else if (!/[ \t]/.test(part)) {
+        const em = measureEm(part, font);
+        if (isInWord) line[line.length - 1] += em;
+        else line.push(em);
+        isInWord = true;
+        continue;
+      }
+      isInWord = false;
+    }
+  }
+  return lines;
+}
+
 /**
  * Largest whole text size (line height in px) at which `text` fits width × height,
  * wrapping between words like Roblox's TextScaled.
  *
- * @param {string} text - Plain text (use stripRichText first)
+ * @param {string|Array<{ text: string, font: string }>} text - Plain text, or richTextPieces
  * @param {number} width
  * @param {number} height
- * @param {{ font?: string, minSize?: number, maxSize?: number, lineHeight?: number }} [options]
+ * @param {{ font?: string, minSize?: number, maxSize?: number, lineHeight?: number, slack?: number }} [options]
+ *   `slack` is how many pixels a line may be too wide
  * @returns {number}
  */
 function fitTextSize(text, width, height, options = {}) {
@@ -2328,20 +2403,20 @@ function fitTextSize(text, width, height, options = {}) {
   const font = options.font || `{size} ${SANS}`;
   const lineHeight = options.lineHeight > 0 ? options.lineHeight : 1;
   const space = measureEm(' ', font);
-  const paragraphs = String(text || ' ').split('\n').map((line) =>
-    line.split(/[ \t]+/).filter(Boolean).map((word) => measureEm(word, font)));
+  const paragraphs = splitWords(Array.isArray(text) && text.length > 0 ? text : [{ text: String(text || ' '), font }]);
   const widest = Math.max(0, ...paragraphs.flat());
+  const maxWidth = width + (options.slack ?? 0);
 
   const fits = (size) => {
     const em = size * TEXT_EM;
-    if (widest * em > width) return false;
+    if (widest * em > maxWidth) return false;
     let lines = 0;
     for (const words of paragraphs) {
       lines++;
       let x = 0;
       for (const w of words) {
         const next = x === 0 ? w : x + space + w;
-        if (x > 0 && next * em > width) {
+        if (x > 0 && next * em > maxWidth) {
           lines++;
           x = w;
         } else {
@@ -2372,6 +2447,8 @@ function fitTextSize(text, width, height, options = {}) {
 exports.resolveFont = resolveFont;
 exports.fontWeightToCss = fontWeightToCss;
 exports.renderRichText = renderRichText;
+exports.richTextPieces = richTextPieces;
+exports.cssFont = cssFont;
 exports.stripRichText = stripRichText;
 exports.fitTextSize = fitTextSize;
 exports.TEXT_EM = TEXT_EM;
@@ -2584,6 +2661,27 @@ function setEntry(table, key, value) {
   return table;
 }
 
+/** Entries 1, 2, 3 … up to the first gap, which is what Luau's table functions work on. */
+function leadingEntries(table) {
+  if (Array.isArray(table)) return table.map(currentTable);
+  const entries = [];
+  while (getEntry(table, entries.length + 1) !== undefined) entries.push(getEntry(table, entries.length + 1));
+  return entries;
+}
+
+/** Changes a table as a list. A table with number keys keeps the entries behind a gap. */
+function editArray(table, edit) {
+  if (Array.isArray(table)) {
+    edit(table);
+    return;
+  }
+  const list = leadingEntries(table);
+  const { length } = list;
+  edit(list);
+  list.forEach((value, i) => { table[i + 1] = value; });
+  for (let i = list.length; i < length; i++) delete table[i + 1];
+}
+
 /** [key, value] pairs, in order; holes in an array are skipped. */
 function tableEntries(table) {
   const entries = Array.isArray(table) ? table.map((v, i) => [i + 1, v]) : Object.entries(table && typeof table === 'object' ? table : {});
@@ -2781,6 +2879,8 @@ exports.replaceTable = replaceTable;
 exports.copyTable = copyTable;
 exports.getEntry = getEntry;
 exports.setEntry = setEntry;
+exports.leadingEntries = leadingEntries;
+exports.editArray = editArray;
 exports.tableEntries = tableEntries;
 exports.hasMathFunction = hasMathFunction;
 exports.runMathFunction = runMathFunction;
@@ -4618,11 +4718,12 @@ const {
   DEFAULT_TEXT_SIZE,
   MAX_SCALED_TEXT_SIZE,
   TEXT_EM,
+  cssFont,
   fitTextSize,
   fontWeightToCss,
   renderRichText,
   resolveFont,
-  stripRichText
+  richTextPieces
 } = require('./text.js');
 
 exports.getActiveDocument = getActiveDocument;
@@ -5251,17 +5352,16 @@ function updateText(el, info) {
   if (info.box) fitText(el, info);
 }
 
-/** Finishes text that depends on the element's size: TextScaled and multi-line truncation. */
-/** Bold, uppercase or resized parts are wider than the plain text that was measured. */
-function shrinkRichText(info, width, height) {
-  const { textEl } = info;
-  for (let i = 0; i < 40 && info.textSize > 1; i++) {
-    if (!(textEl.offsetHeight > height + 1 || textEl.scrollWidth > width + 1)) return;
-    info.textSize -= Math.max(1, Math.floor(info.textSize * 0.05));
-    textEl.style.fontSize = `${Number((info.textSize * TEXT_EM).toFixed(2))}px`;
+/** Does the width of the text decide how wide this element is? */
+function isWidthFromText(info) {
+  for (let cur = info; cur; cur = layoutContext(cur).parent) {
+    if (autoAxes(cur.node.size).x) return true;
+    if (!isUDim2(cur.node.size) || parseUDim2(cur.node.size).scaleX === 0) return false;
   }
+  return false;
 }
 
+/** Finishes text that depends on the element's size: TextScaled and multi-line truncation. */
 function fitText(el, info) {
   const { node, mods, textEl, box } = info;
   if (!textEl || !box) return;
@@ -5279,22 +5379,21 @@ function fitText(el, info) {
 
   const isInput = baseClassOf(node) === 'TextBox';
   let text = String(node.text ?? '');
-  if (isTrue(node.rich) && !isInput) text = stripRichText(text);
   if (isInput && !text) text = String(node.placeholder ?? '');
   // A single-line input can't wrap, so its spaces count as part of one long word.
   if (isInput && !isTrue(node.multiline)) text = text.replace(/\s/g, '\u00a0');
 
-  const { style } = el;
-  const size = fitTextSize(text, contentWidth, contentHeight, {
-    font: `${style.fontStyle || 'normal'} ${style.fontWeight || 400} {size} ${style.fontFamily}`,
+  const font = { style: el.style.fontStyle, weight: el.style.fontWeight, family: el.style.fontFamily };
+  const size = fitTextSize(isTrue(node.rich) && !isInput ? richTextPieces(text, font) : text, contentWidth, contentHeight, {
+    font: cssFont(font),
+    slack: isWidthFromText(info) ? 0.5 : 0, // its own width, rounded, must not make it smaller
     lineHeight: parseFloat(node.line_height) || 1,
     minSize: parseFloat(mods.textSizeConstraint?.min_text_size) || 1,
     maxSize: Math.min(parseFloat(mods.textSizeConstraint?.max_text_size) || MAX_SCALED_TEXT_SIZE, MAX_SCALED_TEXT_SIZE)
   });
-  if (size !== info.textSize || !textEl.style.fontSize || isTrue(node.rich)) {
+  if (size !== info.textSize || !textEl.style.fontSize) {
     info.textSize = size;
     textEl.style.fontSize = `${Number((size * TEXT_EM).toFixed(2))}px`;
-    if (isTrue(node.rich) && textEl.children?.length) shrinkRichText(info, contentWidth, contentHeight);
     if (mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize')) paintText(el, info);
   }
 }
@@ -5916,8 +6015,9 @@ exports.AudioPlayer = AudioPlayer;
  *   - It is synchronous until the first Wait, so callers that don't await still see the
  *     result of everything before it.
  *   - Waits end on a screen frame (see FrameClock in tween.js), like in the game.
- *   - Long calculations give the browser a break every few milliseconds. No other script
- *     runs during that break, because in the game only a Wait interrupts one.
+ *   - Long calculations give the browser a break every few milliseconds. Other scripts have
+ *     to wait during the first few breaks, so they don't see half-finished work. After that
+ *     they take turns, like in the game, which slows a script down after 400 blocks a frame.
  *   - A Repeat forever without a Wait goes on once per frame, so it can't freeze the tab.
  *
  * What the browser can't do (purchases, network, asset info, …) is skipped and reported
@@ -5935,6 +6035,7 @@ const {
   compare,
   copyTable,
   currentTable,
+  editArray,
   formatDate,
   formatValue,
   getEntry,
@@ -5943,6 +6044,7 @@ const {
   hsvToRgb,
   keyMatches,
   keyNames,
+  leadingEntries,
   legacyOperator,
   params,
   parseTemplate,
@@ -6069,6 +6171,10 @@ const MAX_RUNTIME_OBJECTS = 2000;
 const MAX_CALL_DEPTH = 10000;
 /** Background functions that start themselves inside each other before the next frame has to come. */
 const MAX_BACKGROUND_DEPTH = 100;
+/** How often they may do so in all before they are slowed to one round per frame. */
+const MAX_BACKGROUND_RUNS = 10000;
+/** Frames in a row a long calculation may keep all other scripts waiting (a quarter of a second). */
+const MAX_EXCLUSIVE_SLICES = 15;
 /** "When object changed" events that cause each other without a Wait. */
 const MAX_CHANGE_DEPTH = 8;
 
@@ -6143,7 +6249,7 @@ class CatWebRuntime {
     this._deadScripts = new WeakSet();
     this._polledKeys = new Set();        // keys used by "If <key> down"
     this._dom = new Map();               // globalid -> element
-    this._boundElements = new WeakSet();
+    this._boundEvents = new WeakMap();   // element -> IDs of the events it reports
     this._deadVariables = new WeakMap(); // script node -> its {o!…} variables
     this._clones = new Map();            // globalid -> { source, scripts, uses, deleted }
     this._liveClones = new Set();
@@ -6154,6 +6260,7 @@ class CatWebRuntime {
     this._reported = new Set();
     this._heldKeys = new Map();          // key code -> names of the key
     this._touchedAt = -Infinity;
+    this._touchPath = null;              // what the last touch started on, from the inside out
     this._mouseButtons = new Set();
     this._cursor = { x: 0, y: 0 };
     this._generation = 0;
@@ -6439,7 +6546,9 @@ class CatWebRuntime {
     if (Array.isArray(table)) return table;
     if (table && typeof table === 'object') {
       if (!isArray) return table;
-      if (Object.keys(table).length === 0) return replaceTable(table, []);
+      const keys = Object.keys(table);
+      if (keys.length === 0) return replaceTable(table, []);
+      if (keys.every((key) => /^[1-9]\d*$/.test(key))) return table;
     }
     this._reportOnce(`table-${act.globalid}-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act, 'warn');
     return null;
@@ -6514,7 +6623,8 @@ class CatWebRuntime {
    *   - a promise: goes on when it resolves
    *   - { callee }: runs that generator first and passes on what it returns. Calls are kept
    *     on a stack of their own, so functions may call each other as deep as they like.
-   *   - SLICE: goes on in the next frame, and everything else waits until then
+   *   - SLICE: goes on in the next frame. Everything else waits until then, unless this run
+   *     has kept it waiting for MAX_EXCLUSIVE_SLICES frames already
    *   - TURN: goes on after the run that is paused
    * @private
    */
@@ -6575,11 +6685,18 @@ class CatWebRuntime {
         else step();
       });
       const pause = () => {
-        this._paused = true;
-        this._queueFront = 0;
+        const isExclusive = ++ctx.run.burst.slices <= MAX_EXCLUSIVE_SLICES;
+        const wasDead = this._deadScripts.has(ctx.script);
+        if (isExclusive) {
+          this._paused = true;
+          this._queueFront = 0;
+        }
         this.clock.wait(0).then(() => {
-          if (this._generation === generation) this._paused = false;
-          resume();
+          if (isExclusive && this._generation === generation) this._paused = false;
+          takeTurn(() => {
+            if (!wasDead && this._deadScripts.has(ctx.script)) resolve(STOP);
+            else step();
+          });
           this._flushQueue();
         });
       };
@@ -6594,6 +6711,19 @@ class CatWebRuntime {
   _enqueue(turn) {
     if (this._syncDepth > 0) this._queue.splice(this._queueFront++, 0, turn);
     else this._queue.push(turn);
+  }
+
+  /** @private Calls `fn` on a fresh JS stack. Every run that is going on now continues after it. */
+  _startFirst(fn) {
+    const generation = this._generation;
+    this._paused = true;
+    this._queueFront = 0;
+    Promise.resolve().then(() => {
+      if (this._generation !== generation) return;
+      this._paused = false;
+      fn();
+      this._flushQueue();
+    });
   }
 
   /** @private */
@@ -6617,7 +6747,7 @@ class CatWebRuntime {
 
   /** @private Waits at least one frame, like Wait in the game. */
   _sleep(seconds, ctx) {
-    Object.assign(ctx.run, { waits: ctx.run.waits + 1, depth: 0, changes: 0 });
+    Object.assign(ctx.run, { waits: ctx.run.waits + 1, depth: 0, changes: 0, burst: { slices: 0 } });
     return this.clock.wait(seconds);
   }
 
@@ -6641,6 +6771,7 @@ class CatWebRuntime {
     table = { ids: actions.map((a) => (a && typeof a === 'object' ? String(a.id) : '')), end: new Map(), else: new Map(), exits: new Set(), conditional: new Set() };
     const stack = [];
     let mayHaveLeft = false;
+    const calls = [];
     table.ids.forEach((id, i) => {
       if (IF_IDS.has(id) || LOOP_IDS.has(id)) {
         stack.push({ i, id });
@@ -6656,10 +6787,18 @@ class CatWebRuntime {
       } else if (id === '115' || id === '2') {
         for (const s of stack) table.exits.add(s.i);
         if (stack.some((s) => IF_IDS.has(s.id))) mayHaveLeft = true;
-      } else if (CALL_IDS[id] && (mayHaveLeft || stack.some((s) => IF_IDS.has(s.id)))) {
-        table.conditional.add(i);
+      } else if (CALL_IDS[id] === 'background') {
+        const isInLoop = stack.some((s) => LOOP_IDS.has(s.id));
+        const branches = new Map(stack.map((s) => [s.i, table.else.has(s.i)]));
+        calls.push({ i, name: params(actions[i])[0]?.value, isInLoop, branches, isConditional: isInLoop || mayHaveLeft || stack.length > 0 });
       }
     });
+    // One call of its own per round is a game loop, even if a condition ends it some day. Of
+    // several, each has to run at once, or they would read each other's global variables.
+    const excludes = (a, b) => [...a.branches].some(([i, isElse]) => b.branches.has(i) && b.branches.get(i) !== isElse);
+    for (const a of calls) {
+      if (a.isConditional && (a.isInLoop || calls.some((b) => b !== a && b.name === a.name && !excludes(a, b)))) table.conditional.add(a.i);
+    }
     for (const open of stack) table.end.set(open.i, actions.length);
     this._jumpTables.set(actions, table);
     return table;
@@ -6781,12 +6920,16 @@ class CatWebRuntime {
 
     if (mode === 'background') {
       const calls = new Set(ctx.run.calls).add(fn.node);
-      const { changes, nested } = ctx.run;
+      const { changes, nested, burst, chain } = ctx.run;
       const start = (state) => { this._run(actions, { ...inner, run: newRun({ calls, ...state }) }); };
       const canSpin = ctx.run.calls.has(fn.node) && ctx.run.waits === 0;
-      if (!canSpin) start({ changes });
-      else if (isConditional && nested < MAX_BACKGROUND_DEPTH) start({ changes, nested: nested + 1 });
-      else this._restartNextFrame(fn, isConditional ? null : formatValue([...locals]), start);
+      if (!canSpin) start({ changes, burst });
+      else if (!isConditional) this._restartNextFrame(fn, formatValue([...locals]), start);
+      else if (++chain.runs > MAX_BACKGROUND_RUNS) {
+        this._reportOnce(`background-${act.globalid}`, `Function "${name}" keeps starting itself in the background without a Wait. The Web Runner goes on once per frame. Add a Wait inside it.`, ctx, act, 'warn');
+        this._restartNextFrame(fn, formatValue([...locals]), () => start({ chain }));
+      } else if (nested < MAX_BACKGROUND_DEPTH) start({ changes, burst, chain, nested: nested + 1 });
+      else this._startFirst(() => start({ changes, burst, chain }));
       if (this._paused) yield TURN;
       return undefined;
     }
@@ -6832,14 +6975,14 @@ class CatWebRuntime {
    * every frame.
    * @private
    * @param {{ script: object, node: object }} fn
-   * @param {string|null} key - Equal for equal calls, null when each one counts
+   * @param {string} key - Equal for equal calls
    * @param {() => void} start
    */
   _restartNextFrame({ script, node }, key, start) {
     if (!this._restarts.has(node)) this._restarts.set(node, new Set());
     const waiting = this._restarts.get(node);
-    if (key !== null && waiting.has(key)) return;
-    if (key !== null) waiting.add(key);
+    if (waiting.has(key)) return;
+    waiting.add(key);
     this._nextFrame(() => {
       waiting.delete(key);
       if (!this._deadScripts.has(script)) start();
@@ -7027,8 +7170,11 @@ class CatWebRuntime {
         const array = this._table(slot, ctx, act, true);
         if (!array) return undefined;
         const position = this._str(p[1], ctx);
-        const index = position === '' ? array.length : Math.floor(toNumber(position)) - 1;
-        array.splice(Math.max(0, Math.min(array.length, index)), 0, this._any(p[0], ctx));
+        const value = this._any(p[0], ctx);
+        editArray(array, (list) => {
+          const index = position === '' ? list.length : Math.floor(toNumber(position)) - 1;
+          list.splice(Math.max(0, Math.min(list.length, index)), 0, value);
+        });
         write(array, slot);
         return undefined;
       }
@@ -7037,8 +7183,10 @@ class CatWebRuntime {
         const array = this._table(slot, ctx, act, true);
         if (!array) return undefined;
         const position = this._str(p[0], ctx);
-        const index = position === '' ? array.length - 1 : Math.floor(toNumber(position)) - 1;
-        if (index >= 0) array.splice(index, 1);
+        editArray(array, (list) => {
+          const index = position === '' ? list.length - 1 : Math.floor(toNumber(position)) - 1;
+          if (index >= 0) list.splice(index, 1);
+        });
         write(array, slot);
         return undefined;
       }
@@ -7049,7 +7197,7 @@ class CatWebRuntime {
       }
       case '110': {
         const array = this._get(this._name(p[0], ctx), ctx);
-        write(Array.isArray(array) ? array.map(formatValue).join(this._str(p[1], ctx)) : '', out ?? p[2]);
+        write(leadingEntries(array).map(formatValue).join(this._str(p[1], ctx)), out ?? p[2]);
         return undefined;
       }
 
@@ -7622,6 +7770,7 @@ class CatWebRuntime {
     if (!Array.isArray(parent.children)) parent.children = [];
     parent.children.push(node);
     this._parents.set(node, parent);
+    if (node.class === 'script') this._bindTargets(node); // its "(parent)" is another element now
 
     if (isModifier) {
       this._refreshModifiers(oldParent);
@@ -7650,10 +7799,13 @@ class CatWebRuntime {
         for (const [id, list] of this._handlers) this._handlers.set(id, list.filter((h) => h.script !== n));
         // Blocks up to the next Wait still run and may use them.
         this._deadVariables.set(n, this.objectVariables.get(n.globalid) ?? new Map());
-        this.objectVariables.delete(n.globalid);
+        if (!this.scripts.some((other) => other.globalid === n.globalid)) this.objectVariables.delete(n.globalid);
       } else {
-        this._unlisten(this._dom.get(gid));
-        this._dom.delete(gid);
+        const shown = this._dom.get(gid);
+        if ((getElementNode(shown) ?? n) === n) { // not another element with the same globalid
+          this._unlisten(shown);
+          this._dom.delete(gid);
+        }
         this._forgetClone(gid);
         for (const tween of this._tweens.get(n)?.values() || []) this.clock.cancel(tween);
       }
@@ -7719,11 +7871,14 @@ class CatWebRuntime {
   /** @private Connects an element with the mouse and input events written for it. */
   _bindElement(node) {
     const el = this._elementOf(node);
-    if (!el || this._boundElements.has(el)) return;
+    if (!el) return;
+    if (!this._boundEvents.has(el)) this._boundEvents.set(el, new Set());
+    const bound = this._boundEvents.get(el);
     for (const [id, type] of Object.entries(TARGETED_EVENTS)) {
+      if (bound.has(id)) continue;
       const listens = (this._handlers.get(id) || []).some((h) => params(h.event)[0]?.value && this._targets(h, node.globalid));
       if (!listens) continue;
-      this._boundElements.add(el);
+      bound.add(id);
       const isClone = this._clones.has(node.globalid);
       const fire = () => {
         if (this.isRunning) this.triggerEvent(node.globalid, id, isClone ? { locals: { clone: node.globalid } } : null);
@@ -7742,7 +7897,7 @@ class CatWebRuntime {
       }
       this._listen(el, type, (e) => {
         if (type === 'contextmenu') e?.preventDefault?.();
-        if (type.startsWith('mouse') || !hitsInnerButton(e, el)) fire();
+        if (type.startsWith('mouse') || (this._wasPressed(el) && !hitsInnerButton(e, el))) fire();
       });
     }
   }
@@ -7754,17 +7909,40 @@ class CatWebRuntime {
    */
   _listenForPress(el, type, fire) {
     this._listen(el, type, (e) => {
-      const isFromTouch = now() - this._touchedAt < TOUCH_ECHO_MS;
-      if (!isFromTouch && (e?.button ?? 0) === 0 && !hitsInnerButton(e, el)) fire();
+      if (!this._isTouchEcho() && (e?.button ?? 0) === 0 && !hitsInnerButton(e, el)) fire();
     });
-    // Otherwise moving the finger would scroll the page and end the press.
-    if (el.style && !el.closest?.('.cw-scrollingframe')) el.style.touchAction = 'none';
+    el.classList?.add('cw-press-target');
     const onTouch = (e) => {
-      if (!e.pointerType || e.pointerType === 'mouse') return;
+      if (!isTouch(e)) return;
       this._touchedAt = now();
       if (!hitsInnerButton(e, el)) fire();
     };
     for (const name of type === 'mousedown' ? ['pointerdown'] : ['pointerup', 'pointercancel']) this._listen(el, name, onTouch);
+  }
+
+  /** @private Is this mouse event only the browser's echo of a touch? */
+  _isTouchEcho() {
+    return now() - this._touchedAt < TOUCH_ECHO_MS;
+  }
+
+  /**
+   * After a touch the browser clicks whatever is at that place by then. That is another
+   * element if the press opened a menu or closed one.
+   * @private
+   */
+  _wasPressed(el) {
+    return !this._touchPath || !this._isTouchEcho() || this._touchPath.includes(el);
+  }
+
+  /** @private Connects the elements that events are written for, of all scripts or of one. */
+  _bindTargets(only = null) {
+    for (const id of Object.keys(TARGETED_EVENTS)) {
+      for (const { script, event } of this._handlers.get(id) || []) {
+        if (only && script !== only) continue;
+        const node = this._findObject(params(event)[0]?.value, { script });
+        if (node && node !== this.page) this._bindElement(node);
+      }
+    }
   }
 
   /** @private */
@@ -7773,12 +7951,7 @@ class CatWebRuntime {
     if (!root) return;
     if (root.querySelectorAll) this._collectElements(root);
 
-    for (const id of Object.keys(TARGETED_EVENTS)) {
-      for (const { script, event } of this._handlers.get(id) || []) {
-        const node = this._findObject(params(event)[0]?.value, { script });
-        if (node && node !== this.page) this._bindElement(node);
-      }
-    }
+    this._bindTargets();
 
     // Typing changes a text box
     this._listen(root, 'input', (e) => {
@@ -7788,8 +7961,9 @@ class CatWebRuntime {
 
     // Links and products lead out of the page
     this._listen(root, 'click', (e) => {
-      const node = getElementNode(e.target?.closest?.('[data-subtype]'));
-      if (!node || !this.isRunning) return;
+      const el = e.target?.closest?.('[data-subtype]');
+      const node = getElementNode(el);
+      if (!node || !this.isRunning || !this._wasPressed(el)) return;
       const kind = String(node.class).split('?')[1];
       if (kind === 'link') {
         if (!node.href) return;
@@ -7811,10 +7985,22 @@ class CatWebRuntime {
       const scale = (root.offsetWidth ? box.width / root.offsetWidth : 1) || 1;
       this._cursor = { x: (e.clientX - box.left) / scale, y: (e.clientY - box.top) / scale };
     };
-    for (const type of ['pointerdown', 'mousedown']) this._listen(root, type, (e) => { track(e); press(e); });
-    for (const type of ['pointermove', 'mousemove']) this._listen(root, type, track);
+    const touched = (e) => { if (isTouch(e)) this._touchedAt = now(); };
+    // In the capture phase, so that the events of an element already see the new state.
+    this._listen(root, 'pointerdown', (e) => {
+      track(e);
+      press(e);
+      touched(e);
+      this._touchPath = isTouch(e) ? e.composedPath?.() ?? null : null;
+    }, true);
+    this._listen(root, 'mousedown', (e) => {
+      track(e);
+      press(e);
+      if (!this._wasPressed(e.target)) e.preventDefault(); // would focus a text box that just appeared
+    }, true);
+    for (const type of ['pointermove', 'mousemove']) this._listen(root, type, track, true);
     if (win) {
-      for (const type of ['pointerup', 'pointercancel', 'mouseup']) this._listen(win, type, release);
+      for (const type of ['pointerup', 'pointercancel', 'mouseup']) this._listen(win, type, (e) => { release(e); touched(e); }, true);
       this._listen(win, 'blur', () => { this._mouseButtons.clear(); this._heldKeys.clear(); });
     }
 
@@ -7854,7 +8040,7 @@ class CatWebRuntime {
   /** @private */
   _unbindDomListeners() {
     for (const el of [...this.domListeners.keys()]) this._unlisten(el);
-    this._boundElements = new WeakSet();
+    this._boundEvents = new WeakMap();
   }
 }
 
@@ -7878,10 +8064,15 @@ function setPath(table, path, value) {
  *   calls    functions being called, including those that started this run in the background
  *   nested   times a background function started itself on the way here
  *   changes  "When object changed" events that led here without a Wait
+ *   burst    frames it took since the last Wait, together with its background functions
+ *   chain    how often a background function and its copies started themselves
  */
-function newRun({ calls = new Set(), nested = 0, changes = 0 } = {}) {
-  return { waits: 0, depth: 0, guards: 0, calls, nested, changes };
+function newRun({ calls = new Set(), nested = 0, changes = 0, burst = { slices: 0 }, chain = { runs: 0 } } = {}) {
+  return { waits: 0, depth: 0, guards: 0, calls, nested, changes, burst, chain };
 }
+
+/** A finger or pen, which have no hover and send their mouse events late. */
+const isTouch = (e) => Boolean(e?.pointerType) && e.pointerType !== 'mouse';
 
 /** In the game the topmost button takes a click, the one around it gets nothing. */
 function hitsInnerButton(e, el) {
@@ -12853,7 +13044,9 @@ class CatWebRunnerApp {
     this._liveRenderTimer = null;
     this._toastTimer = null;
     this._lastSyntaxErrorPos = null;
+    this._hasSyntaxError = false;
     this._renderedText = null;
+    this._keepSaved = false;
     this._urlDocument = null;
     this._liveEvents = new WeakMap();
 
@@ -13062,7 +13255,7 @@ class CatWebRunnerApp {
         } else {
           // Dropped text, e.g. JSON dragged out of another tab or editor.
           const text = e.dataTransfer?.getData?.('text/plain');
-          if (text && /^\s*[[{]/.test(text)) this.loadDocument(text);
+          if (text && /^\s*[[{]/.test(text) && !this.loadDocument(text)) this._showBrokenJson('The dropped text');
         }
       });
     }
@@ -13306,6 +13499,7 @@ class CatWebRunnerApp {
         parsedData = JSON.parse(rawJsonOrObj);
       } catch (err) {
         if (this.editorTextarea && this.editorTextarea.value !== rawJsonOrObj) this.editorTextarea.value = rawJsonOrObj;
+        if (meta.fromUrl) this._urlDocument = {}; // whatever is loaded next takes its place
         this.showSyntaxError(err, rawJsonOrObj);
         return false;
       }
@@ -13321,12 +13515,16 @@ class CatWebRunnerApp {
     }
 
     if (meta.fromUrl) this._urlDocument = parsedData;
-    else if (meta.fromWorkspace || parsedData !== this._urlDocument) this.leaveUrlDocument();
+    else if (!meta.keepEditor && (meta.fromWorkspace || parsedData !== this._urlDocument)) this.leaveUrlDocument();
     this.currentDocument = parsedData;
-    if (!meta.keepEditor) this._lastSyntaxErrorPos = null;
+    if (!meta.keepEditor) {
+      this._hasSyntaxError = false;
+      this._lastSyntaxErrorPos = null;
+    }
     if (!meta.fromWorkspace && !meta.keepConsole) this.console?.clear();
     this._syncSampleSelect(meta.sampleKey);
-    if (!meta.keepSaved) this._persistDocument(parsedData, meta.sampleKey);
+    this._keepSaved = Boolean(meta.keepSaved);
+    if (!this._keepSaved) this._persistDocument(parsedData, meta.sampleKey);
 
     // Update raw editor textarea
     if (!meta.keepEditor) {
@@ -13340,7 +13538,7 @@ class CatWebRunnerApp {
     this.currentFormat = validation.format;
 
     // Surface diagnostics; a syntax error in the text that is kept stays visible
-    if (this._lastSyntaxErrorPos === null) this.showDiagnostics(validation.errors || [], validation.warnings || []);
+    if (!this._hasSyntaxError) this.showDiagnostics(validation.errors || [], validation.warnings || []);
 
     // Clean up previous runtime
     if (this.runtime) {
@@ -13535,6 +13733,7 @@ class CatWebRunnerApp {
    */
   showSyntaxError(err, rawText) {
     const loc = locateJsonError(err, rawText);
+    this._hasSyntaxError = true;
     this._lastSyntaxErrorPos = loc ? loc.position : null;
     const where = loc ? `line ${loc.line}, column ${loc.column}` : null;
 
@@ -13863,6 +14062,7 @@ class CatWebRunnerApp {
     this.console?.add({ level: 'info', message: 'Page reloaded', time: Date.now() });
     this.loadDocument(this.currentDocument, {
       keepConsole: true,
+      keepSaved: this._keepSaved,
       keepEditor: Boolean(this.editorTextarea) && this._renderedText !== null && this.editorTextarea.value !== this._renderedText,
       sampleKey: PRELOADED_SAMPLES[key] ? key : null
     });

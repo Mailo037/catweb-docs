@@ -333,7 +333,8 @@ export function formatUDimCss(scale, offset) {
   const s = parseFloat(scale) || 0;
   const o = parseFloat(offset) || 0;
   if (s === 0) {
-    return `${o}px`;
+    // As a size "-10px" is invalid and would be ignored; calc() makes it 0.
+    return o < 0 ? `calc(${o}px)` : `${o}px`;
   }
   if (o === 0) {
     return `calc(${s * 100}% + 0px)`;

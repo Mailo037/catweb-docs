@@ -64,6 +64,22 @@
   border-radius: 999px;
 }
 
+/* The app has its own colours for these */
+.cw-scrollingframe::-webkit-scrollbar-thumb:hover,
+.cw-scrollingframe::-webkit-scrollbar-thumb:active {
+  background-color: var(--cw-scrollbar-color);
+}
+
+/* "When mouse down": moving the finger must not scroll and end the press, except in lists */
+.cw-press-target {
+  touch-action: none;
+}
+
+.cw-scrollingframe.cw-press-target,
+.cw-scrollingframe .cw-press-target {
+  touch-action: auto;
+}
+
 /* Firefox has no ::-webkit-scrollbar */
 @supports not selector(::-webkit-scrollbar) {
   .cw-scrollingframe {
