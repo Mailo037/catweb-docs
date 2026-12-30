@@ -1,0 +1,293 @@
+/**
+ * The list of layers: every element of the page as a tree. Only the rows that can be seen
+ * exist, so documents with thousands of elements stay quick.
+ */
+
+import { isModifier, isScript, keyOf, nameOf } from '../model/document.js';
+import { classOf, holdsChildren, MODIFIERS } from '../model/element_schema.js';
+import { layoutOf } from '../model/arrange.js';
+import { h, icon, isTouch, perFrame, track } from '../ui/dom.js';
+import { contextMenu } from '../ui/menu.js';
+
+const INDENT = 14;
+
+export class LayersPanel {
+  constructor(studio) {
+    this.studio = studio;
+    this.closed = new Set();
+    this.query = '';
+    this.rows = [];
+    this.search = h('input.wr-input', { type: 'text', placeholder: 'Find a layer', 'aria-label': 'Find a layer', spellcheck: 'false' });
+    this.list = h('div.wr-tree-rows', { role: 'tree', 'aria-label': 'Layers' });
+    this.scroller = h('div.wr-tree.wr-scrolls', { tabindex: '0' }, this.list);
+    this.empty = h('div.wr-empty', null, icon('layers', 24), h('span', null, 'Nothing here yet'), h('button.wr-btn', { onclick: () => studio.openPanel('insert') }, 'Insert an element'));
+    this.el = h('div.wr-panel-body', null, h('div.wr-search.wr-panel-search', null, icon('search', 16), this.search), this.scroller, this.empty);
+    this.render = perFrame(() => this._render());
+    this._drawn = perFrame(() => this._drawRows());
+
+    this.search.addEventListener('input', () => {
+      this.query = this.search.value.trim().toLowerCase();
+      this.render();
+    });
+    this.scroller.addEventListener('scroll', this._drawn, { passive: true });
+    this.scroller.addEventListener('keydown', (e) => this._key(e));
+    this.list.addEventListener('pointerdown', (e) => this._press(e));
+    this.list.addEventListener('dblclick', (e) => {
+      const row = this._rowAt(e);
+      if (row && !e.target.closest('button')) this.rename(row.key);
+    });
+    this.list.addEventListener('pointerover', (e) => studio.stage.point(this._rowAt(e)?.key ?? null));
+    this.list.addEventListener('pointerleave', () => studio.stage.point(null));
+    contextMenu(this.list, (e) => {
+      const row = this._rowAt(e);
+      if (!row) return null;
+      if (!studio.selection.has(row.key)) studio.selection.set([row.key]);
+      return studio.elementMenu({ rename: () => this.rename(row.key) });
+    });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(this._drawn).observe(this.scroller);
+  }
+
+  get rowHeight() {
+    return isTouch() ? 44 : 30;
+  }
+
+  /** Opens everything around an element and scrolls to it. */
+  reveal(key) {
+    const { index } = this.studio.store;
+    if (key === null || !index.has(key)) return;
+    for (const parent of index.ancestors(key)) this.closed.delete(parent);
+    this._render();
+    const i = this.rows.findIndex((row) => row.key === key);
+    if (i < 0) return;
+    const top = i * this.rowHeight;
+    const { scrollTop, clientHeight } = this.scroller;
+    if (top < scrollTop || top + this.rowHeight > scrollTop + clientHeight) this.scroller.scrollTop = Math.max(0, top - clientHeight / 2);
+    this._drawn();
+  }
+
+  /** Large documents start with only the first levels open. */
+  collapseForSize() {
+    this.closed.clear();
+    const { index } = this.studio.store;
+    if (index.places.size < 120) return;
+    for (const [key, place] of index.places) if (place.depth >= 1 && Array.isArray(place.node.children) && place.node.children.length) this.closed.add(key);
+  }
+
+  /** @private */
+  _render() {
+    if (!this.el.isConnected) return;
+    const { index } = this.studio.store;
+    this.rows = [];
+    const visit = (nodes) => {
+      for (const node of nodes) {
+        if (!node || typeof node !== 'object') continue;
+        const key = keyOf(node);
+        const depth = index.places.get(key)?.depth ?? 0;
+        const inner = Array.isArray(node.children) ? node.children.filter((child) => child && !isModifier(child)) : [];
+        const modifiers = Array.isArray(node.children) ? node.children.filter((child) => child && isModifier(child)) : [];
+        if (this.query) {
+          if (!isModifier(node) && `${nameOf(node)} ${classOf(node).name} ${node.globalid ?? ''} ${node.text ?? ''}`.toLowerCase().includes(this.query)) this.rows.push({ key, node, depth: 0, modifiers });
+          visit(inner);
+          continue;
+        }
+        const open = !this.closed.has(key);
+        this.rows.push({ key, node, depth, opens: inner.length > 0, open, modifiers });
+        if (open) visit(inner);
+      }
+    };
+    visit(index.childrenOf(null).filter((node) => node && !isModifier(node)));
+    const any = this.studio.store.index.places.size > 0;
+    this.empty.hidden = any;
+    this.scroller.hidden = !any;
+    this.list.style.height = `${this.rows.length * this.rowHeight}px`;
+    this._drawRows();
+  }
+
+  /** @private */
+  _drawRows() {
+    const { selection, store } = this.studio;
+    const height = this.rowHeight;
+    const from = Math.max(0, Math.floor(this.scroller.scrollTop / height) - 6);
+    const to = Math.min(this.rows.length, from + Math.ceil(this.scroller.clientHeight / height) + 12);
+    const selected = new Set(selection.keys);
+    // A selected modifier belongs to the row of its element
+    for (const key of selection.keys) if (isModifier(store.index.node(key))) selected.add(store.index.places.get(key).parent);
+    this.list.textContent = '';
+    for (let i = from; i < to; i++) {
+      const { key, node, depth, opens, open, modifiers } = this.rows[i];
+      const hidden = node.visible === 'false';
+      const off = isScript(node) && node.enabled === 'false';
+      const layout = modifiers.find((child) => MODIFIERS[child.class]?.layout);
+      const row = h('div.wr-row.wr-tree-row', {
+        role: 'treeitem', 'aria-selected': String(selected.has(key)), 'aria-expanded': opens ? String(open) : null,
+        class: `${selected.has(key) ? 'is-selected' : ''} ${hidden || off ? 'is-off' : ''}`, data: { key },
+        style: { top: `${i * height}px`, paddingLeft: `${6 + depth * INDENT}px` }
+      },
+      h('button.wr-tree-arrow', { 'aria-label': open ? 'Close' : 'Open', class: `${opens ? '' : 'is-none'} ${open ? 'is-open' : ''}`, tabindex: '-1' }, icon('chevron-right', 14)),
+      icon(classOf(node).icon, 16),
+      h('span.wr-row-label', null, nameOf(node)),
+      layout && h('span.wr-row-mark', { 'data-tip': MODIFIERS[layout.class].name }, icon(layout.class === 'UIGridLayout' ? 'grid' : layout.direction === 'Horizontal' ? 'row' : 'column', 14)),
+      !isScript(node) && node.class !== 'Folder' && h('button.wr-tree-eye', { 'aria-label': hidden ? 'Show' : 'Hide', 'data-tip': hidden ? 'Show' : 'Hide', tabindex: '-1' }, icon(hidden ? 'eye-off' : 'eye', 16)));
+      this.list.append(row);
+    }
+    if (this._renaming !== undefined) this._showRename();
+  }
+
+  /** @private */
+  _rowAt(e) {
+    const el = e.target.closest?.('.wr-tree-row');
+    return el ? this.rows.find((row) => row.key === Number(el.dataset.key)) : null;
+  }
+
+  /** @private */
+  _press(e) {
+    if (e.button !== 0) return;
+    const row = this._rowAt(e);
+    if (!row || e.target.closest('input')) return;
+    const { selection, edit } = this.studio;
+    if (e.target.closest('.wr-tree-arrow') && row.opens) {
+      this.toggle(row.key, e.altKey);
+      e.preventDefault();
+      return;
+    }
+    if (e.target.closest('.wr-tree-eye')) {
+      const eye = e.target.closest('.wr-tree-eye');
+      eye.addEventListener('click', () => edit.toggleVisible([row.key]), { once: true });
+      return;
+    }
+    const pick = () => {
+      if (e.shiftKey && selection.last !== null) {
+        const from = this.rows.findIndex((other) => other.key === selection.last);
+        const to = this.rows.indexOf(row);
+        if (from >= 0) selection.set([...this.rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((other) => other.key).filter((key) => key !== selection.last), selection.last], 'layers');
+      } else if (e.ctrlKey || e.metaKey) selection.toggle(row.key, 'layers');
+      else selection.set([row.key], 'layers');
+    };
+    if (e.pointerType === 'touch') {
+      track(e, { threshold: 8, end: (event, moved, cancelled) => { if (!moved && !cancelled) pick(); } });
+      return;
+    }
+    if (!selection.has(row.key)) pick();
+    this._drag(e, row, pick);
+  }
+
+  /** @private Dragging rows moves elements in the tree. */
+  _drag(e, row, pick) {
+    const { selection, store, edit, stage } = this.studio;
+    const wasSelected = selection.keys.length > 1;
+    let target = null;
+    let line = null;
+    let scroll = 0;
+    track(e, {
+      threshold: 5,
+      move: (event) => {
+        const rect = this.scroller.getBoundingClientRect();
+        const y = event.clientY - rect.top + this.scroller.scrollTop;
+        scroll = event.clientY < rect.top + 24 ? -8 : event.clientY > rect.bottom - 24 ? 8 : 0;
+        if (scroll) this.scroller.scrollTop += scroll;
+        const at = Math.max(0, Math.min(this.rows.length - 1, Math.floor(y / this.rowHeight)));
+        const over = this.rows[at];
+        const part = (y - at * this.rowHeight) / this.rowHeight;
+        const moving = edit.targets;
+        const place = store.index.places.get(over.key);
+        const inside = holdsChildren(over.node) && part > 0.25 && part < 0.75;
+        target = inside ? { parent: over.key, position: null }
+          : part >= 0.5 && over.opens && over.open ? { parent: over.key, position: 0 }
+            : { parent: place.parent, position: place.index + (part >= 0.5 ? 1 : 0) };
+        const wrong = moving.some((key) => key === target.parent || (target.parent !== null && store.index.contains(key, target.parent)));
+        if (wrong || this.query) target = null;
+        line?.remove();
+        line = target && h('div', { class: inside ? 'wr-tree-into' : 'wr-tree-line', style: inside
+          ? { top: `${at * this.rowHeight}px`, height: `${this.rowHeight}px` }
+          : { top: `${(at + (part >= 0.5 ? 1 : 0)) * this.rowHeight - 1}px`, left: `${20 + (target.parent === over.key ? over.depth + 1 : over.depth) * INDENT}px` } });
+        if (line) this.list.append(line);
+      },
+      end: (event, moved, cancelled) => {
+        line?.remove();
+        if (!moved) {
+          if (!cancelled && wasSelected) pick();
+          return;
+        }
+        if (!target || cancelled) return;
+        this._move(edit.targets, target);
+        stage.refresh();
+      }
+    });
+  }
+
+  /** @private */
+  _move(keys, { parent, position }) {
+    const { store, edit, stage } = this.studio;
+    const layout = layoutOf(store.index, parent);
+    const from = store.index.places.get(keys[0])?.parent ?? null;
+    const boxes = from !== parent && !layout ? stage.boxesIn(keys, parent) : null;
+    if (parent !== null) this.closed.delete(parent);
+    edit.moveInTree(keys, parent, position, boxes);
+  }
+
+  toggle(key, all = false) {
+    const { index } = this.studio.store;
+    const close = !this.closed.has(key);
+    const targets = all ? [key, ...[...index.places.keys()].filter((other) => index.contains(key, other))] : [key];
+    for (const target of targets) {
+      if (close) this.closed.add(target);
+      else this.closed.delete(target);
+    }
+    this._render();
+  }
+
+  /** @private */
+  _key(e) {
+    const { selection, store, edit } = this.studio;
+    if (e.target !== this.scroller || e.ctrlKey || e.metaKey) return;
+    const i = this.rows.findIndex((row) => row.key === selection.last);
+    const row = this.rows[i];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const next = this.rows[Math.max(0, Math.min(this.rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+      if (next) selection.set(e.shiftKey ? [...selection.keys, next.key] : [next.key]);
+    } else if (e.key === 'ArrowRight' && row?.opens) {
+      if (!row.open) this.toggle(row.key);
+      else selection.set([this.rows[i + 1].key]);
+    } else if (e.key === 'ArrowLeft' && row) {
+      if (row.opens && row.open) this.toggle(row.key);
+      else if (store.index.places.get(row.key).parent) selection.set([store.index.places.get(row.key).parent]);
+    } else if ((e.key === 'Enter' || e.key === 'F2') && row) this.rename(row.key);
+    else return;
+    void edit;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  rename(key) {
+    this._renaming = key;
+    this.reveal(key);
+    this._showRename();
+  }
+
+  /** @private */
+  _showRename() {
+    const row = this.list.querySelector(`[data-key="${this._renaming}"]`);
+    const label = row?.querySelector('.wr-row-label');
+    if (!label) return;
+    const key = this._renaming;
+    this._renaming = undefined;
+    const node = this.studio.store.index.node(key);
+    const input = h('input.wr-input', { type: 'text', value: node.alias ?? '', placeholder: nameOf(node), spellcheck: 'false', 'aria-label': 'Name' });
+    let done = false;
+    const close = (keep) => {
+      if (done) return;
+      done = true;
+      if (keep && input.value.trim() !== (node.alias ?? '')) this.studio.edit.rename(key, input.value);
+      this._render();
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') close(true);
+      if (e.key === 'Escape') close(false);
+    });
+    input.addEventListener('blur', () => close(true));
+    label.replaceWith(input);
+    input.focus();
+    input.select();
+  }
+}

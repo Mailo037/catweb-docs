@@ -64,6 +64,7 @@ export class DocumentStore {
    * @param {object} [options]
    * @param {string} [options.label] - For the tooltip of "Undo"
    * @param {string} [options.merge] - Edits with the same value shortly after each other are one step
+   * @param {boolean} [options.gesture] - Part of one drag: merges no matter how long it takes
    * @param {string} [options.origin] - Who made the edit, so that it can skip its own echo
    * @returns {boolean} False when nothing changed
    */
@@ -71,7 +72,7 @@ export class DocumentStore {
     if (next === this.doc) return false;
     const before = this.doc;
     const now = Date.now();
-    const merges = options.merge && options.merge === this._lastMerge && now - this._lastTime < MERGE_MS && this._undo.length;
+    const merges = options.merge && options.merge === this._lastMerge && (options.gesture || now - this._lastTime < MERGE_MS) && this._undo.length;
     if (!merges) {
       this._undo.push({ doc: before, label: options.label ?? 'Edit' });
       if (this._undo.length > HISTORY_LIMIT) this._undo.shift();
@@ -91,6 +92,11 @@ export class DocumentStore {
 
   undo() {
     return this._step(this._undo, this._redo, 'undo');
+  }
+
+  /** Takes back a drag that was cancelled. It can't be repeated. */
+  revert() {
+    if (this.undo()) this._redo.pop();
   }
 
   redo() {

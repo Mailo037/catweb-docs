@@ -164,3 +164,10 @@ export function findProperty(name, node) {
   const cls = baseClass(node);
   return { known: true, property: variants.find((v) => v.classes === null || v.classes.includes(cls)) || null };
 }
+
+/** Script names of all properties an element has, for suggestions. */
+export function propertyNames(node) {
+  const cls = baseClass(node);
+  const names = ROWS.filter(([, classes]) => classes === null || classes.includes(cls)).map(([all]) => all.split(',')[0]);
+  return [...new Set(names)];
+}

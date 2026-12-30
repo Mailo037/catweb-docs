@@ -4,7 +4,8 @@
  * Executes Tier 1-4 test suites with zero external dependencies and clear ANSI colored reports.
  *
  * Usage:
- *   node web-runner/tests/runner.js
+ *   node web-runner/tests/runner.js               all suites
+ *   node web-runner/tests/runner.js code_lang     only the ones with this in their name
  */
 
 import { registry } from './harness.js';
@@ -24,6 +25,18 @@ const colors = {
   white: '\x1b[37m'
 };
 
+const SUITES = [
+  'tier1_features',
+  'tier2_boundaries',
+  'tier3_combinations',
+  'tier4_samples',
+  'functions_and_dynamic_objects',
+  'script_engine',
+  'rendering_and_objects',
+  'scheduling_and_input',
+  'code_language'
+];
+
 async function main() {
   console.log(`\n${colors.bold}${colors.cyan}======================================================${colors.reset}`);
   console.log(`${colors.bold}${colors.cyan}  CatWeb JSON Web Runner & Renderer — E2E Test Runner ${colors.reset}`);
@@ -31,14 +44,10 @@ async function main() {
 
   // Load test suites
   console.log(`${colors.dim}Loading test suites...${colors.reset}`);
-  await import('./tier1_features.test.js');
-  await import('./tier2_boundaries.test.js');
-  await import('./tier3_combinations.test.js');
-  await import('./tier4_samples.test.js');
-  await import('./functions_and_dynamic_objects.test.js');
-  await import('./script_engine.test.js');
-  await import('./rendering_and_objects.test.js');
-  await import('./scheduling_and_input.test.js');
+  const wanted = process.argv.slice(2);
+  for (const name of SUITES) {
+    if (!wanted.length || wanted.some((part) => name.includes(part))) await import(`./${name}.test.js`);
+  }
 
   const failures = [];
 

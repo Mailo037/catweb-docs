@@ -1,0 +1,719 @@
+/**
+ * The properties of what is selected, or of the site when nothing is.
+ */
+
+import { layoutKind, layoutOf, placedBy } from '../model/arrange.js';
+import { isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } from '../model/document.js';
+import {
+  changesForClass, classOf, fieldOf, FONTS, holdsChildren, imageChanges, keysOf, MODIFIERS, relativesOf, SITE_FIELDS, valueOf
+} from '../model/element_schema.js';
+import { parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text, udimText, vectorText } from '../model/geometry.js';
+import { baseClass } from '../properties.js';
+import { hexToRgb } from '../script_values.js';
+import { EVENT_BY_ID, labelOf } from '../scripting/blocks.js';
+import { parseColorSequence, parseNumberSequence } from '../styling.js';
+import { copyText, h, icon, perFrame, storage } from '../ui/dom.js';
+import { openColorPicker } from '../ui/color_picker.js';
+import {
+  anchorField, iconToggle, numberField, pickerField, segmentedField, selectField, stopsField, swatchField, textField, toggleField
+} from '../ui/fields.js';
+import { openMenu } from '../ui/menu.js';
+import { scrollFrame } from '../ui/scroll_frame.js';
+import { toast } from '../ui/dialog.js';
+
+const FOLDED = 'catweb-runner:folded';
+const ALIGNMENTS = [['left', 'align-left'], ['center', 'align-center'], ['right', 'align-right'], ['top', 'align-top'], ['middle', 'align-middle'], ['bottom', 'align-bottom']];
+/** Keys that the panel edits in another way than one row each. */
+const HANDLED = new Set(['class', 'globalid', 'alias', 'children', 'content', 'visible', 'position', 'size', 'width', 'height', 'anchor', 'image', 'text_transparency']);
+
+export class PropertiesPanel {
+  constructor(studio) {
+    this.studio = studio;
+    this.folded = new Set(JSON.parse(storage.get(FOLDED) ?? '["More","Attributes"]'));
+    this.body = h('div.wr-props');
+    this.head = h('header.wr-props-head');
+    this.el = h('aside.wr-side.is-right', { 'aria-label': 'Properties' }, this.head, scrollFrame(this.body));
+    this._sync = [];
+    this._shape = '';
+    this.refresh = perFrame(() => this._refresh());
+  }
+
+  /** @private The selected nodes; a modifier stands for the element it belongs to. */
+  _nodes() {
+    const { index } = this.studio.store;
+    const keys = this.studio.selection.keys.map((key) => (isModifier(index.node(key)) ? index.places.get(key).parent : key)).filter((key) => key !== null && index.has(key));
+    return [...new Set(keys)].map((key) => index.node(key));
+  }
+
+  /** @private Builds the panel again only when it needs other fields. */
+  _refresh() {
+    if (!this.el.isConnected || !this.studio.store.doc) return;
+    const { index, doc } = this.studio.store;
+    const nodes = this._nodes();
+    this.nodes = nodes;
+    const shape = nodes.length
+      ? nodes.map((node) => {
+        const key = keyOf(node);
+        const inner = (node.children ?? []).filter((child) => child && isModifier(child));
+        const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => fieldOf(item, k).when?.(item)).join());
+        const extra = Object.keys(node).filter((k) => !HANDLED.has(k) && !keysOf(node.class).includes(k)).join();
+        return [key, node.class, extra, conditional, keyOf(placedBy(index, key) ?? node), layoutKind(index, key), readSize(node).x.hug, readSize(node).y.hug, inner.map((child) => keyOf(child)).join(), Array.isArray(node.attributes) ? node.attributes.length : 0, isScript(node) ? '' : usesOf(doc, node.globalid).map((use) => `${use.listens}${use.blocks}${keyOf(use.event)}`).join()].join(':');
+      }).join('|')
+      : `site:${isSite(doc)}`;
+    if (shape !== this._shape) {
+      this._shape = shape;
+      this._build();
+      return;
+    }
+    for (const sync of this._sync) sync();
+  }
+
+  /** @private */
+  _build() {
+    const scroll = this.body.scrollTop;
+    this._sync = [];
+    this.head.textContent = '';
+    this.body.textContent = '';
+    if (!this.nodes.length) this._site();
+    else {
+      this._header();
+      const [first] = this.nodes;
+      if (this.nodes.every(isScript)) this._script(first);
+      else if (this.nodes.some(isScript)) this.body.append(h('p.wr-hint', null, 'Scripts and elements have no properties in common.'));
+      else this._element();
+    }
+    this.body.scrollTop = scroll;
+  }
+
+  /* ============================================================
+   * BUILDING BLOCKS
+   * ============================================================ */
+
+  /** Adds a field that follows the document. `read` gets the newest nodes. */
+  _bind(field, read) {
+    const sync = () => field.set(...[].concat([read()]));
+    this._sync.push(sync);
+    return field.el;
+  }
+
+  /** @private */
+  _section(name, ...content) {
+    const open = !this.folded.has(name);
+    const section = h('section.wr-prop-section', { class: open ? '' : 'is-folded' },
+      h('button.wr-prop-title', { 'aria-expanded': String(open), onclick: (e) => {
+        const folds = section.classList.toggle('is-folded');
+        e.currentTarget.setAttribute('aria-expanded', String(!folds));
+        if (folds) this.folded.add(name);
+        else this.folded.delete(name);
+        storage.set(FOLDED, JSON.stringify([...this.folded]));
+      } }, h('span', null, name), icon('chevron-down', 16)),
+      h('div.wr-prop-list', null, content));
+    this.body.append(section);
+    return section;
+  }
+
+  /** @private */
+  _row(label, control, { hint, tall = false } = {}) {
+    return h('div.wr-prop', { class: tall ? 'is-tall' : '' }, h('span.wr-prop-label', { 'data-tip': hint ?? null }, label), control);
+  }
+
+  /** @private Newest version of nodes. */
+  _fresh(nodes) {
+    const { index } = this.studio.store;
+    return nodes.map((node) => index.node(keyOf(node)) ?? node);
+  }
+
+  /** @private The value all nodes share, or null. */
+  _common(nodes, read) {
+    const values = this._fresh(nodes).map(read);
+    return values.every((value) => value === values[0]) ? values[0] : null;
+  }
+
+  /** @private */
+  _set(nodes, changes, label, merge) {
+    this.studio.edit.set(changes, { keys: nodes.map(keyOf), label, merge });
+  }
+
+  /** @private */
+  _done() {
+    this.studio.store.endMerge();
+  }
+
+  /** Row for one key of the schema. */
+  _field(nodes, key) {
+    const field = fieldOf(nodes[0], key);
+    if (field.when && !nodes.some((node) => field.when(node))) return null;
+    // Transparency belongs to the colour next to it
+    if (keysOf(nodes[0].class).some((other) => fieldOf(nodes[0], other).alpha === key)) return null;
+    const read = () => this._common(nodes, (node) => valueOf(node, key));
+    const change = (value, merge = `${key}`) => this._set(nodes, { [key]: value }, `Change ${field.label.toLowerCase()}`, merge);
+    const ondone = () => this._done();
+    const label = field.label;
+    const value = read();
+    const row = (control, more) => this._row(label, control, { hint: field.hint, ...more });
+
+    switch (field.type) {
+      case 'boolean': return row(this._bind(toggleField({ value, label, onchange: (on) => change(String(on)) }), read));
+      case 'choice': {
+        const options = field.options;
+        if (field.icons || (options.length <= 3 && options.every((option) => (field.names?.[option] ?? option).length < 10))) {
+          return row(this._bind(segmentedField({ value, options, icons: field.icons, names: field.names, label, onchange: change }), read));
+        }
+        return row(this._bind(selectField({ value, options, names: field.names, label, onchange: change }), read));
+      }
+      case 'number': case 'degrees': {
+        const number = numberField({
+          value, name: label, label: '', step: field.step ?? 1, min: field.min, max: field.max, unit: field.type === 'degrees' ? '°' : field.unit,
+          onchange: (n) => change(String(n)), ondone
+        });
+        const line = row(this._bind(number, read));
+        this._scrub(line, number, field);
+        return line;
+      }
+      case 'percent': return row(this._bind(numberField({
+        value, name: label, unit: '%', factor: 100, min: 0, max: 1, onchange: (n) => change(String(n)), ondone
+      }), read));
+      case 'color': return this._color(nodes, key, field);
+      case 'udim': return row(this._udim(nodes, key, field));
+      case 'udim2': return row(this._udim2(nodes, key, field), { tall: true });
+      case 'vector2': case 'limits': return row(this._pair(nodes, key, field));
+      case 'font': return row(this._bind(pickerField({
+        value, label, custom: true, onchange: change, items: () => this._fonts()
+      }), read));
+      case 'textsize': return row(this._textSize(nodes, key));
+      case 'image': return row(this._image(nodes, key));
+      case 'canvas': return row(this._canvas(nodes, key), { tall: true });
+      case 'gradient': case 'fade': return this._stops(nodes, key, field);
+      case 'lines': return h('div.wr-prop.is-wide', null, this._bind(textField({ value, label, lines: true, placeholder: label, onchange: change, ondone }), read));
+      default: return row(this._bind(textField({ value, label, placeholder: field.placeholder, onchange: (text) => change(text), ondone }), read));
+    }
+  }
+
+  /** @private The label of a number can be dragged. */
+  _scrub(row, number, field) {
+    void number;
+    void field;
+    return row;
+  }
+
+  /** @private */
+  _color(nodes, key, field) {
+    const read = () => this._common(nodes, (node) => String(valueOf(node, key)).toLowerCase());
+    const alpha = field.alpha;
+    const opacity = () => (alpha ? this._common(nodes, (node) => 1 - (Number.parseFloat(alpha === 'font_transparency' ? node.font_transparency ?? node.text_transparency ?? 0 : valueOf(node, alpha)) || 0)) : 1);
+    const setOpacity = (n) => this._set(nodes, { [alpha]: String(Number((1 - n).toFixed(3))), ...(alpha === 'font_transparency' ? { text_transparency: undefined } : {}) }, 'Change transparency', alpha);
+    const swatch = swatchField({
+      value: read(), opacity: opacity(), label: field.label,
+      onclick: (at) => openColorPicker(at, {
+        color: read() ?? '#ffffff', opacity: alpha ? opacity() ?? 1 : null, swatches: this.swatches(),
+        oncolor: (color) => this._set(nodes, { [key]: color }, `Change ${field.label.toLowerCase()}`, key),
+        onopacity: setOpacity, ondone: () => this._done()
+      })
+    });
+    this._sync.push(() => swatch.set(read(), opacity()));
+    if (!alpha) return this._row(field.label, swatch.el);
+    const number = numberField({ value: opacity(), name: `${field.label} opacity`, unit: '%', factor: 100, digits: 0, min: 0, max: 1, onchange: setOpacity, ondone: () => this._done() });
+    return this._row(field.label, h('div.wr-prop-split.is-color', null, swatch.el, this._bind(number, opacity)));
+  }
+
+  /** @private Colours the document uses, the frequent ones first. */
+  swatches() {
+    const counts = new Map();
+    const visit = (value) => {
+      if (Array.isArray(value)) value.forEach(visit);
+      else if (value && typeof value === 'object') {
+        for (const [key, inner] of Object.entries(value)) {
+          if (key === 'content') continue;
+          if (typeof inner === 'string' && (key === 'background' || key.endsWith('color')) && hexToRgb(inner) && !inner.startsWith('[')) {
+            const color = inner.toLowerCase();
+            counts.set(color, (counts.get(color) ?? 0) + 1);
+          } else if (inner && typeof inner === 'object') visit(inner);
+        }
+      }
+    };
+    visit(this.studio.store.doc);
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 24).map(([color]) => color);
+  }
+
+  /** @private One UDim: percent and pixels. */
+  _udimPair({ read, write, names = ['', ''], label }) {
+    const part = (which) => () => {
+      const value = read();
+      return value === null ? null : value[which];
+    };
+    const scale = numberField({ value: part('scale')(), label: names[0], name: `${label} in percent`, unit: '%', factor: 100, onchange: (n) => write({ ...(read() ?? { offset: 0 }), scale: n }), ondone: () => this._done() });
+    const offset = numberField({ value: part('offset')(), label: names[1], name: `${label} in pixels`, unit: 'px', onchange: (n) => write({ ...(read() ?? { scale: 0 }), offset: n }), ondone: () => this._done() });
+    return [this._bind(scale, part('scale')), this._bind(offset, part('offset'))];
+  }
+
+  /** @private */
+  _udim(nodes, key, field) {
+    const read = () => {
+      const text = this._common(nodes, (node) => valueOf(node, key));
+      return text === null ? null : parseUDim(text);
+    };
+    const write = (value) => this._set(nodes, { [key]: udimText(value) }, `Change ${field.label.toLowerCase()}`, key);
+    return h('div.wr-prop-split', null, this._udimPair({ read, write, label: field.label }));
+  }
+
+  /** @private */
+  _udim2(nodes, key, field) {
+    const read = (axis) => () => {
+      const text = this._common(nodes, (node) => valueOf(node, key));
+      if (text === null) return null;
+      const u = parseUDim2(text);
+      return axis === 'x' ? { scale: u.scaleX, offset: u.offsetX } : { scale: u.scaleY, offset: u.offsetY };
+    };
+    const write = (axis) => (value) => this.studio.edit.setEach((node) => {
+      const u = parseUDim2(valueOf(node, key));
+      return { [key]: udim2Text(axis === 'x' ? { ...u, scaleX: value.scale, offsetX: value.offset } : { ...u, scaleY: value.scale, offsetY: value.offset }) };
+    }, { keys: nodes.map(keyOf), label: `Change ${field.label.toLowerCase()}`, merge: key });
+    return h('div.wr-prop-grid', null,
+      this._udimPair({ read: read('x'), write: write('x'), names: ['X', ''], label: `${field.label} X` }),
+      this._udimPair({ read: read('y'), write: write('y'), names: ['Y', ''], label: `${field.label} Y` }));
+  }
+
+  /** @private Two plain numbers; "inf" is shown as no limit. */
+  _pair(nodes, key, field) {
+    const limits = field.type === 'limits';
+    const read = (i) => () => {
+      const text = this._common(nodes, (node) => valueOf(node, key));
+      if (text === null) return null;
+      const part = text.split(',')[i]?.trim() ?? '';
+      return part === 'inf' || part === '' ? '' : Number(part) || 0;
+    };
+    const write = (i, n) => {
+      const parts = valueOf(this._fresh(nodes)[0], key).split(',').map((part) => part.trim());
+      parts[i] = n === null ? 'inf' : String(n);
+      this._set(nodes, { [key]: parts.join(', ') }, `Change ${field.label.toLowerCase()}`, key);
+    };
+    const make = (i, label) => {
+      const number = numberField({ value: read(i)(), label, name: `${field.label} ${label}`, unit: limits ? 'px' : '', step: limits ? 1 : 0.05, placeholder: limits ? 'No limit' : '', onchange: (n) => write(i, n), ondone: () => this._done() });
+      if (limits) number.input.addEventListener('change', () => { if (!number.input.value.trim()) write(i, key === 'max_size' ? null : 0); });
+      return this._bind(number, read(i));
+    };
+    return h('div.wr-prop-split', null, make(0, limits ? 'W' : 'X'), make(1, limits ? 'H' : 'Y'));
+  }
+
+  /** @private */
+  _textSize(nodes, key) {
+    const read = () => this._common(nodes, (node) => valueOf(node, key));
+    const number = numberField({
+      value: read(), name: 'Text size', unit: '', min: 1, max: 200, placeholder: 'Scaled', onchange: (n) => this._set(nodes, { [key]: String(Math.round(n * 100) / 100) }, 'Change the text size', key), ondone: () => this._done()
+    });
+    const shown = () => { const value = read(); return value === 'scaled' ? '' : value; };
+    const fits = iconToggle({
+      value: read() === 'scaled', on: 'fit', tip: 'As large as the box allows',
+      onchange: (on) => this._set(nodes, { [key]: on ? 'scaled' : '20' }, 'Change the text size')
+    });
+    return h('div.wr-prop-line', null, this._bind(number, shown), this._bind(fits, () => read() === 'scaled'));
+  }
+
+  /** @private */
+  _fonts() {
+    const used = new Set();
+    const visit = (nodes) => { for (const node of nodes) { if (node?.font) used.add(node.font); if (node?.children) visit(node.children); } };
+    visit(rootsOf(this.studio.store.doc));
+    return [...[...used].map((font) => ({ value: font, group: 'On this page' })), ...FONTS.filter((font) => !used.has(font)).map((font) => ({ value: font, group: 'All fonts' }))];
+  }
+
+  /** @private */
+  _image(nodes, key) {
+    const read = () => this._common(nodes, (node) => String(valueOf(node, key)));
+    const field = textField({
+      value: read(), label: 'Image ID', placeholder: 'Image ID', clean: (text) => text.replace(/^.*?(\d{4,}).*$/s, '$1').replace(/\D/g, ''),
+      onchange: (text) => this._set(nodes, imageChanges(text, key), 'Change the image', key), ondone: () => this._done()
+    });
+    const open = h('button.wr-icon-btn', { 'data-tip': 'Open on Roblox', 'aria-label': 'Open on Roblox', onclick: () => {
+      const id = read();
+      if (id) globalThis.open(`https://create.roblox.com/store/asset/${id}`, '_blank', 'noopener');
+      else toast('There is no image yet');
+    } }, icon('external', 16));
+    return h('div.wr-prop-line', null, this._bind(field, read), open);
+  }
+
+  /** @private */
+  _canvas(nodes, key) {
+    const kinds = { auto_y: 'Grows down', auto_x: 'Grows sideways', auto_xy: 'Grows both ways', fixed: 'Fixed size' };
+    const read = () => this._common(nodes, (node) => (/^auto/.test(valueOf(node, key)) ? (valueOf(node, key) === 'auto' ? 'auto_xy' : valueOf(node, key)) : 'fixed'));
+    const select = selectField({
+      value: read(), options: Object.keys(kinds), names: kinds, label: 'Content size',
+      onchange: (kind) => { this._set(nodes, { [key]: kind === 'fixed' ? '{0, 0},{2, 0}' : kind }, 'Change the content size'); this._shape = ''; this.refresh(); }
+    });
+    const el = h('div.wr-prop-stack', null, this._bind(select, read));
+    if (read() === 'fixed') el.append(this._udim2(nodes, key, { label: 'Content size' }));
+    return el;
+  }
+
+  /** @private */
+  _stops(nodes, key, field) {
+    const kind = field.type === 'gradient' ? 'color' : 'fade';
+    const read = () => {
+      const text = this._common(nodes, (node) => valueOf(node, key));
+      return kind === 'color' ? parseColorSequence(text ?? field.fallback) : parseNumberSequence(text ?? field.fallback);
+    };
+    const stops = stopsField({
+      value: read(), kind, swatches: this.swatches(), pickColor: openColorPicker,
+      onchange: (list) => this._set(nodes, { [key]: JSON.stringify(list.map(([at, value]) => [at, kind === 'color' ? value.replace('#', '') : value])) }, `Change ${field.label.toLowerCase()}`, key),
+      ondone: () => this._done()
+    });
+    return h('div.wr-prop.is-wide', null, h('span.wr-prop-label', null, field.label), this._bind(stops, read));
+  }
+
+  /* ============================================================
+   * ELEMENTS
+   * ============================================================ */
+
+  /** @private */
+  _header() {
+    const { studio, nodes } = this;
+    const [first] = nodes;
+    if (nodes.length > 1) {
+      this.head.append(h('span.wr-props-count', null, `${nodes.length} selected`), this._moreButton());
+      return;
+    }
+    const name = textField({
+      value: first.alias ?? '', label: 'Name', placeholder: nameOf(first),
+      onchange: () => {}, ondone: (text) => studio.edit.rename(keyOf(first), text)
+    });
+    name.el.classList.add('wr-props-name');
+    this.head.append(icon(classOf(first).icon), this._bind(name, () => this._fresh([first])[0].alias ?? ''), this._moreButton());
+    const relatives = relativesOf(String(first.class));
+    if (relatives.length) {
+      const names = Object.fromEntries(relatives.map((cls) => [cls, classOf({ class: cls }).name]));
+      this.body.append(h('div.wr-prop-list.is-first', null, this._row('Kind', this._bind(selectField({
+        value: String(first.class), options: relatives, names, label: 'Kind',
+        onchange: (cls) => studio.edit.setEach((node) => changesForClass(node, cls), { keys: [keyOf(first)], label: 'Change the kind' })
+      }), () => String(this._fresh([first])[0].class)))));
+    }
+  }
+
+  /** @private */
+  _moreButton() {
+    return h('button.wr-icon-btn', { 'data-tip': 'More', 'aria-label': 'More', onclick: (e) => openMenu(e.currentTarget, this.studio.elementMenu(), { align: 'end' }) }, icon('more'));
+  }
+
+  /** @private */
+  _element() {
+    const { nodes } = this;
+    const [first] = nodes;
+    const groups = classOf(first).groups;
+    // Only what all of them have
+    const shared = (keys) => keys.filter((key) => nodes.every((node) => keysOf(node.class).includes(key)));
+    const same = nodes.every((node) => node.class === first.class);
+    for (const { name, keys } of groups) {
+      const usable = shared(keys);
+      if (!usable.length) continue;
+      if (name === 'Layout') this._layout(usable);
+      else if (name === 'Text') this._text(usable);
+      else this._section(name, usable.map((key) => this._field(nodes, key)));
+      if (name === 'Layout' && nodes.length === 1 && holdsChildren(first) && ['Frame', 'ScrollingFrame'].includes(first.class)) this._arranges(first);
+    }
+    if (nodes.length === 1) {
+      this._effects(first);
+      if (first.class === 'Folder') this.body.append(h('p.wr-hint', null, 'A folder only keeps the layers tidy. It has no size and no colour.'));
+      this._behaviour(first);
+      this._attributes(first);
+      this._others(first);
+    } else if (!same) this.body.append(h('p.wr-hint', null, 'Only what the selected elements have in common is shown.'));
+  }
+
+  /** @private Position, size and the rest of the geometry. */
+  _layout(keys) {
+    const { nodes, studio } = this;
+    const { index } = studio.store;
+    const placed = nodes.every((node) => placedBy(index, keyOf(node)));
+    const free = nodes.every((node) => !placedBy(index, keyOf(node)));
+    const parts = [];
+
+    if (free) {
+      parts.push(h('div.wr-align', { role: 'group', 'aria-label': 'Align' }, ALIGNMENTS.map(([edge, name]) => h('button.wr-icon-btn', {
+        'data-tip': `Align ${{ left: 'left', center: 'centre', right: 'right', top: 'top', middle: 'middle', bottom: 'bottom' }[edge]}`, 'aria-label': `Align ${edge}`, onclick: () => studio.edit.align(edge)
+      }, icon(name)))));
+      const read = (axis) => () => {
+        const list = this._fresh(nodes).map((node) => {
+          const u = parseUDim2(node.position ?? '{0, 0},{0, 0}');
+          return axis === 'x' ? { scale: u.scaleX, offset: u.offsetX } : { scale: u.scaleY, offset: u.offsetY };
+        });
+        return { scale: same(list.map((u) => u.scale)), offset: same(list.map((u) => u.offset)) };
+      };
+      const write = (axis) => (value) => studio.edit.setEach((node) => {
+        const u = parseUDim2(node.position ?? '{0, 0},{0, 0}');
+        const scale = value.scale ?? (axis === 'x' ? u.scaleX : u.scaleY);
+        const offset = value.offset ?? (axis === 'x' ? u.offsetX : u.offsetY);
+        return { position: udim2Text(axis === 'x' ? { ...u, scaleX: scale, offsetX: offset } : { ...u, scaleY: scale, offsetY: offset }) };
+      }, { keys: nodes.map(keyOf), label: 'Move', merge: 'position' });
+      const anchorOf = () => {
+        const text = this._common(nodes, (node) => String(node.anchor ?? '0, 0').replace(/\s/g, ''));
+        return text === null ? null : [parseVector2(text).x, parseVector2(text).y];
+      };
+      const anchor = anchorField({ value: anchorOf(), onchange: (point) => this._setAnchor(point) });
+      parts.push(h('div.wr-prop.is-wide', null, h('span.wr-prop-label', null, 'Position'), h('div.wr-place', null,
+        h('div.wr-prop-grid', null,
+          this._udimPair({ read: read('x'), write: write('x'), names: ['X', ''], label: 'X' }),
+          this._udimPair({ read: read('y'), write: write('y'), names: ['Y', ''], label: 'Y' })),
+        this._bind(anchor, anchorOf))));
+    } else if (placed) {
+      const layout = placedBy(index, keyOf(nodes[0]));
+      parts.push(h('p.wr-hint', null, `The ${layout.class === 'UIGridLayout' ? 'grid' : 'list'} around it decides where it is.`));
+      if (layout.sort !== 'Name') parts.push(this._field(nodes, 'order'));
+    }
+
+    const inGrid = nodes.every((node) => placedBy(index, keyOf(node))?.class === 'UIGridLayout');
+    if (!inGrid) {
+      const readAxis = (axis) => () => {
+        const list = this._fresh(nodes).map((node) => readSize(node)[axis]);
+        return { scale: same(list.map((u) => u.scale)), offset: same(list.map((u) => u.offset)), hug: same(list.map((u) => u.hug)) };
+      };
+      const writeAxis = (axis) => (value) => studio.edit.setEach((node) => {
+        const size = readSize(node);
+        return sizeChanges({ ...size, [axis]: { scale: value.scale ?? size[axis].scale, offset: value.offset ?? size[axis].offset, hug: value.hug ?? size[axis].hug } });
+      }, { keys: nodes.map(keyOf), label: 'Resize', merge: 'size' });
+      const line = (axis, label, name) => {
+        const hugs = readAxis(axis)().hug;
+        const hug = iconToggle({
+          value: Boolean(hugs), on: axis === 'x' ? 'limits' : 'text-size', tip: `${name} fits the content`,
+          onchange: (on) => studio.edit.setEach((node, key) => {
+            const size = readSize(node);
+            const box = studio.stage.boxOf(key);
+            const px = Math.round((axis === 'x' ? box?.width : box?.height) ?? 100);
+            return sizeChanges({ ...size, [axis]: on ? { ...size[axis], hug: true } : { scale: 0, offset: px, hug: false } });
+          }, { keys: nodes.map(keyOf), label: 'Resize' })
+        });
+        hug.el.querySelector('.wr-icon').replaceWith(icon(axis === 'x' ? 'hug-x' : 'hug-y', 16));
+        const fields = hugs
+          ? [h('span.wr-prop-fits', null, h('b', null, label), 'Fits the content')]
+          : this._udimPair({ read: readAxis(axis), write: writeAxis(axis), names: [label, ''], label: name });
+        return [...fields, this._bind({ el: hug.el, set: (on) => hug.el.setAttribute('aria-pressed', String(Boolean(on))) }, () => readAxis(axis)().hug)];
+      };
+      parts.push(h('div.wr-prop.is-wide', null, h('span.wr-prop-label', null, 'Size'), h('div.wr-size', null, line('x', 'W', 'Width'), line('y', 'H', 'Height'))));
+    }
+    for (const key of ['rotation', 'z_index', 'canvas']) if (keys.includes(key)) parts.push(this._field(nodes, key));
+    this._section('Layout', parts);
+  }
+
+  /** @private The element stays where it is when its anchor changes. */
+  _setAnchor(point) {
+    const { studio, nodes } = this;
+    studio.edit.setEach((node, key) => {
+      const before = parseVector2(node.anchor);
+      const box = studio.stage.boxOf(key);
+      const changes = { anchor: point[0] || point[1] ? vectorText(point[0], point[1]) : undefined };
+      if (box) changes.position = studio.edit.movedBy(node, Math.round((point[0] - before.x) * box.width), Math.round((point[1] - before.y) * box.height), studio.stage.parentSize(key));
+      return changes;
+    }, { keys: nodes.map(keyOf), label: 'Change the anchor' });
+  }
+
+  /** @private */
+  _text(keys) {
+    const { nodes } = this;
+    const has = (key) => keys.includes(key);
+    const align = (key) => {
+      const field = fieldOf(nodes[0], key);
+      const read = () => this._common(nodes, (node) => valueOf(node, key));
+      return this._bind(segmentedField({ value: read(), options: field.options, icons: field.icons, label: field.label, onchange: (value) => this._set(nodes, { [key]: value }, 'Align the text') }), read);
+    };
+    const rest = ['font_weight', 'font_style', 'line_height', 'wrap', 'truncate', 'rich', 'max_visible_graphemes'];
+    this._section('Text',
+      has('text') && this._field(nodes, 'text'),
+      ['font', 'font_size', 'font_color'].filter(has).map((key) => this._field(nodes, key)),
+      this._row('Align', h('div.wr-prop-split', null, align('align_x'), align('align_y'))),
+      rest.filter(has).map((key) => this._field(nodes, key)));
+  }
+
+  /** @private How the element arranges what is in it. */
+  _arranges(node) {
+    const { studio } = this;
+    const key = keyOf(node);
+    const { index } = studio.store;
+    const layout = layoutOf(index, key);
+    const kind = segmentedField({
+      value: layoutKind(index, key), options: ['free', 'list', 'grid'], names: { free: 'Free', list: 'List', grid: 'Grid' }, label: 'Arrangement',
+      onchange: (next) => studio.edit.setLayout(next, key)
+    });
+    const padding = index.childrenOf(key).find((child) => child?.class === 'UIPadding');
+    this._section('Content',
+      this._row('Arrange', kind.el),
+      layout && MODIFIERS[layout.class].keys.map((name) => this._field([layout], name)),
+      padding ? [
+        h('div.wr-prop-sub', null, h('span', null, 'Padding'), h('button.wr-icon-btn', { 'data-tip': 'Remove', 'aria-label': 'Remove padding', onclick: () => studio.edit.removeNode(keyOf(padding), 'Remove padding') }, icon('x', 16))),
+        this._padding(padding)
+      ] : this._row('Padding', h('button.wr-btn.is-quiet', { onclick: () => studio.edit.addModifier('UIPadding', [key]) }, icon('plus', 16), 'Add')));
+  }
+
+  /** @private */
+  _padding(node) {
+    const side = (name, label) => {
+      const read = () => parseUDim(valueOf(this._fresh([node])[0], name));
+      const uses = () => read().scale !== 0 && read().offset === 0;
+      const number = numberField({
+        value: 0, label, name: `Padding ${name}`, unit: 'px',
+        onchange: (n) => this._set([node], { [name]: udimText({ ...read(), offset: n }) }, 'Change padding', `pad-${name}`), ondone: () => this._done()
+      });
+      return [this._bind(number, () => read().offset), uses() || read().scale ? this._bind(numberField({
+        value: read().scale, name: `Padding ${name} in percent`, unit: '%', factor: 100, onchange: (n) => this._set([node], { [name]: udimText({ ...read(), scale: n }) }, 'Change padding', `pads-${name}`), ondone: () => this._done()
+      }), () => read().scale) : null];
+    };
+    return h('div.wr-prop-grid.is-padding', null, side('left', 'L'), side('right', 'R'), side('top', 'T'), side('bottom', 'B'));
+  }
+
+  /** @private Corners, outlines, shadows and the other modifiers. */
+  _effects(node) {
+    const { studio } = this;
+    const key = keyOf(node);
+    const children = (node.children ?? []).filter((child) => child && isModifier(child));
+    const arranged = ['Frame', 'ScrollingFrame'].includes(node.class);
+    const shown = children.filter((child) => !(arranged && (MODIFIERS[child.class]?.layout || child.class === 'UIPadding')));
+    if (node.class === 'Folder') return;
+    const add = h('button.wr-btn.is-quiet.wr-prop-add', { onclick: (e) => openMenu(e.currentTarget, Object.entries(MODIFIERS)
+      .filter(([cls, spec]) => (spec.many || !children.some((child) => child.class === cls)) && !(arranged && (spec.layout || cls === 'UIPadding')))
+      .map(([cls, spec]) => ({ label: spec.name, icon: spec.icon, action: () => studio.edit.addModifier(cls, [key]) })), { title: 'Add an effect' }) }, icon('plus', 16), 'Add an effect');
+    this._section('Effects', shown.map((child) => this._effect(child)), add);
+  }
+
+  /** @private */
+  _effect(node) {
+    const spec = MODIFIERS[node.class];
+    const { studio } = this;
+    const keys = spec?.keys ?? [];
+    const corners = keys.filter((name) => fieldOf(node, name).optional);
+    const some = corners.some((name) => node[name] !== undefined);
+    const more = corners.length > 0 && h('button.wr-icon-btn', {
+      'data-tip': 'Every corner on its own', 'aria-label': 'Every corner on its own', 'aria-pressed': String(some),
+      onclick: () => {
+        studio.edit.set(Object.fromEntries(corners.map((name) => [name, some ? undefined : valueOf(node, 'radius')])), { keys: [keyOf(node)], label: 'Change corners' });
+        this._shape = '';
+        this.refresh();
+      }
+    }, icon('corner', 16));
+    return h('div.wr-effect', null,
+      h('div.wr-prop-sub', null, icon(spec?.icon ?? 'frame', 16), h('span', null, spec?.name ?? node.class), more || null,
+        h('button.wr-icon-btn', { 'data-tip': 'Remove', 'aria-label': `Remove ${spec?.name ?? node.class}`, onclick: () => studio.edit.removeNode(keyOf(node), `Remove ${(spec?.name ?? node.class).toLowerCase()}`) }, icon('x', 16))),
+      keys.filter((name) => (corners.includes(name) ? some : true)).map((name) => this._field([node], name)));
+  }
+
+  /** @private What scripts do with the element. */
+  _behaviour(node) {
+    const { studio } = this;
+    const uses = usesOf(studio.store.doc, node.globalid);
+    const rows = uses.slice(0, 12).map(({ script, event, listens, blocks }) => h('button.wr-row', { onclick: () => studio.openEvent(keyOf(script), event) },
+      icon(listens ? 'event' : 'blocks', 16), h('span.wr-row-label', null, eventLabel(event)), h('span.wr-row-note', null, listens ? '' : `${blocks}×`)));
+    const isButton = ['TextButton', 'ImageButton'].includes(baseClass(node));
+    const options = [
+      isButton && ['When pressed', '1'], isButton && ['When right clicked', '13'], baseClass(node) === 'TextBox' && ['When submitted with Enter', '8'],
+      ['When the mouse is over it', '3'], ['When the mouse leaves', '5'], ['When the mouse button goes down', '11'], ['When the mouse button goes up', '12'], ['When something about it changes', '10']
+    ].filter(Boolean).filter(([, id]) => EVENT_BY_ID.has(id));
+    this._section('Behaviour', rows, h('button.wr-btn.is-quiet.wr-prop-add', { onclick: (e) => openMenu(e.currentTarget, options.map(([label, id]) => ({
+      label, icon: 'event', action: () => studio.addEventFor(node, id)
+    })), { title: 'Start a script' }) }, icon('plus', 16), 'Add an event'));
+  }
+
+  /** @private Names and values that scripts read with "Get attribute". */
+  _attributes(node) {
+    const { studio } = this;
+    const read = () => (Array.isArray(this._fresh([node])[0].attributes) ? this._fresh([node])[0].attributes : []);
+    const write = (list, merge) => studio.edit.set({ attributes: list.length ? list : undefined }, { keys: [keyOf(node)], label: 'Change attributes', merge });
+    const change = (i, part, value) => write(read().map((entry, at) => (at === i ? { ...entry, [part]: { ...entry?.[part], value } } : entry)), `attribute-${i}-${part}`);
+    const rebuild = () => { this._shape = ''; this.refresh(); };
+    this._section('Attributes', read().map((entry, i) => h('div.wr-attribute', null,
+      this._bind(textField({ value: String(entry?.name?.value ?? ''), label: 'Name', placeholder: 'Name', onchange: (text) => change(i, 'name', text), ondone: () => this._done() }), () => String(read()[i]?.name?.value ?? '')),
+      this._bind(textField({ value: String(entry?.value?.value ?? ''), label: 'Value', placeholder: 'Value', onchange: (text) => change(i, 'value', text), ondone: () => this._done() }), () => String(read()[i]?.value?.value ?? '')),
+      h('button.wr-icon-btn', { 'data-tip': 'Remove', 'aria-label': 'Remove the attribute', onclick: () => { write(read().filter((_, at) => at !== i)); rebuild(); } }, icon('x', 16)))),
+    h('button.wr-btn.is-quiet.wr-prop-add', { onclick: () => {
+      const names = read().map((other) => String(other?.name?.value));
+      let n = 1;
+      while (names.includes(String(n))) n++;
+      write([...read(), { name: { value: String(n) }, value: { value: '' } }]);
+      rebuild();
+    } }, icon('plus', 16), 'Add an attribute'));
+  }
+
+  /** @private Keys the editor has no field for. */
+  _others(node) {
+    const known = new Set([...HANDLED, ...keysOf(node.class)]);
+    const keys = Object.keys(node).filter((key) => !known.has(key) && typeof node[key] !== 'object');
+    if (keys.length) this._section('Other keys', keys.map((key) => this._field([node], key)));
+  }
+
+  /** @private */
+  _script(node) {
+    const { studio } = this;
+    const key = keyOf(node);
+    if (this.nodes.length > 1) {
+      this._section('Script', this._field(this.nodes, 'enabled'));
+      return;
+    }
+    const events = Array.isArray(node.content) ? node.content : [];
+    this._section('Script', this._field([node], 'enabled'),
+      h('div.wr-prop-buttons', null,
+        h('button.wr-btn', { onclick: () => studio.openScript(key, 'blocks') }, icon('blocks'), 'Blocks'),
+        h('button.wr-btn', { onclick: () => studio.openScript(key, 'code') }, icon('code'), 'Code')));
+    if (events.length) {
+      this._section('Events', events.slice(0, 80).filter((event) => event && typeof event === 'object').map((event) => h('button.wr-row', { onclick: () => studio.openEvent(key, event) },
+        icon(String(event.id) === '6' ? 'function' : 'event', 16), h('span.wr-row-label', null, eventLabel(event)), h('span.wr-row-note', null, String(event.actions?.length ?? 0)))));
+    }
+  }
+
+  /* ============================================================
+   * SITE
+   * ============================================================ */
+
+  /** @private */
+  _site() {
+    const { studio } = this;
+    const { doc, index } = studio.store;
+    this.head.append(icon('site'), h('span.wr-props-count', null, isSite(doc) ? 'Site' : 'Snippet'),
+      h('button.wr-icon-btn', { 'data-tip': 'More', 'aria-label': 'More', onclick: (e) => openMenu(e.currentTarget, studio.siteMenu(), { align: 'end' }) }, icon('more')));
+    if (isSite(doc)) {
+      const set = (key, value, merge) => studio.store.commit(patched(studio.store.doc, { [key]: value === '' && key !== 'title' ? undefined : value }), { label: `Change ${SITE_FIELDS[key].label.toLowerCase()}`, merge: merge ?? `site-${key}` });
+      const read = (key) => () => String(studio.store.doc?.[key] ?? SITE_FIELDS[key].fallback);
+      const id = (key) => {
+        const field = textField({
+          value: read(key)(), label: SITE_FIELDS[key].label, placeholder: 'Image ID', clean: (text) => text.replace(/^.*?(\d{4,}).*$/s, '$1').replace(/\D/g, ''),
+          onchange: (text) => set(key, text), ondone: () => this._done()
+        });
+        return this._row(SITE_FIELDS[key].label, this._bind(field, read(key)));
+      };
+      const swatch = swatchField({
+        value: read('background')(), label: 'Background',
+        onclick: (at) => openColorPicker(at, { color: read('background')(), swatches: this.swatches(), oncolor: (color) => set('background', color), ondone: () => this._done() })
+      });
+      this._sync.push(() => swatch.set(read('background')()));
+      this._section('Site',
+        this._row('Title', this._bind(textField({ value: read('title')(), label: 'Title', placeholder: 'Untitled', onchange: (text) => set('title', text), ondone: () => this._done() }), read('title'))),
+        this._row('Background', swatch.el), id('favicon'), id('thumbnail_id'));
+    } else {
+      this.body.append(h('p.wr-hint', null, 'A snippet has no title and no background. Turn it into a site to publish it on its own.'),
+        h('div.wr-prop-buttons', null, h('button.wr-btn', { onclick: () => studio.turnIntoSite() }, icon('site'), 'Turn into a site')));
+    }
+    const counts = () => {
+      let elements = 0;
+      let blocks = 0;
+      for (const { node } of studio.store.index.places.values()) {
+        if (isScript(node)) blocks += (node.content ?? []).reduce((sum, event) => sum + 1 + (event?.actions?.length ?? 0), 0);
+        else if (!isModifier(node)) elements++;
+      }
+      return [elements, studio.store.index.scripts.length, blocks];
+    };
+    const numbers = h('dl.wr-numbers');
+    const draw = () => {
+      numbers.textContent = '';
+      counts().forEach((n, i) => numbers.append(h('div', null, h('dd', null, n.toLocaleString('en')), h('dt', null, ['Elements', 'Scripts', 'Blocks'][i]))));
+    };
+    draw();
+    this._sync.push(draw);
+    this._section('Size', numbers);
+    void index;
+    void copyText;
+  }
+}
+
+const same = (values) => (values.every((value) => value === values[0]) ? values[0] : null);
+
+/** "When button pressed" as text, for lists. */
+export function eventLabel(event) {
+  const parts = Array.isArray(event?.text) ? event.text : [];
+  const text = parts.map((part) => (typeof part === 'string' ? part : part?.value ?? '')).join(' ').replace(/\s*\.\.\.$/, '').replace(/\s+/g, ' ').trim();
+  if (String(event?.id) === '6') return `Function ${parts.find((part) => part && typeof part === 'object')?.value ?? ''}`.trim();
+  return text || (EVENT_BY_ID.has(String(event?.id)) ? labelOf(EVENT_BY_ID.get(String(event.id))) : 'Event');
+}

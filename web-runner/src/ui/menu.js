@@ -1,0 +1,330 @@
+/**
+ * Menus: under a button, at the pointer (right click), as a sheet on phones, and lists to
+ * search and pick from.
+ *
+ * Item: { label, icon, keys, hint, checked, disabled, danger, action, items } or 'line'.
+ */
+
+import { enter, fill, h, icon, isPhone, keyLabel, leave } from './dom.js';
+import { scrollFrame } from './scroll_frame.js';
+
+const LONG_PRESS = 480;
+let openMenus = [];
+
+/** Closes every open menu. */
+export function closeMenus() {
+  for (const menu of openMenus.splice(0)) menu.close();
+}
+
+/**
+ * @param {HTMLElement|{x: number, y: number}} at - Button to open under, or a point
+ * @param {Array} items
+ * @param {{ title?: string, align?: 'start'|'end', side?: 'below'|'right', width?: number, onclose?: Function, parent?: object }} [options]
+ */
+export function openMenu(at, items, options = {}) {
+  if (!options.parent) {
+    const again = openMenus[0]?.at === at && at instanceof Element;
+    closeMenus();
+    if (again) return null;
+  }
+  const clean = tidy(items);
+  if (!clean.length) return null;
+  const list = h('div.wr-menu-list', { role: 'menu' });
+  const menu = popup(at, list, options);
+  const rows = [];
+  for (const item of clean) {
+    if (item === 'line') {
+      list.append(h('div.wr-menu-line'));
+      continue;
+    }
+    const row = h('button.wr-menu-item', {
+      role: item.checked === undefined ? 'menuitem' : 'menuitemcheckbox',
+      'aria-checked': item.checked === undefined ? null : String(Boolean(item.checked)),
+      class: item.danger ? 'is-danger' : '',
+      disabled: item.disabled
+    },
+    item.swatch ? h('span.wr-dot', { data: { cat: item.swatch } }) : item.icon ? icon(item.icon) : null,
+    h('span.wr-menu-label', null, item.label, item.hint && h('small', null, item.hint)),
+    item.keys && h('kbd', null, keyLabel(item.keys)),
+    item.checked && icon('check', 16),
+    item.items && icon('chevron-right', 16));
+    row.addEventListener('click', () => {
+      if (item.items) {
+        submenu(row, item);
+        return;
+      }
+      closeMenus();
+      item.action?.();
+    });
+    row.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch') return;
+      row.focus({ preventScroll: true });
+      if (openMenus.at(-1) !== menu) closeAfter(menu);
+      if (item.items && !isPhone()) submenu(row, item);
+    });
+    rows.push(row);
+    list.append(row);
+  }
+  const submenu = (row, item) => {
+    if (openMenus.at(-1)?.at === row) return;
+    closeAfter(menu);
+    openMenu(row, typeof item.items === 'function' ? item.items() : item.items, { side: 'right', parent: menu, title: item.label });
+  };
+  list.addEventListener('keydown', (e) => {
+    const usable = rows.filter((row) => !row.disabled);
+    const i = usable.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      usable.at((i + (e.key === 'ArrowDown' ? 1 : -1 + usable.length)) % usable.length)?.focus();
+    } else if (e.key === 'ArrowRight') document.activeElement.querySelector('[data-icon="chevron-right"]') && document.activeElement.click();
+    else if (e.key === 'ArrowLeft' && options.parent) {
+      closeAfter(options.parent);
+      at.focus?.();
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      const next = [...usable.slice(i + 1), ...usable].find((row) => row.textContent.trim().toLowerCase().startsWith(e.key.toLowerCase()));
+      next?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  if (!options.parent || options.focus) list.querySelector('.wr-menu-item:not(:disabled)')?.focus({ preventScroll: true });
+  return menu;
+}
+
+function closeAfter(menu) {
+  const i = openMenus.indexOf(menu);
+  for (const child of openMenus.splice(i + 1)) child.close();
+}
+
+/** Lines only between two groups. */
+function tidy(items) {
+  const out = [];
+  for (const item of items.flat()) {
+    if (!item) continue;
+    if (item === 'line' && (!out.length || out.at(-1) === 'line')) continue;
+    out.push(item);
+  }
+  if (out.at(-1) === 'line') out.pop();
+  return out;
+}
+
+/** The floating box of a menu. Closes with Escape or a press outside. */
+function popup(at, content, { title, align = 'start', side = 'below', width, onclose, parent, className = '' } = {}) {
+  const sheet = isPhone();
+  const returnTo = parent ? null : document.activeElement;
+  const box = h('div.wr-menu', { class: `${sheet ? 'is-sheet' : ''} ${className}` }, sheet && title && h('div.wr-menu-title', null, title), content);
+  const shade = sheet ? h('div.wr-shade') : null;
+  if (shade) {
+    document.body.append(shade);
+    enter(shade, 'fade');
+  }
+  document.body.append(box);
+  scrollFrame(content);
+  if (width) box.style.width = `${width}px`;
+
+  if (!sheet) {
+    const rect = at instanceof Element ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 };
+    if (at instanceof Element && rect.width > 120 && !width && side === 'below') box.style.minWidth = `${rect.width}px`;
+    const size = box.getBoundingClientRect();
+    const gap = at instanceof Element ? 6 : 2;
+    let x = side === 'right' ? rect.right + 4 : align === 'end' ? rect.right - size.width : rect.left;
+    let y = side === 'right' ? rect.top - 6 : rect.bottom + gap;
+    if (side === 'right' && x + size.width > innerWidth - 8) x = rect.left - size.width - 4;
+    const below = innerHeight - 8 - y;
+    if (side === 'below' && size.height > below && rect.top - gap > below) y = Math.max(8, rect.top - gap - size.height);
+    y = Math.max(8, Math.min(y, innerHeight - 8 - Math.min(size.height, innerHeight - 16)));
+    x = Math.max(8, Math.min(x, innerWidth - size.width - 8));
+    box.style.left = `${Math.round(x)}px`;
+    box.style.top = `${Math.round(y)}px`;
+    box.style.maxHeight = `${Math.round(innerHeight - 8 - y)}px`;
+  }
+  enter(box, sheet ? 'sheet' : 'drop', sheet ? 240 : 140);
+
+  const menu = { at, box, close: null };
+  const outside = (e) => {
+    if (openMenus.some((open) => open.box.contains(e.target))) return;
+    // A press on the button that opened the menu closes it, through its own click
+    if (at instanceof Element && at.contains(e.target)) return;
+    closeMenus();
+  };
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || openMenus.at(-1) !== menu) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (parent) closeAfter(parent);
+    else closeMenus();
+  };
+  menu.close = () => {
+    document.removeEventListener('pointerdown', outside, true);
+    document.removeEventListener('keydown', onKey, true);
+    removeEventListener('resize', closeMenus);
+    if (box.contains(document.activeElement)) returnTo?.focus?.({ preventScroll: true });
+    leave(box, sheet ? 'sheet' : 'fade', sheet ? 180 : 100);
+    if (shade) leave(shade);
+    onclose?.();
+  };
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('keydown', onKey, true);
+  addEventListener('resize', closeMenus);
+  openMenus.push(menu);
+  return menu;
+}
+
+/** A floating box with anything in it, for example the colour picker. */
+export function openPopover(at, content, options = {}) {
+  closeMenus();
+  const menu = popup(at, content, { ...options, className: `wr-popover ${options.className ?? ''}` });
+  return menu;
+}
+
+/**
+ * Right click, long press and the "…" button open the same menu.
+ *
+ * @param {HTMLElement} el - Element or list that gets the menu
+ * @param {(event: Event) => Array|null} items - Null leaves the event alone
+ */
+export function contextMenu(el, items, title) {
+  let timer = 0;
+  let from = null;
+  const open = (e, x, y) => {
+    const list = items(e);
+    if (!list?.length) return false;
+    openMenu({ x, y }, list, { title: typeof title === 'function' ? title(e) : title });
+    return true;
+  };
+  el.addEventListener('contextmenu', (e) => {
+    if (e.defaultPrevented || e.target.closest?.('input, textarea, [contenteditable="true"]')) return;
+    if (openMenus.length && from) {
+      e.preventDefault();
+      return;
+    }
+    if (open(e, e.clientX, e.clientY)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    from = { x: e.clientX, y: e.clientY };
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!from || !open(e, from.x, from.y)) return;
+      navigator.vibrate?.(8);
+      // The finger is still down; letting go must not press what is under it
+      addEventListener('click', stopOnce, { capture: true, once: true });
+      setTimeout(() => removeEventListener('click', stopOnce, { capture: true }), 700);
+    }, LONG_PRESS);
+  });
+  const cancel = () => {
+    clearTimeout(timer);
+    from = null;
+  };
+  el.addEventListener('pointermove', (e) => {
+    if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) cancel();
+  });
+  el.addEventListener('pointerup', cancel);
+  el.addEventListener('pointercancel', cancel);
+}
+
+function stopOnce(e) {
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+/* ============================================================
+ * PICKERS
+ * ============================================================ */
+
+/**
+ * A list to search and pick from.
+ *
+ * @param {HTMLElement} at
+ * @param {object} options
+ * @param {Array<{ value: string, label?: string, icon?: string, swatch?: string, hint?: string, group?: string, style?: string }>} options.items
+ * @param {string} [options.value] - The current one
+ * @param {(value: string) => void} options.onpick
+ * @param {boolean} [options.custom] - Whatever is typed can be picked too
+ * @param {string} [options.placeholder]
+ */
+export function openPicker(at, { items, value, onpick, custom = false, placeholder = 'Search', empty = 'Nothing found', width = 260, onclose }) {
+  closeMenus();
+  const input = h('input.wr-input', { type: 'text', placeholder, spellcheck: 'false', autocomplete: 'off' });
+  const list = h('div.wr-menu-list', { role: 'listbox' });
+  const wrap = h('div.wr-picker', null, h('div.wr-picker-search', null, icon('search', 16), input), list);
+  const menu = popup(at, wrap, { width, onclose, title: null, className: 'wr-popover' });
+  wrap.classList.remove('wr-scroll');
+  scrollFrame(list);
+  let shown = [];
+  let active = 0;
+
+  const pick = (item) => {
+    closeMenus();
+    onpick(item.value);
+  };
+  const render = () => {
+    const wanted = input.value.trim().toLowerCase();
+    shown = [];
+    const starts = [];
+    const others = [];
+    for (const item of items) {
+      const text = `${item.label ?? item.value} ${item.hint ?? ''}`.toLowerCase();
+      if (!wanted || text.startsWith(wanted)) starts.push(item);
+      else if (text.includes(wanted)) others.push(item);
+    }
+    shown = [...starts, ...others].slice(0, 300);
+    if (custom && wanted && !items.some((item) => item.value.toLowerCase() === wanted)) {
+      shown.push({ value: input.value.trim(), label: `Use “${input.value.trim()}”`, icon: 'edit' });
+    }
+    active = Math.max(0, wanted ? 0 : shown.findIndex((item) => item.value === value));
+    let group = null;
+    fill(list, shown.map((item, i) => {
+      const head = !wanted && item.group && item.group !== group ? h('div.wr-menu-head', null, group = item.group) : null;
+      return [head, h('button.wr-menu-item', {
+        role: 'option', data: { i }, 'aria-selected': String(item.value === value), tabindex: '-1',
+        onclick: () => pick(item),
+        onpointermove: () => setActive(i, false)
+      }, item.swatch ? h('span.wr-dot', { data: { cat: item.swatch } }) : item.icon ? icon(item.icon) : null,
+      h('span.wr-menu-label', { style: item.style ? { fontFamily: item.style } : null }, item.label ?? item.value, item.hint && h('small', null, item.hint)),
+      item.value === value && icon('check', 16))];
+    }), !shown.length && h('p.wr-empty-line', null, empty));
+    setActive(active);
+  };
+  const setActive = (i, scroll = true) => {
+    list.querySelector('.is-active')?.classList.remove('is-active');
+    active = i;
+    const row = list.querySelector(`[data-i="${i}"]`);
+    row?.classList.add('is-active');
+    if (scroll) row?.scrollIntoView({ block: 'nearest' });
+  };
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (shown.length) setActive((active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length);
+    } else if (e.key === 'Enter') {
+      if (shown[active]) pick(shown[active]);
+      else if (custom) pick({ value: input.value.trim() });
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  render();
+  place(menu, at);
+  input.focus({ preventScroll: true });
+  return menu;
+}
+
+/** Measures again once the content is in. */
+function place(menu, at) {
+  if (menu.box.classList.contains('is-sheet') || !(at instanceof Element)) return;
+  const rect = at.getBoundingClientRect();
+  const size = menu.box.getBoundingClientRect();
+  menu.box.style.maxHeight = '';
+  const below = innerHeight - 8 - rect.bottom - 6;
+  if (size.height > below && rect.top > below) {
+    menu.box.style.top = 'auto';
+    menu.box.style.bottom = `${Math.round(innerHeight - rect.top + 6)}px`;
+    menu.box.style.maxHeight = `${Math.round(rect.top - 14)}px`;
+  } else {
+    menu.box.style.maxHeight = `${Math.round(below)}px`;
+  }
+  menu.box.style.left = `${Math.round(Math.max(8, Math.min(rect.left, innerWidth - size.width - 8)))}px`;
+}

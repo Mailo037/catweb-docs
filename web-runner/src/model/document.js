@@ -263,6 +263,50 @@ export function moveNodes(doc, index, targets, parentKey, position) {
   return insertNodes(without, new DocumentIndex(without), parentKey, at - before, nodes);
 }
 
+/**
+ * Lines a newly parsed document up with the one before: parts that say the same are the same
+ * objects again, and changed elements keep their key. So the selection stays, and the page
+ * only redraws what is different.
+ */
+export function reconcile(before, after) {
+  const idOf = (node) => (node?.globalid ? `${node.class ?? node.id}:${node.globalid}` : null);
+  const align = (a, b) => {
+    if (a === b) return a;
+    if (Array.isArray(a) && Array.isArray(b)) {
+      const byId = new Map();
+      for (const item of a) {
+        const id = idOf(item);
+        if (id && !byId.has(id)) byId.set(id, item);
+      }
+      const taken = new Set();
+      const next = b.map((item, i) => {
+        const id = idOf(item);
+        let match = id ? byId.get(id) : undefined;
+        if (!match || taken.has(match)) match = idOf(a[i]) === null || (item?.class && a[i]?.class === item.class && !b.some((other) => idOf(other) === idOf(a[i]))) ? a[i] : undefined;
+        if (match && typeof match === 'object') {
+          if (taken.has(match)) return item;
+          taken.add(match);
+        }
+        return align(match, item);
+      });
+      return next.length === a.length && next.every((item, i) => item === a[i]) ? a : next;
+    }
+    if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+      let same = Object.keys(a).length === Object.keys(b).length;
+      const next = {};
+      for (const key of Object.keys(b)) {
+        next[key] = align(a[key], b[key]);
+        if (next[key] !== a[key]) same = false;
+      }
+      if (same) return a;
+      if (b.class !== undefined && a.class === b.class) keys.set(next, keyOf(a));
+      return next;
+    }
+    return b;
+  };
+  return align(before, after);
+}
+
 /* ============================================================
  * COPIES
  * ============================================================ */

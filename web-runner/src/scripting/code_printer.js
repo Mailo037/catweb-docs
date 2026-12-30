@@ -7,14 +7,14 @@
  */
 
 import {
-  ACTION_BY_ID, ELSE_ID, END_ID, EVENT_BY_ID, FUNCTION_ID, MODERN_ID, NAME_KINDS, isOptional, slotKind, slotsOf, toTree
+  ACTION_BY_ID, END_ID, EVENT_BY_ID, FUNCTION_ID, MODERN_ID, NAME_KINDS, isOptional, slotKind, slotsOf, toTree
 } from './blocks.js';
 import {
   ASSIGN_IDS, BUILT_IN, CHECKS, COMMANDS, COMPARE_IDS, ELEMENT_TRIGGERS, GATE_IDS, METHODS, METHOD_CHECKS, MOUSE_BUTTONS,
   OPPOSITE, TRIGGERS, byId
 } from './code_commands.js';
 import {
-  ElementNames, Scope, isIdentifier, nameFromCode, propertyToCode, quote, textToCode, valueToCode, variableToCode
+  ElementNames, Scope, isIdentifier, propertyToCode, quote, textToCode, valueToCode, variableToCode
 } from './code_names.js';
 import { compileActions, compileCode, functionCode } from './code_compiler.js';
 import { DocumentIndex } from '../model/document.js';
@@ -167,7 +167,6 @@ class Printer {
       if (node.body) this.block(node, depth);
       else this.line(depth, this.statement(node.action));
     }
-    // A stack of nothing but comments is fine: they are blocks too
   }
 
   /** First of the candidates that gives exactly these actions when it is read back. */
@@ -446,5 +445,3 @@ function raw(block) {
   const text = block?.text ?? [];
   return JSON.stringify({ id: String(block?.id), text });
 }
-
-export { ELSE_ID, nameFromCode };

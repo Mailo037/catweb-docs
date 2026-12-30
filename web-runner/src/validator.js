@@ -892,7 +892,8 @@ export function validateCatWeb(input, options = {}) {
 
       // Moderation warning for variable names
       if (strict && item.l === 'variable' && typeof item.value === 'string') {
-        if (!/^\d+$/.test(item.value) && !/^l!\d+$/.test(item.value) && !/^o!\d+$/.test(item.value) && !reportedVariables.has(item.value)) {
+        const name = item.value.replace(/^\{(.*)\}$/, '$1');
+        if (!/^([lo]!)?\d+$/.test(name) && !reportedVariables.has(item.value)) {
           reportedVariables.add(item.value); // once per name, it can be used hundreds of times
           warnings.push({
             path: `${itemPath}.value`,

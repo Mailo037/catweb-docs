@@ -166,7 +166,7 @@ export function tokenize(text) {
     pos += op.length;
   }
 
-  if (tokens.length && tokens.at(-1).type !== 'newline') add('newline', text.length, text.length);
+  if (tokens.length && !['newline', 'comment'].includes(tokens.at(-1).type)) add('newline', text.length, text.length);
   while (indents.length > 1) {
     indents.pop();
     add('dedent', text.length, text.length, 0);

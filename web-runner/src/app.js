@@ -1,2001 +1,1147 @@
 /**
- * CatWeb Web Runner & Renderer — Main Application Controller
+ * CatWeb Web Runner: builds, runs and checks CatWeb sites in the browser.
  *
- * Coordinates document ingestion, semantic validation, visual rendering,
- * interactive runtime execution, viewport scaling, element inspection,
- * and diagnostic error reporting.
- *
- * Runs zero-dependency in modern browsers (file:// or static server) and Node.js.
+ * This file holds the window together: which panels are open, which document is loaded and
+ * whether it runs. What the panels do is in src/studio/.
  */
 
-import { parseCatWebJson, normalizeCatWeb, detectFormat } from './parser.js';
-import { validateCatWeb, VALID_SCRIPT_PROPERTIES } from './validator.js';
-import { renderCatWebTree, snippetBackground } from './elements.js';
-import { CatWebRuntime } from './runtime.js';
-import { CatWebInspector } from './inspector.js';
-import { playSyntheticAudio } from './assets.js';
-import { initAiProtocol, captureCanvasImage, handleAiRenderRequest, hasUrlPayload, removeUrlPayload, encodeShareData } from './api_protocol.js';
-import { CatWebOverflowManager } from './overflow_menu.js';
-import { ScriptWorkspace, collectScripts } from './script_workspace.js';
-import { ConsolePanel } from './console_panel.js';
+import { hasUrlPayload, initAiProtocol, removeUrlPayload } from './api_protocol.js';
+import { keepSite } from './model/library.js';
+import { insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, replaceNode, rootsOf } from './model/document.js';
+import { classOf, holdsChildren, relativesOf } from './model/element_schema.js';
+import { nodeAtPath, repair } from './model/repair.js';
+import { PRELOADED_SAMPLES } from './model/samples.js';
+import { DocumentStore } from './model/store.js';
+import { COMPONENTS, ELEMENTS, LAYOUTS } from './model/templates.js';
+import { makeEvent } from './scripting/blocks.js';
+import { freePlace, SourceCache } from './scripting/code_sync.js';
+import { variablesOf } from './scripting/variables.js';
+import { BlockEditor } from './studio/block_editor.js';
+import { BlockPalette } from './studio/block_palette.js';
+import { CodeEditor } from './studio/code_editor.js';
+import { CodeReference } from './studio/code_reference.js';
+import { copyShareLink, exportPicture, openAutomation, openShortcuts, openStart } from './studio/dialogs.js';
+import { Dock } from './studio/dock.js';
+import { Editing, nodesFromText } from './studio/editing.js';
+import { InsertPanel } from './studio/insert.js';
+import { JsonEditor, locateJsonError } from './studio/json_editor.js';
+import { LayersPanel } from './studio/layers.js';
+import { PageView, drawsSomething } from './studio/page_view.js';
+import { PropertiesPanel } from './studio/properties.js';
+import { ScriptsPanel } from './studio/scripts_panel.js';
+import { Selection } from './studio/selection.js';
+import { Stage } from './studio/stage.js';
+import { copyText, debounce, h, icon, isPhone, isTyping, perFrame, saveFile, storage, swapIcon, track } from './ui/dom.js';
+import { confirm, dialogOpen, toast } from './ui/dialog.js';
+import { closeMenus, openMenu } from './ui/menu.js';
+import { initTooltips } from './ui/tooltip.js';
+import { validateCatWeb } from './validator.js';
 
-/** localStorage key for the last document rendered from the editor, an upload or a paste. */
-const STORAGE_KEY = 'catweb-runner:last-document';
+export { PRELOADED_SAMPLES, locateJsonError };
 
-/** Debounce for live rendering while typing in the Raw JSON editor. */
-const LIVE_RENDER_DELAY_MS = 450;
+/** localStorage keys: the last document, the window, and how people wrote their code. */
+const LAST = 'catweb-runner:last-document';
+const WINDOW = 'catweb-runner:window';
+const SOURCES = 'catweb-runner:code';
 
-/** Zoom steps used by the +/- keyboard shortcuts. */
-const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5];
-
-/** Share links longer than this may get cut off by chat apps. */
-const SHARE_URL_WARN_LENGTH = 32000;
-
-/** Value of the hidden sample option shown while a non-sample document is loaded. */
-const CUSTOM_SAMPLE_KEY = 'custom';
-
-/**
- * Preloaded canonical CatWeb fixtures embedded for 100% offline file:// compatibility.
- */
-export const PRELOADED_SAMPLES = {
-  minimal_site: {
-    "favicon": "16944769468",
-    "title": "Minimal CatWeb Site",
-    "background": "#0f0f11",
-    "thumbnail_id": "16944769468",
-    "thumbnail": "rbxassetid://16944769468",
-    "webcontent": [
-      {
-        "class": "Frame",
-        "globalid": "nb",
-        "alias": "navbar",
-        "size": "{1,0},{0,56}",
-        "position": "{0,0},{0,0}",
-        "background_color": "#18181b",
-        "background_transparency": "0",
-        "z_index": "10",
-        "children": [
-          { "class": "UIStroke", "globalid": "ns", "stroke_color": "#27272a", "stroke_thickness": "1", "stroke_transparency": "0" },
-          { "class": "UIPadding", "globalid": "np", "top": "0,0", "bottom": "0,0", "left": "0,20", "right": "0,20" },
-          { "class": "UIListLayout", "globalid": "nl", "direction": "Horizontal", "alignment_vertical": "Center", "padding": "0,16", "sort": "LayoutOrder" },
-          { "class": "ImageLabel", "globalid": "nlo", "alias": "nav_logo", "size": "{0,32},{0,32}", "order": "1", "image_id": "128490289676597", "image": "rbxassetid://128490289676597", "image_color": "#ffffff", "background_transparency": "1" },
-          { "class": "TextLabel", "globalid": "nt", "alias": "nav_title", "size": "{0,120},{1,0}", "order": "2", "text": "CatWeb", "font": "GothamBold", "font_size": "18", "font_color": "#ffffff", "align_x": "Left", "align_y": "Center", "background_transparency": "1" },
-          { "class": "Frame", "globalid": "nsp", "alias": "nav_spacer", "size": "{0,0},{0,0}", "order": "3", "background_transparency": "1", "children": [{ "class": "UIFlexItem", "globalid": "nfi", "flex_mode": "Fill", "grow_ratio": "1" }] },
-          { "class": "TextButton?link", "globalid": "nbl", "alias": "nav_docs_btn", "size": "{0,80},{0,36}", "order": "4", "text": "Docs", "font": "Gotham", "font_size": "14", "font_color": "#a1a1aa", "background_color": "#27272a", "auto_color": "true", "href": "docs.rbx", "children": [{ "class": "UICorner", "globalid": "nbc", "radius": "0,6" }] }
-        ]
-      },
-      {
-        "class": "ScrollingFrame",
-        "globalid": "bd",
-        "alias": "body",
-        "size": "{1,0},{1,-56}",
-        "position": "{0,0},{0,56}",
-        "canvassize": "auto_y",
-        "background_transparency": "1",
-        "scrollbar_thickness": "6",
-        "scrollbar_color": "#3f3f46",
-        "children": [
-          { "class": "UIPadding", "globalid": "bp", "top": "0,32", "bottom": "0,48", "left": "0,32", "right": "0,32" },
-          { "class": "UIListLayout", "globalid": "bl", "direction": "Vertical", "alignment_horizontal": "Center", "padding": "0,24", "sort": "LayoutOrder" },
-          {
-            "class": "Frame", "globalid": "hr", "alias": "hero", "size": "{0,680},{0,180}", "order": "1", "background_color": "#18181b", "background_transparency": "0",
-            "children": [
-              { "class": "UICorner", "globalid": "hc", "radius": "0,12" },
-              { "class": "UIStroke", "globalid": "hs", "stroke_color": "#27272a", "stroke_thickness": "1", "stroke_transparency": "0" },
-              { "class": "UIPadding", "globalid": "hp", "top": "0,28", "bottom": "0,28", "left": "0,32", "right": "0,32" },
-              { "class": "UIListLayout", "globalid": "hl", "direction": "Vertical", "padding": "0,10", "sort": "LayoutOrder" },
-              { "class": "TextLabel", "globalid": "ht", "alias": "hero_title", "size": "{1,0},{0,36}", "order": "1", "text": "Welcome to CatWeb", "font": "GothamBold", "font_size": "28", "font_color": "#ffffff", "align_x": "Left", "align_y": "Center", "background_transparency": "1" },
-              { "class": "TextLabel", "globalid": "hd", "alias": "hero_desc", "size": "{1,0},{0,44}", "order": "2", "text": "A minimal, clean 2D website template built for the simulated Roblox browser.", "font": "Gotham", "font_size": "14", "font_color": "#a1a1aa", "align_x": "Left", "align_y": "Top", "wrap": "true", "background_transparency": "1" }
-            ]
-          }
-        ]
-      }
-    ]
-  },
-
-  interactive_counter: {
-    "favicon": "16944769468",
-    "title": "Interactive Counter",
-    "background": "#0f0f11",
-    "thumbnail_id": "16944769468",
-    "thumbnail": "rbxassetid://16944769468",
-    "webcontent": [
-      {
-        "class": "Frame", "globalid": "rt", "alias": "root", "size": "{1,0},{1,0}", "position": "{0,0},{0,0}", "background_color": "#0f0f11", "background_transparency": "0",
-        "children": [
-          { "class": "UIPadding", "globalid": "rp", "top": "0,24", "bottom": "0,24", "left": "0,24", "right": "0,24" },
-          { "class": "UIListLayout", "globalid": "rl", "direction": "Vertical", "alignment_horizontal": "Center", "alignment_vertical": "Center", "padding": "0,16" },
-          {
-            "class": "Frame", "globalid": "cd", "alias": "counter_card", "size": "{0,380},{0,340}", "background_color": "#18181b", "background_transparency": "0",
-            "children": [
-              { "class": "UICorner", "globalid": "cc", "radius": "0,16" },
-              { "class": "UIStroke", "globalid": "cs", "stroke_color": "#27272a", "stroke_thickness": "1", "stroke_transparency": "0" },
-              { "class": "UIPadding", "globalid": "cp", "top": "0,28", "bottom": "0,28", "left": "0,28", "right": "0,28" },
-              { "class": "UIListLayout", "globalid": "cl", "direction": "Vertical", "padding": "0,16", "sort": "LayoutOrder", "alignment_horizontal": "Center", "alignment_vertical": "Center" },
-              { "class": "TextLabel", "globalid": "ch", "alias": "card_title", "size": "{1,0},{0,28}", "order": "1", "text": "CatWeb Counter", "font": "GothamBold", "font_size": "20", "font_color": "#ffffff", "align_x": "Center", "align_y": "Center", "background_transparency": "1" },
-              {
-                "class": "Frame", "globalid": "df", "alias": "display_box", "size": "{1,0},{0,72}", "order": "2", "background_color": "#09090b", "background_transparency": "0",
-                "children": [
-                  { "class": "UICorner", "globalid": "dc", "radius": "0,8" },
-                  { "class": "UIStroke", "globalid": "ds", "stroke_color": "#27272a", "stroke_thickness": "1", "stroke_transparency": "0" },
-                  { "class": "TextLabel", "globalid": "cnt", "alias": "count_label", "size": "{1,0},{1,0}", "position": "{0,0},{0,0}", "text": "Count: 0", "font": "GothamBold", "font_size": "32", "font_color": "#3b82f6", "align_x": "Center", "align_y": "Center", "background_transparency": "1" }
-                ]
-              },
-              {
-                "class": "TextButton", "globalid": "btn", "alias": "click_btn", "size": "{1,0},{0,48}", "order": "3", "text": "Click to Count (+1)", "font": "GothamBold", "font_size": "16", "font_color": "#ffffff", "background_color": "#2563eb", "auto_color": "true",
-                "children": [
-                  { "class": "UICorner", "globalid": "bc", "radius": "0,8" },
-                  { "class": "UIPadding", "globalid": "bp", "top": "0,10", "bottom": "0,10", "left": "0,20", "right": "0,20" }
-                ]
-              },
-              {
-                "class": "TextButton", "globalid": "rst", "alias": "reset_btn", "size": "{1,0},{0,38}", "order": "4", "text": "Reset Counter", "font": "Gotham", "font_size": "14", "font_color": "#a1a1aa", "background_color": "#27272a", "auto_color": "true",
-                "children": [
-                  { "class": "UICorner", "globalid": "rc", "radius": "0,6" },
-                  { "class": "UIPadding", "globalid": "rbp", "top": "0,8", "bottom": "0,8", "left": "0,16", "right": "0,16" }
-                ]
-              }
-            ]
-          },
-          {
-            "class": "script", "globalid": "sc1", "alias": "counter_logic", "enabled": "true",
-            "content": [
-              {
-                "id": "0", "globalid": "ev0", "text": ["When website loaded..."],
-                "actions": [
-                  { "id": "11", "globalid": "ac0", "text": ["Set", {"value":"1","t":"string","l":"variable"}, "to", {"value":"0","t":"string","l":"any"}] }
-                ]
-              },
-              {
-                "id": "1", "globalid": "ev1", "text": ["When", {"value":"btn","t":"object","l":"button"}, "pressed..."],
-                "actions": [
-                  { "id": "12", "globalid": "ac1", "text": ["Add", {"value":"1","t":"string","l":"any"}, "to", {"value":"1","t":"string","l":"variable"}] },
-                  { "id": "31", "globalid": "ac2", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Count: {1}","t":"any"}] },
-                  { "id": "5", "globalid": "ac3", "text": ["Play audio", {"value":"88442833509532","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}] },
-                  { "id": "18", "globalid": "ac4", "text": ["If", {"value":"{1}","t":"string","l":"any"}, "is equal to", {"value":"10","t":"string","l":"any"}] },
-                  { "id": "31", "globalid": "ac5", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Goal reached: {1}!","t":"any"}] },
-                  { "id": "5", "globalid": "ac6", "text": ["Play audio", {"value":"136211732441165","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}] },
-                  { "id": "25", "globalid": "ac7", "text": ["end"] }
-                ]
-              },
-              {
-                "id": "1", "globalid": "ev2", "text": ["When", {"value":"rst","t":"object","l":"button"}, "pressed..."],
-                "actions": [
-                  { "id": "11", "globalid": "ac8", "text": ["Set", {"value":"1","t":"string","l":"variable"}, "to", {"value":"0","t":"string","l":"any"}] },
-                  { "id": "31", "globalid": "ac9", "text": ["Set", {"value":"Text","t":"string","l":"property"}, "of", {"value":"cnt","t":"object"}, "to", {"value":"Count: 0","t":"any"}] },
-                  { "id": "5", "globalid": "aca", "text": ["Play audio", {"value":"88442833509532","t":"string","l":"id","assetbrowser":"audio"}, "→", {"value":"","t":"string","l":"variable?"}] }
-                ]
-              }
-            ]
-          }
-        ]
-      }
-    ]
-  },
-
-  user_snippet: [
-    {
-      "class": "Frame", "globalid": "P+", "alias": "user_card", "size": "{0,320},{0,420}", "position": "{0.5,-160},{0.5,-210}", "background_color": "#1c1c1f",
-      "children": [
-        { "class": "UICorner", "globalid": "\\4", "radius": "0,14" },
-        { "class": "UIStroke", "globalid": " i", "stroke_color": "#2c2c30", "stroke_thickness": "1" },
-        { "class": "UIGradient", "globalid": "*w", "rotation": "45", "color": [ { "time": 0, "color": "#222226" }, { "time": 1, "color": "#18181b" } ] },
-        { "class": "UIPadding", "globalid": "e|", "top": "0,20", "bottom": "0,20", "left": "0,20", "right": "0,20" },
-        { "class": "UIListLayout", "globalid": "K}", "direction": "Vertical", "alignment_horizontal": "Center", "padding": "0,14", "sort": "LayoutOrder" },
-        { "class": "ImageLabel", "globalid": "av", "alias": "avatar", "size": "{0,80},{0,80}", "order": "1", "image_id": "117017076630548", "children": [{ "class": "UICorner", "globalid": "ac", "radius": "1,0" }] },
-        { "class": "TextLabel", "globalid": "nm", "alias": "user_name", "size": "{1,0},{0,24}", "order": "2", "text": "Player One", "font": "GothamBold", "font_size": "18", "font_color": "#ffffff", "align_x": "Center", "background_transparency": "1" },
-        { "class": "TextButton?link", "globalid": "lb", "alias": "profile_link", "size": "{1,0},{0,36}", "order": "3", "text": "View Profile", "href": "profile.rbx", "children": [{ "class": "UICorner", "globalid": "lc", "radius": "0,6" }] },
-        { "class": "TextButton?transfer", "globalid": "tb", "alias": "tip_btn", "size": "{1,0},{0,36}", "order": "4", "text": "Tip Player (10 R$)", "robux_amount": "10", "children": [{ "class": "UICorner", "globalid": "tc", "radius": "0,6" }] },
-        { "class": "ImageButton?avataritem", "globalid": "ib", "alias": "item_btn", "size": "{0,36},{0,36}", "order": "5", "image_id": "73775766036081", "product": "12345678" }
-      ]
-    }
-  ],
-
-  valid_snippet: [
-    {
-      "class": "Frame", "globalid": "c1", "alias": "card", "size": "{0,300},{0,180}", "position": "{0.5,-150},{0.5,-90}", "background_color": "#1e293b",
-      "children": [
-        { "class": "UICorner", "globalid": "c2", "radius": "0,12" },
-        { "class": "UIStroke", "globalid": "c3", "stroke_color": "#334155", "stroke_thickness": "1" },
-        { "class": "TextLabel", "globalid": "c4", "alias": "label", "size": "{1,0},{1,0}", "text": "Component Snippet", "font_size": "20", "font_color": "#ffffff", "align_x": "Center", "align_y": "Center", "background_transparency": "1" }
-      ]
-    }
-  ],
-
-  invalid_examples: [
-    {
-      "class": "Frame",
-      "globalid": "c1",
-      "size": "0,300,0,180",
-      "background_color": "2563eb",
-      "visible": true,
-      "layout_order": "1",
-      "children": [
-        { "class": "UICorner", "globalid": "c1", "radius": "0,12" },
-        { "class": "TextLabel", "globalid": "c2", "order": 2, "text": "Invalid", "font_size": "16" }
-      ]
-    },
-    {
-      "class": "script",
-      "globalid": "sc1",
-      "content": [
-        {
-          "id": "1",
-          "globalid": "invalid_long_id",
-          "text": ["When", { "value": "btn", "t": "object" }, "pressed..."],
-          "actions": [
-            {
-              "id": "18",
-              "globalid": "a1",
-              "text": ["If", { "value": "1", "t": "string", "l": "any" }, "is equal to", { "value": "1", "t": "string", "l": "any" }],
-              "actions": [
-                { "id": "31", "globalid": "a2", "text": ["Set", { "value": "InvalidProperty", "t": "string", "l": "property" }, "of", { "value": "missing_obj", "t": "object" }, "to", { "value": "val", "t": "any" }] }
-              ]
-            },
-            {
-              "id": "24",
-              "globalid": "a3",
-              "text": ["Wait", { "value": "1", "t": "number" }, "seconds"]
-            }
-          ]
-        }
-      ]
-    }
-  ]
-};
-
-/**
- * Transforms a native <select> element into a sleek, accessible Codex/Vercel-style
- * custom dropdown menu while keeping the native element fully synced for tests and events.
- *
- * @param {HTMLSelectElement} selectEl
- * @param {object} [options={}]
- * @param {boolean} [options.alignRight=false] - Right-aligns dropdown menu card
- * @returns {object|null} Controller with sync() and destroy() methods
- */
-export function initCustomSelect(selectEl, options = {}) {
-  if (!selectEl || !selectEl.parentNode) return null;
-  if (selectEl._customSelect) return selectEl._customSelect;
-
-  const doc = selectEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
-  if (!doc) return null;
-
-  // Hide the native select visually while keeping it active in DOM for test harness/events
-  if (selectEl.classList?.add) {
-    selectEl.classList.add('cw-select-native-hidden');
-  }
-  if (selectEl.setAttribute) {
-    selectEl.setAttribute('tabindex', '-1');
-    selectEl.setAttribute('aria-hidden', 'true');
-  }
-
-  const container = doc.createElement('div');
-  container.className = 'cw-custom-select' + (options.alignRight ? ' cw-align-right' : '');
-
-  const trigger = doc.createElement('button');
-  trigger.type = 'button';
-  trigger.className = 'cw-custom-select-trigger';
-  if (trigger.setAttribute) {
-    trigger.setAttribute('aria-haspopup', 'listbox');
-    trigger.setAttribute('aria-expanded', 'false');
-  }
-
-  const labelSpan = doc.createElement('span');
-  labelSpan.className = 'cw-custom-select-label';
-
-  const arrowSpan = doc.createElement('span');
-  arrowSpan.className = 'cw-custom-select-arrow';
-  arrowSpan.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
-
-  trigger.appendChild(labelSpan);
-  trigger.appendChild(arrowSpan);
-  container.appendChild(trigger);
-
-  const menu = doc.createElement('div');
-  menu.className = 'cw-custom-select-menu hidden';
-  if (menu.setAttribute) {
-    menu.setAttribute('role', 'listbox');
-  }
-  container.appendChild(menu);
-
-  // Insert container directly after selectEl in DOM
-  if (selectEl.parentNode.insertBefore) {
-    selectEl.parentNode.insertBefore(container, selectEl.nextSibling);
-  } else if (selectEl.parentNode.appendChild) {
-    selectEl.parentNode.appendChild(container);
-  }
-
-  const checkSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-
-  function syncOptions() {
-    menu.innerHTML = '';
-    const opts = selectEl.options ? Array.from(selectEl.options) : (selectEl.children || []).filter(c => c.tagName === 'OPTION');
-    const curVal = selectEl.value;
-    let selectedText = '';
-
-    for (const opt of opts) {
-      const val = opt.value !== undefined ? opt.value : (opt.getAttribute ? opt.getAttribute('value') : '') || '';
-      const text = opt.textContent || opt.innerText || val;
-      const isSelected = (val === curVal) || (!curVal && opt.selected);
-
-      if (isSelected || !selectedText) {
-        selectedText = text;
-      }
-
-      // Hidden options (e.g. "Custom JSON") can be the current label but are not pickable.
-      if (opt.hidden) continue;
-
-      const item = doc.createElement('div');
-      item.className = 'cw-custom-select-item' + (isSelected ? ' active' : '');
-      if (item.setAttribute) {
-        item.setAttribute('role', 'option');
-        item.setAttribute('data-value', val);
-        item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-      }
-
-      const itemText = doc.createElement('span');
-      itemText.className = 'cw-custom-select-item-text';
-      itemText.textContent = text;
-      item.appendChild(itemText);
-
-      const itemCheck = doc.createElement('span');
-      itemCheck.className = 'cw-custom-select-check';
-      itemCheck.innerHTML = checkSvg;
-      item.appendChild(itemCheck);
-
-      item.addEventListener('click', (e) => {
-        if (e && e.stopPropagation) e.stopPropagation();
-        if (selectEl.value !== val) {
-          selectEl.value = val;
-          closeMenu();
-          syncSelected();
-          if (typeof Event !== 'undefined') {
-            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
-          } else if (typeof selectEl.dispatchEvent === 'function') {
-            selectEl.dispatchEvent({ type: 'change', bubbles: true });
-          }
-        } else {
-          closeMenu();
-        }
-      });
-
-      menu.appendChild(item);
-    }
-
-    labelSpan.textContent = selectedText;
-  }
-
-  function syncSelected() {
-    const curVal = selectEl.value;
-    const items = menu.querySelectorAll ? menu.querySelectorAll('.cw-custom-select-item') : (menu.children || []);
-    let selectedText = '';
-
-    for (const item of items) {
-      const val = item.getAttribute ? item.getAttribute('data-value') : item.dataset?.value;
-      const textEl = item.querySelector ? item.querySelector('.cw-custom-select-item-text') : null;
-      const text = textEl ? textEl.textContent : (item.textContent || '');
-      const isSelected = (val === curVal);
-
-      if (isSelected) {
-        if (item.classList?.add) item.classList.add('active');
-        if (item.setAttribute) item.setAttribute('aria-selected', 'true');
-        selectedText = text;
-      } else {
-        if (item.classList?.remove) item.classList.remove('active');
-        if (item.setAttribute) item.setAttribute('aria-selected', 'false');
-      }
-    }
-
-    if (!selectedText) {
-      // The current value may be a hidden option that has no menu item.
-      const opt = selectEl.options?.[selectEl.selectedIndex];
-      if (opt) selectedText = opt.textContent || '';
-    }
-
-    if (selectedText) {
-      labelSpan.textContent = selectedText;
-    }
-  }
-
-  function openMenu() {
-    if (doc.querySelectorAll) {
-      const allMenus = doc.querySelectorAll('.cw-custom-select-menu:not(.hidden)');
-      for (const m of allMenus) {
-        if (m !== menu) {
-          if (m.classList?.add) m.classList.add('hidden');
-          const p = m.parentNode?.querySelector?.('.cw-custom-select-trigger');
-          if (p?.classList?.remove) p.classList.remove('active');
-        }
-      }
-    }
-    syncOptions();
-    if (menu.classList?.remove) menu.classList.remove('hidden');
-    if (trigger.classList?.add) trigger.classList.add('active');
-    if (trigger.setAttribute) trigger.setAttribute('aria-expanded', 'true');
-  }
-
-  function closeMenu() {
-    if (menu.classList?.add) menu.classList.add('hidden');
-    if (trigger.classList?.remove) trigger.classList.remove('active');
-    if (trigger.setAttribute) trigger.setAttribute('aria-expanded', 'false');
-  }
-
-  function toggleMenu(e) {
-    if (e && e.stopPropagation) e.stopPropagation();
-    const isHidden = menu.classList?.contains ? menu.classList.contains('hidden') : true;
-    if (isHidden) {
-      openMenu();
-    } else {
-      closeMenu();
-    }
-  }
-
-  trigger.addEventListener('click', toggleMenu);
-
-  const onNativeChange = () => {
-    syncSelected();
-  };
-  selectEl.addEventListener('change', onNativeChange);
-
-  const onDocClick = (e) => {
-    let cur = e?.target;
-    let inside = false;
-    while (cur) {
-      if (cur === container) {
-        inside = true;
-        break;
-      }
-      cur = cur.parentNode;
-    }
-    if (!inside) {
-      closeMenu();
-    }
-  };
-
-  const onDocKeydown = (e) => {
-    if (e?.key === 'Escape' || e?.keyCode === 27) {
-      closeMenu();
-    }
-  };
-
-  if (typeof doc.addEventListener === 'function') {
-    doc.addEventListener('click', onDocClick);
-    doc.addEventListener('keydown', onDocKeydown);
-  }
-
-  syncOptions();
-
-  const controller = {
-    container,
-    trigger,
-    menu,
-    sync: syncSelected,
-    syncOptions,
-    destroy() {
-      if (typeof doc.removeEventListener === 'function') {
-        doc.removeEventListener('click', onDocClick);
-        doc.removeEventListener('keydown', onDocKeydown);
-      }
-      if (typeof selectEl.removeEventListener === 'function') {
-        selectEl.removeEventListener('change', onNativeChange);
-      }
-      if (selectEl.classList?.remove) {
-        selectEl.classList.remove('cw-select-native-hidden');
-      }
-      if (selectEl.removeAttribute) {
-        selectEl.removeAttribute('tabindex');
-        selectEl.removeAttribute('aria-hidden');
-      }
-      delete selectEl._customSelect;
-      delete selectEl._syncCustomSelect;
-      if (container.parentNode && container.parentNode.removeChild) {
-        container.parentNode.removeChild(container);
-      }
-    }
-  };
-
-  selectEl._customSelect = controller;
-  selectEl._syncCustomSelect = syncSelected;
-  return controller;
-}
+const MODES = { page: 'Page', blocks: 'Blocks', code: 'Code', json: 'JSON' };
+const MODE_ICONS = { page: 'page', blocks: 'blocks', code: 'code', json: 'json' };
+const PANELS = { insert: ['Insert', 'insert'], layers: ['Layers', 'layers'], scripts: ['Scripts', 'script'] };
+const RESTART_DELAY = 500;
+const CHECK_DELAY = 250;
 
 export class CatWebRunnerApp {
   /**
-   * @param {HTMLElement} [rootContainer] - Root DOM container of the application shell
-   * @param {object} [options={}] - Configuration options
+   * @param {HTMLElement} [root] - The app is built inside of it
+   * @param {object} [options]
+   * @param {string} [options.defaultSample]
    */
-  constructor(rootContainer = null, options = {}) {
-    this.root = rootContainer || (typeof document !== 'undefined' ? document.body : null);
-    this.options = {
-      defaultSample: 'interactive_counter',
-      canvasWidth: 1920,
-      canvasHeight: 1080,
-      ...options
-    };
-
-    this.currentDocument = null;
-    this.currentFormat = 'site';
+  constructor(root = null, options = {}) {
+    this.root = root ?? (typeof document === 'undefined' ? null : document.body);
+    this.options = { defaultSample: 'interactive_counter', ...options };
+    this.store = new DocumentStore();
+    this.selection = new Selection();
+    this.edit = new Editing(this);
+    this.sources = new SourceCache({
+      load: () => JSON.parse(storage.get(SOURCES) ?? '[]'),
+      save: (entries) => storage.set(SOURCES, JSON.stringify(entries))
+    });
+    this.mode = 'page';
+    this.panel = 'layers';
+    this.scriptKey = null;
     this.validationResult = null;
-    this.runtime = null;
-    this.inspector = null;
-    this.currentZoom = 'fit';
+    this.currentFormat = 'site';
     this.audioEnabled = true;
-
-    // DOM element references
-    this.sampleSelect = null;
-    this.sampleSelectCtrl = null;
-    this.fileInput = null;
-    this.uploadBtn = null;
-    this.rawJsonBtn = null;
-    this.inspectorBtn = null;
-    this.diagnosticsBtn = null;
-    this.zoomSelect = null;
-    this.zoomSelectCtrl = null;
-    this.audioBtn = null;
-
-    this.editorPanel = null;
-    this.editorTextarea = null;
-    this.formatJsonBtn = null;
-    this.applyJsonBtn = null;
-    this.closeEditorBtn = null;
-
-    this.inspectorPanel = null;
-    this.inspectorDrawer = null;
-    this.closeInspectorBtn = null;
-
-    this.diagnosticsPanel = null;
-    this.diagnosticsDrawer = null;
-    this.closeDiagnosticsBtn = null;
-
-    this.viewportArea = null;
-    this.canvasZoomWrapper = null;
-    this.browserWindow = null;
-    this.pageTitle = null;
-    this.urlText = null;
-    this.canvasStage = null;
-    this.previewCanvas = null;
-
-    this.statusInfo = null;
-    this.statusResolution = null;
-    this.statusValidation = null;
-
-    this.overflowManager = null;
-    this.workspace = null;
-    this.console = null;
-    this.cookieJar = new Map();
-
-    this.shareBtn = null;
-    this.editorStatus = null;
-    this.liveRenderToggle = null;
-    this.toastEl = null;
-    this.liveRender = true;
-    this._liveRenderTimer = null;
-    this._toastTimer = null;
-    this._lastSyntaxErrorPos = null;
-    this._hasSyntaxError = false;
-    this._renderedText = null;
+    this._window = { sidebar: true, preview: true, theme: 'system', ...readJson(WINDOW) };
+    this._sampleKey = null;
     this._keepSaved = false;
     this._urlDocument = null;
-    this._liveEvents = new WeakMap();
-
-    this._boundOnResize = this._onResize.bind(this);
-    this._boundOnKeydown = this._onGlobalKeydown.bind(this);
-    this._boundOnPaste = this._onPaste.bind(this);
-    this._resizeObserver = null;
+    this._wantsRun = true;
+    this._listeners = [];
   }
 
-  /**
-   * Initializes the application shell, DOM listeners, and loads initial sample.
-   */
+  /* ---------------- for scripts and tests ---------------- */
+
+  get currentDocument() { return this.store.doc; }
+  get previewCanvas() { return this.stage.canvas; }
+  get canvasStage() { return this.stage.canvasStage; }
+  get browserWindow() { return this.stage.window; }
+  get runtime() { return this.view.runtime; }
+  get console() { return this.dock; }
+  get cookieJar() { return this.view.cookies; }
+
+  /** Builds the window and opens the last document. */
   init() {
-    if (!this.root || !this.root.querySelector) return;
+    if (!this.root) return;
+    this.stage = new Stage(this);
+    this.view = new PageView(this.stage.canvas, this.stage.canvasStage, {
+      runtime: () => ({
+        url: this.stage.url.textContent || 'catweb://site.rbx',
+        onLog: (entry) => this._log(entry),
+        onAction: (action, event) => this._ran(action, event),
+        onVariableChange: () => this.dock.variablesChanged(),
+        onPageChange: (key, value) => this._pageChanged(key, value)
+      }),
+      onrender: () => this._rendered()
+    });
+    this.view.parentKeyOf = (key) => this.store.index.places.get(key)?.parent ?? null;
+    this.dock = new Dock(this);
+    this.panels = { layers: new LayersPanel(this), scripts: new ScriptsPanel(this) };
+    this.inserts = { page: new InsertPanel(this), blocks: new BlockPalette(this), code: new CodeReference(this) };
+    this.properties = new PropertiesPanel(this);
+    this.editors = { blocks: new BlockEditor(this), code: new CodeEditor(this), json: new JsonEditor(this) };
+    this._build();
+    this._applyTheme();
+    initTooltips();
 
-    // 1. Locate DOM elements
-    this.sampleSelect = this.root.querySelector('#sampleSelect');
-    this.fileInput = this.root.querySelector('#fileInput');
-    this.uploadBtn = this.root.querySelector('#uploadBtn');
-    this.rawJsonBtn = this.root.querySelector('#rawJsonBtn');
-    this.inspectorBtn = this.root.querySelector('#inspectorBtn');
-    this.diagnosticsBtn = this.root.querySelector('#diagnosticsBtn');
-    this.zoomSelect = this.root.querySelector('#zoomSelect');
-    this.audioBtn = this.root.querySelector('#audioBtn');
+    this._save = debounce(() => this._persist(), 400);
+    this._check = debounce(() => this._validate(), CHECK_DELAY);
+    this._restartSoon = debounce(() => { if (this.view.running) this._show({ run: true }); }, RESTART_DELAY);
+    this._chrome = perFrame(() => this._updateChrome());
+    this.store.subscribe((change) => this._changed(change));
+    this.selection.subscribe((origin) => this._selected(origin));
 
-    this.editorPanel = this.root.querySelector('#editorPanel');
-    this.editorTextarea = this.root.querySelector('#editorTextarea');
-    this.formatJsonBtn = this.root.querySelector('#formatJsonBtn');
-    this.applyJsonBtn = this.root.querySelector('#applyJsonBtn');
-    this.closeEditorBtn = this.root.querySelector('#closeEditorBtn');
-
-    this.inspectorPanel = this.root.querySelector('#inspectorPanel');
-    this.inspectorDrawer = this.root.querySelector('#inspectorDrawer');
-    this.inspectorTabTree = this.root.querySelector('#inspectorTabTree');
-    this.inspectorTabProps = this.root.querySelector('#inspectorTabProps');
-    this.inspectorTreeView = this.root.querySelector('#inspectorTreeView');
-    this.inspectorPropsView = this.root.querySelector('#inspectorPropsView');
-    this.closeInspectorBtn = this.root.querySelector('#closeInspectorBtn');
-
-    this.diagnosticsPanel = this.root.querySelector('#diagnosticsPanel');
-    this.diagnosticsDrawer = this.root.querySelector('#diagnosticsDrawer');
-    this.closeDiagnosticsBtn = this.root.querySelector('#closeDiagnosticsBtn');
-
-    this.viewportArea = this.root.querySelector('#viewportArea');
-    this.canvasZoomWrapper = this.root.querySelector('#canvasZoomWrapper');
-    this.browserWindow = this.root.querySelector('#browserWindow');
-    this.pageTitle = this.root.querySelector('#pageTitle');
-    this.urlText = this.root.querySelector('#urlText');
-    this.canvasStage = this.root.querySelector('#canvasStage');
-    this.previewCanvas = this.root.querySelector('#previewCanvas');
-
-    this.statusInfo = this.root.querySelector('#statusInfo');
-    this.statusResolution = this.root.querySelector('#statusResolution');
-    this.statusValidation = this.root.querySelector('#statusValidation');
-
-    this.shareBtn = this.root.querySelector('#shareBtn');
-    this.editorStatus = this.root.querySelector('#editorStatus');
-    this.liveRenderToggle = this.root.querySelector('#liveRenderToggle');
-    this.toastEl = this.root.querySelector('#toast');
-    this.scriptsBtn = this.root.querySelector('#scriptsBtn');
-    this.consoleBtn = this.root.querySelector('#consoleBtn');
-    this.restartBtn = this.root.querySelector('#restartBtn');
-    this.workspaceEl = this.root.querySelector('#scriptWorkspace');
-    this.consoleDock = this.root.querySelector('#consoleDock');
-
-    // 2. Bind Toolbar Events
-    if (this.sampleSelect) {
-      this.sampleSelectCtrl = initCustomSelect(this.sampleSelect);
-      this.sampleSelect.addEventListener('change', () => {
-        const sampleKey = this.sampleSelect.value;
-        if (PRELOADED_SAMPLES[sampleKey]) {
-          this.loadDocument(PRELOADED_SAMPLES[sampleKey], { sampleKey });
-        }
-        if (this.overflowManager) {
-          this.overflowManager.measureIntrinsicWidths();
-          this.overflowManager.updateLayout();
-        }
-      });
-    }
-
-    if (this.uploadBtn && this.fileInput) {
-      this.uploadBtn.addEventListener('click', () => this.fileInput.click());
-      this.fileInput.addEventListener('change', (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        this._loadFile(file);
-        // Reset so picking the same file again still fires "change".
-        this.fileInput.value = '';
-      });
-    }
-
-    if (this.rawJsonBtn) {
-      this.rawJsonBtn.addEventListener('click', () => this.toggleEditor());
-    }
-    if (this.closeEditorBtn) {
-      this.closeEditorBtn.addEventListener('click', () => this.toggleEditor(false));
-    }
-
-    if (this.formatJsonBtn && this.editorTextarea) {
-      this.formatJsonBtn.addEventListener('click', () => {
-        try {
-          const parsed = JSON.parse(this.editorTextarea.value);
-          this.editorTextarea.value = JSON.stringify(parsed, null, 2);
-          this._setEditorStatus('Formatted', 'success');
-        } catch (err) {
-          this.showSyntaxError(err, this.editorTextarea.value);
-          this.focusSyntaxError();
-        }
-      });
-    }
-
-    if (this.applyJsonBtn && this.editorTextarea) {
-      this.applyJsonBtn.addEventListener('click', () => {
-        this._applyEditor();
-      });
-    }
-
-    if (this.editorTextarea) {
-      this.editorTextarea.addEventListener('input', () => {
-        if (!this.liveRender) {
-          this._setEditorStatus('Unsaved changes. Press Ctrl+Enter to render.', 'muted');
-          return;
-        }
-        clearTimeout(this._liveRenderTimer);
-        this._liveRenderTimer = setTimeout(() => this._applyEditor(), LIVE_RENDER_DELAY_MS);
-      });
-      this.editorTextarea.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-          e.preventDefault();
-          this._applyEditor();
-        }
-      });
-    }
-
-    if (this.liveRenderToggle) {
-      const savedLive = readStorage('catweb-runner:live-render');
-      if (savedLive !== null) this.liveRender = savedLive !== 'false';
-      this.liveRenderToggle.checked = this.liveRender;
-      this.liveRenderToggle.addEventListener('change', () => {
-        this.liveRender = Boolean(this.liveRenderToggle.checked);
-        writeStorage('catweb-runner:live-render', String(this.liveRender));
-      });
-    }
-
-    if (this.shareBtn) {
-      this.shareBtn.addEventListener('click', () => this.copyShareLink());
-    }
-
-    if (this.inspectorBtn) {
-      this.inspectorBtn.addEventListener('click', () => this.toggleInspector());
-    }
-    if (this.closeInspectorBtn) {
-      this.closeInspectorBtn.addEventListener('click', () => this.toggleInspector(false));
-    }
-
-    if (this.diagnosticsBtn) {
-      this.diagnosticsBtn.addEventListener('click', () => this.toggleDiagnostics());
-    }
-    if (this.closeDiagnosticsBtn) {
-      this.closeDiagnosticsBtn.addEventListener('click', () => this.toggleDiagnostics(false));
-    }
-
-    if (this.zoomSelect) {
-      this.zoomSelectCtrl = initCustomSelect(this.zoomSelect, { alignRight: true });
-      this.zoomSelect.addEventListener('change', () => {
-        this.setZoom(this.zoomSelect.value);
-      });
-    }
-
-    if (this.audioBtn) {
-      const audioIconOn = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
-      const audioIconOff = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
-
-      this.audioBtn.addEventListener('click', () => {
-        this.audioEnabled = !this.audioEnabled;
-        if (this.runtime) this.runtime.options.audioEnabled = this.audioEnabled;
-        this.audioBtn.innerHTML = this.audioEnabled ? audioIconOn : audioIconOff;
-        this.audioBtn.title = this.audioEnabled ? 'Sound is on — click to mute (M)' : 'Sound is muted — click to unmute (M)';
-        this.audioBtn.setAttribute?.('aria-label', this.audioEnabled ? 'Sound on' : 'Sound muted');
-        this.audioBtn.classList.toggle('active', this.audioEnabled);
-        this.overflowManager?.renderMenuContent();
-      });
-    }
-
-    // 3. Drag & Drop Handling on Viewport Area
-    if (this.viewportArea) {
-      this.viewportArea.addEventListener('dragenter', (e) => {
-        e.preventDefault();
-        this.viewportArea.classList.add('cw-dragover');
-      });
-      this.viewportArea.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        this.viewportArea.classList.add('cw-dragover');
-      });
-      this.viewportArea.addEventListener('dragleave', (e) => {
-        if (!this.viewportArea.contains(e.relatedTarget)) {
-          this.viewportArea.classList.remove('cw-dragover');
-        }
-      });
-      this.viewportArea.addEventListener('drop', (e) => {
-        e.preventDefault();
-        this.viewportArea.classList.remove('cw-dragover');
-        const file = e.dataTransfer?.files?.[0];
-        if (file) {
-          this._loadFile(file);
-        } else {
-          // Dropped text, e.g. JSON dragged out of another tab or editor.
-          const text = e.dataTransfer?.getData?.('text/plain');
-          if (text && /^\s*[[{]/.test(text) && !this.loadDocument(text)) this._showBrokenJson('The dropped text');
-        }
-      });
-    }
-
-    // 4. Window & Viewport Resize Listeners
-    if (typeof window !== 'undefined') {
-      window.addEventListener('resize', this._boundOnResize);
-    }
-    if (typeof document !== 'undefined') {
-      document.addEventListener('keydown', this._boundOnKeydown);
-      document.addEventListener('paste', this._boundOnPaste);
-    }
-    if (typeof ResizeObserver !== 'undefined' && this.viewportArea) {
-      this._resizeObserver = new ResizeObserver(() => {
-        this._onResize();
-      });
-      this._resizeObserver.observe(this.viewportArea);
-    }
-
-    // 5. Initialize Inspector
-    if (this.canvasStage) {
-      this.inspector = new CatWebInspector(this.canvasStage, this.inspectorDrawer, {
-        treeContainer: this.inspectorTreeView,
-        propsContainer: this.inspectorPropsView,
-        tabTreeBtn: this.inspectorTabTree,
-        tabPropsBtn: this.inspectorTabProps,
-        onSelect: (entry) => {
-          if (entry) {
-            if (this.inspectorPanel?.classList?.contains('hidden')) {
-              this.toggleInspector(true);
-            }
-            this.inspector?.switchTab('props');
-          }
-        },
-        onTriggerEvent: (scriptNode, eventNode) => {
-          if (this.runtime && typeof this.runtime.executeEventNode === 'function') {
-            this.runtime.executeEventNode(this._liveEvent(eventNode));
-          }
-        },
-        onPlayAudio: (assetId) => {
-          if (this.audioEnabled) {
-            playSyntheticAudio(assetId);
-          }
-        },
-        onDocumentChange: (updatedTree) => {
-          this.currentDocument = updatedTree;
-          if (this.editorTextarea) {
-            try {
-              this._renderedText = JSON.stringify(updatedTree, null, 2);
-              this.editorTextarea.value = this._renderedText;
-            } catch {}
-          }
-          // For a document with errors the inspector works on a corrected copy.
-          if (this.workspace && this.workspace.doc !== updatedTree) this.workspace.setDocument(updatedTree);
-          this.leaveUrlDocument();
-          this._syncSampleSelect(null);
-          this._persistDocument(updatedTree, null);
-        }
-      });
-    }
-
-    // 5b. Script workspace (full-screen block editor) and console dock
-    this.scriptsBtn?.addEventListener('click', () => this.toggleWorkspace());
-    this.consoleBtn?.addEventListener('click', () => this.toggleConsole());
-    this.restartBtn?.addEventListener('click', () => this.restart());
-
-    const hasDom = typeof document !== 'undefined' && typeof document.createElement === 'function';
-    if (this.consoleDock && hasDom) {
-      this.console = new ConsolePanel(this.consoleDock, {
-        onReveal: (gid) => this.workspace?.reveal(gid),
-        onClose: () => this.toggleConsole(false),
-        onCountsChange: (counts) => this._updateConsoleBadge(counts)
-      });
-    }
-
-    if (this.workspaceEl && hasDom) {
-      this.workspace = new ScriptWorkspace(this.workspaceEl, {
-        properties: Array.from(VALID_SCRIPT_PROPERTIES || []),
-        onChange: (doc) => this.loadDocument(doc, { fromWorkspace: true }),
-        onRunEvent: (scriptNode, eventNode) => {
-          if (!this.runtime) return;
-          this.toggleConsole(true);
-          this.runtime.executeEventNode(this._liveEvent(eventNode));
-        },
-        onSelectObject: (gid) => {
-          this.toggleWorkspace(false);
-          this.selectElement(gid);
-        },
-        onRestart: () => this.restart(),
-        onClose: () => {
-          this.scriptsBtn?.classList.remove('active');
-          this.overflowManager?.renderMenuContent();
-        }
-      });
-    }
-
-    // 6. Initialize AI Protocol & Image Export Modal
-    this.aiApiBtn = this.root.querySelector('#aiApiBtn');
-    this.aiApiModal = this.root.querySelector('#aiApiModal');
-    this.closeAiModalBtn = this.root.querySelector('#closeAiModalBtn');
-    this.downloadPngBtn = this.root.querySelector('#downloadPngBtn');
-    this.copyDataUrlBtn = this.root.querySelector('#copyDataUrlBtn');
-    this.exportStatusHint = this.root.querySelector('#exportStatusHint');
-
-    if (this.aiApiBtn && this.aiApiModal) {
-      this.aiApiBtn.addEventListener('click', () => {
-        if (this.aiApiModal.classList?.remove) {
-          this.aiApiModal.classList.remove('hidden');
-          this.closeAiModalBtn?.focus?.();
-        }
-      });
-    }
-
-    if (this.closeAiModalBtn && this.aiApiModal) {
-      this.closeAiModalBtn.addEventListener('click', () => {
-        if (this.aiApiModal.classList?.add) {
-          this.aiApiModal.classList.add('hidden');
-        }
-      });
-    }
-
-    if (this.aiApiModal) {
-      this.aiApiModal.addEventListener('click', (e) => {
-        if (e.target === this.aiApiModal && this.aiApiModal.classList?.add) {
-          this.aiApiModal.classList.add('hidden');
-        }
-      });
-    }
-
-    if (this.downloadPngBtn) {
-      this.downloadPngBtn.addEventListener('click', async () => {
-        try {
-          if (this.exportStatusHint) this.exportStatusHint.textContent = 'Generating snapshot...';
-          const snap = await captureCanvasImage(this.previewCanvas, { format: 'png' });
-          if (typeof document !== 'undefined') {
-            const a = document.createElement('a');
-            a.href = snap.dataUrl;
-            const extension = snap.mime === 'image/png' ? '.png' : '.svg';
-            const fileName = String(this.currentDocument?.title || 'catweb_render').toLowerCase().replace(/[^a-z0-9]+/g, '_') + extension;
-            a.download = fileName;
-            a.click();
-          }
-          if (this.exportStatusHint) {
-            this.exportStatusHint.textContent = snap.mime === 'image/png' ? 'PNG downloaded!' : 'Downloaded as SVG (this browser can\'t make a PNG)';
-            setTimeout(() => { if (this.exportStatusHint) this.exportStatusHint.textContent = ''; }, 3000);
-          }
-        } catch (err) {
-          if (this.exportStatusHint) this.exportStatusHint.textContent = 'Export error: ' + err.message;
-        }
-      });
-    }
-
-    if (this.copyDataUrlBtn) {
-      this.copyDataUrlBtn.addEventListener('click', async () => {
-        try {
-          if (this.exportStatusHint) this.exportStatusHint.textContent = 'Generating data URL...';
-          const snap = await captureCanvasImage(this.previewCanvas, { format: 'png' });
-          if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(snap.dataUrl);
-            if (this.exportStatusHint) {
-              this.exportStatusHint.textContent = 'Data URL copied to clipboard!';
-              setTimeout(() => { if (this.exportStatusHint) this.exportStatusHint.textContent = ''; }, 3000);
-            }
-          } else if (typeof prompt !== 'undefined') {
-            prompt('Copy Data URL:', snap.dataUrl);
-          }
-        } catch (err) {
-          if (this.exportStatusHint) this.exportStatusHint.textContent = 'Copy failed: ' + err.message;
-        }
-      });
-    }
-
+    this._on(document, 'keydown', (e) => this._key(e));
+    this._on(document, 'keyup', (e) => { if (e.key === ' ') this.stage.setPanning(false); });
+    this._on(document, 'paste', (e) => this._paste(e));
+    this._on(window, 'resize', () => this._resized());
+    this._on(window, 'pagehide', () => { this.editors.code.flush(); this._save.cancel(); this._persist(); });
+    this._dropFiles();
+    this.setMode('page');
     initAiProtocol(this);
-
-    // 7. Initialize Responsive Toolbar Overflow Manager
-    this.overflowManager = new CatWebOverflowManager(this);
-    this.overflowManager.init();
-
-    // 8. Load Initial Document. A document in the URL is rendered by the AI
-    // protocol instead, so skip the default here to avoid a flash of the sample.
-    if (!hasUrlPayload()) {
-      this.loadFallbackDocument();
-    }
+    // A document in the address is loaded by the protocol instead
+    if (!hasUrlPayload()) this.loadFallbackDocument();
   }
 
-  /**
-   * Loads the last document from this browser, or the default sample.
-   * Does nothing when a document is already showing.
-   */
-  loadFallbackDocument() {
-    if (this.currentDocument) return;
+  /** @private */
+  _on(target, type, listener, options) {
+    target.addEventListener(type, listener, options);
+    this._listeners.push(() => target.removeEventListener(type, listener, options));
+  }
 
-    const saved = readStorage(STORAGE_KEY);
+  destroy() {
+    for (const off of this._listeners.splice(0)) off();
+    this._save.cancel();
+    this._check.cancel();
+    this._restartSoon.cancel();
+    this.view.stop();
+    this.stage.destroy();
+    closeMenus();
+  }
+
+  /* ============================================================
+   * WINDOW
+   * ============================================================ */
+
+  /** @private */
+  _build() {
+    const button = (name, tip, keys, onclick) => h('button.wr-icon-btn', { 'data-tip': tip, 'data-keys': keys, 'aria-label': tip, onclick }, icon(name));
+    this.titleButton = h('button.wr-doc', { 'aria-haspopup': 'menu', onclick: () => openMenu(this.titleButton, this.documentMenu(), { title: 'Site' }) }, h('span'), icon('chevron-down', 16));
+    this.tabs = Object.entries(MODES).map(([id, name], i) => h('button', {
+      role: 'tab', data: { mode: id }, 'data-tip': name, 'data-keys': String(i + 1), onclick: () => this.setMode(id)
+    }, icon(MODE_ICONS[id]), h('span', null, name)));
+    this.undoButton = button('undo', 'Undo', 'Mod+Z', () => this.undo());
+    this.redoButton = button('redo', 'Redo', 'Mod+Shift+Z', () => this.redo());
+    this.problemButton = h('button.wr-btn.is-problems', { hidden: true, 'data-tip': 'Problems', 'data-keys': 'D', onclick: () => this.dock.toggle('problems') }, icon('problems'), h('span'));
+    this.runButton = h('button.wr-btn.is-main.wr-run', { 'data-keys': 'Mod+Enter', 'data-tip': 'Run', onclick: () => this.toggleRun() }, icon('play'), h('span', null, 'Run'));
+    this.moreButton = button('more', 'More', '', () => openMenu(this.moreButton, this.appMenu(), { align: 'end', title: 'Web Runner' }));
+    this.top = h('header.wr-top', null,
+      h('div.wr-top-side', null,
+        h('span.wr-logo', { role: 'img', 'aria-label': 'CatWeb Web Runner' }, icon('logo', 24)), this.titleButton),
+      h('div.wr-tabs.wr-modes', { role: 'tablist' }, this.tabs),
+      h('div.wr-top-side.is-end', null, this.undoButton, this.redoButton, this.problemButton, this.runButton, this.moreButton));
+
+    this.railButtons = Object.entries(PANELS).map(([id, [name, shape]]) => h('button.wr-icon-btn', {
+      data: { panel: id }, 'data-tip': name, 'data-tip-side': 'right', 'aria-label': name, onclick: () => this.openPanel(id, true)
+    }, icon(shape, 20)));
+    this.sidebarButton = h('button.wr-icon-btn', { 'data-tip': 'Hide the sidebar', 'data-keys': 'Mod+B', 'data-tip-side': 'right', 'aria-label': 'Hide the sidebar', onclick: () => this.toggleSidebar() }, icon('panel-left', 20));
+    this.consoleButton = h('button.wr-icon-btn', { 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', 'aria-label': 'Console', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span.wr-badge', { hidden: true }));
+    this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.railButtons, h('span.wr-rail-gap'), this.consoleButton,
+      h('button.wr-icon-btn', { 'data-tip': 'Shortcuts', 'data-keys': '?', 'data-tip-side': 'right', 'aria-label': 'Shortcuts', onclick: () => openShortcuts() }, icon('help', 20)), this.sidebarButton);
+
+    this.sideTitle = h('h2');
+    this.sideBody = h('div.wr-side-content');
+    this.sidebar = h('aside.wr-side.is-left', { 'aria-label': 'Sidebar' }, h('header.wr-side-head', null, this.sideTitle,
+      h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.toggleSidebar(false) }, icon('x'))), this.sideBody);
+    this.editorBox = h('section.wr-editor', { 'aria-label': 'Editor' });
+    this.divider = h('div.wr-divider', { role: 'separator', 'aria-label': 'Width of the preview' });
+    this.divider.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const start = this.stage.el.offsetWidth;
+      track(e, {
+        move: (event, dx) => this.main.style.setProperty('--preview', `${Math.max(240, Math.min(this.main.clientWidth - 420, start - dx))}px`),
+        end: () => { this._window.previewWidth = this.main.style.getPropertyValue('--preview'); this._saveWindow(); }
+      });
+    });
+    if (this._window.previewWidth) requestAnimationFrame(() => this.main.style.setProperty('--preview', this._window.previewWidth));
+    this.main = h('main.wr-main', null, this.rail, this.sidebar, h('div.wr-center', null, h('div.wr-work', null, this.editorBox, this.divider, this.stage.el), this.dock.el), this.properties.el);
+    this.phoneBar = h('nav.wr-phone-bar', { 'aria-label': 'Panels' },
+      Object.entries(PANELS).map(([id, [name, shape]]) => h('button', { data: { panel: id }, onclick: () => this.openPanel(id, true) }, icon(shape, 20), h('span', null, name))),
+      h('button', { data: { panel: 'properties' }, onclick: () => this.toggleProperties() }, icon('edit', 20), h('span', null, 'Edit')),
+      h('button', { data: { panel: 'console' }, onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Console')));
+    this.shade = h('div.wr-side-shade', { onclick: () => this._closeDrawers() });
+    this.dropHint = h('div.wr-drop-hint', { hidden: true }, icon('open', 28), h('b', null, 'Drop a CatWeb file here'), h('span', null, 'A whole site or a snippet'));
+    this.app = h('div.wr-app', { id: 'appContainer' }, this.top, this.main, this.phoneBar, this.shade, this.dropHint);
+    this.root.append(this.app);
+    this.app.classList.toggle('no-sidebar', !this._window.sidebar);
+    this.app.classList.toggle('no-preview', !this._window.preview);
+  }
+
+  /** @private */
+  _saveWindow() {
+    storage.set(WINDOW, JSON.stringify(this._window));
+  }
+
+  /** @param {'page'|'blocks'|'code'|'json'} mode */
+  setMode(mode) {
+    if (!MODES[mode]) return;
+    if (this.mode === 'code' && mode !== 'code') this.editors.code.flush();
+    const before = this.mode;
+    this.mode = mode;
+    this.app.dataset.mode = mode;
+    for (const tab of this.tabs) tab.setAttribute('aria-selected', String(tab.dataset.mode === mode));
+    const pane = this.editors[mode];
+    this.editorBox.replaceChildren(...(pane ? [pane.el] : []));
+    if ((mode === 'blocks' || mode === 'code') && this.store.doc) this._pickScript(before);
+    if (mode === 'json' && this.panel === 'insert') this.panel = 'layers';
+    this._showPanel();
+    this._refreshEditor();
+    this._syncSelecting();
+    this.properties.refresh();
+    this.stage.setZoom('fit');
+    this._chrome?.();
+    if (mode === 'json' && before !== 'json' && this.selection.last !== null) this.editors.json.reveal(this.store.index.node(this.selection.last)?.globalid);
+  }
+
+  /** @private The script that is open; the selected one or the first when there is none. */
+  _pickScript() {
+    const { index } = this.store;
+    const selected = this.selection.keys.find((key) => isScript(index.node(key)));
+    if (selected !== undefined && this.scriptKey !== selected) this.scriptKey = selected;
+    if (this.scriptKey === null || !index.has(this.scriptKey)) this.scriptKey = index.scripts.length ? keyOf(index.scripts[0]) : null;
+  }
+
+  /** @param {'insert'|'layers'|'scripts'} panel */
+  openPanel(panel, toggles = false) {
+    if (toggles && this.panel === panel && this._sidebarOpen()) {
+      this.toggleSidebar(false);
+      return;
+    }
+    this.panel = panel;
+    this.toggleSidebar(true);
+    this._showPanel();
+    if (panel === 'layers') this.panels.layers.reveal(this.selection.last);
+  }
+
+  /** @private */
+  _showPanel() {
+    const insert = this.inserts[this.mode];
+    for (const button of [...this.railButtons, ...this.phoneBar.children]) {
+      const id = button.dataset.panel;
+      if (id === 'insert') button.hidden = !insert;
+      button.setAttribute('aria-pressed', String(id === this.panel && this._sidebarOpen()));
+    }
+    const panel = this.panel === 'insert' ? insert : this.panels[this.panel];
+    this.sideTitle.textContent = this.panel === 'insert' ? { page: 'Insert', blocks: 'Blocks', code: 'Commands' }[this.mode] : PANELS[this.panel][0];
+    if (this.sideBody.firstElementChild !== panel.el) this.sideBody.replaceChildren(panel.el);
+    panel.render?.();
+    this._shownPanel = panel;
+  }
+
+  _sidebarOpen() {
+    return isPhone() ? this.app.classList.contains('has-drawer') : !this.app.classList.contains('no-sidebar');
+  }
+
+  toggleSidebar(open = !this._sidebarOpen()) {
+    if (isPhone()) {
+      this.app.classList.toggle('has-drawer', open);
+      this.app.classList.remove('has-properties');
+    } else {
+      this.app.classList.toggle('no-sidebar', !open);
+      this._window.sidebar = open;
+      this._saveWindow();
+    }
+    this.sidebarButton.dataset.tip = open ? 'Hide the sidebar' : 'Show the sidebar';
+    this.sidebarButton.setAttribute('aria-label', this.sidebarButton.dataset.tip);
+    this._showPanel();
+  }
+
+  toggleProperties(open = !this.app.classList.contains('has-properties')) {
+    this.app.classList.toggle('has-properties', open);
+    this.app.classList.remove('has-drawer');
+    this.properties.refresh();
+    this._showPanel();
+  }
+
+  /** @private */
+  _closeDrawers() {
+    this.app.classList.remove('has-drawer', 'has-properties');
+    this._showPanel();
+  }
+
+  togglePreview(open = this.app.classList.contains('no-preview')) {
+    this.app.classList.toggle('no-preview', !open);
+    this._window.preview = open;
+    this._saveWindow();
+  }
+
+  /** @private */
+  _resized() {
+    if (this.stage.zoom === 'fit') this.stage.setZoom('fit');
+  }
+
+  /** @private */
+  _applyTheme() {
+    const { theme } = this._window;
+    const light = theme === 'light' || (theme === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  }
+
+  setTheme(theme) {
+    this._window.theme = theme;
+    this._saveWindow();
+    this._applyTheme();
+  }
+
+  /** @private Title, buttons and badges. */
+  _updateChrome() {
+    const { doc, index } = this.store;
+    if (!doc) return;
+    const name = this.documentName();
+    this.titleButton.firstElementChild.textContent = name;
+    document.title = `${name} – CatWeb Web Runner`;
+    this.undoButton.disabled = !this.store.canUndo;
+    this.redoButton.disabled = !this.store.canRedo;
+    this.undoButton.dataset.tip = this.store.canUndo ? `Undo: ${this.store.undoLabel}` : 'Undo';
+    this.redoButton.dataset.tip = this.store.canRedo ? `Redo: ${this.store.redoLabel}` : 'Redo';
+    const running = this.view.running;
+    this.app.classList.toggle('is-running', running);
+    swapIcon(this.runButton, running ? 'stop' : 'play');
+    this.runButton.lastElementChild.textContent = running ? 'Stop' : 'Run';
+    this.runButton.dataset.tip = running ? 'Stop the scripts' : 'Run the scripts';
+    this.stage.reload.hidden = !running;
+    void index;
+  }
+
+  /** @private */
+  _updateWindowBar() {
+    const { doc } = this.store;
+    if (isSite(doc)) {
+      const slug = String(doc.title || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'site';
+      this.stage.setTitle(doc.title || 'CatWeb site', `catweb://${slug}.rbx`);
+    } else this.stage.setTitle('Snippet', 'catweb://snippet.rbx');
+  }
+
+  /* ---------------- hooks of the panels ---------------- */
+
+  onCounts({ error, warn, problems }) {
+    const badge = this.consoleButton?.querySelector('.wr-badge');
+    if (badge) {
+      badge.hidden = !(error + warn);
+      badge.classList.toggle('is-problem', error + warn > 0);
+    }
+    this.problemButton.hidden = !problems;
+    this.problemButton.lastElementChild.textContent = String(problems);
+    this.problemButton.dataset.tip = problems === 1 ? '1 problem' : `${problems} problems`;
+  }
+
+  onDock() {
+    this.consoleButton.setAttribute('aria-pressed', String(this.dock.isOpen));
+  }
+
+  onHover(key) {
+    void key;
+  }
+
+  /* ============================================================
+   * DOCUMENTS
+   * ============================================================ */
+
+  /** Opens the last document of this browser, or an example. Does nothing when one is open. */
+  loadFallbackDocument() {
+    if (this.store.doc) return;
+    const saved = storage.get(LAST);
     let failed = false;
     if (saved) {
       try {
         const entry = JSON.parse(saved);
         if (entry?.json !== undefined) {
-          // Pass the parsed value so the editor shows it pretty-printed.
-          this.loadDocument(JSON.parse(entry.json));
-          if (this.currentDocument) {
-            this.showToast('Restored your last document');
-            return;
-          }
-        } else if (entry?.sampleKey && PRELOADED_SAMPLES[entry.sampleKey]) {
+          if (this.loadDocument(JSON.parse(entry.json), { edit: entry.edit })) return;
+        } else if (PRELOADED_SAMPLES[entry?.sampleKey]) {
           this.loadDocument(PRELOADED_SAMPLES[entry.sampleKey], { sampleKey: entry.sampleKey });
           return;
         }
       } catch (err) {
         failed = true;
-        console.warn('[CatWeb Runner] Could not restore the last document:', err);
+        console.warn('[Web Runner] The last document could not be read:', err);
       }
     }
-
-    const defaultKey = PRELOADED_SAMPLES[this.options.defaultSample] ? this.options.defaultSample : 'interactive_counter';
-    // The document that could not be restored stays saved until another one is opened.
-    this.loadDocument(PRELOADED_SAMPLES[defaultKey], { sampleKey: defaultKey, keepSaved: failed });
-    if (failed) this.showToast('Could not restore your last document', 'error');
+    const key = PRELOADED_SAMPLES[this.options.defaultSample] ? this.options.defaultSample : 'interactive_counter';
+    // What could not be read stays saved until another document is opened
+    this.loadDocument(PRELOADED_SAMPLES[key], { sampleKey: key, keepSaved: failed });
+    if (failed) toast('Your last document could not be read', { kind: 'problem' });
   }
 
   /**
-   * Loads, validates, and renders a CatWeb JSON string or object.
+   * Opens a document.
    *
-   * @param {string|object|Array} rawJsonOrObj
-   * @param {object} [meta={}]
-   * @param {string} [meta.sampleKey] - Set when the document is one of PRELOADED_SAMPLES
-   * @param {boolean} [meta.fromWorkspace] - Edited in the script editor
+   * @param {string|object|Array} raw - CatWeb JSON
+   * @param {object} [meta]
+   * @param {string} [meta.sampleKey] - One of PRELOADED_SAMPLES
    * @param {boolean} [meta.fromUrl] - Comes from the page address
-   * @param {boolean} [meta.keepConsole] - Don't clear the console
-   * @param {boolean} [meta.keepEditor] - Leave the text in the JSON editor as it is
-   * @param {boolean} [meta.keepSaved] - Don't remember this document for the next visit
-   * @returns {boolean} False when the text is not valid JSON; the previous page stays then
+   * @param {boolean} [meta.edit] - Open it for editing instead of running it
+   * @param {boolean} [meta.isNew] - Made from a template
+   * @param {boolean} [meta.keepSaved] - Don't remember it for the next visit
+   * @returns {boolean} False when the text is not valid JSON; the page before stays then
    */
-  loadDocument(rawJsonOrObj, meta = {}) {
-    let parsedData = null;
-    let jsonString = '';
-
-    if (typeof rawJsonOrObj === 'string') {
-      jsonString = rawJsonOrObj;
+  loadDocument(raw, meta = {}) {
+    let doc = raw;
+    if (typeof raw === 'string') {
       try {
-        parsedData = JSON.parse(rawJsonOrObj);
+        doc = JSON.parse(raw);
       } catch (err) {
-        if (this.editorTextarea && this.editorTextarea.value !== rawJsonOrObj) this.editorTextarea.value = rawJsonOrObj;
-        if (meta.fromUrl) this._urlDocument = {}; // whatever is loaded next takes its place
-        this.showSyntaxError(err, rawJsonOrObj);
+        if (meta.fromUrl) this._urlDocument = {};
+        this._showBroken(raw, err);
         return false;
       }
-    } else if (rawJsonOrObj && typeof rawJsonOrObj === 'object') {
-      parsedData = rawJsonOrObj;
-      try {
-        jsonString = JSON.stringify(rawJsonOrObj, null, 2);
-      } catch {
-        jsonString = '';
-      }
-    } else {
-      return false;
     }
-
-    if (meta.fromUrl) this._urlDocument = parsedData;
-    else if (!meta.keepEditor && (meta.fromWorkspace || parsedData !== this._urlDocument)) this.leaveUrlDocument();
-    this.currentDocument = parsedData;
-    if (!meta.keepEditor) {
-      this._hasSyntaxError = false;
-      this._lastSyntaxErrorPos = null;
-    }
-    if (!meta.fromWorkspace && !meta.keepConsole) this.console?.clear();
-    this._syncSampleSelect(meta.sampleKey);
+    if (!doc || typeof doc !== 'object') return false;
+    this._archive();
+    if (meta.fromUrl) this._urlDocument = doc;
+    else this.leaveUrlDocument();
+    this._sampleKey = meta.sampleKey ?? null;
     this._keepSaved = Boolean(meta.keepSaved);
-    if (!this._keepSaved) this._persistDocument(parsedData, meta.sampleKey);
-
-    // Update raw editor textarea
-    if (!meta.keepEditor) {
-      this._renderedText = jsonString;
-      if (this.editorTextarea && this.editorTextarea.value !== jsonString) this.editorTextarea.value = jsonString;
-    }
-
-    // Run Semantic Validation
-    const validation = validateCatWeb(parsedData);
-    this.validationResult = validation;
-    this.currentFormat = validation.format;
-
-    // Surface diagnostics; a syntax error in the text that is kept stays visible
-    if (!this._hasSyntaxError) this.showDiagnostics(validation.errors || [], validation.warnings || []);
-
-    // Clean up previous runtime
-    if (this.runtime) {
-      this.runtime.destroy();
-      this.runtime = null;
-    }
-
-    // Clear preview canvas
-    if (this.previewCanvas) {
-      this.previewCanvas.innerHTML = '';
-      this.previewCanvas.style.backgroundColor = '';
-    }
-
-    // Update Browser Window Chrome (Title, URL, Favicon)
-    this._updateBrowserChrome(parsedData, validation.format);
-
-    // Render CatWeb DOM tree
-    let renderableData = parsedData;
-    if (!validation.valid) {
-      // Coerce/normalize for preview display so user can inspect invalid inputs
-      try {
-        renderableData = normalizeCatWeb(parsedData).normalized;
-      } catch {
-        renderableData = parsedData;
-      }
-    }
-
-    // Scripts change what they run on. A copy keeps those changes out of the editor, share
-    // links and the next reload.
-    const liveData = JSON.parse(JSON.stringify(renderableData));
-    const liveEvents = collectEvents(liveData);
-    for (const doc of [parsedData, renderableData]) {
-      collectEvents(doc).forEach((event, i) => {
-        if (event && typeof event === 'object') this._liveEvents.set(event, liveEvents[i]);
-      });
-    }
-
-    if (this.previewCanvas) {
-      const roots = renderCatWebTree(liveData, this.previewCanvas);
-      const drawsSomething = roots.some((el) => !el.classList.contains('cw-folder') || el.querySelector?.('.cw-node:not(.cw-folder)'));
-      if (!drawsSomething) this._showEmptyNote();
-    }
-
-    // Initialize & Start Runtime
-    if (this.previewCanvas) {
-      this.runtime = new CatWebRuntime(liveData, this.previewCanvas, {
-        audioEnabled: this.audioEnabled,
-        cookies: this.cookieJar,
-        url: this.urlText?.textContent || 'catweb://site.rbx',
-        onLog: (entry) => {
-          this.console?.add(entry);
-          if (entry.level === 'error') this.workspace?.markError(entry.actionGid || entry.eventGid, entry.message);
-        },
-        onAction: (act) => this.workspace?.flash(act?.globalid),
-        onVariableChange: () => this.console?.refreshVariables(),
-        onPageChange: (key, value) => this._updatePage(key, value)
-      });
-      const runtime = this.runtime;
-      this.console?.watchVariables(() => runtime.listVariables());
-      this.runtime.start();
-    }
-
-    // Keep the script editor on the same document
-    if (this.workspace) {
-      this.workspace.setDocument(parsedData);
-      this.workspace.setDiagnostics(validation.errors || []);
-    }
-    this._updateScriptsBadge();
-
-    // Update Inspector Registry
-    if (this.inspector && this.previewCanvas) {
-      this.inspector.setTree(renderableData, this.previewCanvas);
-    }
-
-    if (!meta.keepEditor) {
-      // Update Status Bar Statistics
-      this._updateStatusBar(validation);
-
-      const errCount = validation.errors?.length || 0;
-      this._setEditorStatus(
-        errCount ? `Rendered with ${errCount} validation error${errCount === 1 ? '' : 's'}` : 'Rendered',
-        errCount ? 'warning' : 'success'
-      );
-    }
-
-    // Apply Zoom / Fit
-    this.setZoom(this.currentZoom);
+    this._edited = Boolean(meta.isNew);
+    this._wantsRun = !meta.edit;
+    this.scriptKey = null;
+    this.selection.keys = [];
+    this.view.cookies.clear?.();
+    this.dock.clear();
+    this.store.load(doc);
+    this.panels.layers.collapseForSize();
+    if (!this._keepSaved) this._persist();
     return true;
   }
 
-  /**
-   * The running copy of an event from the document. Many exported events have no globalid
-   * or share one, so copies are matched by their place in the document.
-   * @private
-   */
-  _liveEvent(eventNode) {
-    return this._liveEvents.get(eventNode) || eventNode;
+  /** @private The document that makes room stays in the browser when somebody worked on it. */
+  _archive() {
+    const { doc } = this.store;
+    if (!doc || !this._edited || !rootsOf(doc).length) return;
+    this.keepSite(this.documentName(), JSON.stringify(doc));
   }
 
-  /**
-   * Takes the document of a share link out of the page address. Otherwise reloading the
-   * page would bring back the shared version and drop what was changed since.
-   */
+  keepSite(name, json) {
+    if (!keepSite({ name, json })) toast('This site is too large to be kept in the browser. Save it as a file.', { kind: 'problem' });
+  }
+
+  /** Reloading must not bring back the version from a link once something was changed. */
   leaveUrlDocument() {
     if (!this._urlDocument) return;
     this._urlDocument = null;
     removeUrlPayload();
   }
 
-  /**
-   * Explains an empty canvas: many shared snippets are scripts without any element.
-   * @private
-   */
-  _showEmptyNote() {
-    const doc = this.previewCanvas.ownerDocument || document;
-    const note = doc.createElement('div');
-    note.className = 'cw-empty-note';
-    note.textContent = 'Nothing to draw: this document only contains scripts. Their output is in the console, their blocks are in the Scripts tab.';
-    this.previewCanvas.appendChild(note);
+  /** @private */
+  _persist() {
+    if (this._keepSaved || !this.store.doc) return;
+    try {
+      const entry = this._sampleKey ? { sampleKey: this._sampleKey } : { json: JSON.stringify(this.store.doc), edit: !this._wantsRun };
+      if (!storage.set(LAST, JSON.stringify(entry)) && !this._warned && !this._sampleKey) {
+        this._warned = true;
+        toast('This browser has no room to remember the site. Save it as a file.', { kind: 'problem' });
+      }
+    } catch {
+      // Not serialisable: nothing to remember
+    }
   }
 
-  /**
-   * Updates simulated browser window title, URL bar, and site background.
-   * @private
-   */
-  _updateBrowserChrome(data, format) {
-    if (format === 'site' && data && !Array.isArray(data)) {
-      if (this.pageTitle) {
-        this.pageTitle.textContent = data.title ? `${data.title} — CatWeb` : 'CatWeb Site';
-      }
-      if (this.urlText) {
-        const slug = String(data.title || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-        this.urlText.textContent = `catweb://${slug}.rbx`;
-      }
-      if (data.background && this.canvasStage) {
-        this.canvasStage.style.backgroundColor = data.background;
-      }
+  /** @private Text that isn't JSON is shown where it can be repaired. */
+  _showBroken(text, err) {
+    this.setMode('json');
+    this.editors.json.showBroken(text, err);
+    const at = locateJsonError(err, text);
+    this.validationResult = { valid: false, format: 'unknown', errors: [{ code: 'JSON_SYNTAX_ERROR', path: '$', message: err.message, position: at?.position ?? null }], warnings: [] };
+    this.dock.setProblems(this.validationResult.errors, []);
+  }
+
+  /** @private Everything that follows a change of the document. */
+  _changed(change) {
+    const { doc, index } = this.store;
+    if (change.type !== 'load') {
+      this._edited = true;
+      this._sampleKey = null;
+      this._keepSaved = false;
+      this.leaveUrlDocument();
+      this._save();
+    }
+    this.selection.prune(index);
+    if (this.scriptKey !== null && !index.has(this.scriptKey)) this.scriptKey = null;
+    if ((this.mode === 'blocks' || this.mode === 'code') && this.scriptKey === null) this._pickScript();
+    if (change.type === 'load') {
+      this._validate();
+      this._updateWindowBar();
+      this._show({ run: this._wantsRun, first: true });
+      this.stage.setZoom(this.stage.zoom);
     } else {
-      if (this.pageTitle) {
-        this.pageTitle.textContent = 'Component Snippet — CatWeb';
-      }
-      if (this.urlText) {
-        this.urlText.textContent = 'catweb://snippet.rbx';
-      }
-      if (this.canvasStage) {
-        this.canvasStage.style.backgroundColor = snippetBackground(data);
-      }
+      this._check();
+      this._updateWindowBar();
+      this._follow(change);
     }
+    this._refreshEditor(change.origin);
+    this._shownPanel?.render?.();
+    this.properties.refresh();
+    this.stage.refresh();
+    this._chrome();
   }
 
-  /**
-   * Shows what a script changed on the site itself ("Set Title of Page").
-   * @private
-   */
-  _updatePage(key, value) {
-    if (key === 'title' && this.pageTitle) this.pageTitle.textContent = `${value} — CatWeb`;
-    if (key === 'background_color' && this.canvasStage) this.canvasStage.style.backgroundColor = value;
+  /** @private The page follows an edit: at once where it can, with a restart where scripts are involved. */
+  _follow(change) {
+    const before = change.before;
+    const redraw = !this.view.repaired && (before?.background !== this.store.doc?.background && rootsOf(this.store.doc).some((node) => isModifier(node)));
+    if (!redraw && this.view.update(this.store.doc)) return;
+    if (this.view.running) {
+      // Elements are drawn right away while editing on the page, scripts wait for a pause in typing
+      if (this.mode === 'page') this._show({ run: true });
+      else this._restartSoon();
+    } else this._show({ run: false });
   }
 
-  /**
-   * Updates status bar counters and validation indicator.
-   * @private
-   */
-  _updateStatusBar(validation) {
-    if (this.statusInfo) {
-      const stats = validation.stats || {};
-      const elCount = stats.elementsCount ?? stats.elementCount ?? 0;
-      const scCount = stats.scriptsCount ?? stats.scriptCount ?? 0;
-      const gidCount = stats.globalIdsCount ?? stats.idCount ?? 0;
-      const fmtLabel = validation.format === 'site' ? 'Full Site' : 'Snippet';
-
-      this.statusInfo.textContent = `[${fmtLabel}] ${elCount} elements • ${scCount} scripts • ${gidCount} global IDs`;
-    }
-
-    if (this.statusValidation) {
-      const warnLen = validation.warnings?.length || 0;
-      if (validation.valid) {
-        this.statusValidation.className = 'cw-badge-pill success';
-        this.statusValidation.innerHTML = warnLen
-          ? `<span class="cw-status-dot warning"></span> Valid · ${warnLen} warning${warnLen === 1 ? '' : 's'}`
-          : '<span class="cw-status-dot"></span> Valid';
-      } else {
-        const errLen = validation.errors?.length || 0;
-        this.statusValidation.className = 'cw-badge-pill error';
-        this.statusValidation.innerHTML = `<span class="cw-status-dot error"></span> ${errLen} error${errLen === 1 ? '' : 's'}`;
-      }
-    }
+  /** @private */
+  _show({ run, first = false }) {
+    this._restartSoon.cancel();
+    const valid = this.validationResult?.valid !== false;
+    this.view.show(this.store.doc, { run, valid, keepScroll: !first });
+    this._chrome();
   }
 
-  /**
-   * Surfaces syntax errors in raw JSON input.
-   */
-  showSyntaxError(err, rawText) {
-    const loc = locateJsonError(err, rawText);
-    this._hasSyntaxError = true;
-    this._lastSyntaxErrorPos = loc ? loc.position : null;
-    const where = loc ? `line ${loc.line}, column ${loc.column}` : null;
-
-    this.showDiagnostics([{
-      code: 'JSON_SYNTAX_ERROR',
-      path: where ? `$ (${where})` : '$',
-      message: err.message,
-      suggestion: 'Verify matching braces, brackets, and quotes in the JSON editor.',
-      position: loc ? loc.position : null
-    }]);
-
-    if (this.statusValidation) {
-      this.statusValidation.className = 'cw-badge-pill error';
-      this.statusValidation.innerHTML = '<span class="cw-status-dot error"></span> Syntax error';
-    }
-    if (this.statusInfo) {
-      this.statusInfo.textContent = where
-        ? `JSON syntax error at ${where}. The preview shows the last valid render.`
-        : 'JSON syntax error. The preview shows the last valid render.';
-    }
-    this._setEditorStatus(where ? `Syntax error at ${where}` : 'Syntax error', 'error', loc ? 'Go to error' : null);
+  /** @private */
+  _rendered() {
+    const { doc } = this.store;
+    this.stage.canvas.classList.toggle('cw-inspect-mode', this.stage.selecting);
+    if (drawsSomething(doc)) this.stage.setNote();
+    else if (this.store.index.scripts.length) this.stage.setNote(h('span', null, 'This document only has scripts, so there is nothing to see.'), h('button.wr-btn', { onclick: () => this.setMode('blocks') }, 'Show the scripts'));
+    else this.stage.setNote(h('span', null, 'An empty page'), h('button.wr-btn', { onclick: () => { this.setMode('page'); this.openPanel('insert'); } }, icon('plus'), 'Insert an element'));
+    this.stage.refresh();
   }
 
-  /**
-   * Moves the editor caret to the last reported JSON syntax error.
-   */
-  focusSyntaxError() {
-    if (!this.editorTextarea || this._lastSyntaxErrorPos === null) return;
-    this.toggleEditor(true);
-    const pos = Math.min(this._lastSyntaxErrorPos, this.editorTextarea.value.length);
-    this.editorTextarea.focus?.();
-    this.editorTextarea.setSelectionRange?.(pos, Math.min(pos + 1, this.editorTextarea.value.length));
-    // Scroll the caret line into view (textarea has a fixed line-height).
-    const lineHeight = parseFloat(getComputedStyleSafe(this.editorTextarea, 'lineHeight')) || 18;
-    const line = this.editorTextarea.value.slice(0, pos).split('\n').length - 1;
-    this.editorTextarea.scrollTop = Math.max(0, line * lineHeight - this.editorTextarea.clientHeight / 2);
+  /** @private */
+  _refreshEditor(origin) {
+    const pane = this.editors[this.mode];
+    if (!pane || !this.store.doc || origin === this.mode) return;
+    pane.refresh();
   }
 
-  /**
-   * Populates structured diagnostic error cards.
-   *
-   * @param {Array<object>} errors
-   * @param {Array<object>} [warnings=[]]
-   */
-  showDiagnostics(errors = [], warnings = []) {
-    const checkIcon = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
-    const alertIcon = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>`;
-
-    // Update toolbar button badge
-    if (this.diagnosticsBtn) {
-      if (errors.length === 0) {
-        this.diagnosticsBtn.innerHTML = `${checkIcon}<span>Diagnostics</span>`;
-        this.diagnosticsBtn.classList.remove('error');
-      } else {
-        this.diagnosticsBtn.innerHTML = `${alertIcon}<span>Diagnostics</span><span class="cw-count-pill">${errors.length}</span>`;
-        this.diagnosticsBtn.classList.add('error');
-      }
+  /** @private */
+  _validate() {
+    this._check.cancel();
+    const { doc } = this.store;
+    const result = validateCatWeb(doc);
+    const before = this.validationResult;
+    this.validationResult = result;
+    this.currentFormat = result.format;
+    // An empty page is how every site starts
+    const warnings = (result.warnings ?? []).filter((warning) => !['EMPTY_WEBCONTENT', 'EMPTY_SNIPPET'].includes(warning.code));
+    const errors = (result.errors ?? []).filter((error) => error.code !== 'EMPTY_SNIPPET');
+    for (const problem of [...errors, ...warnings]) {
+      const { node } = nodeAtPath(doc, problem.path);
+      problem.where = node ? nameOf(node) : 'Site';
     }
+    this.dock.setProblems(errors, warnings);
+    // The preview of a document with errors is a repaired copy, so it has to be drawn again
+    if (before && this.view.live && result.valid !== !this.view.repaired) this._show({ run: this.view.running });
+  }
 
-    if (!this.diagnosticsDrawer) return;
+  documentName() {
+    const { doc } = this.store;
+    if (isSite(doc)) return doc.title || 'Untitled';
+    return rootsOf(doc)[0] ? nameOf(rootsOf(doc)[0]) : 'Snippet';
+  }
 
-    if (errors.length === 0 && warnings.length === 0) {
-      this.diagnosticsDrawer.innerHTML = `
-        <div class="cw-inspector-empty">
-          <div class="cw-empty-icon" style="color: var(--cw-status-success);">${checkIcon}</div>
-          <div class="cw-empty-title">All schema checks passed</div>
-          <div class="cw-empty-sub">The document complies 100% with CatWeb invariants.</div>
-        </div>
-      `;
+  /** @private Name for files. */
+  _fileName() {
+    return this.documentName().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'site';
+  }
+
+  pageIsDark() {
+    const color = isSite(this.store.doc) ? this.store.doc.background ?? '#ffffff' : '#0f0f11';
+    const [, r, g, b] = /^#?(..)(..)(..)/.exec(color) ?? [];
+    return r === undefined || 0.299 * parseInt(r, 16) + 0.587 * parseInt(g, 16) + 0.114 * parseInt(b, 16) < 128;
+  }
+
+  turnIntoSite() {
+    const roots = rootsOf(this.store.doc);
+    this.store.commit({ favicon: '16944769468', title: 'My site', background: this.stage.canvasStage.style.backgroundColor === 'rgb(255, 255, 255)' ? '#ffffff' : '#111114', webcontent: roots }, { label: 'Turn into a site' });
+  }
+
+  fixProblems() {
+    const before = this.validationResult.errors.length;
+    this.store.commit(repair(this.store.doc), { label: 'Fix problems' });
+    this._validate();
+    const left = this.validationResult.errors.length;
+    toast(left ? `Fixed ${before - left}. ${left} need your decision.` : 'All problems are fixed', { action: { label: 'Undo', run: () => this.undo() } });
+  }
+
+  /** Goes to what a problem is about. */
+  showProblem(problem) {
+    if (problem.code === 'JSON_SYNTAX_ERROR') {
+      this.setMode('json');
+      if (problem.position !== null) this.editors.json.editor.select(problem.position);
       return;
     }
-
-    const cards = [];
-
-    const summary = [
-      errors.length ? `<span class="cw-diag-count error">${errors.length} error${errors.length === 1 ? '' : 's'}</span>` : '',
-      warnings.length ? `<span class="cw-diag-count warning">${warnings.length} warning${warnings.length === 1 ? '' : 's'}</span>` : ''
-    ].join('');
-
-    // Render error cards
-    for (const err of errors) {
-      const gidMatch = err.path?.match(/\[['"]?([\x20-\x7E]{2,3})['"]?\]/) || err.message?.match(/globalid ["']([^"']+)["']/);
-      const gid = err.globalid || (gidMatch ? gidMatch[1] : null);
-      const posAttr = Number.isInteger(err.position) ? ` data-pos="${err.position}"` : '';
-      const clickable = gid || posAttr;
-
-      cards.push(`
-        <div class="cw-diag-card${clickable ? ' is-clickable' : ''}" data-gid="${escapeHtml(gid || '')}"${posAttr}${clickable ? ' role="button" tabindex="0"' : ''}>
-          <div class="cw-diag-header">
-            <span class="cw-diag-code">${escapeHtml(err.code || 'VALIDATION_ERROR')}</span>
-            ${gid ? `<span class="cw-diag-gid">ID: ${escapeHtml(gid)}</span>` : ''}
-          </div>
-          <div class="cw-diag-path">${escapeHtml(err.path || '$')}</div>
-          <div class="cw-diag-msg">${escapeHtml(err.message || '')}</div>
-          ${err.suggestion ? `<div class="cw-diag-sug">${escapeHtml(err.suggestion)}</div>` : ''}
-        </div>
-      `);
-    }
-
-    // Render warning cards
-    for (const warn of warnings) {
-      cards.push(`
-        <div class="cw-diag-card warning">
-          <div class="cw-diag-header">
-            <span class="cw-diag-code">${escapeHtml(warn.code || 'WARNING')}</span>
-          </div>
-          <div class="cw-diag-path">${escapeHtml(warn.path || '$')}</div>
-          <div class="cw-diag-msg">${escapeHtml(warn.message || '')}</div>
-          ${warn.suggestion ? `<div class="cw-diag-sug">${escapeHtml(warn.suggestion)}</div>` : ''}
-        </div>
-      `);
-    }
-
-    this.diagnosticsDrawer.innerHTML = `
-      <div class="cw-diag-summary">${summary}</div>
-      <div class="cw-diagnostics-list">
-        ${cards.join('')}
-      </div>
-    `;
-
-    // Clicking a card selects the offending element, or jumps to a syntax error in the editor
-    const renderedCards = this.diagnosticsDrawer.querySelectorAll('.cw-diag-card');
-    for (const card of renderedCards) {
-      const gid = card.getAttribute('data-gid');
-      const hasPos = card.getAttribute('data-pos') !== null && card.getAttribute('data-pos') !== undefined;
-      if (!gid && !hasPos) continue;
-      const activate = () => {
-        if (hasPos) this.focusSyntaxError();
-        else this.selectElement(gid);
-      };
-      card.addEventListener('click', activate);
-      card.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault?.();
-          activate();
-        }
-      });
-    }
-  }
-
-  /**
-   * Sets canvas zoom scaling factor.
-   *
-   * @param {'fit'|number|string} zoom
-   */
-  setZoom(zoom) {
-    this.currentZoom = zoom;
-    if (!this.browserWindow || !this.viewportArea) return;
-
-    let scale = 1.0;
-    let label = '';
-
-    const targetW = this.options.canvasWidth;
-    const targetH = this.options.canvasHeight + 36; // include titlebar
-
-    if (zoom === 'fit') {
-      this.viewportArea.classList.remove('cw-scrollable');
-      const areaW = Math.max(320, (this.viewportArea.clientWidth || 1000) - 48);
-      const areaH = Math.max(240, (this.viewportArea.clientHeight || 700) - 48);
-
-      const scaleX = areaW / targetW;
-      const scaleY = areaH / targetH;
-      scale = Math.min(scaleX, scaleY);
-      label = `${targetW} × ${this.options.canvasHeight} (Fit ${Math.round(scale * 100)}%)`;
-    } else {
-      this.viewportArea.classList.add('cw-scrollable');
-      scale = parseFloat(zoom) || 1.0;
-      label = `${this.options.canvasWidth} × ${this.options.canvasHeight} (${Math.round(scale * 100)}%)`;
-    }
-
-    if (this.canvasZoomWrapper) {
-      this.canvasZoomWrapper.style.width = `${Math.round(targetW * scale)}px`;
-      this.canvasZoomWrapper.style.height = `${Math.round(targetH * scale)}px`;
-      this.browserWindow.style.transformOrigin = '0 0';
-    } else {
-      this.browserWindow.style.transformOrigin = 'center center';
-    }
-
-    this.browserWindow.style.transform = `scale(${scale})`;
-
-    if (this.statusResolution) {
-      this.statusResolution.textContent = label;
-    }
-
-    if (this.zoomSelect && this.zoomSelect.value !== String(zoom)) {
-      this.zoomSelect.value = String(zoom);
-      this.zoomSelect._syncCustomSelect?.();
-    }
-
-    this.overflowManager?.renderMenuContent();
-
-    if (this.inspector && this.inspector.selectedGlobalId) {
-      this.inspector.repositionOverlays();
-    }
-  }
-
-  /**
-   * Handles window resize to maintain responsive Fit zoom.
-   * @private
-   */
-  _onResize() {
-    if (this.currentZoom === 'fit') {
-      this.setZoom('fit');
-    }
-  }
-
-  /**
-   * Toggles Element Inspector mode & panel.
-   * @param {boolean} [enable]
-   */
-  toggleInspector(enable = null) {
-    const isEnabled = Boolean(this.inspector?.isEnabled());
-    const nextState = enable !== null ? enable : !isEnabled;
-    const isVisible = Boolean(this.inspectorPanel && !this.inspectorPanel.classList.contains('hidden'));
-
-    if (nextState === isEnabled && nextState === isVisible) {
+    const { node, event, action } = nodeAtPath(this.store.doc, problem.path);
+    if (!node) {
+      this.setMode('page');
+      this.selection.clear();
       return;
     }
-
-    if (nextState) {
-      this.inspector?.enable();
-      if (this.inspectorPanel) this.inspectorPanel.classList.remove('hidden');
-      if (this.inspectorBtn) this.inspectorBtn.classList.add('active');
-      if (!this.inspector?.selectedGlobalId) {
-        this.inspector?.switchTab('tree');
-      }
-    } else {
-      this.inspector?.disable();
-      if (this.inspectorPanel) this.inspectorPanel.classList.add('hidden');
-      if (this.inspectorBtn) this.inspectorBtn.classList.remove('active');
-    }
-
-    this.overflowManager?.renderMenuContent();
-
-    if (this.currentZoom === 'fit') {
-      this.setZoom('fit');
+    if (event) this.openEvent(keyOf(node), event, action);
+    else if (isScript(node)) this.openScript(keyOf(node));
+    else {
+      this.setMode('page');
+      this.selection.set([keyOf(node)]);
     }
   }
 
-  /**
-   * Toggles Diagnostics panel visibility.
-   * @param {boolean} [show]
-   */
-  toggleDiagnostics(show = null) {
-    if (!this.diagnosticsPanel) return;
-    const isHidden = this.diagnosticsPanel.classList.contains('hidden');
-    const nextShow = show !== null ? show : isHidden;
+  /* ============================================================
+   * RUNNING
+   * ============================================================ */
 
-    if (nextShow) {
-      this.diagnosticsPanel.classList.remove('hidden');
-      if (this.diagnosticsBtn) this.diagnosticsBtn.classList.add('active');
-    } else {
-      this.diagnosticsPanel.classList.add('hidden');
-      if (this.diagnosticsBtn) this.diagnosticsBtn.classList.remove('active');
-    }
-
-    this.overflowManager?.renderMenuContent();
-
-    if (this.currentZoom === 'fit') {
-      this.setZoom('fit');
-    }
+  toggleRun(run = !this.view.running) {
+    this.editors.code.flush();
+    this._wantsRun = run;
+    if (run) {
+      this.dock.clear();
+      this._show({ run: true });
+    } else this._show({ run: false });
+    this._syncSelecting();
+    this.dock.render();
+    this._save();
+    this._chrome();
   }
 
-  /**
-   * Toggles Raw JSON Editor panel.
-   * @param {boolean} [show]
-   */
-  toggleEditor(show = null) {
-    if (!this.editorPanel) return;
-    const isHidden = this.editorPanel.classList.contains('hidden');
-    const nextShow = show !== null ? show : isHidden;
-
-    if (nextShow) {
-      this.editorPanel.classList.remove('hidden');
-      if (this.rawJsonBtn) this.rawJsonBtn.classList.add('active');
-    } else {
-      this.editorPanel.classList.add('hidden');
-      if (this.rawJsonBtn) this.rawJsonBtn.classList.remove('active');
-    }
-
-    this.overflowManager?.renderMenuContent();
-
-    if (this.currentZoom === 'fit') {
-      this.setZoom('fit');
-    }
-  }
-
-  /**
-   * Opens or closes the full-screen script editor.
-   * @param {boolean} [show]
-   */
-  toggleWorkspace(show = null) {
-    if (!this.workspace) return;
-    const next = show !== null ? show : !this.workspace.isOpen();
-    if (next) {
-      this.workspace.open();
-      this.scriptsBtn?.classList.add('active');
-    } else if (this.workspace.isOpen()) {
-      this.workspace.close();
-    }
-    this.overflowManager?.renderMenuContent();
-  }
-
-  /**
-   * Shows or hides the console dock.
-   * @param {boolean} [show]
-   */
-  toggleConsole(show = null) {
-    if (!this.consoleDock) return;
-    const next = show !== null ? show : this.consoleDock.classList.contains('hidden');
-    if (next) this.consoleDock.classList.remove('hidden');
-    else this.consoleDock.classList.add('hidden');
-    if (this.consoleBtn) {
-      if (next) this.consoleBtn.classList.add('active');
-      else this.consoleBtn.classList.remove('active');
-    }
-    if (next) this.console?.refresh();
-    this.overflowManager?.renderMenuContent();
-    if (this.currentZoom === 'fit') this.setZoom('fit');
-  }
-
-  /** Re-renders the page and runs every script from the start. Text that isn't rendered yet stays in the editor. */
+  /** Runs every script from the start. */
   restart() {
-    if (!this.currentDocument) return;
-    const key = this.sampleSelect?.value;
-    this.console?.add({ level: 'info', message: 'Page reloaded', time: Date.now() });
-    this.loadDocument(this.currentDocument, {
-      keepConsole: true,
-      keepSaved: this._keepSaved,
-      keepEditor: Boolean(this.editorTextarea) && this._renderedText !== null && this.editorTextarea.value !== this._renderedText,
-      sampleKey: PRELOADED_SAMPLES[key] ? key : null
+    if (!this.store.doc) return;
+    this.editors.code.flush();
+    this._wantsRun = true;
+    this._show({ run: true });
+    this._syncSelecting();
+    this._log({ level: 'info', message: 'Started again', time: Date.now() });
+  }
+
+  /** @private While a page runs, clicks belong to the page. */
+  _syncSelecting() {
+    this.setSelecting(this.mode === 'page' && !this.view.running);
+  }
+
+  setSelecting(on) {
+    this.stage.setSelecting(on);
+  }
+
+  toggleAudio() {
+    this.audioEnabled = !this.audioEnabled;
+    this.view.setAudio(this.audioEnabled);
+    toast(this.audioEnabled ? 'Sound is on' : 'Sound is off');
+  }
+
+  /** @private */
+  _log(entry) {
+    this.dock.add(entry);
+    if (entry.level === 'error' && this.mode === 'blocks') this.editors.blocks.markError(entry.actionGid || entry.eventGid, entry.message);
+  }
+
+  /** @private A block has just run. */
+  _ran(action, event) {
+    const pane = this.editors[this.mode];
+    if (!pane?.flash) return;
+    const block = this._blockOf(action?.globalid);
+    if (block) pane.flash(block);
+    void event;
+  }
+
+  /** @private Block of the document with this ID. */
+  _blockOf(id) {
+    if (!id) return null;
+    if (this._blocksOf !== this.store.doc) {
+      this._blocksOf = this.store.doc;
+      this._blocks = new Map();
+      for (const script of this.store.index.scripts) {
+        for (const event of script.content ?? []) {
+          for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) if (block?.globalid && !this._blocks.has(block.globalid)) this._blocks.set(block.globalid, { block, script, event });
+        }
+      }
+    }
+    return this._blocks.get(id)?.block ?? null;
+  }
+
+  /** @private Scripts can change the title and the background of the page. */
+  _pageChanged(key, value) {
+    if (key === 'title') this.stage.setTitle(value);
+    if (key === 'background_color') this.stage.canvasStage.style.backgroundColor = value;
+  }
+
+  /* ============================================================
+   * SCRIPTS
+   * ============================================================ */
+
+  openScript(key, mode = this.mode === 'code' ? 'code' : 'blocks') {
+    this.editors.code.flush();
+    this.scriptKey = key;
+    this.selection.set([key], 'script');
+    if (this.mode !== mode) this.setMode(mode);
+    else this._refreshEditor();
+    this.panels.scripts.render();
+    if (isPhone()) this._closeDrawers();
+  }
+
+  /** Opens the script at an event or one of its blocks. */
+  openEvent(key, event, action = null) {
+    this.openScript(key);
+    this.editors[this.mode].reveal?.(action ?? event);
+  }
+
+  revealBlock(id) {
+    if (!this._blockOf(id)) return;
+    const { block, script, event } = this._blocks.get(id);
+    this.openEvent(keyOf(script), event, block === event ? null : block);
+  }
+
+  newScript() {
+    const used = this.edit.freshIds();
+    const script = { class: 'script', globalid: newId(used), alias: this.edit.uniqueName('script'), enabled: 'true', content: [] };
+    this.store.commit(insertNodes(this.store.doc, this.store.index, null, undefined, [script]), { label: 'New script' });
+    this.openScript(keyOf(script));
+    return keyOf(script);
+  }
+
+  /** Adds "When this is pressed" to the first script, or makes one. */
+  addEventFor(node, id) {
+    const { index } = this.store;
+    const used = this.edit.freshIds();
+    let script = this.scriptKey !== null && index.has(this.scriptKey) ? index.node(this.scriptKey) : index.scripts[0];
+    let { doc } = this.store;
+    if (!script) {
+      script = { class: 'script', globalid: newId(used), alias: 'script', enabled: 'true', content: [] };
+      doc = insertNodes(doc, index, null, undefined, [script]);
+    }
+    const events = script.content ?? [];
+    const event = makeEvent(id, newId(used), [node.globalid], {});
+    Object.assign(event, freePlace(events));
+    const next = patched(script, { content: [...events, event] });
+    const place = new index.constructor(doc);
+    this.store.commit(replaceNode(doc, place, keyOf(script), next), { label: 'Add an event' });
+    this.openEvent(keyOf(next), event);
+  }
+
+  /** Names of the variables in all scripts, for suggestions. */
+  variableNames(exceptKey = null) {
+    return [...variablesOf(this.store.index.scripts.filter((script) => keyOf(script) !== exceptKey)).keys()].filter((name) => !name.startsWith('l!') && !name.startsWith('o!'));
+  }
+
+  /** Button that shows the open script and lets another one be picked. */
+  scriptPicker() {
+    const label = h('span');
+    const el = h('button.wr-script-picker', { 'aria-haspopup': 'menu', onclick: () => {
+      const { index } = this.store;
+      openMenu(el, [
+        ...index.scripts.map((script) => ({ label: nameOf(script), icon: 'script', checked: keyOf(script) === this.scriptKey, action: () => this.openScript(keyOf(script)) })),
+        'line', { label: 'New script', icon: 'plus', action: () => this.newScript() },
+        this.scriptKey !== null && { label: 'More', icon: 'more', items: () => this.scriptMenu(this.scriptKey) }
+      ], { title: 'Scripts' });
+    } }, icon('script', 16), label, icon('chevron-down', 16));
+    this._chromeOfPicker = [...(this._chromeOfPicker ?? []), () => { label.textContent = this.scriptKey === null ? 'No script' : nameOf(this.store.index.node(this.scriptKey)); }];
+    const update = () => this._chromeOfPicker.forEach((sync) => sync());
+    this.store.subscribe(update);
+    this.selection.subscribe(update);
+    return el;
+  }
+
+  scriptMenu(key, { rename } = {}) {
+    const node = this.store.index.node(key);
+    if (!node) return null;
+    const on = node.enabled !== 'false';
+    return [
+      { label: 'Open as blocks', icon: 'blocks', action: () => this.openScript(key, 'blocks') },
+      { label: 'Open as code', icon: 'code', action: () => this.openScript(key, 'code') },
+      'line',
+      rename && { label: 'Rename', icon: 'edit', keys: 'F2', action: rename },
+      { label: on ? 'Turn off' : 'Turn on', icon: on ? 'eye-off' : 'eye', action: () => this.edit.set({ enabled: on ? 'false' : 'true' }, { keys: [key], label: on ? 'Turn the script off' : 'Turn the script on' }) },
+      { label: 'Duplicate', icon: 'duplicate', action: () => { this.selection.set([key]); this.edit.duplicate(); } },
+      { label: 'Copy', icon: 'copy', action: () => { this.selection.set([key]); this.edit.copy(); } },
+      'line',
+      { label: 'Delete', icon: 'trash', danger: true, action: async () => {
+        const count = node.content?.length ?? 0;
+        if (count > 2 && !await confirm({ title: `Delete ${nameOf(node)}?`, text: `The script has ${count} events.` })) return;
+        this.edit.remove([key]);
+      } }
+    ];
+  }
+
+  /* ============================================================
+   * MENUS
+   * ============================================================ */
+
+  documentMenu() {
+    const site = isSite(this.store.doc);
+    return [
+      { label: 'New…', icon: 'plus', action: () => openStart(this, 'new') },
+      { label: 'Your sites', icon: 'page', action: () => openStart(this, 'mine') },
+      { label: 'Examples', icon: 'layers', action: () => openStart(this, 'examples') },
+      { label: 'Open a file', icon: 'open', action: () => this.pickFile() },
+      'line',
+      { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.copyForGame() },
+      { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.saveFile() },
+      { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
+      { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this._fileName()) },
+      'line',
+      { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); if (isPhone()) this.toggleProperties(true); } }
+    ];
+  }
+
+  siteMenu() {
+    return [
+      { label: 'Copy for CatWeb', icon: 'copy', action: () => this.copyForGame() },
+      { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.saveFile() },
+      { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
+      'line',
+      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.pasteFromClipboard() },
+      { label: 'Select everything', icon: 'target', keys: 'Mod+A', action: () => { this.selection.clear(); this.edit.selectAll(); } }
+    ];
+  }
+
+  appMenu() {
+    return [
+      { label: this.audioEnabled ? 'Turn the sound off' : 'Turn the sound on', icon: this.audioEnabled ? 'sound' : 'sound-off', keys: 'M', action: () => this.toggleAudio() },
+      { label: 'Run from the start', icon: 'restart', keys: 'R', action: () => this.restart() },
+      this.mode !== 'page' && { label: this.app.classList.contains('no-preview') ? 'Show the preview' : 'Hide the preview', icon: 'eye', action: () => this.togglePreview() },
+      'line',
+      { label: 'Theme', icon: document.documentElement.dataset.theme === 'light' ? 'sun' : 'moon', items: ['system', 'dark', 'light'].map((theme) => ({ label: { system: 'Like the system', dark: 'Dark', light: 'Light' }[theme], checked: this._window.theme === theme, action: () => this.setTheme(theme) })) },
+      { label: 'Shortcuts', icon: 'keyboard', keys: '?', action: () => openShortcuts() },
+      { label: 'Use it from a script', icon: 'terminal', action: () => openAutomation() },
+      { label: 'CatWeb Docs', icon: 'external', action: () => window.open('https://github.com/Mailo037/catweb-docs', '_blank', 'noopener') }
+    ];
+  }
+
+  /** What can be done to the selected elements. */
+  elementMenu({ x, y, rename } = {}) {
+    const { edit, selection, store } = this;
+    const keys = edit.targets;
+    const insertItems = (list) => list.map((item) => ({ label: item.name, icon: item.icon, action: () => this.afterInsert(edit.insertTemplate(item)) }));
+    const insert = { label: 'Insert', icon: 'plus', items: () => [...insertItems(ELEMENTS.filter((item) => item.id !== 'folder')), 'line', ...insertItems(LAYOUTS), 'line', ...insertItems(COMPONENTS)] };
+    if (!keys.length) return [insert, { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.pasteFromClipboard() }, { label: 'Select everything', icon: 'target', keys: 'Mod+A', action: () => edit.selectAll() }];
+    const nodes = keys.map((key) => store.index.node(key));
+    const [node] = nodes;
+    const single = nodes.length === 1;
+    if (single && isScript(node)) return this.scriptMenu(keys[0], { rename });
+    const hidden = nodes.every((item) => item.visible === 'false');
+    const kinds = single ? relativesOf(String(node.class)).filter((cls) => cls !== node.class) : [];
+    const under = x !== undefined ? this.stage._stack(x, y).map((el) => this.view.keyAt(el)).filter((key, i, all) => key !== undefined && all.indexOf(key) === i) : [];
+    return [
+      under.length > 1 && { label: 'Select', icon: 'target', items: () => under.slice(0, 14).map((key) => ({ label: nameOf(store.index.node(key)), icon: classOf(store.index.node(key)).icon, checked: selection.has(key), action: () => selection.set([key]) })) },
+      single && holdsChildren(node) && insert,
+      'line',
+      { label: 'Cut', icon: 'cut', keys: 'Mod+X', action: () => edit.cut() },
+      { label: 'Copy', icon: 'copy', keys: 'Mod+C', action: () => edit.copy() },
+      { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.pasteFromClipboard() },
+      { label: 'Duplicate', icon: 'duplicate', keys: 'Mod+D', action: () => edit.duplicate() },
+      'line',
+      single && rename && { label: 'Rename', icon: 'edit', keys: 'F2', action: rename },
+      { label: hidden ? 'Show' : 'Hide', icon: hidden ? 'eye' : 'eye-off', action: () => edit.toggleVisible(keys) },
+      kinds.length > 0 && { label: 'Turn into', icon: 'convert', items: () => kinds.map((cls) => ({ label: classOf({ class: cls }).name, icon: classOf({ class: cls }).icon, action: () => edit.turnInto(cls, keys) })) },
+      { label: 'Arrange', icon: 'front', items: () => [
+        { label: 'Bring to front', icon: 'front', action: () => edit.restack('front') },
+        { label: 'Bring forward', icon: 'arrow-up', keys: ']', action: () => edit.restack('forward') },
+        { label: 'Send backward', icon: 'arrow-down', keys: '[', action: () => edit.restack('backward') },
+        { label: 'Send to back', icon: 'back', action: () => edit.restack('back') },
+        'line',
+        { label: 'Fill the space', icon: 'fit', action: () => edit.fillParent() }
+      ] },
+      { label: 'Put into', icon: 'frame', items: () => [
+        { label: 'Frame', icon: 'frame', keys: 'Mod+G', action: () => edit.wrap() },
+        { label: 'Row or column', icon: 'list-layout', action: () => edit.wrap('UIListLayout') },
+        { label: 'Grid', icon: 'grid-layout', action: () => edit.wrap('UIGridLayout') }
+      ] },
+      single && Array.isArray(node.children) && node.children.some((child) => child && !isModifier(child)) && { label: 'Take out of the frame', icon: 'fit', keys: 'Mod+Shift+G', action: () => edit.unwrap(keys[0]) },
+      single && node.globalid && { label: 'Copy the ID', icon: 'attribute', hint: String(node.globalid), action: async () => { if (await copyText(String(node.globalid))) toast('ID copied'); } },
+      'line',
+      { label: 'Delete', icon: 'trash', keys: 'Delete', danger: true, action: () => edit.remove(keys) }
+    ];
+  }
+
+  /** Text elements can be written into right after they were inserted. */
+  afterInsert(nodes) {
+    const [node] = nodes;
+    if (isPhone()) this._closeDrawers();
+    if (node?.class === 'script') {
+      this.openScript(keyOf(node));
+      return;
+    }
+    if (this.view.running && this.mode === 'page') this.setSelecting(true);
+    if (this.panel === 'layers') this.panels.layers.reveal(keyOf(node));
+  }
+
+  /** @private */
+  _selected(origin) {
+    const { index } = this.store;
+    if (origin !== 'layers' && this.panel === 'layers' && this.selection.last !== null) this.panels.layers.reveal(this.selection.last);
+    else if (this.panel === 'layers') this.panels.layers._drawn();
+    if (this.panel === 'scripts') this.panels.scripts.render();
+    const script = this.selection.keys.find((key) => isScript(index.node(key)));
+    if (script !== undefined && origin !== 'script' && (this.mode === 'blocks' || this.mode === 'code') && this.scriptKey !== script) {
+      this.scriptKey = script;
+      this._refreshEditor();
+    }
+    if (this.mode === 'json' && this.selection.last !== null && !isTyping(document.activeElement)) this.editors.json.reveal(index.node(this.selection.last)?.globalid);
+    this.properties.refresh();
+    this.stage.refresh();
+  }
+
+  /* ============================================================
+   * FILES AND CLIPBOARD
+   * ============================================================ */
+
+  pickFile() {
+    const input = h('input', { type: 'file', accept: '.json,.txt,application/json' });
+    input.addEventListener('change', () => { if (input.files[0]) this.openFile(input.files[0]); });
+    input.click();
+  }
+
+  async openFile(file) {
+    let text;
+    try {
+      text = await file.text();
+    } catch {
+      toast(`${file.name} could not be read`, { kind: 'problem' });
+      return;
+    }
+    if (this.loadDocument(text)) toast(`Opened ${file.name}`);
+    else toast(`${file.name} has a mistake in its JSON`, { kind: 'problem' });
+  }
+
+  saveFile() {
+    this.editors.code.flush();
+    saveFile(`${this._fileName()}.json`, JSON.stringify(this.store.doc, null, 2), 'application/json');
+  }
+
+  async copyForGame() {
+    this.editors.code.flush();
+    this._validate();
+    const errors = this.validationResult.errors.length;
+    if (!await copyText(JSON.stringify(this.store.doc))) {
+      toast('The browser didn’t allow the clipboard. Save it as a file instead.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
+      return;
+    }
+    if (errors) toast(`Copied, but CatWeb may refuse it: ${errors === 1 ? '1 problem' : `${errors} problems`}`, { kind: 'problem', action: { label: 'Show', run: () => this.dock.open('problems') } });
+    else toast('Copied. Paste it into the import of CatWeb.');
+  }
+
+  /** @private */
+  _dropFiles() {
+    let depth = 0;
+    const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].some((type) => type === 'Files' || type === 'text/plain');
+    this._on(document, 'dragenter', (e) => {
+      if (!hasFiles(e)) return;
+      depth++;
+      this.dropHint.hidden = false;
+    });
+    this._on(document, 'dragleave', () => { if (--depth <= 0) { depth = 0; this.dropHint.hidden = true; } });
+    this._on(document, 'dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    this._on(document, 'drop', (e) => {
+      depth = 0;
+      this.dropHint.hidden = true;
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      const file = e.dataTransfer.files?.[0];
+      const text = e.dataTransfer.getData?.('text');
+      if (file) this.openFile(file);
+      else if (/^\s*[[{]/.test(text ?? '')) this._openText(text);
     });
   }
 
   /** @private */
-  _updateConsoleBadge(counts) {
-    if (!this.consoleBtn?.querySelector || typeof document === 'undefined') return;
-    this.consoleBtn.querySelector('.cw-count-pill')?.remove();
-    if (counts.error) this.consoleBtn.classList.add('error');
-    else this.consoleBtn.classList.remove('error');
-    if (counts.error || counts.warn) {
-      const pill = document.createElement('span');
-      pill.className = `cw-count-pill${counts.error ? '' : ' warning'}`;
-      pill.textContent = String(counts.error || counts.warn);
-      this.consoleBtn.appendChild(pill);
-    }
+  _openText(text) {
+    if (this.loadDocument(text)) toast('Opened the pasted JSON');
+    else toast('The pasted text has a mistake in its JSON', { kind: 'problem' });
   }
 
-  /** @private Shows how many scripts the page has on the Scripts button. */
-  _updateScriptsBadge() {
-    if (!this.scriptsBtn?.querySelector || typeof document === 'undefined') return;
-    let n = 0;
-    const walk = (node) => {
-      if (!node || typeof node !== 'object') return;
-      if (Array.isArray(node)) { node.forEach(walk); return; }
-      if (node.class === 'script') n++;
-      if (Array.isArray(node.webcontent)) node.webcontent.forEach(walk);
-      if (Array.isArray(node.children)) node.children.forEach(walk);
-    };
-    walk(this.currentDocument);
-    let pill = this.scriptsBtn.querySelector('.cw-ws-badge');
-    if (!pill && n) {
-      pill = document.createElement('span');
-      pill.className = 'cw-ws-badge';
-      this.scriptsBtn.appendChild(pill);
-    }
-    if (pill) {
-      pill.textContent = String(n);
-      pill.style.display = n ? '' : 'none';
-    }
-  }
-
-  /**
-   * Selects and highlights an element by global ID.
-   * @param {string} globalid
-   */
-  selectElement(globalid) {
-    this.toggleInspector(true);
-    if (this.inspector) {
-      this.inspector.selectElement(globalid);
-    }
-  }
-
-  /**
-   * Copies a `#data=` link that reproduces the current document.
-   */
-  async copyShareLink() {
-    if (!this.currentDocument) {
-      this.showToast('Nothing to share yet', 'error');
-      return;
-    }
-
-    let url;
-    try {
-      const loc = typeof window !== 'undefined' ? window.location : null;
-      const base = loc ? `${loc.origin === 'null' ? loc.protocol + '//' : loc.origin}${loc.pathname}` : '';
-      url = `${base}#data=${encodeShareData(this.currentDocument)}`;
-    } catch (err) {
-      this.showToast('Could not create link: ' + err.message, 'error');
-      return;
-    }
-
-    const copied = await copyText(url);
-    if (!copied) {
-      if (typeof prompt !== 'undefined') prompt('Copy this link:', url);
-      return;
-    }
-
-    const isLocalFile = typeof window !== 'undefined' && window.location?.protocol === 'file:';
-    if (isLocalFile) {
-      this.showToast('Link copied. It points to a local file, so it only works on this computer.', 'warning');
-    } else if (url.length > SHARE_URL_WARN_LENGTH) {
-      this.showToast(`Link copied (${Math.round(url.length / 1024)} KB). Some chat apps cut off links this long.`, 'warning');
-    } else {
-      this.showToast('Share link copied to clipboard', 'success');
-    }
-  }
-
-  /**
-   * Shows a short-lived notification in the bottom corner.
-   *
-   * @param {string} message
-   * @param {'info'|'success'|'warning'|'error'} [kind='info']
-   */
-  showToast(message, kind = 'info') {
-    if (!this.toastEl) return;
-    this.toastEl.textContent = message;
-    this.toastEl.className = `cw-toast ${kind} visible`;
-    clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => {
-      if (this.toastEl) this.toastEl.className = `cw-toast ${kind}`;
-    }, kind === 'error' || kind === 'warning' ? 6000 : 3000);
-  }
-
-  /** Renders the Raw JSON editor content now. @private */
-  _applyEditor() {
-    clearTimeout(this._liveRenderTimer);
-    if (this.editorTextarea) this.loadDocument(this.editorTextarea.value);
-  }
-
-  /**
-   * Updates the one-line status under the Raw JSON editor.
-   * @private
-   */
-  _setEditorStatus(text, kind = 'muted', actionLabel = null) {
-    if (!this.editorStatus) return;
-    this.editorStatus.className = `cw-editor-status ${kind}`;
-    this.editorStatus.textContent = text;
-    if (actionLabel && typeof document !== 'undefined') {
-      const link = document.createElement('button');
-      link.type = 'button';
-      link.className = 'cw-link-btn';
-      link.textContent = actionLabel;
-      link.addEventListener('click', () => this.focusSyntaxError());
-      this.editorStatus.appendChild(document.createTextNode(' · '));
-      this.editorStatus.appendChild(link);
-    }
-  }
-
-  /**
-   * Reads a dropped or uploaded file and renders it.
-   * @private
-   */
-  _loadFile(file) {
-    if (typeof FileReader === 'undefined') return;
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      if (this.loadDocument(evt.target?.result)) this.showToast(`Loaded ${file.name}`, 'success');
-      else this._showBrokenJson(file.name);
-    };
-    reader.onerror = () => this.showToast(`Could not read ${file.name}`, 'error');
-    reader.readAsText(file);
-  }
-
-  /**
-   * Shows the sample name in the sample picker, or "Custom JSON" for anything else.
-   * @private
-   */
-  _syncSampleSelect(sampleKey) {
-    if (!this.sampleSelect) return;
-    const key = sampleKey || CUSTOM_SAMPLE_KEY;
-    const options = this.sampleSelect.options ? Array.from(this.sampleSelect.options) : [];
-    if (!options.some((o) => o.value === key)) return;
-    if (this.sampleSelect.value !== key) {
-      this.sampleSelect.value = key;
-      this.sampleSelect._syncCustomSelect?.();
-      this.overflowManager?.renderMenuContent();
-    }
-  }
-
-  /**
-   * Remembers the current document (or which sample is open) for the next visit.
-   * @private
-   */
-  _persistDocument(data, sampleKey) {
-    try {
-      const entry = sampleKey ? { sampleKey } : { json: JSON.stringify(data) };
-      writeStorage(STORAGE_KEY, JSON.stringify(entry));
-    } catch {}
-  }
-
-  /**
-   * Global keyboard shortcuts. Ignored while typing in a form field.
-   * @private
-   */
-  _onGlobalKeydown(e) {
-    if (e.defaultPrevented) return;
-
-    if (e.key === 'Escape') {
-      if (this.aiApiModal && !this.aiApiModal.classList.contains('hidden')) {
-        this.aiApiModal.classList.add('hidden');
-        this.aiApiBtn?.focus?.();
-      } else if (this.workspace?.isOpen() && !e.target?.closest?.('input, textarea')) {
-        this.toggleWorkspace(false);
-      }
-      return;
-    }
-
-    const target = e.target;
-    const tag = target?.tagName;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
-    if (this.aiApiModal && !this.aiApiModal.classList.contains('hidden')) return;
-    // A site with "When <key> pressed" gets that key instead of the shortcut.
-    if (!this.workspace?.isOpen() && this.runtime?.listensForKey?.(e)) return;
-    // Zoom keys belong to the script canvas while it is open.
-    if (this.workspace?.isOpen() && ['+', '=', '-', '0'].includes(e.key)) return;
-
-    const actions = {
-      e: () => this.toggleEditor(),
-      b: () => this.toggleWorkspace(),
-      c: () => this.toggleConsole(),
-      r: () => this.restart(),
-      i: () => this.toggleInspector(),
-      d: () => this.toggleDiagnostics(),
-      m: () => this.audioBtn?.click(),
-      s: () => this.copyShareLink(),
-      0: () => this.setZoom('fit'),
-      '+': () => this._stepZoom(1),
-      '=': () => this._stepZoom(1),
-      '-': () => this._stepZoom(-1),
-      '?': () => this.showToast('Shortcuts: B scripts · E JSON · C console · I inspect · D diagnostics · R reload page · M sound · S share · +/− zoom · 0 fit · Ctrl+Enter render · Ctrl+V paste JSON')
-    };
-    const action = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key];
-    if (action) {
+  /** @private */
+  _paste(e) {
+    if (isTyping(e.target) || dialogOpen()) return;
+    const text = e.clipboardData?.getData('text') ?? '';
+    if (this.mode === 'blocks' && this.editors.blocks.paste(text)) {
       e.preventDefault();
-      action();
+      return;
     }
-  }
-
-  /** Moves one zoom step up or down from the current (possibly "fit") scale. @private */
-  _stepZoom(direction) {
-    let current = parseFloat(this.currentZoom);
-    if (this.currentZoom === 'fit' && this.browserWindow) {
-      const match = /scale\(([\d.]+)\)/.exec(this.browserWindow.style.transform || '');
-      current = match ? parseFloat(match[1]) : 1;
-    }
-    const next = direction > 0
-      ? ZOOM_STEPS.find((z) => z > current + 0.001)
-      : [...ZOOM_STEPS].reverse().find((z) => z < current - 0.001);
-    if (next !== undefined) this.setZoom(String(next));
-  }
-
-  /**
-   * Pasting JSON anywhere outside a text field renders it.
-   * @private
-   */
-  _onPaste(e) {
-    const target = e.target;
-    const tag = target?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return;
-    const text = e.clipboardData?.getData('text');
-    if (!text || !/^\s*[[{]/.test(text)) return;
+    if (!/^\s*[[{]/.test(text)) return;
     e.preventDefault();
-    if (this.loadDocument(text)) this.showToast('Rendered pasted JSON', 'success');
-    else this._showBrokenJson('The pasted text');
+    this.pasteText(text);
   }
 
-  /** Points out why nothing was rendered. The text is in the editor already. @private */
-  _showBrokenJson(name) {
-    this.toggleDiagnostics(true);
-    this.showToast(`${name} has a JSON syntax error`, 'error');
+  /** Elements go into the open page, whole sites are opened. */
+  pasteText(text) {
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      this._openText(text);
+      return;
+    }
+    const nodes = nodesFromText(text);
+    if (isSite(parsed) || !nodes.length || (this.view.running && !this.stage.selecting) || !rootsOf(this.store.doc).length && !isSite(this.store.doc)) {
+      this._openText(text);
+      return;
+    }
+    this.edit.paste(nodes);
   }
 
-  /**
-   * Destroys application and listeners.
-   */
-  destroy() {
-    clearTimeout(this._liveRenderTimer);
-    clearTimeout(this._toastTimer);
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('resize', this._boundOnResize);
+  async pasteFromClipboard() {
+    let text = '';
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      text = this.edit.clipboard ?? '';
     }
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('keydown', this._boundOnKeydown);
-      document.removeEventListener('paste', this._boundOnPaste);
+    if (/^\s*[[{]/.test(text)) this.pasteText(text);
+    else toast('There are no CatWeb elements in the clipboard');
+  }
+
+  /* ============================================================
+   * KEYBOARD
+   * ============================================================ */
+
+  undo() {
+    this.editors.code.flush();
+    if (this.store.undo()) this._chrome();
+  }
+
+  redo() {
+    if (this.store.redo()) this._chrome();
+  }
+
+  /** @private */
+  _key(e) {
+    if (e.defaultPrevented || dialogOpen()) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const typing = isTyping(e.target);
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+
+    // These work everywhere
+    if (mod && !e.altKey) {
+      const everywhere = {
+        s: () => this.saveFile(), b: () => this.toggleSidebar(), Enter: () => (this.mode === 'json' && this.editors.json.isDirty ? this.editors.json.apply() : this.toggleRun())
+      }[key];
+      if (everywhere) {
+        e.preventDefault();
+        everywhere();
+        return;
+      }
     }
-    if (this._resizeObserver) {
-      this._resizeObserver.disconnect();
-      this._resizeObserver = null;
+    if (typing) return;
+    // A page that listens for a key gets it
+    if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) return;
+    if (this.mode === 'blocks' && this.editors.blocks.key(e)) {
+      e.preventDefault();
+      return;
     }
-    if (this.overflowManager) {
-      this.overflowManager.destroy();
-      this.overflowManager = null;
+    const command = mod ? this._modCommand(key, e) : e.altKey ? null : this._command(key, e);
+    if (command) {
+      e.preventDefault();
+      command();
     }
-    if (this.sampleSelectCtrl) {
-      this.sampleSelectCtrl.destroy();
-      this.sampleSelectCtrl = null;
-    }
-    if (this.zoomSelectCtrl) {
-      this.zoomSelectCtrl.destroy();
-      this.zoomSelectCtrl = null;
-    }
-    if (this.runtime) {
-      this.runtime.destroy();
-      this.runtime = null;
-    }
-    if (this.inspector) {
-      this.inspector.destroy();
-      this.inspector = null;
-    }
-    this.workspace?.destroy();
-    this.workspace = null;
+  }
+
+  /** @private */
+  _modCommand(key, e) {
+    const page = this.mode === 'page';
+    const some = this.selection.size > 0;
+    return {
+      z: () => (e.shiftKey ? this.redo() : this.undo()),
+      y: () => this.redo(),
+      ...(page ? {
+        a: () => this.edit.selectAll(),
+        ...(some ? {
+          c: () => this.edit.copy(), x: () => this.edit.cut(), d: () => this.edit.duplicate(),
+          g: () => (e.shiftKey ? this.edit.unwrap() : this.edit.wrap())
+        } : {})
+      } : {})
+    }[key];
+  }
+
+  /** @private */
+  _command(key, e) {
+    const page = this.mode === 'page';
+    const step = e.shiftKey ? 10 : 1;
+    const moving = page && this.selection.size && !(this.view.running && !this.stage.selecting);
+    if (e.code === 'Digit2' && e.shiftKey) return () => this.stage.zoomToSelection();
+    return {
+      ...(moving ? {
+        ArrowLeft: () => this.edit.nudge(-step, 0), ArrowRight: () => this.edit.nudge(step, 0), ArrowUp: () => this.edit.nudge(0, -step), ArrowDown: () => this.edit.nudge(0, step),
+        Delete: () => this.edit.remove(), Backspace: () => this.edit.remove(), Escape: () => this.edit.selectParent(),
+        ']': () => this.edit.restack('forward'), '[': () => this.edit.restack('backward'),
+        Enter: () => { if (this.selection.size === 1) this.stage.editText(this.selection.last); },
+        F2: () => { this.openPanel('layers'); this.panels.layers.rename(this.selection.last); }
+      } : {}),
+      ' ': () => { if (page || this.stage.zoom !== 'fit') this.stage.setPanning(true); },
+      1: () => this.setMode('page'), 2: () => this.setMode('blocks'), 3: () => this.setMode('code'), 4: () => this.setMode('json'),
+      p: () => this.setMode('page'), b: () => this.setMode('blocks'), k: () => this.setMode('code'), e: () => this.setMode('json'),
+      v: () => page && this.setSelecting(!this.stage.selecting), i: () => page && this.setSelecting(!this.stage.selecting),
+      c: () => this.dock.toggle('console'), d: () => this.dock.toggle('problems'), r: () => this.restart(), m: () => this.toggleAudio(), s: () => copyShareLink(this),
+      0: () => this.stage.setZoom('fit'), '+': () => this.stage.step(1), '=': () => this.stage.step(1), '-': () => this.stage.step(-1), '?': () => openShortcuts()
+    }[key];
+  }
+
+  /* ---------------- kept for programs that use the app ---------------- */
+
+  setZoom(zoom) { this.stage.setZoom(zoom); }
+  showToast(text, kind) { toast(text, { kind: kind === 'error' || kind === 'warning' ? 'problem' : 'info' }); }
+  toggleDiagnostics(show = !(this.dock.isOpen && this.dock.tab === 'problems')) { if (show) this.dock.open('problems'); else this.dock.close(); }
+  toggleConsole(show = !this.dock.isOpen) { if (show) this.dock.open('console'); else this.dock.close(); }
+  copyShareLink() { return copyShareLink(this); }
+
+  /** Selects an element by its `globalid`. */
+  selectElement(id) {
+    const node = this.store.index.byId.get(String(id));
+    if (!node) return false;
+    this.selection.set([keyOf(node)]);
+    return true;
   }
 }
 
-function escapeHtml(str) {
-  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-/**
- * localStorage access that never throws (private mode, file://, Node).
- */
-function readStorage(key) {
+function readJson(key) {
   try {
-    return typeof window !== 'undefined' && window.localStorage ? window.localStorage.getItem(key) : null;
+    return JSON.parse(storage.get(key) ?? '{}') ?? {};
   } catch {
-    return null;
+    return {};
   }
 }
 
-function writeStorage(key, value) {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem(key, value);
-  } catch {}
-}
-
-/** Events of all scripts in document order, the same for a document and its copies. */
-function collectEvents(doc) {
-  return collectScripts(doc).flatMap((script) => (Array.isArray(script.content) ? script.content : []));
-}
-
-/**
- * Finds the character offset, line and column of a JSON.parse error.
- * V8 reports "at position N" and newer versions add "(line L column C)".
- *
- * @returns {{position:number,line:number,column:number}|null}
- */
-export function locateJsonError(err, rawText) {
-  if (typeof rawText !== 'string') return null;
-  const msg = String(err?.message || '');
-  let position = null;
-
-  const posMatch = /position (\d+)/.exec(msg);
-  if (posMatch) {
-    position = parseInt(posMatch[1], 10);
-  } else {
-    const lcMatch = /line (\d+) column (\d+)/.exec(msg);
-    if (lcMatch) {
-      const lines = rawText.split('\n');
-      const line = parseInt(lcMatch[1], 10);
-      position = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + parseInt(lcMatch[2], 10) - 1;
-    } else if (/unexpected end/i.test(msg)) {
-      position = rawText.length;
-    }
-  }
-  if (position === null || Number.isNaN(position)) return null;
-
-  position = Math.max(0, Math.min(position, rawText.length));
-  const before = rawText.slice(0, position);
-  const line = before.split('\n').length;
-  const column = position - before.lastIndexOf('\n');
-  return { position, line, column };
-}
-
-function getComputedStyleSafe(el, prop) {
-  try {
-    return typeof getComputedStyle === 'function' ? getComputedStyle(el)[prop] : '';
-  } catch {
-    return '';
-  }
-}
-
-/**
- * Copies text to the clipboard, with a fallback for file:// and older browsers.
- * @returns {Promise<boolean>}
- */
-async function copyText(text) {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {}
-  try {
-    if (typeof document === 'undefined') return false;
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand('copy');
-    area.remove();
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
-// Auto-bootstrap in browser environment if index.html is loaded
-if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  const startApp = () => {
-    if (!window.__CATWEB_APP__) {
-      const app = new CatWebRunnerApp(document.body);
-      app.init();
-      window.__CATWEB_APP__ = app;
-    }
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.body !== undefined) {
+  const start = () => {
+    if (window.__CATWEB_APP__ || !document.body?.hasAttribute?.('data-web-runner')) return;
+    const app = new CatWebRunnerApp(document.body);
+    window.__CATWEB_APP__ = app;
+    app.init();
   };
-
-  if (document.readyState === 'loading') {
-    window.addEventListener('DOMContentLoaded', startApp);
-  } else {
-    startApp();
-  }
+  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', start);
+  else start();
 }
