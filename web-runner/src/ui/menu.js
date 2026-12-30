@@ -5,7 +5,7 @@
  * Item: { label, icon, keys, hint, checked, disabled, danger, action, items } or 'line'.
  */
 
-import { enter, fill, h, icon, isPhone, keyLabel, leave } from './dom.js';
+import { enter, fill, h, icon, isPhone, keyLabel, leave, visibleArea } from './dom.js';
 import { scrollFrame } from './scroll_frame.js';
 
 const LONG_PRESS = 480;
@@ -124,7 +124,10 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
   scrollFrame(content);
   if (width) box.style.width = `${width}px`;
 
-  const place = () => { if (!sheet) placeBox(box, at, { align, side, width }); };
+  const place = () => {
+    if (sheet) box.style.setProperty('--covered', `${innerHeight - visibleArea().bottom}px`);
+    else placeBox(box, at, { align, side, width });
+  };
   place();
   enter(box, sheet ? 'sheet' : 'drop', sheet ? 240 : 140);
 
@@ -142,10 +145,21 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
     if (parent) closeAfter(parent);
     else closeMenus();
   };
+  const windowWidth = innerWidth;
+  const onResize = () => {
+    if (innerWidth !== windowWidth) {
+      closeMenus();
+      return;
+    }
+    // Only the height has changed: that is the keyboard of a phone, and what somebody types into stays in sight
+    place();
+    if (box.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
+  };
   menu.close = () => {
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', onKey, true);
-    removeEventListener('resize', closeMenus);
+    removeEventListener('resize', onResize);
+    for (const type of ['resize', 'scroll']) globalThis.visualViewport?.removeEventListener(type, onResize);
     if (box.contains(document.activeElement)) returnTo?.focus?.({ preventScroll: true });
     leave(box, sheet ? 'sheet' : 'fade', sheet ? 180 : 100);
     if (shade) leave(shade);
@@ -153,7 +167,8 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
   };
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('keydown', onKey, true);
-  addEventListener('resize', closeMenus);
+  addEventListener('resize', onResize);
+  for (const type of ['resize', 'scroll']) globalThis.visualViewport?.addEventListener(type, onResize);
   openMenus.push(menu);
   return menu;
 }
@@ -308,6 +323,9 @@ export function openPicker(at, { items, value, onpick, custom = false, top = [],
 /** Puts a box next to a button or a point, on the side with enough space. */
 function placeBox(box, at, { align, side, width }) {
   const button = at instanceof Element;
+  // A button that was drawn again leaves the box where it is
+  if (button && !at.isConnected) return;
+  const { top, bottom } = visibleArea();
   const rect = button ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 };
   Object.assign(box.style, { left: '0', top: '0', bottom: '', maxHeight: '' });
   if (button && rect.width > 120 && !width && side === 'below') box.style.minWidth = `${rect.width}px`;
@@ -318,14 +336,17 @@ function placeBox(box, at, { align, side, width }) {
   if (side === 'right' && x + size.width > innerWidth - 8) x = rect.left - size.width - 4;
   box.style.left = `${Math.round(Math.max(8, Math.min(x, innerWidth - size.width - 8)))}px`;
   if (side === 'right') {
-    const y = Math.max(8, Math.min(rect.top - 6, innerHeight - 8 - size.height));
-    Object.assign(box.style, { top: `${Math.round(y)}px`, maxHeight: `${Math.round(innerHeight - 8 - y)}px` });
+    const y = Math.max(top + 8, Math.min(rect.top - 6, bottom - 8 - size.height));
+    Object.assign(box.style, { top: `${Math.round(y)}px`, maxHeight: `${Math.round(bottom - 8 - y)}px` });
     return;
   }
-  const below = innerHeight - 8 - rect.bottom - gap;
-  const above = rect.top - gap - 8;
+  // The button itself may be behind the keyboard
+  const end = Math.max(rect.bottom + gap, top + 8);
+  const start = Math.min(rect.top - gap, bottom - 8);
+  const below = bottom - 8 - end;
+  const above = start - 8 - top;
   if (size.height > below && above > below) {
     // Held at the bottom, so it stays at the button when it gets shorter
-    Object.assign(box.style, { top: 'auto', bottom: `${Math.round(innerHeight - rect.top + gap)}px`, maxHeight: `${Math.round(above)}px` });
-  } else Object.assign(box.style, { top: `${Math.round(rect.bottom + gap)}px`, maxHeight: `${Math.round(below)}px` });
+    Object.assign(box.style, { top: 'auto', bottom: `${Math.round(innerHeight - start)}px`, maxHeight: `${Math.round(above)}px` });
+  } else Object.assign(box.style, { top: `${Math.round(end)}px`, maxHeight: `${Math.round(below)}px` });
 }

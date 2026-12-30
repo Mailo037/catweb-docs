@@ -13,7 +13,7 @@ import { functionTable } from '../scripting/code_sync.js';
 import { paramsOf } from '../scripting/code_printer.js';
 import { bareName, freeNumber, variablesOf } from '../scripting/variables.js';
 import { openColorPicker } from '../ui/color_picker.js';
-import { h, icon, isPhone } from '../ui/dom.js';
+import { h, icon, isPhone, visibleArea } from '../ui/dom.js';
 import { openPicker } from '../ui/menu.js';
 import { colorOf, kindOf } from './block_view.js';
 
@@ -364,7 +364,7 @@ export class SlotEditor {
     const rect = this._open.box.getBoundingClientRect();
     const size = this._list.getBoundingClientRect();
     this._list.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - size.width - 8))}px`;
-    this._list.style.top = `${rect.bottom + 4 + size.height > innerHeight - 8 ? rect.top - size.height - 4 : rect.bottom + 4}px`;
+    this._list.style.top = `${rect.bottom + 4 + size.height > visibleArea().bottom - 8 ? rect.top - size.height - 4 : rect.bottom + 4}px`;
   }
 
   /** @private */

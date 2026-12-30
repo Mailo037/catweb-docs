@@ -4,7 +4,7 @@
  * undoing is not, see text_history.js.
  */
 
-import { h, isTouch, perFrame } from './dom.js';
+import { h, isTouch, perFrame, visibleArea } from './dom.js';
 import { scrollFrame } from './scroll_frame.js';
 import { TextHistory, difference } from './text_history.js';
 
@@ -426,7 +426,7 @@ export class TextEditor {
     const x = rect.left + parseFloat(getComputedStyle(this.input).left || 0) + PAD_LEFT + column * this.charWidth;
     const y = (row?.getBoundingClientRect().top ?? rect.top) + this.lineHeight;
     const size = this._list.getBoundingClientRect();
-    const above = y + size.height > innerHeight - 8;
+    const above = y + size.height > visibleArea().bottom - 8;
     this._list.style.left = `${Math.max(8, Math.min(x - 10, innerWidth - size.width - 8))}px`;
     this._list.style.top = `${above ? y - this.lineHeight - size.height - 4 : y + 4}px`;
   }
