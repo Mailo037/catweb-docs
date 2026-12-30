@@ -38,6 +38,7 @@ async function main() {
   await import('./functions_and_dynamic_objects.test.js');
   await import('./script_engine.test.js');
   await import('./rendering_and_objects.test.js');
+  await import('./scheduling_and_input.test.js');
 
   const failures = [];
 

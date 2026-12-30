@@ -395,6 +395,25 @@ async function runTests() {
     assert(b1Dom.textContent.includes('Explore API'), 'Updates live DOM element text to "Explore API"');
     assert(docChangeFired, 'Fires onDocumentChange callback on property edit');
 
+    // Documents come from links too, so their values must not become markup
+    {
+      const markup = '1"><img src=x>';
+      const canvas = doc.createElement('div');
+      const props = doc.createElement('div');
+      const hostile = [{
+        class: 'Frame', globalid: 'xf', z_index: markup, order: [markup], alias: markup,
+        children: [{ class: 'UICorner', globalid: markup, radius: markup }, { class: 'UIGradient', globalid: 'xg', rotation: [markup] }]
+      }];
+      renderCatWebTree(hostile, canvas);
+      const inspector = new CatWebInspector(canvas, null, { treeContainer: doc.createElement('div'), propsContainer: props });
+      inspector.setTree(hostile, canvas);
+      inspector.selectElement('xf');
+      inspector.kastentippPopup = doc.createElement('div');
+      inspector._showKastentipp({}, hostile[0].children, hostile[0]);
+      assert(props.innerHTML.includes('&lt;img'), 'The inspector shows markup in values as text');
+      assert(!/<img/.test(props.innerHTML + inspector.kastentippPopup.innerHTML), 'and never as elements');
+    }
+
     // Live update background color
     editorInspector.updateElementProperty('f1', 'background_color', '#10b981');
     const f1Dom = canvasContainer.querySelector('[data-globalid="f1"]');
@@ -588,6 +607,30 @@ async function runTests() {
     ]);
     assertEqual(app.previewCanvas.querySelector('[data-globalid="lb"]').textContent, 'changed', 'The script changes the preview');
     assertEqual(app.currentDocument[0].text, 'original', 'The script leaves the document alone');
+
+    // "Run" runs the event it belongs to. Exported events often have no globalid.
+    const logEvent = (value) => ({ id: '0', text: ['When website loaded...'], actions: [{ id: '0', globalid: 'l1', text: ['Log', { value, t: 'any' }] }] });
+    app.loadDocument([{ class: 'script', globalid: 'sc', content: [logEvent('first'), logEvent('second')] }]);
+    const messagesBefore = app.runtime.logs.length;
+    app.runtime.executeEventNode(app._liveEvent(app.currentDocument[0].content[1]));
+    assertEqual(app.runtime.logs.length - messagesBefore, 1, 'Run on an event starts one event');
+    assertEqual(app.runtime.logs.at(-1).message, 'second', 'Run on an event without a globalid starts that event');
+
+    // Text that is not JSON (yet)
+    const broken = '[{"class":"Frame" "globalid":"f1"}]';
+    const loaded = app.currentDocument;
+    assertEqual(app.loadDocument(broken), false, 'loadDocument reports that nothing was rendered');
+    assert(app.currentDocument === loaded, 'The previous page stays when the text is not JSON');
+    assertEqual(app.editorTextarea.value, broken, 'The broken text is in the editor, where the error can be fixed');
+    app.restart();
+    assertEqual(app.editorTextarea.value, broken, '"Reload page" does not throw away text that is not rendered');
+    assert(app.diagnosticsDrawer.innerHTML.includes('JSON_SYNTAX_ERROR'), 'and keeps showing what is wrong with it');
+    assertEqual(app.loadDocument([{ class: 'Frame', globalid: 'f1' }]), true, 'loadDocument reports that the page was rendered');
+    app.restart();
+    assert(app.editorTextarea.value.includes('"f1"') && !app.editorTextarea.value.includes(broken), 'The editor follows the next document');
+
+    assertEqual(app.loadDocument({ title: 123, favicon: '1', background: '#000000', webcontent: [{ class: 'Frame', globalid: 'f1' }] }), true, 'A title that is not text does not stop the page');
+    assertEqual(app.urlText.textContent, 'catweb://123.rbx', 'and is used all the same');
 
     // 4. Zoom Controls
     app.setZoom(0.5);

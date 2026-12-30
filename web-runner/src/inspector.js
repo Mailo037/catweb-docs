@@ -504,18 +504,18 @@ export class CatWebInspector {
 
     const listHtml = modifiers.map(m => {
       let detail = '';
-      if (m.class === 'UICorner') detail = `radius: <code>${m.radius || '0,8'}</code>`;
-      else if (m.class === 'UIStroke') detail = `<code>${m.stroke_thickness || '1'}px ${m.stroke_color || '#000'}</code>`;
-      else if (m.class === 'UIPadding') detail = `<code>T:${m.top||0} B:${m.bottom||0} L:${m.left||0} R:${m.right||0}</code>`;
-      else if (m.class === 'UIListLayout') detail = `<code>${m.direction || 'Vertical'}, gap: ${m.padding || '0,0'}</code>`;
-      else if (m.class === 'UIGradient') detail = `<code>${m.rotation || '0'}°</code>`;
-      else if (m.class === 'UIGridLayout') detail = `<code>cell: ${m.size || '{0,100},{0,100}'}</code>`;
-      else if (m.class === 'UIFlexItem') detail = `<code>grow: ${m.grow_ratio||0}</code>`;
-      else detail = m.class;
+      if (m.class === 'UICorner') detail = `radius: <code>${escapeHtml(m.radius || '0,8')}</code>`;
+      else if (m.class === 'UIStroke') detail = `<code>${escapeHtml(m.stroke_thickness || '1')}px ${escapeHtml(m.stroke_color || '#000')}</code>`;
+      else if (m.class === 'UIPadding') detail = `<code>T:${escapeHtml(m.top||0)} B:${escapeHtml(m.bottom||0)} L:${escapeHtml(m.left||0)} R:${escapeHtml(m.right||0)}</code>`;
+      else if (m.class === 'UIListLayout') detail = `<code>${escapeHtml(m.direction || 'Vertical')}, gap: ${escapeHtml(m.padding || '0,0')}</code>`;
+      else if (m.class === 'UIGradient') detail = `<code>${escapeHtml(m.rotation || '0')}°</code>`;
+      else if (m.class === 'UIGridLayout') detail = `<code>cell: ${escapeHtml(m.size || '{0,100},{0,100}')}</code>`;
+      else if (m.class === 'UIFlexItem') detail = `<code>grow: ${escapeHtml(m.grow_ratio||0)}</code>`;
+      else detail = escapeHtml(m.class);
 
       return `
         <div class="cw-kastentipp-row">
-          <span class="cw-kt-name">${m.class}</span>
+          <span class="cw-kt-name">${escapeHtml(m.class)}</span>
           <span class="cw-kt-val">${detail}</span>
         </div>
       `;
@@ -523,7 +523,7 @@ export class CatWebInspector {
 
     this.kastentippPopup.innerHTML = `
       <div class="cw-kastentipp-header">
-        <span class="cw-kt-title">${node.alias ? '#' + node.alias : node.class}</span>
+        <span class="cw-kt-title">${escapeHtml(node.alias ? '#' + node.alias : node.class)}</span>
         <span class="cw-kt-count">${modifiers.length} modifier${modifiers.length === 1 ? '' : 's'}</span>
       </div>
       <div class="cw-kastentipp-list">
@@ -1100,8 +1100,8 @@ export class CatWebInspector {
       return `
         <div class="cw-drawer-mod-card">
           <div class="cw-mod-card-header">
-            <span class="cw-mod-name">${m.class}</span>
-            <span class="cw-mod-id">[${m.globalid || ''}]</span>
+            <span class="cw-mod-name">${escapeHtml(m.class)}</span>
+            <span class="cw-mod-id">[${escapeHtml(m.globalid || '')}]</span>
           </div>
           ${editControls}
         </div>
@@ -1112,7 +1112,7 @@ export class CatWebInspector {
       <!-- Header -->
       <div class="cw-inspector-header">
         <div class="cw-header-meta">
-          <span class="cw-class-tag">${node.class || 'Element'}</span>
+          <span class="cw-class-tag">${escapeHtml(node.class || 'Element')}</span>
           ${subtype ? `<span class="cw-subtype-tag">?${escapeHtml(subtype)}</span>` : ''}
           ${node.alias ? `<span class="cw-alias-tag">#${escapeHtml(node.alias)}</span>` : ''}
         </div>
@@ -1209,11 +1209,11 @@ export class CatWebInspector {
         <div class="cw-field-row-split">
           <div class="cw-half-field">
             <label class="cw-field-lbl">Z-Index</label>
-            <input type="number" class="cw-input cw-live-field" data-prop="z_index" value="${node.z_index || '1'}">
+            <input type="number" class="cw-input cw-live-field" data-prop="z_index" value="${escapeHtml(node.z_index || '1')}">
           </div>
           <div class="cw-half-field">
             <label class="cw-field-lbl">Order</label>
-            <input type="number" class="cw-input cw-live-field" data-prop="order" value="${node.order || '0'}">
+            <input type="number" class="cw-input cw-live-field" data-prop="order" value="${escapeHtml(node.order || '0')}">
           </div>
         </div>
       </div>
@@ -1403,6 +1403,5 @@ export class CatWebInspector {
 }
 
 function escapeHtml(str) {
-  if (typeof str !== 'string') return String(str || '');
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }

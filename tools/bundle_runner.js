@@ -6,6 +6,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const SRC_DIR = path.resolve(__dirname, '../web-runner/src');
+const ENGINE_CSS = path.resolve(__dirname, '../web-runner/css/catweb-engine.css');
 const OUTPUT_BUNDLE = path.resolve(__dirname, '../web-runner/bundle.js');
 
 const MODULE_FILES = [
@@ -108,6 +109,7 @@ function buildBundle() {
     modulesObject.push(`  './${file}': function(module, exports, require) {\n${transformed}\n  }`);
   }
 
+  const engineCss = fs.readFileSync(ENGINE_CSS, 'utf-8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*\n/g, '\n').trim();
   const bundleCode = `/**
  * CatWeb Web Runner & Renderer — Unified Standalone Distribution Bundle
  * 
@@ -117,6 +119,9 @@ function buildBundle() {
  */
 (function() {
   'use strict';
+
+  // Image export puts the engine stylesheet into the picture (api_protocol.js).
+  const CATWEB_ENGINE_CSS = ${JSON.stringify(engineCss)};
 
   const installedModules = {};
 

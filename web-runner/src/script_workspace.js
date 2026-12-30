@@ -775,7 +775,8 @@ function walk(node, fn) {
   if (Array.isArray(node.children)) node.children.forEach((n) => walk(n, fn));
 }
 
-function collectScripts(doc) {
+/** All scripts of a document, in document order. */
+export function collectScripts(doc) {
   const out = [];
   walk(doc, (n) => { if (n.class === 'script') out.push(n); });
   return out;

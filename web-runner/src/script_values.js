@@ -44,7 +44,7 @@ export function formatValue(v) {
     return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(14)));
   }
   if (typeof v === 'object') {
-    try { return JSON.stringify(v); } catch { return String(v); }
+    try { return JSON.stringify(currentTable(v), (key, value) => currentTable(value)); } catch { return String(v); }
   }
   return String(v);
 }
@@ -143,29 +143,67 @@ export function unescapeText(text) {
  * TABLES
  * ============================================================ */
 
+/**
+ * CatWeb has one kind of table, here it is an array or an object. Another variable or table
+ * may still hold the old one after a switch, so this remembers what took its place.
+ */
+const successors = new WeakMap();
+
+/** The table itself, or what it was switched to. Other values are returned as they are. */
+export function currentTable(value) {
+  let table = value;
+  while (table && typeof table === 'object' && successors.has(table)) table = successors.get(table);
+  return table;
+}
+
+/** Switches a table between array and object. Returns the new one. */
+export function replaceTable(table, next) {
+  successors.set(table, next);
+  return next;
+}
+
+/** A copy with copies of all tables inside; other values are returned as they are. */
+export function copyTable(value, copies = new Map()) {
+  const table = currentTable(value);
+  if (!table || typeof table !== 'object') return table;
+  if (copies.has(table)) return copies.get(table);
+  const copy = Array.isArray(table) ? [] : {};
+  copies.set(table, copy);
+  for (const key of Object.keys(table)) copy[key] = copyTable(table[key], copies);
+  return copy;
+}
+
 /** Entry of a table or (1-based) array. */
 export function getEntry(table, key) {
-  if (Array.isArray(table)) return table[Number(key) - 1];
-  if (table && typeof table === 'object' && Object.prototype.hasOwnProperty.call(table, key)) return table[key];
+  if (Array.isArray(table)) return currentTable(table[Number(key) - 1]);
+  if (table && typeof table === 'object' && Object.prototype.hasOwnProperty.call(table, key)) return currentTable(table[key]);
   return undefined;
 }
 
-/** Sets an entry and returns the table, which index 1 on an empty table turns into an array. */
+/** An array with more empty places than this between two entries is a table with number keys. */
+const MAX_ARRAY_GAP = 1000;
+
+/** Sets an entry and returns the table, which can be another one than before (see currentTable). */
 export function setEntry(table, key, value) {
   if (Array.isArray(table)) {
     const index = Number(key);
-    if (Number.isInteger(index) && index >= 1) table[index - 1] = value; // arrays can't hold keys
-    return table;
+    const isIndex = Number.isInteger(index) && index >= 1;
+    if (isIndex && index <= table.length + MAX_ARRAY_GAP) {
+      table[index - 1] = value;
+      return table;
+    }
+    if (!isIndex && table.length > 0) return table; // arrays can't hold keys
+    return setEntry(replaceTable(table, Object.fromEntries(tableEntries(table))), key, value);
   }
-  if (key === '1' && Object.keys(table).length === 0) return [value];
+  if (key === '1' && Object.keys(table).length === 0) return replaceTable(table, [value]);
   table[key] = value;
   return table;
 }
 
 /** [key, value] pairs, in order; holes in an array are skipped. */
 export function tableEntries(table) {
-  if (Array.isArray(table)) return table.map((v, i) => [i + 1, v]).filter(([, v]) => v !== undefined);
-  return table && typeof table === 'object' ? Object.entries(table) : [];
+  const entries = Array.isArray(table) ? table.map((v, i) => [i + 1, v]) : Object.entries(table && typeof table === 'object' ? table : {});
+  return entries.filter(([, v]) => v !== undefined).map(([k, v]) => [k, currentTable(v)]);
 }
 
 /* ============================================================
@@ -310,6 +348,11 @@ const PUNCTUATION_KEYS = {
   ',': 'Comma', '.': 'Period', '/': 'Slash', '\\': 'BackSlash', ';': 'Semicolon', "'": 'Quote', '-': 'Minus', '=': 'Equals',
   '[': 'LeftBracket', ']': 'RightBracket', '`': 'Backquote', '+': 'Plus', '*': 'Asterisk'
 };
+/** Position of these keys on a US keyboard, for when Shift or another layout changes the character. */
+const PUNCTUATION_CODES = {
+  Comma: 'Comma', Period: 'Period', Slash: 'Slash', Backslash: 'BackSlash', Semicolon: 'Semicolon', Quote: 'Quote', Minus: 'Minus',
+  Equal: 'Equals', BracketLeft: 'LeftBracket', BracketRight: 'RightBracket', Backquote: 'Backquote'
+};
 const RIGHT_KEYS = { ShiftRight: 'RightShift', ControlRight: 'RightControl', AltRight: 'RightAlt' };
 
 /** Roblox KeyCode name for a browser key event ("a" → "A", "1" → "One", " " → "Space"). */
@@ -318,14 +361,16 @@ export function robloxKeyName(e) {
   if (RIGHT_KEYS[e?.code]) return RIGHT_KEYS[e.code];
   if (SPECIAL_KEYS[key]) return SPECIAL_KEYS[key];
   if (/^[a-z]$/i.test(key)) return key.toUpperCase();
-  if (/^\d$/.test(key)) return DIGIT_NAMES[Number(key)];
-  return PUNCTUATION_KEYS[key] || key;
+  const digit = /^\d$/.test(key) ? key : /^Digit(\d)$/.exec(e?.code ?? '')?.[1];
+  if (digit) return DIGIT_NAMES[Number(digit)];
+  return PUNCTUATION_KEYS[key] || PUNCTUATION_CODES[e?.code] || key;
 }
 
 /** Every lowercase name a key event can be matched by. */
 export function keyNames(e) {
   const names = new Set([String(e?.key ?? '').toLowerCase(), robloxKeyName(e).toLowerCase()]);
-  if (e?.code) names.add(String(e.code).toLowerCase().replace(/^key/, ''));
+  if (e?.code) names.add(String(e.code).toLowerCase().replace(/^(key|digit)/, ''));
+  if (PUNCTUATION_CODES[e?.code]) names.add(PUNCTUATION_CODES[e.code].toLowerCase());
   names.delete('');
   return names;
 }

@@ -320,15 +320,21 @@ export function computePixelBounds(posInput, sizeInput, parentBounds, anchorInpu
 }
 
 /**
- * Formats a UDim scale and offset into a CSS calc() expression.
+ * Formats a UDim scale and offset as a CSS length.
+ *
+ * Without scale it is plain pixels: `calc(0% + 40px)` contains a percentage, and in a parent
+ * that sizes itself after its content CSS treats that as `auto`, which collapses the child.
  *
  * @param {number|string} scale
  * @param {number|string} offset
- * @returns {string} CSS calc() expression
+ * @returns {string}
  */
 export function formatUDimCss(scale, offset) {
   const s = parseFloat(scale) || 0;
   const o = parseFloat(offset) || 0;
+  if (s === 0) {
+    return `${o}px`;
+  }
   if (o === 0) {
     return `calc(${s * 100}% + 0px)`;
   }

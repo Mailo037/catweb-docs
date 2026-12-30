@@ -8,6 +8,9 @@
 (function() {
   'use strict';
 
+  // Image export puts the engine stylesheet into the picture (api_protocol.js).
+  const CATWEB_ENGINE_CSS = ".cw-node {\n  position: absolute;\n  z-index: 1;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  box-sizing: border-box;\n  color: inherit;\n  display: block;\n  user-select: none;\n  -webkit-user-select: none;\n  pointer-events: none;\n}\n.cw-textbutton,\n.cw-imagebutton,\n.cw-textbox,\n.cw-scrollingframe,\n.cw-node.cw-listens,\n.cw-inspect-mode .cw-node {\n  pointer-events: auto;\n}\n.cw-scrollingframe {\n  overflow: hidden auto;\n  scrollbar-width: auto;\n  scrollbar-color: auto;\n  --cw-scrollbar-size: 12px;\n  --cw-scrollbar-color: rgba(0, 0, 0, 0.6);\n}\n.cw-scrollingframe::-webkit-scrollbar {\n  width: var(--cw-scrollbar-size);\n  height: var(--cw-scrollbar-size);\n}\n.cw-scrollingframe::-webkit-scrollbar-track,\n.cw-scrollingframe::-webkit-scrollbar-corner {\n  background: transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb {\n  background-color: var(--cw-scrollbar-color);\n  border-radius: 999px;\n}\n@supports not selector(::-webkit-scrollbar) {\n  .cw-scrollingframe {\n    scrollbar-color: var(--cw-scrollbar-color) transparent;\n  }\n}\n.cw-scroll-canvas {\n  position: relative;\n  box-sizing: border-box;\n  min-width: 100%;\n  min-height: 100%;\n}\n.cw-text-element {\n  display: flex;\n  font-size: 14px;\n}\n.cw-text {\n  flex: none;\n  min-width: 0;\n  font-size: 0.82em;\n  line-height: 1.22;\n  white-space: pre;\n}\n.cw-text-align-x-left   { justify-content: flex-start; text-align: left; }\n.cw-text-align-x-center { justify-content: center;     text-align: center; }\n.cw-text-align-x-right  { justify-content: flex-end;   text-align: right; }\n.cw-text-align-y-top    { align-items: flex-start; }\n.cw-text-align-y-center { align-items: center; }\n.cw-text-align-y-bottom { align-items: flex-end; }\n.cw-text-wrap {\n  flex: 0 1 auto;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n[data-text-scaled] > .cw-text-wrap {\n  overflow-wrap: normal;\n}\n.cw-text-split {\n  word-break: break-all;\n}\n.cw-text-truncate {\n  flex: 0 1 auto;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.cw-text-clamp {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 1;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n.cw-text-float {\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 50%;\n  transform: translateY(-50%);\n}\n.cw-text-align-y-top > .cw-text-float {\n  top: 0;\n  transform: none;\n}\n.cw-text-align-y-bottom > .cw-text-float {\n  top: auto;\n  bottom: 0;\n  transform: none;\n}\n.cw-text-gradient {\n  -webkit-background-clip: text;\n  background-clip: text;\n  -webkit-text-fill-color: transparent;\n}\n.cw-text-input {\n  flex: 1 1 auto;\n  width: 100%;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: inherit;\n  font-family: inherit;\n  font-weight: inherit;\n  font-style: inherit;\n  text-align: inherit;\n  letter-spacing: inherit;\n  user-select: text;\n  -webkit-user-select: text;\n}\ntextarea.cw-text-input {\n  align-self: stretch;\n  height: 100%;\n  resize: none;\n  white-space: pre-wrap;\n}\n.cw-text-input::placeholder {\n  color: var(--cw-placeholder, #b2b2b2);\n  opacity: 1;\n}\n.cw-auto-color::before {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  background: #000000;\n  opacity: 0;\n  pointer-events: none;\n}\n.cw-auto-color:hover::before {\n  opacity: calc(var(--cw-press, 0.3) * 0.5);\n  border-radius: inherit; \n}\n.cw-auto-color:active::before {\n  opacity: var(--cw-press, 0.3);\n}\n.cw-imagebutton.cw-auto-color:hover > .cw-image {\n  filter: brightness(0.85);\n}\n.cw-imagebutton.cw-auto-color:active > .cw-image {\n  filter: brightness(0.7);\n}\n.cw-image {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  pointer-events: none;\n}\n.cw-image > svg {\n  display: block;\n  width: 100%;\n  height: 100%;\n}\n.cw-image-badge {\n  --cw-image-alpha: 1;\n  background: rgba(45, 45, 50, calc(0.5 * var(--cw-image-alpha)));\n}\n.cw-image-badge > svg {\n  opacity: calc(0.75 * var(--cw-image-alpha));\n}\n.cw-image-large > svg {\n  position: absolute;\n  top: 8px;\n  left: 8px;\n  width: 110px;\n  height: 110px;\n  opacity: calc(0.55 * var(--cw-image-alpha));\n}\n.cw-stroke-ring {\n  position: absolute;\n  pointer-events: none;\n  box-sizing: border-box;\n  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);\n  -webkit-mask-composite: xor;\n  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);\n}";
+
   const installedModules = {};
 
   function normalizePath(id) {
@@ -1938,15 +1941,21 @@ function computePixelBounds(posInput, sizeInput, parentBounds, anchorInput = '0,
 }
 
 /**
- * Formats a UDim scale and offset into a CSS calc() expression.
+ * Formats a UDim scale and offset as a CSS length.
+ *
+ * Without scale it is plain pixels: `calc(0% + 40px)` contains a percentage, and in a parent
+ * that sizes itself after its content CSS treats that as `auto`, which collapses the child.
  *
  * @param {number|string} scale
  * @param {number|string} offset
- * @returns {string} CSS calc() expression
+ * @returns {string}
  */
 function formatUDimCss(scale, offset) {
   const s = parseFloat(scale) || 0;
   const o = parseFloat(offset) || 0;
+  if (s === 0) {
+    return `${o}px`;
+  }
   if (o === 0) {
     return `calc(${s * 100}% + 0px)`;
   }
@@ -2325,14 +2334,14 @@ function fitTextSize(text, width, height, options = {}) {
 
   const fits = (size) => {
     const em = size * TEXT_EM;
-    if (widest * em > width + 0.5) return false;
+    if (widest * em > width) return false;
     let lines = 0;
     for (const words of paragraphs) {
       lines++;
       let x = 0;
       for (const w of words) {
         const next = x === 0 ? w : x + space + w;
-        if (x > 0 && next * em > width + 0.5) {
+        if (x > 0 && next * em > width) {
           lines++;
           x = w;
         } else {
@@ -2419,7 +2428,7 @@ function formatValue(v) {
     return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(14)));
   }
   if (typeof v === 'object') {
-    try { return JSON.stringify(v); } catch { return String(v); }
+    try { return JSON.stringify(currentTable(v), (key, value) => currentTable(value)); } catch { return String(v); }
   }
   return String(v);
 }
@@ -2518,29 +2527,67 @@ function unescapeText(text) {
  * TABLES
  * ============================================================ */
 
+/**
+ * CatWeb has one kind of table, here it is an array or an object. Another variable or table
+ * may still hold the old one after a switch, so this remembers what took its place.
+ */
+const successors = new WeakMap();
+
+/** The table itself, or what it was switched to. Other values are returned as they are. */
+function currentTable(value) {
+  let table = value;
+  while (table && typeof table === 'object' && successors.has(table)) table = successors.get(table);
+  return table;
+}
+
+/** Switches a table between array and object. Returns the new one. */
+function replaceTable(table, next) {
+  successors.set(table, next);
+  return next;
+}
+
+/** A copy with copies of all tables inside; other values are returned as they are. */
+function copyTable(value, copies = new Map()) {
+  const table = currentTable(value);
+  if (!table || typeof table !== 'object') return table;
+  if (copies.has(table)) return copies.get(table);
+  const copy = Array.isArray(table) ? [] : {};
+  copies.set(table, copy);
+  for (const key of Object.keys(table)) copy[key] = copyTable(table[key], copies);
+  return copy;
+}
+
 /** Entry of a table or (1-based) array. */
 function getEntry(table, key) {
-  if (Array.isArray(table)) return table[Number(key) - 1];
-  if (table && typeof table === 'object' && Object.prototype.hasOwnProperty.call(table, key)) return table[key];
+  if (Array.isArray(table)) return currentTable(table[Number(key) - 1]);
+  if (table && typeof table === 'object' && Object.prototype.hasOwnProperty.call(table, key)) return currentTable(table[key]);
   return undefined;
 }
 
-/** Sets an entry and returns the table, which index 1 on an empty table turns into an array. */
+/** An array with more empty places than this between two entries is a table with number keys. */
+const MAX_ARRAY_GAP = 1000;
+
+/** Sets an entry and returns the table, which can be another one than before (see currentTable). */
 function setEntry(table, key, value) {
   if (Array.isArray(table)) {
     const index = Number(key);
-    if (Number.isInteger(index) && index >= 1) table[index - 1] = value; // arrays can't hold keys
-    return table;
+    const isIndex = Number.isInteger(index) && index >= 1;
+    if (isIndex && index <= table.length + MAX_ARRAY_GAP) {
+      table[index - 1] = value;
+      return table;
+    }
+    if (!isIndex && table.length > 0) return table; // arrays can't hold keys
+    return setEntry(replaceTable(table, Object.fromEntries(tableEntries(table))), key, value);
   }
-  if (key === '1' && Object.keys(table).length === 0) return [value];
+  if (key === '1' && Object.keys(table).length === 0) return replaceTable(table, [value]);
   table[key] = value;
   return table;
 }
 
 /** [key, value] pairs, in order; holes in an array are skipped. */
 function tableEntries(table) {
-  if (Array.isArray(table)) return table.map((v, i) => [i + 1, v]).filter(([, v]) => v !== undefined);
-  return table && typeof table === 'object' ? Object.entries(table) : [];
+  const entries = Array.isArray(table) ? table.map((v, i) => [i + 1, v]) : Object.entries(table && typeof table === 'object' ? table : {});
+  return entries.filter(([, v]) => v !== undefined).map(([k, v]) => [k, currentTable(v)]);
 }
 
 /* ============================================================
@@ -2686,6 +2733,11 @@ const PUNCTUATION_KEYS = {
   ',': 'Comma', '.': 'Period', '/': 'Slash', '\\': 'BackSlash', ';': 'Semicolon', "'": 'Quote', '-': 'Minus', '=': 'Equals',
   '[': 'LeftBracket', ']': 'RightBracket', '`': 'Backquote', '+': 'Plus', '*': 'Asterisk'
 };
+/** Position of these keys on a US keyboard, for when Shift or another layout changes the character. */
+const PUNCTUATION_CODES = {
+  Comma: 'Comma', Period: 'Period', Slash: 'Slash', Backslash: 'BackSlash', Semicolon: 'Semicolon', Quote: 'Quote', Minus: 'Minus',
+  Equal: 'Equals', BracketLeft: 'LeftBracket', BracketRight: 'RightBracket', Backquote: 'Backquote'
+};
 const RIGHT_KEYS = { ShiftRight: 'RightShift', ControlRight: 'RightControl', AltRight: 'RightAlt' };
 
 /** Roblox KeyCode name for a browser key event ("a" → "A", "1" → "One", " " → "Space"). */
@@ -2694,14 +2746,16 @@ function robloxKeyName(e) {
   if (RIGHT_KEYS[e?.code]) return RIGHT_KEYS[e.code];
   if (SPECIAL_KEYS[key]) return SPECIAL_KEYS[key];
   if (/^[a-z]$/i.test(key)) return key.toUpperCase();
-  if (/^\d$/.test(key)) return DIGIT_NAMES[Number(key)];
-  return PUNCTUATION_KEYS[key] || key;
+  const digit = /^\d$/.test(key) ? key : /^Digit(\d)$/.exec(e?.code ?? '')?.[1];
+  if (digit) return DIGIT_NAMES[Number(digit)];
+  return PUNCTUATION_KEYS[key] || PUNCTUATION_CODES[e?.code] || key;
 }
 
 /** Every lowercase name a key event can be matched by. */
 function keyNames(e) {
   const names = new Set([String(e?.key ?? '').toLowerCase(), robloxKeyName(e).toLowerCase()]);
-  if (e?.code) names.add(String(e.code).toLowerCase().replace(/^key/, ''));
+  if (e?.code) names.add(String(e.code).toLowerCase().replace(/^(key|digit)/, ''));
+  if (PUNCTUATION_CODES[e?.code]) names.add(PUNCTUATION_CODES[e.code].toLowerCase());
   names.delete('');
   return names;
 }
@@ -2722,6 +2776,9 @@ exports.compare = compare;
 exports.legacyOperator = legacyOperator;
 exports.parseTemplate = parseTemplate;
 exports.unescapeText = unescapeText;
+exports.currentTable = currentTable;
+exports.replaceTable = replaceTable;
+exports.copyTable = copyTable;
 exports.getEntry = getEntry;
 exports.setEntry = setEntry;
 exports.tableEntries = tableEntries;
@@ -2850,7 +2907,7 @@ const ROWS = [
   ['Stroke Sizing Mode', ['UIStroke'], 'stroke_sizing_mode', 'string', 'FixedSize'],
   ['Stroke Type', ['UIStroke'], 'stroke_type', 'string', 'Round'],
   ['Rotation', ['UIGradient'], 'rotation', 'number', '0'],
-  ['Offset', ['UIGradient'], 'offset', 'vector2', '0, 0'],
+  ['Offset', ['UIGradient'], 'gradient_offset', 'vector2', '0, 0'],
   ['Top Padding', ['UIPadding'], 'top', 'udim', '0, 0'],
   ['Bottom Padding', ['UIPadding'], 'bottom', 'udim', '0, 0'],
   ['Left Padding', ['UIPadding'], 'left', 'udim', '0, 0'],
@@ -4730,13 +4787,19 @@ function updateSize(el, info, context) {
   if (mods.sizeConstraint) setStyles(el, resolveSizeConstraintStyles(mods.sizeConstraint));
 }
 
+/** Scripts compute layers like 450.2 or 3.8e+29; CSS only takes 32-bit integers. */
+function layerToCss(value) {
+  const z = Math.trunc(Number(value)) + 0;
+  return String(Number.isNaN(z) ? 1 : Math.max(-2147483648, Math.min(2147483647, z)));
+}
+
 function updateGeometry(el, info) {
   const { node, mods } = info;
   const { style } = el;
   const context = layoutContext(info);
   const rotation = parseFloat(node.rotation) || 0;
 
-  if (node.z_index !== undefined) style.zIndex = String(node.z_index);
+  if (node.z_index !== undefined) style.zIndex = layerToCss(node.z_index);
   if (node.order !== undefined) el.setAttribute?.('data-order', String(node.order));
 
   if (info.mock) {
@@ -4772,7 +4835,7 @@ function updateGeometry(el, info) {
         style.position = 'relative';
         style.gridArea = '1 / 1';
         style.left = raw.scaleX ? `${raw.scaleX * 100}%` : '';
-        style.top = '';
+        style.top = raw.scaleY && !autoAxes(context.parent.node.size).y ? `${raw.scaleY * 100}%` : '';
         style.margin = `${raw.offsetY}px 0 0 ${raw.offsetX}px`;
       } else {
         const u = insetByPadding(raw, context.parent?.mods.padding, true);
@@ -4814,6 +4877,10 @@ function updateContainer(el, info) {
 
   const host = info.host || el;
   const auto = autoAxes(node.size);
+  const axes = `${auto.x} ${auto.y}`;
+  // Left over from children with an aspect ratio; those that still need it set it again.
+  if (info.axes !== axes && host.style.containerType) host.style.containerType = '';
+  info.axes = axes;
   let styles = {};
   info.layoutType = 'absolute';
   if (mods.gridLayout) {
@@ -4832,6 +4899,7 @@ function updateContainer(el, info) {
     info.layoutType = 'stack';
     styles = { display: 'grid', 'justify-items': 'start', 'align-items': 'start' };
     if (!auto.x) styles['grid-template-columns'] = '100%';
+    if (!auto.y) styles['grid-template-rows'] = '100%';
   }
 
   const { display = '', ...rest } = styles;
@@ -4901,6 +4969,15 @@ function updateNameOrder(info) {
     });
 }
 
+/** A canvas in UDim2 scales with the parent of the scrolling frame and is never below its window. */
+function sizeCanvas(info, parentBox) {
+  const { scaleX, offsetX, scaleY, offsetY } = info.canvas;
+  // Relative to the frame itself until the parent's size is known.
+  const size = (scale, offset, parent) => `max(100%, ${parent === undefined ? formatUDimCss(scale, offset) : `${scale * parent + offset}px`})`;
+  info.host.style.width = size(scaleX, offsetX, parentBox?.width);
+  info.host.style.height = size(scaleY, offsetY, parentBox?.height);
+}
+
 function updateScrolling(el, info) {
   const { node } = info;
   const { style } = el;
@@ -4916,10 +4993,7 @@ function updateScrolling(el, info) {
       for (const child of Array.from(el.children || [])) info.host.appendChild(child);
       el.appendChild(info.host);
     }
-    // Relative to the frame until the observer knows the parent's size.
-    const size = (scale, offset) => `max(100%, ${formatUDimCss(scale, offset)})`;
-    info.host.style.width = size(fixed.scaleX, fixed.offsetX);
-    info.host.style.height = size(fixed.scaleY, fixed.offsetY);
+    sizeCanvas(info, info.box ? parentSize(info) : null);
     style.overflowX = fixed.scaleX > 0 || fixed.offsetX > 0 ? 'auto' : 'hidden';
     style.overflowY = fixed.scaleY > 0 || fixed.offsetY > 0 ? 'auto' : 'hidden';
   } else {
@@ -4934,12 +5008,13 @@ function updateScrolling(el, info) {
 
   if (node.scrollbar_thickness !== undefined) {
     const px = Math.max(0, parseFloat(node.scrollbar_thickness) || 0);
-    style.scrollbarWidth = px === 0 ? 'none' : `${px}px`;
+    style.scrollbarWidth = px === 0 ? 'none' : '';
     style.setProperty('--cw-scrollbar-size', `${px}px`);
   }
   if (node.scrollbar_color !== undefined || node.scrollbar_transparency !== undefined) {
     const alpha = 1 - (parseFloat(node.scrollbar_transparency) || 0);
-    style.setProperty('--cw-scrollbar-color', hexToRgba(node.scrollbar_color || '#000000', alpha));
+    const color = /^#?[0-9a-f]{3,8}$/i.test(node.scrollbar_color ?? '') ? node.scrollbar_color : '#000000';
+    style.setProperty('--cw-scrollbar-color', hexToRgba(color, alpha));
   }
 }
 
@@ -5177,6 +5252,16 @@ function updateText(el, info) {
 }
 
 /** Finishes text that depends on the element's size: TextScaled and multi-line truncation. */
+/** Bold, uppercase or resized parts are wider than the plain text that was measured. */
+function shrinkRichText(info, width, height) {
+  const { textEl } = info;
+  for (let i = 0; i < 40 && info.textSize > 1; i++) {
+    if (!(textEl.offsetHeight > height + 1 || textEl.scrollWidth > width + 1)) return;
+    info.textSize -= Math.max(1, Math.floor(info.textSize * 0.05));
+    textEl.style.fontSize = `${Number((info.textSize * TEXT_EM).toFixed(2))}px`;
+  }
+}
+
 function fitText(el, info) {
   const { node, mods, textEl, box } = info;
   if (!textEl || !box) return;
@@ -5206,9 +5291,10 @@ function fitText(el, info) {
     minSize: parseFloat(mods.textSizeConstraint?.min_text_size) || 1,
     maxSize: Math.min(parseFloat(mods.textSizeConstraint?.max_text_size) || MAX_SCALED_TEXT_SIZE, MAX_SCALED_TEXT_SIZE)
   });
-  if (size !== info.textSize || !textEl.style.fontSize) {
+  if (size !== info.textSize || !textEl.style.fontSize || isTrue(node.rich)) {
     info.textSize = size;
     textEl.style.fontSize = `${Number((size * TEXT_EM).toFixed(2))}px`;
+    if (isTrue(node.rich) && textEl.children?.length) shrinkRichText(info, contentWidth, contentHeight);
     if (mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize')) paintText(el, info);
   }
 }
@@ -5274,6 +5360,7 @@ function updateImage(el, info) {
   if (!imageEl) return;
   info.imageKind = kind;
   imageEl.className = `cw-image cw-image-${kind}`;
+  imageEl.style.borderRadius = el.style.borderRadius || '';
   updateImageSize(info);
   imageEl.style.opacity = kind === 'badge' ? '' : String(alpha);
   imageEl.style.setProperty('--cw-image-alpha', String(alpha));
@@ -5334,12 +5421,7 @@ function applyBox(el, info, box, parentBox) {
   if (info.textEl) fitText(el, info);
   if (info.imageEl) updateImageSize(info);
   if (info.needsPaintSize) updatePaint(el, info);
-  if (info.canvas && info.host && parentBox) {
-    // CanvasSize scales with the parent of the scrolling frame, never below its window.
-    const c = info.canvas;
-    info.host.style.width = `max(100%, ${c.scaleX * parentBox.width + c.offsetX}px)`;
-    info.host.style.height = `max(100%, ${c.scaleY * parentBox.height + c.offsetY}px)`;
-  }
+  if (info.canvas && info.host && parentBox) sizeCanvas(info, parentBox);
 }
 
 /**
@@ -5502,8 +5584,11 @@ function refreshElement(el, key, node = null) {
     updatePaint(el, info);
     return;
   }
+  const layout = `${info.layoutType} ${info.axes}`;
   runPasses(el, info, passes);
-  if (passes.includes('children') && !info.mock) {
+  // A size that becomes (or stops being) automatic changes how the children are laid out.
+  const relaid = layout !== `${info.layoutType} ${info.axes}`;
+  if ((relaid || passes.includes('children')) && !info.mock) {
     forEachLaidOutChild(info, (child, childInfo) => updateGeometry(child, childInfo));
     updateNameOrder(info);
   }
@@ -5610,6 +5695,10 @@ function renderCatWebTree(catWebDoc, targetContainer, context = {}) {
   // Starts over, because an element that is already observed isn't reported again.
   getResizeObserver()?.unobserve(targetContainer);
   getResizeObserver()?.observe(targetContainer, { box: 'border-box' });
+  // The element is reused from document to document.
+  targetContainer.style.padding = '';
+  // A stacking context of its own keeps negative layers in front of the page's background.
+  targetContainer.style.isolation = 'isolate';
   updateContainer(targetContainer, page);
   if (!isSnippet && catWebDoc.background) {
     targetContainer.style.backgroundColor = catWebDoc.background;
@@ -5827,8 +5916,9 @@ exports.AudioPlayer = AudioPlayer;
  *   - It is synchronous until the first Wait, so callers that don't await still see the
  *     result of everything before it.
  *   - Waits end on a screen frame (see FrameClock in tween.js), like in the game.
- *   - Long calculations give the browser a break every few milliseconds, and a Repeat
- *     forever without a Wait goes on once per frame, so no script can freeze the tab.
+ *   - Long calculations give the browser a break every few milliseconds. No other script
+ *     runs during that break, because in the game only a Wait interrupts one.
+ *   - A Repeat forever without a Wait goes on once per frame, so it can't freeze the tab.
  *
  * What the browser can't do (purchases, network, asset info, …) is skipped and reported
  * once through `onLog`.
@@ -5843,6 +5933,8 @@ const { isModifierClass, isVisualClass } = require('./layout.js');
 const { baseClass, findProperty } = require('./properties.js');
 const {
   compare,
+  copyTable,
+  currentTable,
   formatDate,
   formatValue,
   getEntry,
@@ -5856,6 +5948,7 @@ const {
   parseTemplate,
   parseTriple,
   randomInt,
+  replaceTable,
   rgbToHex,
   rgbToHsv,
   robloxKeyName,
@@ -5942,7 +6035,7 @@ const ACTION_NAMES = exports.ACTION_NAMES = {
 
 const EVENT_NAMES = exports.EVENT_NAMES = {
   '0': 'When website loaded', '1': 'When button pressed', '2': 'When key pressed',
-  '3': 'When mouse enters', '5': 'When mouse leaves', '6': 'Define function',
+  '3': 'When mouse enters', '4': 'When global message received', '5': 'When mouse leaves', '6': 'Define function',
   '7': 'When avatar item bought', '8': 'When input submitted', '9': 'When message received',
   '10': 'When object changed', '11': 'When mouse down', '12': 'When mouse up',
   '13': 'When right clicked', '14': 'When cross-site message received',
@@ -5957,6 +6050,9 @@ const LENIENT_CALLS = new Set(['87', '63', '128']);
 
 const BREAK = { signal: 'break' };
 const STOP = { signal: 'stop' };
+/** What a block generator yields besides promises and calls ({ callee }), see _drive. */
+const SLICE = {}; // this frame's time is used up
+const TURN = {};  // a run started by this block is halfway through, it has to finish first
 
 /** Blocks between two looks at the clock, and how long scripts may work in one frame. */
 const STEPS_PER_CHECK = 250;
@@ -5965,9 +6061,16 @@ const SLICE_MS = 12;
 const STALE_SLICE_MS = 50;
 /** Rounds a loop with a Break may spin without a Wait before it is slowed to one per frame. */
 const MAX_FREE_ROUNDS = 100000;
+/** The mouse events of a touch come within this time after it. */
+const TOUCH_ECHO_MS = 700;
 /** CatWeb's cap for objects created with Duplicate. */
 const MAX_RUNTIME_OBJECTS = 2000;
-const MAX_CALL_DEPTH = 400;
+/** Calls inside each other without a Wait; more than that is a function without an end. */
+const MAX_CALL_DEPTH = 10000;
+/** Background functions that start themselves inside each other before the next frame has to come. */
+const MAX_BACKGROUND_DEPTH = 100;
+/** "When object changed" events that cause each other without a Wait. */
+const MAX_CHANGE_DEPTH = 8;
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -5987,8 +6090,7 @@ class ScriptError extends Error {
  *   script, event  nodes the block belongs to
  *   locals         {l!…} variables
  *   provided       values the event brought along, also readable without "l!"
- *   run            shared by an event and the functions it calls (see newRun): number of
- *                  waits, call depth, protected calls around it, functions being called
+ *   run            shared by an event and the functions it calls (see newRun)
  */
 class CatWebRuntime {
   /**
@@ -6024,11 +6126,11 @@ class CatWebRuntime {
     this.variables = new Map();          // global scope
     this.objectVariables = new Map();    // script globalid -> Map
     this.cookies = this.options.cookies instanceof Map ? this.options.cookies : new Map();
-    this.elementsByGlobalId = new Map(); // elements and modifiers, "Page" for the site itself
+    this.elementsByGlobalId = new Map(); // elements, modifiers and scripts, "Page" for the site itself
     this.scripts = [];
     this.functions = new Map();          // name -> { script, node }, first definition wins
     this.logs = [];
-    this.domListeners = [];
+    this.domListeners = new Map();       // element -> [{ type, handler, options }]
     this.lastAudioPlayed = null;
     this.isRunning = false;
     this.audio = new AudioPlayer({ isAudible: () => this.options.audioEnabled });
@@ -6042,18 +6144,23 @@ class CatWebRuntime {
     this._polledKeys = new Set();        // keys used by "If <key> down"
     this._dom = new Map();               // globalid -> element
     this._boundElements = new WeakSet();
-    this._clones = new Map();            // globalid -> { source, scripts }
+    this._deadVariables = new WeakMap(); // script node -> its {o!…} variables
+    this._clones = new Map();            // globalid -> { source, scripts, uses, deleted }
     this._liveClones = new Set();
     this._dupCounter = 0;
     this._tweens = new WeakMap();        // node -> Map(key -> frame callback)
     this._templates = new Map();
     this._jumpTables = new WeakMap();
     this._reported = new Set();
-    this._pressedKeys = new Set();
+    this._heldKeys = new Map();          // key code -> names of the key
+    this._touchedAt = -Infinity;
     this._mouseButtons = new Set();
     this._cursor = { x: 0, y: 0 };
-    this._changeDepth = 0;
     this._generation = 0;
+    this._paused = false;                // a run is stopped halfway, the others queue up
+    this._queue = [];
+    this._queueFront = 0;                // where runs belong that the paused one interrupted
+    this._flushing = false;
     this._syncDepth = 0;
     this._steps = 0;
     this._sliceStart = 0;
@@ -6082,7 +6189,8 @@ class CatWebRuntime {
     if (!node || typeof node !== 'object') return;
     this._parents.set(node, parent);
     if (node.class === 'script') this._registerScript(node);
-    else if (node.globalid) this.elementsByGlobalId.set(String(node.globalid), node);
+    const gid = String(node.globalid || '');
+    if (gid && (node.class !== 'script' || !this.elementsByGlobalId.has(gid))) this.elementsByGlobalId.set(gid, node);
     if (Array.isArray(node.children)) for (const child of node.children) this._register(child, node);
   }
 
@@ -6131,9 +6239,13 @@ class CatWebRuntime {
   stop() {
     this.isRunning = false;
     this._generation++;
+    this._paused = false;
+    for (const turn of this._queue.splice(0)) turn(); // each one notices that it is over
     this.clock.stop();
     this.audio.stopAll();
     this._unbindDomListeners();
+    this._heldKeys.clear();
+    this._mouseButtons.clear();
   }
 
   destroy() {
@@ -6155,7 +6267,7 @@ class CatWebRuntime {
    */
   getVariable(varId) {
     const key = String(varId);
-    return this.variables.has(key) ? this.variables.get(key) : 0;
+    return this.variables.has(key) ? currentTable(this.variables.get(key)) : 0;
   }
 
   /**
@@ -6175,9 +6287,9 @@ class CatWebRuntime {
    */
   listVariables() {
     const out = [];
-    for (const [name, value] of this.variables) out.push({ name, scope: 'global', value });
+    for (const [name, value] of this.variables) out.push({ name, scope: 'global', value: currentTable(value) });
     for (const [script, store] of this.objectVariables) {
-      for (const [name, value] of store) out.push({ name: `o!${name}`, scope: 'object', script, value });
+      for (const [name, value] of store) out.push({ name: `o!${name}`, scope: 'object', script, value: currentTable(value) });
     }
     return out;
   }
@@ -6185,6 +6297,8 @@ class CatWebRuntime {
   /** @private Returns [store, key, scope] for a variable name like "1", "o!x" or "l!x". */
   _scopeOf(name, ctx) {
     if (name.startsWith('o!')) {
+      const dead = this._deadVariables.get(ctx?.script);
+      if (dead) return [dead, name.slice(2), 'object'];
       const sid = ctx?.script?.globalid ?? '';
       if (!this.objectVariables.has(sid)) this.objectVariables.set(sid, new Map());
       return [this.objectVariables.get(sid), name.slice(2), 'object'];
@@ -6197,10 +6311,10 @@ class CatWebRuntime {
   _get(name, ctx) {
     const raw = stripBraces(String(name ?? ''));
     const [store, key, scope] = this._scopeOf(raw, ctx);
-    if (store.has(key)) return store.get(key);
+    if (store.has(key)) return currentTable(store.get(key));
     if (key.includes('.')) {
       const [head, ...path] = key.split('.');
-      let value = store.get(head) ?? (scope === 'global' ? ctx?.provided?.get(head) : undefined);
+      let value = currentTable(store.get(head)) ?? (scope === 'global' ? ctx?.provided?.get(head) : undefined);
       for (const segment of path) value = getEntry(value, segment);
       return value;
     }
@@ -6216,9 +6330,10 @@ class CatWebRuntime {
     let result = value;
     if (key.includes('.') && !store.has(key)) {
       const [head, ...path] = key.split('.');
-      if (store.get(head) && typeof store.get(head) === 'object') {
+      const table = currentTable(store.get(head));
+      if (table && typeof table === 'object') {
         target = head;
-        result = setPath(store.get(head), path, value);
+        result = setPath(table, path, value);
       }
     }
     store.set(target, result);
@@ -6324,7 +6439,7 @@ class CatWebRuntime {
     if (Array.isArray(table)) return table;
     if (table && typeof table === 'object') {
       if (!isArray) return table;
-      if (Object.keys(table).length === 0) return [];
+      if (Object.keys(table).length === 0) return replaceTable(table, []);
     }
     this._reportOnce(`table-${act.globalid}-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act, 'warn');
     return null;
@@ -6351,7 +6466,9 @@ class CatWebRuntime {
    *
    * @param {string|null} targetGlobalId
    * @param {number|string} eventId
-   * @param {object} [eventData] - { locals?: object } extra local variables for the run
+   * @param {object} [eventData]
+   * @param {object} [eventData.locals] - Extra local variables for the run
+   * @param {number} [eventData.changes] - "When object changed" events around this one
    * @returns {Promise<void>}
    */
   triggerEvent(targetGlobalId, eventId, eventData = null) {
@@ -6362,29 +6479,24 @@ class CatWebRuntime {
       if (id === '2' && eventData?.key !== undefined) return keyMatches(params(handler.event)[0]?.value, eventData);
       return true;
     });
-    return Promise.all(matches.map(({ script, event }) => this._runEvent(event, script, eventData?.locals))).then(() => undefined);
+    return Promise.all(matches.map(({ script, event }) => this._runEvent(event, script, eventData))).then(() => undefined);
   }
 
   /**
    * Runs one event block on demand (used by the "Run" buttons in the block viewer).
-   * @param {object} eventNode - The event, or a copy of it with the same globalid
+   * @param {object} eventNode - An event of the document this runtime works on
    * @returns {Promise<void>}
    */
   executeEventNode(eventNode) {
     if (!eventNode || !Array.isArray(eventNode.actions)) return Promise.resolve();
-    let event = eventNode;
-    if (!this._scriptOfEvent.has(event)) {
-      const all = this.scripts.flatMap((script) => script.content || []);
-      event = all.find((e) => e?.globalid === eventNode.globalid && String(e?.id) === String(eventNode.id)) || eventNode;
-    }
-    return this._runEvent(event, this._scriptOfEvent.get(event) || null);
+    return this._runEvent(eventNode, this._scriptOfEvent.get(eventNode) || null);
   }
 
   /** @private */
-  _runEvent(event, script, provided = null) {
-    const entries = Object.entries(provided || {});
+  _runEvent(event, script, eventData = null) {
+    const entries = Object.entries(eventData?.locals || {});
     return this._run(event.actions, {
-      script, event, locals: new Map(entries), provided: new Map(entries), run: newRun()
+      script, event, locals: new Map(entries), provided: new Map(entries), run: newRun({ changes: eventData?.changes })
     });
   }
 
@@ -6398,30 +6510,101 @@ class CatWebRuntime {
   }
 
   /**
-   * Steps a block generator synchronously, pausing only on yielded promises (Wait).
+   * Steps a run synchronously up to its next Wait. `gen` yields
+   *   - a promise: goes on when it resolves
+   *   - { callee }: runs that generator first and passes on what it returns. Calls are kept
+   *     on a stack of their own, so functions may call each other as deep as they like.
+   *   - SLICE: goes on in the next frame, and everything else waits until then
+   *   - TURN: goes on after the run that is paused
    * @private
    */
   _drive(gen, ctx) {
     const generation = this._generation;
+    const wasAlive = !this._deadScripts.has(ctx.script);
+    const stack = [gen];
     return new Promise((resolve, reject) => {
-      const step = (input, isError) => {
+      /** Calls `fn` once no run is stopped halfway. */
+      const takeTurn = (fn) => {
+        if (this._generation !== generation) resolve(STOP);
+        else if (this._paused) this._enqueue(() => takeTurn(fn));
+        else fn();
+      };
+      const step = () => {
         if (this._syncDepth++ === 0) this._startSlice();
+        let input;
+        let failed = false;
         try {
-          const r = isError ? gen.throw(input) : gen.next(input);
-          if (r.done) resolve(r.value);
-          else r.value.then(resume, (e) => step(e, true));
-        } catch (err) {
-          reject(err);
+          for (;;) {
+            const top = stack[stack.length - 1];
+            let next;
+            try {
+              next = failed ? top.throw(input) : top.next(input);
+            } catch (err) {
+              stack.pop();
+              if (stack.length === 0) {
+                reject(err);
+                return;
+              }
+              [input, failed] = [err, true];
+              continue;
+            }
+            [input, failed] = [undefined, false];
+            if (next.done) {
+              stack.pop();
+              if (stack.length === 0) {
+                resolve(next.value);
+                return;
+              }
+              input = next.value;
+            } else if (next.value.callee) {
+              stack.push(next.value.callee);
+            } else {
+              if (this._generation !== generation) resolve(STOP);
+              else if (next.value === SLICE) pause();
+              else if (next.value === TURN) this._enqueue(() => takeTurn(step));
+              else next.value.then(resume);
+              return;
+            }
+          }
         } finally {
-          this._syncDepth--;
+          if (--this._syncDepth === 0) this._flushQueue();
         }
       };
-      const resume = (value) => {
-        if (this._generation !== generation || this._deadScripts.has(ctx.script)) resolve(STOP);
-        else step(value, false);
+      const resume = () => takeTurn(() => {
+        if (this._deadScripts.has(ctx.script)) resolve(STOP);
+        else step();
+      });
+      const pause = () => {
+        this._paused = true;
+        this._queueFront = 0;
+        this.clock.wait(0).then(() => {
+          if (this._generation === generation) this._paused = false;
+          resume();
+          this._flushQueue();
+        });
       };
-      step(undefined, false);
+      takeTurn(() => {
+        if (wasAlive && this._deadScripts.has(ctx.script)) resolve(STOP);
+        else step();
+      });
     });
+  }
+
+  /** @private Runs that were interrupted by the paused one go on right after it, new ones at the end. */
+  _enqueue(turn) {
+    if (this._syncDepth > 0) this._queue.splice(this._queueFront++, 0, turn);
+    else this._queue.push(turn);
+  }
+
+  /** @private */
+  _flushQueue() {
+    if (this._flushing) return;
+    this._flushing = true;
+    try {
+      while (!this._paused && this._queue.length > 0) this._queue.shift()();
+    } finally {
+      this._flushing = false;
+    }
   }
 
   /** @private All runs of one frame share the time scripts may take. */
@@ -6434,7 +6617,7 @@ class CatWebRuntime {
 
   /** @private Waits at least one frame, like Wait in the game. */
   _sleep(seconds, ctx) {
-    ctx.run.waits++;
+    Object.assign(ctx.run, { waits: ctx.run.waits + 1, depth: 0, changes: 0 });
     return this.clock.wait(seconds);
   }
 
@@ -6447,15 +6630,17 @@ class CatWebRuntime {
   /* ---------------- control flow ---------------- */
 
   /**
-   * Matches every opener with its `end` and `else`, and notes which loops can be left.
+   * Matches every opener with its `end` and `else`, and notes which loops can be left and
+   * which function calls depend on a condition.
    * @private
-   * @returns {{ ids: string[], end: Map, else: Map, exits: Set }}
+   * @returns {{ ids: string[], end: Map, else: Map, exits: Set, conditional: Set }}
    */
   _jumpTable(actions) {
     let table = this._jumpTables.get(actions);
     if (table) return table;
-    table = { ids: actions.map((a) => (a && typeof a === 'object' ? String(a.id) : '')), end: new Map(), else: new Map(), exits: new Set() };
+    table = { ids: actions.map((a) => (a && typeof a === 'object' ? String(a.id) : '')), end: new Map(), else: new Map(), exits: new Set(), conditional: new Set() };
     const stack = [];
+    let mayHaveLeft = false;
     table.ids.forEach((id, i) => {
       if (IF_IDS.has(id) || LOOP_IDS.has(id)) {
         stack.push({ i, id });
@@ -6470,6 +6655,9 @@ class CatWebRuntime {
         if (loop) table.exits.add(loop.i);
       } else if (id === '115' || id === '2') {
         for (const s of stack) table.exits.add(s.i);
+        if (stack.some((s) => IF_IDS.has(s.id))) mayHaveLeft = true;
+      } else if (CALL_IDS[id] && (mayHaveLeft || stack.some((s) => IF_IDS.has(s.id)))) {
+        table.conditional.add(i);
       }
     });
     for (const open of stack) table.end.set(open.i, actions.length);
@@ -6491,7 +6679,7 @@ class CatWebRuntime {
       if (onAction) onAction(act, ctx.event);
       if (++this._steps >= STEPS_PER_CHECK) {
         this._steps = 0;
-        if (now() - this._sliceStart > SLICE_MS) yield this.clock.wait(0);
+        if (now() - this._sliceStart > SLICE_MS) yield SLICE;
       }
 
       let result;
@@ -6509,9 +6697,10 @@ class CatWebRuntime {
       } else if (id === '24') {
         return BREAK;
       } else if (CALL_IDS[id]) {
-        result = yield* this._callFunction(act, CALL_IDS[id], ctx);
+        result = yield* this._callFunction(act, CALL_IDS[id], table.conditional.has(i), ctx);
       } else {
         result = this._execAction(act, id, ctx);
+        if (this._paused) yield TURN;
         if (result && typeof result.then === 'function') {
           yield result;
           result = undefined;
@@ -6569,7 +6758,7 @@ class CatWebRuntime {
   }
 
   /** @private Run function (87/132), in background (63/133) and protected (128/134). */
-  *_callFunction(act, mode, ctx) {
+  *_callFunction(act, mode, isConditional, ctx) {
     const p = params(act);
     const name = this._str(p.find((s) => s.l === 'function') ?? p[0], ctx);
     const fn = this._findFunction(name, ctx);
@@ -6592,9 +6781,13 @@ class CatWebRuntime {
 
     if (mode === 'background') {
       const calls = new Set(ctx.run.calls).add(fn.node);
-      const start = () => { this._run(actions, { ...inner, run: newRun(calls) }); };
-      if (ctx.run.calls.has(fn.node)) this._restartNextFrame(fn.node, locals, start);
-      else start();
+      const { changes, nested } = ctx.run;
+      const start = (state) => { this._run(actions, { ...inner, run: newRun({ calls, ...state }) }); };
+      const canSpin = ctx.run.calls.has(fn.node) && ctx.run.waits === 0;
+      if (!canSpin) start({ changes });
+      else if (isConditional && nested < MAX_BACKGROUND_DEPTH) start({ changes, nested: nested + 1 });
+      else this._restartNextFrame(fn, isConditional ? null : formatValue([...locals]), start);
+      if (this._paused) yield TURN;
       return undefined;
     }
 
@@ -6605,7 +6798,7 @@ class CatWebRuntime {
     ctx.run.depth++;
     try {
       if (mode === 'run') {
-        const result = yield* this._runRange(actions, 0, actions.length, inner);
+        const result = yield { callee: this._runRange(actions, 0, actions.length, inner) };
         if (result?.signal === 'stop') return result;
         if (output?.value && result?.signal === 'return') this._writeVar(this._name(output, ctx), result.value, ctx);
         return undefined;
@@ -6614,15 +6807,13 @@ class CatWebRuntime {
       const success = p.find((s) => s.l === 'success_variable?' || s.l === 'success_variable');
       let failure;
       let value;
-      const depth = ctx.run.depth;
       ctx.run.guards++;
       try {
-        const result = yield* this._runRange(actions, 0, actions.length, inner);
+        const result = yield { callee: this._runRange(actions, 0, actions.length, inner) };
         if (result?.signal === 'stop') failure = result.message ?? '';
         if (result?.signal === 'return') value = result.value;
       } catch (err) {
         failure = err?.message || String(err);
-        ctx.run.depth = depth;
       } finally {
         ctx.run.guards--;
       }
@@ -6630,25 +6821,28 @@ class CatWebRuntime {
       if (output?.value && (failure ?? value) !== undefined) this._writeVar(this._name(output, ctx), failure ?? value, ctx);
       return undefined;
     } finally {
-      ctx.run.depth--;
+      ctx.run.depth = Math.max(0, ctx.run.depth - 1); // a Wait in between starts over at 0
       if (isOutermost) ctx.run.calls.delete(fn.node);
     }
   }
 
   /**
-   * A function that starts itself in the background is a game loop: it goes on in the next
-   * frame. Equal calls count once, or two of them would double the work every frame.
+   * A function that always starts itself in the background without a Wait is a game loop: it
+   * goes on in the next frame. Equal calls count once, or two of them would double the work
+   * every frame.
    * @private
+   * @param {{ script: object, node: object }} fn
+   * @param {string|null} key - Equal for equal calls, null when each one counts
+   * @param {() => void} start
    */
-  _restartNextFrame(node, locals, start) {
-    const key = formatValue([...locals]);
+  _restartNextFrame({ script, node }, key, start) {
     if (!this._restarts.has(node)) this._restarts.set(node, new Set());
     const waiting = this._restarts.get(node);
-    if (waiting.has(key)) return;
-    waiting.add(key);
+    if (key !== null && waiting.has(key)) return;
+    if (key !== null) waiting.add(key);
     this._nextFrame(() => {
       waiting.delete(key);
-      start();
+      if (!this._deadScripts.has(script)) start();
     });
   }
 
@@ -6675,7 +6869,7 @@ class CatWebRuntime {
       case '79': return this._mouseButtons.has(0);
       case '80': return this._mouseButtons.has(1);
       case '81': return this._mouseButtons.has(2);
-      case '82': return this._pressedKeys.has(this._str(p[0], ctx).trim().toLowerCase());
+      case '82': return this._isKeyDown(this._str(p[0], ctx).trim().toLowerCase());
       case '108': return this.options.darkTheme;
       case '103': case '104': case '105': {
         const a = this._findObject(p[0]?.value, ctx);
@@ -6860,13 +7054,14 @@ class CatWebRuntime {
       }
 
       // Cookies
-      case '34': this.cookies.set(this._str(p[0], ctx), this._any(p[1], ctx)); return undefined;
+      // Cookies are stored text in the game, so changing a table later doesn't change the cookie.
+      case '34': this.cookies.set(this._str(p[0], ctx), copyTable(this._any(p[1], ctx))); return undefined;
       case '35': {
         const name = this._str(p[0], ctx);
         this.cookies.set(name, toNumber(this.cookies.get(name)) + this._num(p[1], ctx));
         return undefined;
       }
-      case '36': write(this.cookies.get(this._str(p[0], ctx)), out ?? p[1]); return undefined;
+      case '36': write(copyTable(this.cookies.get(this._str(p[0], ctx))), out ?? p[1]); return undefined;
       case '62': this.cookies.delete(this._str(p[0], ctx)); return undefined;
 
       // Time
@@ -6888,7 +7083,7 @@ class CatWebRuntime {
         write(Math.round(this._cursor.x), p[0]);
         write(Math.round(this._cursor.y), p[1]);
         return undefined;
-      case '32': case '33': this._broadcast(9, this._str(p[0], ctx), 'delivered to this page only', ctx, act); return undefined;
+      case '32': case '33': this._broadcast(['9', '4'], this._str(p[0], ctx), 'delivered to this page only', ctx, act); return undefined;
       case '130': this._broadcastCrossSite(this._str(p[0], ctx), this._str(p[1], ctx), ctx, act); return undefined;
 
       // Audio
@@ -6997,7 +7192,7 @@ class CatWebRuntime {
         const value = this._str(p[2], ctx);
         node.attributes = (Array.isArray(node.attributes) ? node.attributes : []).filter((a) => String(a?.name?.value) !== name);
         node.attributes.push({ name: { value: name }, value: { value } });
-        this._changed(node, name);
+        this._changed(node, name, ctx);
       }); return undefined;
       case '139': withObject((node) => {
         const name = this._str(p[0], ctx);
@@ -7024,18 +7219,17 @@ class CatWebRuntime {
   }
 
   /** @private Messages arrive later, so a script that answers itself can't loop on the spot. */
-  _broadcast(eventId, message, note, ctx, act, extra = {}) {
+  _broadcast(eventIds, message, note, ctx, act, extra = {}) {
     this._log('info', `Broadcast "${message}" (${note})`, ctx, act);
     const { id, name } = this.options.user;
-    this._nextFrame(() => this.triggerEvent(null, eventId, {
-      locals: { messageContent: message, messageSenderId: id, messageSenderName: name, ...extra }
-    }));
+    const locals = { messageContent: message, messageSenderId: id, messageSenderName: name, ...extra };
+    this._nextFrame(() => { for (const eventId of eventIds) this.triggerEvent(null, eventId, { locals }); });
   }
 
   /** @private */
   _broadcastCrossSite(message, page, ctx, act) {
     const own = siteOf(this.options.url);
-    if (siteOf(page) === own) this._broadcast(14, message, 'cross-site to this page', ctx, act, { sourceDomain: own });
+    if (siteOf(page) === own) this._broadcast(['14'], message, 'cross-site to this page', ctx, act, { sourceDomain: own });
     else this._log('info', `Broadcast "${message}" cross-site to "${page}" (not sent in the Web Runner)`, ctx, act);
   }
 
@@ -7093,7 +7287,7 @@ class CatWebRuntime {
 
   /** @private DOM element of a node; the page itself for "Page". */
   _elementOf(node) {
-    if (!node || !this.domRoot) return null;
+    if (!node || !this.domRoot || node.class === 'script') return null;
     if (node === this.page) return this.domRoot;
     const gid = String(node.globalid);
     let el = this._dom.get(gid);
@@ -7131,15 +7325,11 @@ class CatWebRuntime {
   }
 
   /** @private Fires "When <object> changed" (event 10). */
-  _changed(node, property) {
-    // The depth guard stops change → set → change loops.
-    if (!this.isRunning || !this._handlers.has('10') || this._changeDepth >= 8) return;
-    this._changeDepth++;
-    try {
-      this.triggerEvent(node.globalid, 10, { locals: { changedProperty: property } });
-    } finally {
-      this._changeDepth--;
-    }
+  _changed(node, property, ctx = null) {
+    // The limit ends change → set → change loops that have no Wait.
+    const changes = (ctx?.run.changes ?? 0) + 1;
+    if (!this.isRunning || !this._handlers.has('10') || changes > MAX_CHANGE_DEPTH) return;
+    this.triggerEvent(node.globalid, 10, { locals: { changedProperty: property }, changes });
   }
 
   /* ---------------- properties ---------------- */
@@ -7204,7 +7394,7 @@ class CatWebRuntime {
     if (key === 'font_transparency' && 'text_transparency' in node) node.text_transparency = value;
     if (changed) this._redraw(node, key);
     this.options.onPropertyChange?.(node.globalid, name, value);
-    if (changed) this._changed(node, name);
+    if (changed) this._changed(node, name, ctx);
   }
 
   /** @private Properties that live in the drawn element instead of the JSON. */
@@ -7316,11 +7506,12 @@ class CatWebRuntime {
       return;
     }
     const start = now();
+    const later = { ...ctx, run: newRun() };
     active.set(property.key, this.clock.onFrame((time) => {
-      const progress = (time - start) / 1000 / seconds;
-      const done = progress >= 1;
+      // The clock ends a Wait with the same tolerance, so after a Wait as long as the tween it is over.
+      const done = start + seconds * 1000 <= time + 0.5;
       if (done) active.delete(property.key);
-      this._write(node, property, name, done ? target : mix(ease(progress, style, direction)), ctx, act);
+      this._write(node, property, name, done ? target : mix(ease((time - start) / 1000 / seconds, style, direction)), later, act);
       return !done;
     }));
   }
@@ -7361,9 +7552,10 @@ class CatWebRuntime {
         scripts.push(node);
         originalScripts.add(original);
       } else {
-        newIds.set(oldId, node.globalid);
-        this._clones.set(node.globalid, { source: oldId, scripts: originalScripts });
+        this._clones.set(node.globalid, { source: oldId, scripts: originalScripts, uses: 0, deleted: false });
+        if (this._clones.has(oldId)) this._clones.get(oldId).uses++;
       }
+      newIds.set(oldId, node.globalid);
       (Array.isArray(node.children) ? node.children : []).forEach((child, i) => rename(child, original.children[i]));
     };
     rename(copy, source);
@@ -7395,7 +7587,7 @@ class CatWebRuntime {
 
   /** @private Draws a node that isn't on the page yet, in the element of its parent. */
   _show(node) {
-    if (!this.domRoot) return;
+    if (!this.domRoot || node.class === 'script') return;
     if (isModifierClass(baseClass(node))) {
       this._redraw(node);
       return;
@@ -7450,14 +7642,19 @@ class CatWebRuntime {
     const parent = this._detach(node);
     const forget = (n) => {
       const gid = String(n.globalid);
+      if (this.elementsByGlobalId.get(gid) === n) this.elementsByGlobalId.delete(gid);
+      this._liveClones.delete(gid);
       if (n.class === 'script') {
         this._deadScripts.add(n);
         this.scripts = this.scripts.filter((s) => s !== n);
         for (const [id, list] of this._handlers) this._handlers.set(id, list.filter((h) => h.script !== n));
+        // Blocks up to the next Wait still run and may use them.
+        this._deadVariables.set(n, this.objectVariables.get(n.globalid) ?? new Map());
+        this.objectVariables.delete(n.globalid);
       } else {
-        this.elementsByGlobalId.delete(gid);
+        this._unlisten(this._dom.get(gid));
         this._dom.delete(gid);
-        this._liveClones.delete(gid);
+        this._forgetClone(gid);
         for (const tween of this._tweens.get(n)?.values() || []) this.clock.cancel(tween);
       }
       if (Array.isArray(n.children)) n.children.forEach((child) => child && forget(child));
@@ -7465,6 +7662,17 @@ class CatWebRuntime {
     forget(node);
     if (isModifierClass(baseClass(node))) this._refreshModifiers(parent);
     else el?.remove?.();
+  }
+
+  /** @private Copies of a deleted copy still look up what they were made of. */
+  _forgetClone(gid) {
+    const clone = this._clones.get(gid);
+    if (clone) clone.deleted = true;
+    for (let id = gid, c = clone; c?.deleted && c.uses === 0; c = this._clones.get(id)) {
+      this._clones.delete(id);
+      id = c.source;
+      if (this._clones.has(id)) this._clones.get(id).uses--;
+    }
   }
 
   /* ---------------- console ---------------- */
@@ -7498,7 +7706,14 @@ class CatWebRuntime {
   _listen(el, type, handler, options) {
     if (!el?.addEventListener) return;
     el.addEventListener(type, handler, options);
-    this.domListeners.push({ el, type, handler, options });
+    if (!this.domListeners.has(el)) this.domListeners.set(el, []);
+    this.domListeners.get(el).push({ type, handler, options });
+  }
+
+  /** @private */
+  _unlisten(el) {
+    for (const { type, handler, options } of this.domListeners.get(el) || []) el.removeEventListener?.(type, handler, options);
+    this.domListeners.delete(el);
   }
 
   /** @private Connects an element with the mouse and input events written for it. */
@@ -7521,11 +7736,35 @@ class CatWebRuntime {
         continue;
       }
       el.classList?.add('cw-listens');
+      if (type === 'mousedown' || type === 'mouseup') {
+        this._listenForPress(el, type, fire);
+        continue;
+      }
       this._listen(el, type, (e) => {
         if (type === 'contextmenu') e?.preventDefault?.();
-        fire();
+        if (type.startsWith('mouse') || !hitsInnerButton(e, el)) fire();
       });
     }
+  }
+
+  /**
+   * "When mouse down" and "When mouse up", which are about the left button. A finger or pen
+   * counts too, but the browser only sends its mouse events once the finger is lifted.
+   * @private
+   */
+  _listenForPress(el, type, fire) {
+    this._listen(el, type, (e) => {
+      const isFromTouch = now() - this._touchedAt < TOUCH_ECHO_MS;
+      if (!isFromTouch && (e?.button ?? 0) === 0 && !hitsInnerButton(e, el)) fire();
+    });
+    // Otherwise moving the finger would scroll the page and end the press.
+    if (el.style && !el.closest?.('.cw-scrollingframe')) el.style.touchAction = 'none';
+    const onTouch = (e) => {
+      if (!e.pointerType || e.pointerType === 'mouse') return;
+      this._touchedAt = now();
+      if (!hitsInnerButton(e, el)) fire();
+    };
+    for (const name of type === 'mousedown' ? ['pointerdown'] : ['pointerup', 'pointercancel']) this._listen(el, name, onTouch);
   }
 
   /** @private */
@@ -7576,39 +7815,45 @@ class CatWebRuntime {
     for (const type of ['pointermove', 'mousemove']) this._listen(root, type, track);
     if (win) {
       for (const type of ['pointerup', 'pointercancel', 'mouseup']) this._listen(win, type, release);
-      this._listen(win, 'blur', () => { this._mouseButtons.clear(); this._pressedKeys.clear(); });
+      this._listen(win, 'blur', () => { this._mouseButtons.clear(); this._heldKeys.clear(); });
     }
 
     if (doc) {
       this._listen(doc, 'keydown', (e) => {
         if (!this.isRunning || isTypingTarget(e.target)) return;
-        for (const name of keyNames(e)) this._pressedKeys.add(name);
+        this._heldKeys.set(e.code || e.key, keyNames(e));
         if (e.repeat) return;
         this.triggerEvent(null, 2, { key: e.key, code: e.code });
         this.triggerEvent(null, 16, { locals: { key: robloxKeyName(e) } });
       });
       this._listen(doc, 'keyup', (e) => {
-        for (const name of keyNames(e)) this._pressedKeys.delete(name);
+        // With Shift in between, the same key comes up under another name ("1" and "!").
+        this._heldKeys.delete(e.code || e.key);
+        if (e.key === 'Meta') this._heldKeys.clear(); // macOS doesn't report keys released during Cmd
       });
     }
   }
 
+  /** @private */
+  _isKeyDown(name) {
+    for (const names of this._heldKeys.values()) if (names.has(name)) return true;
+    return false;
+  }
+
   /**
-   * True when the page uses this key ("When <key> pressed" or "If <key> down"), so the app
-   * can leave it to the site instead of using it as a shortcut.
+   * True when the page uses this key ("When <key> pressed", "When any key pressed" or
+   * "If <key> down"), so the app can leave it to the site instead of using it as a shortcut.
    * @param {KeyboardEvent} e
    */
   listensForKey(e) {
-    return (this._handlers.get('2') || []).some((h) => keyMatches(params(h.event)[0]?.value, e)) ||
+    return Boolean(this._handlers.get('16')?.length) ||
+      (this._handlers.get('2') || []).some((h) => keyMatches(params(h.event)[0]?.value, e)) ||
       [...this._polledKeys].some((key) => key && keyMatches(key, e));
   }
 
   /** @private */
   _unbindDomListeners() {
-    for (const { el, type, handler, options } of this.domListeners) {
-      el?.removeEventListener?.(type, handler, options);
-    }
-    this.domListeners = [];
+    for (const el of [...this.domListeners.keys()]) this._unlisten(el);
     this._boundElements = new WeakSet();
   }
 }
@@ -7625,9 +7870,23 @@ function setPath(table, path, value) {
   return child && typeof child === 'object' ? setEntry(table, key, setPath(child, rest, value)) : table;
 }
 
-/** Shared state of an event and the functions it calls. */
-function newRun(calls = new Set()) {
-  return { waits: 0, depth: 0, guards: 0, calls };
+/**
+ * Shared state of an event and the functions it calls.
+ *   waits    number of Waits so far
+ *   depth    function calls inside each other since the last Wait
+ *   guards   protected calls around the current block
+ *   calls    functions being called, including those that started this run in the background
+ *   nested   times a background function started itself on the way here
+ *   changes  "When object changed" events that led here without a Wait
+ */
+function newRun({ calls = new Set(), nested = 0, changes = 0 } = {}) {
+  return { waits: 0, depth: 0, guards: 0, calls, nested, changes };
+}
+
+/** In the game the topmost button takes a click, the one around it gets nothing. */
+function hitsInnerButton(e, el) {
+  const button = e?.target?.closest?.('.cw-textbutton, .cw-imagebutton');
+  return Boolean(button && button !== el && el.contains?.(button));
 }
 
 function distanceToCenter(evt) {
@@ -8135,8 +8394,7 @@ function renderScriptBlocks(scriptNode, options = {}) {
 }
 
 function escapeHtml(str) {
-  if (typeof str !== 'string') return String(str || '');
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /* Module Exports */
@@ -8656,18 +8914,18 @@ class CatWebInspector {
 
     const listHtml = modifiers.map(m => {
       let detail = '';
-      if (m.class === 'UICorner') detail = `radius: <code>${m.radius || '0,8'}</code>`;
-      else if (m.class === 'UIStroke') detail = `<code>${m.stroke_thickness || '1'}px ${m.stroke_color || '#000'}</code>`;
-      else if (m.class === 'UIPadding') detail = `<code>T:${m.top||0} B:${m.bottom||0} L:${m.left||0} R:${m.right||0}</code>`;
-      else if (m.class === 'UIListLayout') detail = `<code>${m.direction || 'Vertical'}, gap: ${m.padding || '0,0'}</code>`;
-      else if (m.class === 'UIGradient') detail = `<code>${m.rotation || '0'}°</code>`;
-      else if (m.class === 'UIGridLayout') detail = `<code>cell: ${m.size || '{0,100},{0,100}'}</code>`;
-      else if (m.class === 'UIFlexItem') detail = `<code>grow: ${m.grow_ratio||0}</code>`;
-      else detail = m.class;
+      if (m.class === 'UICorner') detail = `radius: <code>${escapeHtml(m.radius || '0,8')}</code>`;
+      else if (m.class === 'UIStroke') detail = `<code>${escapeHtml(m.stroke_thickness || '1')}px ${escapeHtml(m.stroke_color || '#000')}</code>`;
+      else if (m.class === 'UIPadding') detail = `<code>T:${escapeHtml(m.top||0)} B:${escapeHtml(m.bottom||0)} L:${escapeHtml(m.left||0)} R:${escapeHtml(m.right||0)}</code>`;
+      else if (m.class === 'UIListLayout') detail = `<code>${escapeHtml(m.direction || 'Vertical')}, gap: ${escapeHtml(m.padding || '0,0')}</code>`;
+      else if (m.class === 'UIGradient') detail = `<code>${escapeHtml(m.rotation || '0')}°</code>`;
+      else if (m.class === 'UIGridLayout') detail = `<code>cell: ${escapeHtml(m.size || '{0,100},{0,100}')}</code>`;
+      else if (m.class === 'UIFlexItem') detail = `<code>grow: ${escapeHtml(m.grow_ratio||0)}</code>`;
+      else detail = escapeHtml(m.class);
 
       return `
         <div class="cw-kastentipp-row">
-          <span class="cw-kt-name">${m.class}</span>
+          <span class="cw-kt-name">${escapeHtml(m.class)}</span>
           <span class="cw-kt-val">${detail}</span>
         </div>
       `;
@@ -8675,7 +8933,7 @@ class CatWebInspector {
 
     this.kastentippPopup.innerHTML = `
       <div class="cw-kastentipp-header">
-        <span class="cw-kt-title">${node.alias ? '#' + node.alias : node.class}</span>
+        <span class="cw-kt-title">${escapeHtml(node.alias ? '#' + node.alias : node.class)}</span>
         <span class="cw-kt-count">${modifiers.length} modifier${modifiers.length === 1 ? '' : 's'}</span>
       </div>
       <div class="cw-kastentipp-list">
@@ -9252,8 +9510,8 @@ class CatWebInspector {
       return `
         <div class="cw-drawer-mod-card">
           <div class="cw-mod-card-header">
-            <span class="cw-mod-name">${m.class}</span>
-            <span class="cw-mod-id">[${m.globalid || ''}]</span>
+            <span class="cw-mod-name">${escapeHtml(m.class)}</span>
+            <span class="cw-mod-id">[${escapeHtml(m.globalid || '')}]</span>
           </div>
           ${editControls}
         </div>
@@ -9264,7 +9522,7 @@ class CatWebInspector {
       <!-- Header -->
       <div class="cw-inspector-header">
         <div class="cw-header-meta">
-          <span class="cw-class-tag">${node.class || 'Element'}</span>
+          <span class="cw-class-tag">${escapeHtml(node.class || 'Element')}</span>
           ${subtype ? `<span class="cw-subtype-tag">?${escapeHtml(subtype)}</span>` : ''}
           ${node.alias ? `<span class="cw-alias-tag">#${escapeHtml(node.alias)}</span>` : ''}
         </div>
@@ -9361,11 +9619,11 @@ class CatWebInspector {
         <div class="cw-field-row-split">
           <div class="cw-half-field">
             <label class="cw-field-lbl">Z-Index</label>
-            <input type="number" class="cw-input cw-live-field" data-prop="z_index" value="${node.z_index || '1'}">
+            <input type="number" class="cw-input cw-live-field" data-prop="z_index" value="${escapeHtml(node.z_index || '1')}">
           </div>
           <div class="cw-half-field">
             <label class="cw-field-lbl">Order</label>
-            <input type="number" class="cw-input cw-live-field" data-prop="order" value="${node.order || '0'}">
+            <input type="number" class="cw-input cw-live-field" data-prop="order" value="${escapeHtml(node.order || '0')}">
           </div>
         </div>
       </div>
@@ -9555,8 +9813,7 @@ class CatWebInspector {
 }
 
 function escapeHtml(str) {
-  if (typeof str !== 'string') return String(str || '');
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /* Module Exports */
@@ -9587,15 +9844,28 @@ const { validateCatWeb } = require('./validator.js');
 const CANVAS_WIDTH = 1920;
 const CANVAS_HEIGHT = 1080;
 
-/** Rules of the engine stylesheet; an image can't load it by itself. */
+/** Global IDs from the game may contain control characters, which an SVG file can't hold. */
+const NOT_IN_XML = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu;
+
+/** All render requests share one preview, so each waits for the one before it. */
+let renderQueue = Promise.resolve();
+
+/* global CATWEB_ENGINE_CSS */
+
+/**
+ * Rules of the engine stylesheet; an image can't load it by itself. The bundle carries a
+ * copy (see tools/bundle_runner.js), because a page opened from file:// may not read the
+ * rules of its own stylesheets.
+ */
 function engineCss() {
+  if (typeof CATWEB_ENGINE_CSS === 'string') return CATWEB_ENGINE_CSS;
   if (typeof document === 'undefined') return '';
   for (const sheet of Array.from(document.styleSheets || [])) {
     if (!/catweb-engine\.css/.test(sheet.href || '')) continue;
     try {
       return Array.from(sheet.cssRules).map((rule) => rule.cssText).join('\n');
     } catch {
-      return ''; // opened from file://, where a page may not read its stylesheets
+      return '';
     }
   }
   return '';
@@ -9674,7 +9944,7 @@ async function captureCanvasImage(canvasElement, options = {}) {
     `width:${CANVAS_WIDTH}px`, `height:${CANVAS_HEIGHT}px`, 'position:relative', 'overflow:hidden',
     `background-color:${background}`,
     ...['backgroundImage', 'display', 'containerType', 'flexDirection', 'justifyContent', 'alignItems', 'alignContent',
-      'justifyItems', 'gap', 'flexWrap', 'gridTemplateColumns', 'gridTemplateRows', 'gridAutoRows', 'gridAutoColumns',
+      'justifyItems', 'gap', 'flexWrap', 'isolation', 'gridTemplateColumns', 'gridTemplateRows', 'gridAutoRows', 'gridAutoColumns',
       'gridAutoFlow', 'padding']
       .filter((key) => canvasElement.style?.[key])
       .map((key) => `${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${canvasElement.style[key]}`)
@@ -9687,7 +9957,7 @@ async function captureCanvasImage(canvasElement, options = {}) {
     `<foreignObject width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}">`,
     `<div xmlns="http://www.w3.org/1999/xhtml" style="${escapeXml(pageStyle)}">${serializePage(canvasElement)}</div>`,
     '</foreignObject></svg>'
-  ].join('\n');
+  ].join('\n').replace(NOT_IN_XML, '');
 
   const svgBase64 = typeof btoa === 'function'
     ? btoa(unescape(encodeURIComponent(svgData)))
@@ -9725,10 +9995,17 @@ function nextFrames() {
  *
  * @param {string|object|Array} jsonPayload
  * @param {object} appInstance - The CatWebRunnerApp instance
- * @param {object} [options={}]
+ * @param {object} [options={}] - Also see captureCanvasImage
+ * @param {boolean} [options.fromUrl] - The document comes from the page address
  * @returns {Promise<object>} Result payload
  */
-async function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
+function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
+  const result = renderQueue.then(() => renderRequest(jsonPayload, appInstance, options));
+  renderQueue = result.catch(() => {});
+  return result;
+}
+
+async function renderRequest(jsonPayload, appInstance, options) {
   let parsedJson = jsonPayload;
 
   // 1. JSON String parsing
@@ -9762,7 +10039,7 @@ async function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
     const result = {
       success: false,
       format: validation.format || 'unknown',
-      elementCount: validation.stats?.elementCount || 0,
+      elementCount: validation.stats?.elementsCount || 0,
       errors: validation.errors,
       warnings: validation.warnings || []
     };
@@ -9773,7 +10050,7 @@ async function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
   // 3. Render in Web Runner Application
   try {
     if (appInstance && typeof appInstance.loadDocument === 'function') {
-      appInstance.loadDocument(parsedJson);
+      appInstance.loadDocument(parsedJson, { fromUrl: options.fromUrl });
       await nextFrames();
     }
 
@@ -9783,7 +10060,7 @@ async function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
     const result = {
       success: true,
       format: validation.format || appInstance?.currentFormat || 'snippet',
-      elementCount: validation.stats?.elementCount || 0,
+      elementCount: validation.stats?.elementsCount || 0,
       image: imgResult.dataUrl,
       mime: imgResult.mime,
       width: imgResult.width,
@@ -9798,7 +10075,7 @@ async function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
     const result = {
       success: false,
       format: validation.format || 'unknown',
-      elementCount: validation.stats?.elementCount || 0,
+      elementCount: validation.stats?.elementsCount || 0,
       errors: [
         {
           code: 'RENDER_EXCEPTION',
@@ -9881,6 +10158,19 @@ function hasUrlPayload() {
   }
 }
 
+/** Removes a document from the page address, so that a reload doesn't load it again. */
+function removeUrlPayload() {
+  if (typeof window === 'undefined' || !window.location || !window.history?.replaceState) return;
+  try {
+    const url = new URL(window.location.href);
+    for (const key of ['json', 'url', 'render', 'export']) url.searchParams.delete(key);
+    if (/^#(json|data)=/.test(url.hash)) url.hash = '';
+    window.history.replaceState(null, '', url.href);
+  } catch {
+    // Some browsers don't allow it for local files. The link just stays.
+  }
+}
+
 /**
  * Encodes a document for the `#data=` hash protocol (UTF-8 safe Base64).
  *
@@ -9950,12 +10240,12 @@ async function checkUrlPayload(appInstance) {
 
     if (payload) {
       const shouldExportImage = urlParams.get('render') === 'image' || urlParams.get('export') === 'image';
-      const result = await handleAiRenderRequest(payload, appInstance, { format: 'png' });
+      const result = await handleAiRenderRequest(payload, appInstance, { format: 'png', fromUrl: true });
 
       if (!result.success) {
         // handleAiRenderRequest only renders valid documents. Load invalid ones
         // anyway so a person opening the link sees the diagnostics.
-        appInstance?.loadDocument?.(payload);
+        appInstance?.loadDocument?.(payload, { fromUrl: true });
         appInstance?.toggleDiagnostics?.(true);
       } else if (shouldExportImage && result.image) {
         const viewerLink = document.createElement('a');
@@ -9982,6 +10272,7 @@ exports.captureCanvasImage = captureCanvasImage;
 exports.handleAiRenderRequest = handleAiRenderRequest;
 exports.initAiProtocol = initAiProtocol;
 exports.hasUrlPayload = hasUrlPayload;
+exports.removeUrlPayload = removeUrlPayload;
 exports.encodeShareData = encodeShareData;
 exports.decodeShareData = decodeShareData;
 
@@ -10696,8 +10987,7 @@ class CatWebOverflowManager {
 }
 
 function escapeHtml(str) {
-  if (typeof str !== 'string') return String(str || '');
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /* Module Exports */
@@ -11697,6 +11987,7 @@ function walk(node, fn) {
   if (Array.isArray(node.children)) node.children.forEach((n) => walk(n, fn));
 }
 
+/** All scripts of a document, in document order. */
 function collectScripts(doc) {
   const out = [];
   walk(doc, (n) => { if (n.class === 'script') out.push(n); });
@@ -11772,6 +12063,7 @@ function escapeHtml(str) {
 }
 
 /* Module Exports */
+exports.collectScripts = collectScripts;
 exports.collectGlobalIds = collectGlobalIds;
 exports.newGlobalId = newGlobalId;
 exports.ScriptWorkspace = ScriptWorkspace;
@@ -12003,9 +12295,9 @@ const { renderCatWebTree, snippetBackground } = require('./elements.js');
 const { CatWebRuntime } = require('./runtime.js');
 const { CatWebInspector } = require('./inspector.js');
 const { playSyntheticAudio } = require('./assets.js');
-const { initAiProtocol, captureCanvasImage, handleAiRenderRequest, hasUrlPayload, encodeShareData } = require('./api_protocol.js');
+const { initAiProtocol, captureCanvasImage, handleAiRenderRequest, hasUrlPayload, removeUrlPayload, encodeShareData } = require('./api_protocol.js');
 const { CatWebOverflowManager } = require('./overflow_menu.js');
-const { ScriptWorkspace } = require('./script_workspace.js');
+const { ScriptWorkspace, collectScripts } = require('./script_workspace.js');
 const { ConsolePanel } = require('./console_panel.js');
 
 /** localStorage key for the last document rendered from the editor, an upload or a paste. */
@@ -12561,6 +12853,9 @@ class CatWebRunnerApp {
     this._liveRenderTimer = null;
     this._toastTimer = null;
     this._lastSyntaxErrorPos = null;
+    this._renderedText = null;
+    this._urlDocument = null;
+    this._liveEvents = new WeakMap();
 
     this._boundOnResize = this._onResize.bind(this);
     this._boundOnKeydown = this._onGlobalKeydown.bind(this);
@@ -12804,7 +13099,7 @@ class CatWebRunnerApp {
         },
         onTriggerEvent: (scriptNode, eventNode) => {
           if (this.runtime && typeof this.runtime.executeEventNode === 'function') {
-            this.runtime.executeEventNode(eventNode);
+            this.runtime.executeEventNode(this._liveEvent(eventNode));
           }
         },
         onPlayAudio: (assetId) => {
@@ -12816,9 +13111,13 @@ class CatWebRunnerApp {
           this.currentDocument = updatedTree;
           if (this.editorTextarea) {
             try {
-              this.editorTextarea.value = JSON.stringify(updatedTree, null, 2);
+              this._renderedText = JSON.stringify(updatedTree, null, 2);
+              this.editorTextarea.value = this._renderedText;
             } catch {}
           }
+          // For a document with errors the inspector works on a corrected copy.
+          if (this.workspace && this.workspace.doc !== updatedTree) this.workspace.setDocument(updatedTree);
+          this.leaveUrlDocument();
           this._syncSampleSelect(null);
           this._persistDocument(updatedTree, null);
         }
@@ -12846,7 +13145,7 @@ class CatWebRunnerApp {
         onRunEvent: (scriptNode, eventNode) => {
           if (!this.runtime) return;
           this.toggleConsole(true);
-          this.runtime.executeEventNode(eventNode);
+          this.runtime.executeEventNode(this._liveEvent(eventNode));
         },
         onSelectObject: (gid) => {
           this.toggleWorkspace(false);
@@ -12902,7 +13201,7 @@ class CatWebRunnerApp {
             const a = document.createElement('a');
             a.href = snap.dataUrl;
             const extension = snap.mime === 'image/png' ? '.png' : '.svg';
-            const fileName = (this.currentDocument?.title || 'catweb_render').toLowerCase().replace(/[^a-z0-9]+/g, '_') + extension;
+            const fileName = String(this.currentDocument?.title || 'catweb_render').toLowerCase().replace(/[^a-z0-9]+/g, '_') + extension;
             a.download = fileName;
             a.click();
           }
@@ -12957,6 +13256,7 @@ class CatWebRunnerApp {
     if (this.currentDocument) return;
 
     const saved = readStorage(STORAGE_KEY);
+    let failed = false;
     if (saved) {
       try {
         const entry = JSON.parse(saved);
@@ -12971,11 +13271,16 @@ class CatWebRunnerApp {
           this.loadDocument(PRELOADED_SAMPLES[entry.sampleKey], { sampleKey: entry.sampleKey });
           return;
         }
-      } catch {}
+      } catch (err) {
+        failed = true;
+        console.warn('[CatWeb Runner] Could not restore the last document:', err);
+      }
     }
 
     const defaultKey = PRELOADED_SAMPLES[this.options.defaultSample] ? this.options.defaultSample : 'interactive_counter';
-    this.loadDocument(PRELOADED_SAMPLES[defaultKey], { sampleKey: defaultKey });
+    // The document that could not be restored stays saved until another one is opened.
+    this.loadDocument(PRELOADED_SAMPLES[defaultKey], { sampleKey: defaultKey, keepSaved: failed });
+    if (failed) this.showToast('Could not restore your last document', 'error');
   }
 
   /**
@@ -12984,6 +13289,12 @@ class CatWebRunnerApp {
    * @param {string|object|Array} rawJsonOrObj
    * @param {object} [meta={}]
    * @param {string} [meta.sampleKey] - Set when the document is one of PRELOADED_SAMPLES
+   * @param {boolean} [meta.fromWorkspace] - Edited in the script editor
+   * @param {boolean} [meta.fromUrl] - Comes from the page address
+   * @param {boolean} [meta.keepConsole] - Don't clear the console
+   * @param {boolean} [meta.keepEditor] - Leave the text in the JSON editor as it is
+   * @param {boolean} [meta.keepSaved] - Don't remember this document for the next visit
+   * @returns {boolean} False when the text is not valid JSON; the previous page stays then
    */
   loadDocument(rawJsonOrObj, meta = {}) {
     let parsedData = null;
@@ -12994,8 +13305,9 @@ class CatWebRunnerApp {
       try {
         parsedData = JSON.parse(rawJsonOrObj);
       } catch (err) {
+        if (this.editorTextarea && this.editorTextarea.value !== rawJsonOrObj) this.editorTextarea.value = rawJsonOrObj;
         this.showSyntaxError(err, rawJsonOrObj);
-        return;
+        return false;
       }
     } else if (rawJsonOrObj && typeof rawJsonOrObj === 'object') {
       parsedData = rawJsonOrObj;
@@ -13005,18 +13317,21 @@ class CatWebRunnerApp {
         jsonString = '';
       }
     } else {
-      return;
+      return false;
     }
 
+    if (meta.fromUrl) this._urlDocument = parsedData;
+    else if (meta.fromWorkspace || parsedData !== this._urlDocument) this.leaveUrlDocument();
     this.currentDocument = parsedData;
-    this._lastSyntaxErrorPos = null;
+    if (!meta.keepEditor) this._lastSyntaxErrorPos = null;
     if (!meta.fromWorkspace && !meta.keepConsole) this.console?.clear();
     this._syncSampleSelect(meta.sampleKey);
-    this._persistDocument(parsedData, meta.sampleKey);
+    if (!meta.keepSaved) this._persistDocument(parsedData, meta.sampleKey);
 
     // Update raw editor textarea
-    if (this.editorTextarea && this.editorTextarea.value !== jsonString) {
-      this.editorTextarea.value = jsonString;
+    if (!meta.keepEditor) {
+      this._renderedText = jsonString;
+      if (this.editorTextarea && this.editorTextarea.value !== jsonString) this.editorTextarea.value = jsonString;
     }
 
     // Run Semantic Validation
@@ -13024,8 +13339,8 @@ class CatWebRunnerApp {
     this.validationResult = validation;
     this.currentFormat = validation.format;
 
-    // Surface diagnostics
-    this.showDiagnostics(validation.errors || [], validation.warnings || []);
+    // Surface diagnostics; a syntax error in the text that is kept stays visible
+    if (this._lastSyntaxErrorPos === null) this.showDiagnostics(validation.errors || [], validation.warnings || []);
 
     // Clean up previous runtime
     if (this.runtime) {
@@ -13056,6 +13371,12 @@ class CatWebRunnerApp {
     // Scripts change what they run on. A copy keeps those changes out of the editor, share
     // links and the next reload.
     const liveData = JSON.parse(JSON.stringify(renderableData));
+    const liveEvents = collectEvents(liveData);
+    for (const doc of [parsedData, renderableData]) {
+      collectEvents(doc).forEach((event, i) => {
+        if (event && typeof event === 'object') this._liveEvents.set(event, liveEvents[i]);
+      });
+    }
 
     if (this.previewCanvas) {
       const roots = renderCatWebTree(liveData, this.previewCanvas);
@@ -13094,17 +13415,39 @@ class CatWebRunnerApp {
       this.inspector.setTree(renderableData, this.previewCanvas);
     }
 
-    // Update Status Bar Statistics
-    this._updateStatusBar(validation);
+    if (!meta.keepEditor) {
+      // Update Status Bar Statistics
+      this._updateStatusBar(validation);
 
-    const errCount = validation.errors?.length || 0;
-    this._setEditorStatus(
-      errCount ? `Rendered with ${errCount} validation error${errCount === 1 ? '' : 's'}` : 'Rendered',
-      errCount ? 'warning' : 'success'
-    );
+      const errCount = validation.errors?.length || 0;
+      this._setEditorStatus(
+        errCount ? `Rendered with ${errCount} validation error${errCount === 1 ? '' : 's'}` : 'Rendered',
+        errCount ? 'warning' : 'success'
+      );
+    }
 
     // Apply Zoom / Fit
     this.setZoom(this.currentZoom);
+    return true;
+  }
+
+  /**
+   * The running copy of an event from the document. Many exported events have no globalid
+   * or share one, so copies are matched by their place in the document.
+   * @private
+   */
+  _liveEvent(eventNode) {
+    return this._liveEvents.get(eventNode) || eventNode;
+  }
+
+  /**
+   * Takes the document of a share link out of the page address. Otherwise reloading the
+   * page would bring back the shared version and drop what was changed since.
+   */
+  leaveUrlDocument() {
+    if (!this._urlDocument) return;
+    this._urlDocument = null;
+    removeUrlPayload();
   }
 
   /**
@@ -13129,7 +13472,7 @@ class CatWebRunnerApp {
         this.pageTitle.textContent = data.title ? `${data.title} — CatWeb` : 'CatWeb Site';
       }
       if (this.urlText) {
-        const slug = (data.title || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const slug = String(data.title || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
         this.urlText.textContent = `catweb://${slug}.rbx`;
       }
       if (data.background && this.canvasStage) {
@@ -13513,12 +13856,16 @@ class CatWebRunnerApp {
     if (this.currentZoom === 'fit') this.setZoom('fit');
   }
 
-  /** Re-renders the page and runs every script from the start. */
+  /** Re-renders the page and runs every script from the start. Text that isn't rendered yet stays in the editor. */
   restart() {
     if (!this.currentDocument) return;
     const key = this.sampleSelect?.value;
     this.console?.add({ level: 'info', message: 'Page reloaded', time: Date.now() });
-    this.loadDocument(this.currentDocument, { keepConsole: true, sampleKey: PRELOADED_SAMPLES[key] ? key : null });
+    this.loadDocument(this.currentDocument, {
+      keepConsole: true,
+      keepEditor: Boolean(this.editorTextarea) && this._renderedText !== null && this.editorTextarea.value !== this._renderedText,
+      sampleKey: PRELOADED_SAMPLES[key] ? key : null
+    });
   }
 
   /** @private */
@@ -13654,8 +14001,8 @@ class CatWebRunnerApp {
     if (typeof FileReader === 'undefined') return;
     const reader = new FileReader();
     reader.onload = (evt) => {
-      this.loadDocument(evt.target?.result);
-      if (this.currentDocument) this.showToast(`Loaded ${file.name}`, 'success');
+      if (this.loadDocument(evt.target?.result)) this.showToast(`Loaded ${file.name}`, 'success');
+      else this._showBrokenJson(file.name);
     };
     reader.onerror = () => this.showToast(`Could not read ${file.name}`, 'error');
     reader.readAsText(file);
@@ -13761,8 +14108,14 @@ class CatWebRunnerApp {
     const text = e.clipboardData?.getData('text');
     if (!text || !/^\s*[[{]/.test(text)) return;
     e.preventDefault();
-    this.loadDocument(text);
-    if (this.currentDocument) this.showToast('Rendered pasted JSON', 'success');
+    if (this.loadDocument(text)) this.showToast('Rendered pasted JSON', 'success');
+    else this._showBrokenJson('The pasted text');
+  }
+
+  /** Points out why nothing was rendered. The text is in the editor already. @private */
+  _showBrokenJson(name) {
+    this.toggleDiagnostics(true);
+    this.showToast(`${name} has a JSON syntax error`, 'error');
   }
 
   /**
@@ -13808,8 +14161,7 @@ class CatWebRunnerApp {
 }
 
 function escapeHtml(str) {
-  if (typeof str !== 'string') return String(str);
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /**
@@ -13827,6 +14179,11 @@ function writeStorage(key, value) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem(key, value);
   } catch {}
+}
+
+/** Events of all scripts in document order, the same for a document and its copies. */
+function collectEvents(doc) {
+  return collectScripts(doc).flatMap((script) => (Array.isArray(script.content) ? script.content : []));
 }
 
 /**

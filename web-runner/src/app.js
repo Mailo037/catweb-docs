@@ -14,9 +14,9 @@ import { renderCatWebTree, snippetBackground } from './elements.js';
 import { CatWebRuntime } from './runtime.js';
 import { CatWebInspector } from './inspector.js';
 import { playSyntheticAudio } from './assets.js';
-import { initAiProtocol, captureCanvasImage, handleAiRenderRequest, hasUrlPayload, encodeShareData } from './api_protocol.js';
+import { initAiProtocol, captureCanvasImage, handleAiRenderRequest, hasUrlPayload, removeUrlPayload, encodeShareData } from './api_protocol.js';
 import { CatWebOverflowManager } from './overflow_menu.js';
-import { ScriptWorkspace } from './script_workspace.js';
+import { ScriptWorkspace, collectScripts } from './script_workspace.js';
 import { ConsolePanel } from './console_panel.js';
 
 /** localStorage key for the last document rendered from the editor, an upload or a paste. */
@@ -572,6 +572,9 @@ export class CatWebRunnerApp {
     this._liveRenderTimer = null;
     this._toastTimer = null;
     this._lastSyntaxErrorPos = null;
+    this._renderedText = null;
+    this._urlDocument = null;
+    this._liveEvents = new WeakMap();
 
     this._boundOnResize = this._onResize.bind(this);
     this._boundOnKeydown = this._onGlobalKeydown.bind(this);
@@ -815,7 +818,7 @@ export class CatWebRunnerApp {
         },
         onTriggerEvent: (scriptNode, eventNode) => {
           if (this.runtime && typeof this.runtime.executeEventNode === 'function') {
-            this.runtime.executeEventNode(eventNode);
+            this.runtime.executeEventNode(this._liveEvent(eventNode));
           }
         },
         onPlayAudio: (assetId) => {
@@ -827,9 +830,13 @@ export class CatWebRunnerApp {
           this.currentDocument = updatedTree;
           if (this.editorTextarea) {
             try {
-              this.editorTextarea.value = JSON.stringify(updatedTree, null, 2);
+              this._renderedText = JSON.stringify(updatedTree, null, 2);
+              this.editorTextarea.value = this._renderedText;
             } catch {}
           }
+          // For a document with errors the inspector works on a corrected copy.
+          if (this.workspace && this.workspace.doc !== updatedTree) this.workspace.setDocument(updatedTree);
+          this.leaveUrlDocument();
           this._syncSampleSelect(null);
           this._persistDocument(updatedTree, null);
         }
@@ -857,7 +864,7 @@ export class CatWebRunnerApp {
         onRunEvent: (scriptNode, eventNode) => {
           if (!this.runtime) return;
           this.toggleConsole(true);
-          this.runtime.executeEventNode(eventNode);
+          this.runtime.executeEventNode(this._liveEvent(eventNode));
         },
         onSelectObject: (gid) => {
           this.toggleWorkspace(false);
@@ -913,7 +920,7 @@ export class CatWebRunnerApp {
             const a = document.createElement('a');
             a.href = snap.dataUrl;
             const extension = snap.mime === 'image/png' ? '.png' : '.svg';
-            const fileName = (this.currentDocument?.title || 'catweb_render').toLowerCase().replace(/[^a-z0-9]+/g, '_') + extension;
+            const fileName = String(this.currentDocument?.title || 'catweb_render').toLowerCase().replace(/[^a-z0-9]+/g, '_') + extension;
             a.download = fileName;
             a.click();
           }
@@ -968,6 +975,7 @@ export class CatWebRunnerApp {
     if (this.currentDocument) return;
 
     const saved = readStorage(STORAGE_KEY);
+    let failed = false;
     if (saved) {
       try {
         const entry = JSON.parse(saved);
@@ -982,11 +990,16 @@ export class CatWebRunnerApp {
           this.loadDocument(PRELOADED_SAMPLES[entry.sampleKey], { sampleKey: entry.sampleKey });
           return;
         }
-      } catch {}
+      } catch (err) {
+        failed = true;
+        console.warn('[CatWeb Runner] Could not restore the last document:', err);
+      }
     }
 
     const defaultKey = PRELOADED_SAMPLES[this.options.defaultSample] ? this.options.defaultSample : 'interactive_counter';
-    this.loadDocument(PRELOADED_SAMPLES[defaultKey], { sampleKey: defaultKey });
+    // The document that could not be restored stays saved until another one is opened.
+    this.loadDocument(PRELOADED_SAMPLES[defaultKey], { sampleKey: defaultKey, keepSaved: failed });
+    if (failed) this.showToast('Could not restore your last document', 'error');
   }
 
   /**
@@ -995,6 +1008,12 @@ export class CatWebRunnerApp {
    * @param {string|object|Array} rawJsonOrObj
    * @param {object} [meta={}]
    * @param {string} [meta.sampleKey] - Set when the document is one of PRELOADED_SAMPLES
+   * @param {boolean} [meta.fromWorkspace] - Edited in the script editor
+   * @param {boolean} [meta.fromUrl] - Comes from the page address
+   * @param {boolean} [meta.keepConsole] - Don't clear the console
+   * @param {boolean} [meta.keepEditor] - Leave the text in the JSON editor as it is
+   * @param {boolean} [meta.keepSaved] - Don't remember this document for the next visit
+   * @returns {boolean} False when the text is not valid JSON; the previous page stays then
    */
   loadDocument(rawJsonOrObj, meta = {}) {
     let parsedData = null;
@@ -1005,8 +1024,9 @@ export class CatWebRunnerApp {
       try {
         parsedData = JSON.parse(rawJsonOrObj);
       } catch (err) {
+        if (this.editorTextarea && this.editorTextarea.value !== rawJsonOrObj) this.editorTextarea.value = rawJsonOrObj;
         this.showSyntaxError(err, rawJsonOrObj);
-        return;
+        return false;
       }
     } else if (rawJsonOrObj && typeof rawJsonOrObj === 'object') {
       parsedData = rawJsonOrObj;
@@ -1016,18 +1036,21 @@ export class CatWebRunnerApp {
         jsonString = '';
       }
     } else {
-      return;
+      return false;
     }
 
+    if (meta.fromUrl) this._urlDocument = parsedData;
+    else if (meta.fromWorkspace || parsedData !== this._urlDocument) this.leaveUrlDocument();
     this.currentDocument = parsedData;
-    this._lastSyntaxErrorPos = null;
+    if (!meta.keepEditor) this._lastSyntaxErrorPos = null;
     if (!meta.fromWorkspace && !meta.keepConsole) this.console?.clear();
     this._syncSampleSelect(meta.sampleKey);
-    this._persistDocument(parsedData, meta.sampleKey);
+    if (!meta.keepSaved) this._persistDocument(parsedData, meta.sampleKey);
 
     // Update raw editor textarea
-    if (this.editorTextarea && this.editorTextarea.value !== jsonString) {
-      this.editorTextarea.value = jsonString;
+    if (!meta.keepEditor) {
+      this._renderedText = jsonString;
+      if (this.editorTextarea && this.editorTextarea.value !== jsonString) this.editorTextarea.value = jsonString;
     }
 
     // Run Semantic Validation
@@ -1035,8 +1058,8 @@ export class CatWebRunnerApp {
     this.validationResult = validation;
     this.currentFormat = validation.format;
 
-    // Surface diagnostics
-    this.showDiagnostics(validation.errors || [], validation.warnings || []);
+    // Surface diagnostics; a syntax error in the text that is kept stays visible
+    if (this._lastSyntaxErrorPos === null) this.showDiagnostics(validation.errors || [], validation.warnings || []);
 
     // Clean up previous runtime
     if (this.runtime) {
@@ -1067,6 +1090,12 @@ export class CatWebRunnerApp {
     // Scripts change what they run on. A copy keeps those changes out of the editor, share
     // links and the next reload.
     const liveData = JSON.parse(JSON.stringify(renderableData));
+    const liveEvents = collectEvents(liveData);
+    for (const doc of [parsedData, renderableData]) {
+      collectEvents(doc).forEach((event, i) => {
+        if (event && typeof event === 'object') this._liveEvents.set(event, liveEvents[i]);
+      });
+    }
 
     if (this.previewCanvas) {
       const roots = renderCatWebTree(liveData, this.previewCanvas);
@@ -1105,17 +1134,39 @@ export class CatWebRunnerApp {
       this.inspector.setTree(renderableData, this.previewCanvas);
     }
 
-    // Update Status Bar Statistics
-    this._updateStatusBar(validation);
+    if (!meta.keepEditor) {
+      // Update Status Bar Statistics
+      this._updateStatusBar(validation);
 
-    const errCount = validation.errors?.length || 0;
-    this._setEditorStatus(
-      errCount ? `Rendered with ${errCount} validation error${errCount === 1 ? '' : 's'}` : 'Rendered',
-      errCount ? 'warning' : 'success'
-    );
+      const errCount = validation.errors?.length || 0;
+      this._setEditorStatus(
+        errCount ? `Rendered with ${errCount} validation error${errCount === 1 ? '' : 's'}` : 'Rendered',
+        errCount ? 'warning' : 'success'
+      );
+    }
 
     // Apply Zoom / Fit
     this.setZoom(this.currentZoom);
+    return true;
+  }
+
+  /**
+   * The running copy of an event from the document. Many exported events have no globalid
+   * or share one, so copies are matched by their place in the document.
+   * @private
+   */
+  _liveEvent(eventNode) {
+    return this._liveEvents.get(eventNode) || eventNode;
+  }
+
+  /**
+   * Takes the document of a share link out of the page address. Otherwise reloading the
+   * page would bring back the shared version and drop what was changed since.
+   */
+  leaveUrlDocument() {
+    if (!this._urlDocument) return;
+    this._urlDocument = null;
+    removeUrlPayload();
   }
 
   /**
@@ -1140,7 +1191,7 @@ export class CatWebRunnerApp {
         this.pageTitle.textContent = data.title ? `${data.title} — CatWeb` : 'CatWeb Site';
       }
       if (this.urlText) {
-        const slug = (data.title || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const slug = String(data.title || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-');
         this.urlText.textContent = `catweb://${slug}.rbx`;
       }
       if (data.background && this.canvasStage) {
@@ -1524,12 +1575,16 @@ export class CatWebRunnerApp {
     if (this.currentZoom === 'fit') this.setZoom('fit');
   }
 
-  /** Re-renders the page and runs every script from the start. */
+  /** Re-renders the page and runs every script from the start. Text that isn't rendered yet stays in the editor. */
   restart() {
     if (!this.currentDocument) return;
     const key = this.sampleSelect?.value;
     this.console?.add({ level: 'info', message: 'Page reloaded', time: Date.now() });
-    this.loadDocument(this.currentDocument, { keepConsole: true, sampleKey: PRELOADED_SAMPLES[key] ? key : null });
+    this.loadDocument(this.currentDocument, {
+      keepConsole: true,
+      keepEditor: Boolean(this.editorTextarea) && this._renderedText !== null && this.editorTextarea.value !== this._renderedText,
+      sampleKey: PRELOADED_SAMPLES[key] ? key : null
+    });
   }
 
   /** @private */
@@ -1665,8 +1720,8 @@ export class CatWebRunnerApp {
     if (typeof FileReader === 'undefined') return;
     const reader = new FileReader();
     reader.onload = (evt) => {
-      this.loadDocument(evt.target?.result);
-      if (this.currentDocument) this.showToast(`Loaded ${file.name}`, 'success');
+      if (this.loadDocument(evt.target?.result)) this.showToast(`Loaded ${file.name}`, 'success');
+      else this._showBrokenJson(file.name);
     };
     reader.onerror = () => this.showToast(`Could not read ${file.name}`, 'error');
     reader.readAsText(file);
@@ -1772,8 +1827,14 @@ export class CatWebRunnerApp {
     const text = e.clipboardData?.getData('text');
     if (!text || !/^\s*[[{]/.test(text)) return;
     e.preventDefault();
-    this.loadDocument(text);
-    if (this.currentDocument) this.showToast('Rendered pasted JSON', 'success');
+    if (this.loadDocument(text)) this.showToast('Rendered pasted JSON', 'success');
+    else this._showBrokenJson('The pasted text');
+  }
+
+  /** Points out why nothing was rendered. The text is in the editor already. @private */
+  _showBrokenJson(name) {
+    this.toggleDiagnostics(true);
+    this.showToast(`${name} has a JSON syntax error`, 'error');
   }
 
   /**
@@ -1819,8 +1880,7 @@ export class CatWebRunnerApp {
 }
 
 function escapeHtml(str) {
-  if (typeof str !== 'string') return String(str);
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /**
@@ -1838,6 +1898,11 @@ function writeStorage(key, value) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem(key, value);
   } catch {}
+}
+
+/** Events of all scripts in document order, the same for a document and its copies. */
+function collectEvents(doc) {
+  return collectScripts(doc).flatMap((script) => (Array.isArray(script.content) ? script.content : []));
 }
 
 /**

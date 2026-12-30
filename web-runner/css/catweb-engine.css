@@ -42,6 +42,9 @@
 
 .cw-scrollingframe {
   overflow: hidden auto;
+  /* Any other value of the standard properties switches ::-webkit-scrollbar off */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
   --cw-scrollbar-size: 12px;
   --cw-scrollbar-color: rgba(0, 0, 0, 0.6);
 }
@@ -57,7 +60,7 @@
 }
 
 .cw-scrollingframe::-webkit-scrollbar-thumb {
-  background: var(--cw-scrollbar-color);
+  background-color: var(--cw-scrollbar-color);
   border-radius: 999px;
 }
 

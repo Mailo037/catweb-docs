@@ -216,13 +216,19 @@ function updateSize(el, info, context) {
   if (mods.sizeConstraint) setStyles(el, resolveSizeConstraintStyles(mods.sizeConstraint));
 }
 
+/** Scripts compute layers like 450.2 or 3.8e+29; CSS only takes 32-bit integers. */
+function layerToCss(value) {
+  const z = Math.trunc(Number(value)) + 0;
+  return String(Number.isNaN(z) ? 1 : Math.max(-2147483648, Math.min(2147483647, z)));
+}
+
 function updateGeometry(el, info) {
   const { node, mods } = info;
   const { style } = el;
   const context = layoutContext(info);
   const rotation = parseFloat(node.rotation) || 0;
 
-  if (node.z_index !== undefined) style.zIndex = String(node.z_index);
+  if (node.z_index !== undefined) style.zIndex = layerToCss(node.z_index);
   if (node.order !== undefined) el.setAttribute?.('data-order', String(node.order));
 
   if (info.mock) {
@@ -258,7 +264,7 @@ function updateGeometry(el, info) {
         style.position = 'relative';
         style.gridArea = '1 / 1';
         style.left = raw.scaleX ? `${raw.scaleX * 100}%` : '';
-        style.top = '';
+        style.top = raw.scaleY && !autoAxes(context.parent.node.size).y ? `${raw.scaleY * 100}%` : '';
         style.margin = `${raw.offsetY}px 0 0 ${raw.offsetX}px`;
       } else {
         const u = insetByPadding(raw, context.parent?.mods.padding, true);
@@ -300,6 +306,10 @@ function updateContainer(el, info) {
 
   const host = info.host || el;
   const auto = autoAxes(node.size);
+  const axes = `${auto.x} ${auto.y}`;
+  // Left over from children with an aspect ratio; those that still need it set it again.
+  if (info.axes !== axes && host.style.containerType) host.style.containerType = '';
+  info.axes = axes;
   let styles = {};
   info.layoutType = 'absolute';
   if (mods.gridLayout) {
@@ -318,6 +328,7 @@ function updateContainer(el, info) {
     info.layoutType = 'stack';
     styles = { display: 'grid', 'justify-items': 'start', 'align-items': 'start' };
     if (!auto.x) styles['grid-template-columns'] = '100%';
+    if (!auto.y) styles['grid-template-rows'] = '100%';
   }
 
   const { display = '', ...rest } = styles;
@@ -387,6 +398,15 @@ function updateNameOrder(info) {
     });
 }
 
+/** A canvas in UDim2 scales with the parent of the scrolling frame and is never below its window. */
+function sizeCanvas(info, parentBox) {
+  const { scaleX, offsetX, scaleY, offsetY } = info.canvas;
+  // Relative to the frame itself until the parent's size is known.
+  const size = (scale, offset, parent) => `max(100%, ${parent === undefined ? formatUDimCss(scale, offset) : `${scale * parent + offset}px`})`;
+  info.host.style.width = size(scaleX, offsetX, parentBox?.width);
+  info.host.style.height = size(scaleY, offsetY, parentBox?.height);
+}
+
 function updateScrolling(el, info) {
   const { node } = info;
   const { style } = el;
@@ -402,10 +422,7 @@ function updateScrolling(el, info) {
       for (const child of Array.from(el.children || [])) info.host.appendChild(child);
       el.appendChild(info.host);
     }
-    // Relative to the frame until the observer knows the parent's size.
-    const size = (scale, offset) => `max(100%, ${formatUDimCss(scale, offset)})`;
-    info.host.style.width = size(fixed.scaleX, fixed.offsetX);
-    info.host.style.height = size(fixed.scaleY, fixed.offsetY);
+    sizeCanvas(info, info.box ? parentSize(info) : null);
     style.overflowX = fixed.scaleX > 0 || fixed.offsetX > 0 ? 'auto' : 'hidden';
     style.overflowY = fixed.scaleY > 0 || fixed.offsetY > 0 ? 'auto' : 'hidden';
   } else {
@@ -420,12 +437,13 @@ function updateScrolling(el, info) {
 
   if (node.scrollbar_thickness !== undefined) {
     const px = Math.max(0, parseFloat(node.scrollbar_thickness) || 0);
-    style.scrollbarWidth = px === 0 ? 'none' : `${px}px`;
+    style.scrollbarWidth = px === 0 ? 'none' : '';
     style.setProperty('--cw-scrollbar-size', `${px}px`);
   }
   if (node.scrollbar_color !== undefined || node.scrollbar_transparency !== undefined) {
     const alpha = 1 - (parseFloat(node.scrollbar_transparency) || 0);
-    style.setProperty('--cw-scrollbar-color', hexToRgba(node.scrollbar_color || '#000000', alpha));
+    const color = /^#?[0-9a-f]{3,8}$/i.test(node.scrollbar_color ?? '') ? node.scrollbar_color : '#000000';
+    style.setProperty('--cw-scrollbar-color', hexToRgba(color, alpha));
   }
 }
 
@@ -663,6 +681,16 @@ function updateText(el, info) {
 }
 
 /** Finishes text that depends on the element's size: TextScaled and multi-line truncation. */
+/** Bold, uppercase or resized parts are wider than the plain text that was measured. */
+function shrinkRichText(info, width, height) {
+  const { textEl } = info;
+  for (let i = 0; i < 40 && info.textSize > 1; i++) {
+    if (!(textEl.offsetHeight > height + 1 || textEl.scrollWidth > width + 1)) return;
+    info.textSize -= Math.max(1, Math.floor(info.textSize * 0.05));
+    textEl.style.fontSize = `${Number((info.textSize * TEXT_EM).toFixed(2))}px`;
+  }
+}
+
 function fitText(el, info) {
   const { node, mods, textEl, box } = info;
   if (!textEl || !box) return;
@@ -692,9 +720,10 @@ function fitText(el, info) {
     minSize: parseFloat(mods.textSizeConstraint?.min_text_size) || 1,
     maxSize: Math.min(parseFloat(mods.textSizeConstraint?.max_text_size) || MAX_SCALED_TEXT_SIZE, MAX_SCALED_TEXT_SIZE)
   });
-  if (size !== info.textSize || !textEl.style.fontSize) {
+  if (size !== info.textSize || !textEl.style.fontSize || isTrue(node.rich)) {
     info.textSize = size;
     textEl.style.fontSize = `${Number((size * TEXT_EM).toFixed(2))}px`;
+    if (isTrue(node.rich) && textEl.children?.length) shrinkRichText(info, contentWidth, contentHeight);
     if (mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize')) paintText(el, info);
   }
 }
@@ -760,6 +789,7 @@ function updateImage(el, info) {
   if (!imageEl) return;
   info.imageKind = kind;
   imageEl.className = `cw-image cw-image-${kind}`;
+  imageEl.style.borderRadius = el.style.borderRadius || '';
   updateImageSize(info);
   imageEl.style.opacity = kind === 'badge' ? '' : String(alpha);
   imageEl.style.setProperty('--cw-image-alpha', String(alpha));
@@ -820,12 +850,7 @@ function applyBox(el, info, box, parentBox) {
   if (info.textEl) fitText(el, info);
   if (info.imageEl) updateImageSize(info);
   if (info.needsPaintSize) updatePaint(el, info);
-  if (info.canvas && info.host && parentBox) {
-    // CanvasSize scales with the parent of the scrolling frame, never below its window.
-    const c = info.canvas;
-    info.host.style.width = `max(100%, ${c.scaleX * parentBox.width + c.offsetX}px)`;
-    info.host.style.height = `max(100%, ${c.scaleY * parentBox.height + c.offsetY}px)`;
-  }
+  if (info.canvas && info.host && parentBox) sizeCanvas(info, parentBox);
 }
 
 /**
@@ -988,8 +1013,11 @@ export function refreshElement(el, key, node = null) {
     updatePaint(el, info);
     return;
   }
+  const layout = `${info.layoutType} ${info.axes}`;
   runPasses(el, info, passes);
-  if (passes.includes('children') && !info.mock) {
+  // A size that becomes (or stops being) automatic changes how the children are laid out.
+  const relaid = layout !== `${info.layoutType} ${info.axes}`;
+  if ((relaid || passes.includes('children')) && !info.mock) {
     forEachLaidOutChild(info, (child, childInfo) => updateGeometry(child, childInfo));
     updateNameOrder(info);
   }
@@ -1096,6 +1124,10 @@ export function renderCatWebTree(catWebDoc, targetContainer, context = {}) {
   // Starts over, because an element that is already observed isn't reported again.
   getResizeObserver()?.unobserve(targetContainer);
   getResizeObserver()?.observe(targetContainer, { box: 'border-box' });
+  // The element is reused from document to document.
+  targetContainer.style.padding = '';
+  // A stacking context of its own keeps negative layers in front of the page's background.
+  targetContainer.style.isolation = 'isolate';
   updateContainer(targetContainer, page);
   if (!isSnippet && catWebDoc.background) {
     targetContainer.style.backgroundColor = catWebDoc.background;

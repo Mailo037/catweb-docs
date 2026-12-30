@@ -248,8 +248,8 @@ const frameEl = renderElement({
 assert(frameEl !== null, 'renderElement returns created Frame element');
 assertEqual(frameEl.getAttribute('data-globalid'), 'f_test', 'Preserves data-globalid attribute');
 assertEqual(frameEl.getAttribute('data-alias'), 'main_card', 'Preserves data-alias attribute');
-assertEqual(frameEl.style.width, 'calc(0% + 300px)', 'UDim2 size width calc');
-assertEqual(frameEl.style.height, 'calc(0% + 200px)', 'UDim2 size height calc');
+assertEqual(frameEl.style.width, '300px', 'UDim2 size width');
+assertEqual(frameEl.style.height, '200px', 'UDim2 size height');
 assertEqual(frameEl.style.left, 'calc(50% - 150px)', 'UDim2 position left calc');
 assertEqual(frameEl.style.top, 'calc(50% - 100px)', 'UDim2 position top calc');
 assertEqual(frameEl.style.backgroundColor, 'rgba(24, 24, 27, 0.8)', 'Background transparency 0.2 applied as rgba');
@@ -269,7 +269,7 @@ const scrollEl = renderElement({
 });
 assertEqual(scrollEl.style.overflowY, 'auto', 'ScrollingFrame overflow-y is auto');
 assertEqual(scrollEl.style.overflowX, 'hidden', 'ScrollingFrame overflow-x is hidden');
-assertEqual(scrollEl.style.scrollbarWidth, '8px', 'Scrollbar thickness applied');
+assertEqual(scrollEl.style.getPropertyValue('--cw-scrollbar-size'), '8px', 'Scrollbar thickness applied');
 assertEqual(scrollEl.getAttribute('data-canvassize'), 'auto_y', 'canvassize metadata preserved');
 assertEqual(scrollEl.style.backgroundColor, 'transparent', 'background_transparency "1" -> backgroundColor transparent');
 assertEqual(scrollEl.style.opacity, '', 'ScrollingFrame opacity is untouched so children remain opaque');

@@ -4,9 +4,9 @@
  * tolerance for exports of the game.
  */
 
-import { describe, test, expect, getDocument } from './harness.js';
-import { CatWebRuntime } from '../src/runtime.js';
-import { renderCatWebTree, measureElement, snippetBackground } from '../src/elements.js';
+import { describe, test, expect } from './harness.js';
+import { ANY, OBJ, P, V, act, defineFunction, end, event, getProperty, onLoad, open, pause, script, setProperty, setVar } from './blocks.js';
+import { measureElement, snippetBackground } from '../src/elements.js';
 import { getProceduralAssetBadgeSvg, resolveRobloxAsset } from '../src/assets.js';
 import { anchorToCss } from '../src/coordinates.js';
 import { ease, interpolate } from '../src/tween.js';
@@ -17,38 +17,6 @@ import { validateCatWeb } from '../src/validator.js';
 import {
   formatDate, hexToRgb, hsvToRgb, keyMatches, parseTemplate, rgbToHex, rgbToHsv, robloxKeyName, toHexColor, toNumberIfNumeric
 } from '../src/script_values.js';
-
-let n = 0;
-const gid = () => `y${(n++).toString(36)}`;
-const P = (value, t = 'string', l) => (l ? { value, t, l } : { value, t });
-const V = (name) => P(name, 'string', 'variable');
-const ANY = (value) => P(value, 'string', 'any');
-const OBJ = (id) => P(id, 'object');
-const act = (id, ...text) => ({ id: String(id), globalid: gid(), text });
-const setVar = (name, value) => act(11, 'Set', V(name), 'to', ANY(value));
-const setProperty = (name, id, value) => act(31, 'Set', P(name, 'string', 'property'), 'of', OBJ(id), 'to', ANY(value));
-const getProperty = (name, id, into) => act(39, 'Get', P(name, 'string', 'property'), 'of', OBJ(id), '→', V(into));
-const end = () => act(25, 'end');
-const event = (id, text, ...actions) => ({ id: String(id), globalid: gid(), text, actions });
-const onLoad = (...actions) => event(0, ['When website loaded...'], ...actions);
-const defineFunction = (name, args, ...actions) => ({
-  ...event(6, ['Define function', P(name, 'string', 'function')], ...actions),
-  variable_overrides: args.map((value) => ({ value }))
-});
-const script = (id, ...content) => ({ class: 'script', globalid: id, enabled: 'true', content });
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Renders a document and starts its scripts, like the app does. */
-function open(webcontent) {
-  const page = getDocument().createElement('div');
-  const doc = { favicon: '1', title: 't', background: '#000000', webcontent };
-  const logs = [];
-  renderCatWebTree(doc, page);
-  const rt = new CatWebRuntime(doc, page, { onLog: (e) => logs.push(e) });
-  const finished = rt.start();
-  const find = (id) => page.querySelector(`[data-globalid="${id}"]`);
-  return { page, doc, rt, logs, finished, find };
-}
 
 describe('Rendering: Roblox geometry', () => {
   test('elements turn around their centre, whatever their anchor', () => {

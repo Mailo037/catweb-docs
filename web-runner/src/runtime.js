@@ -13,8 +13,9 @@
  *   - It is synchronous until the first Wait, so callers that don't await still see the
  *     result of everything before it.
  *   - Waits end on a screen frame (see FrameClock in tween.js), like in the game.
- *   - Long calculations give the browser a break every few milliseconds, and a Repeat
- *     forever without a Wait goes on once per frame, so no script can freeze the tab.
+ *   - Long calculations give the browser a break every few milliseconds. No other script
+ *     runs during that break, because in the game only a Wait interrupts one.
+ *   - A Repeat forever without a Wait goes on once per frame, so it can't freeze the tab.
  *
  * What the browser can't do (purchases, network, asset info, …) is skipped and reported
  * once through `onLog`.
@@ -29,6 +30,8 @@ import { isModifierClass, isVisualClass } from './layout.js';
 import { baseClass, findProperty } from './properties.js';
 import {
   compare,
+  copyTable,
+  currentTable,
   formatDate,
   formatValue,
   getEntry,
@@ -42,6 +45,7 @@ import {
   parseTemplate,
   parseTriple,
   randomInt,
+  replaceTable,
   rgbToHex,
   rgbToHsv,
   robloxKeyName,
@@ -128,7 +132,7 @@ export const ACTION_NAMES = {
 
 export const EVENT_NAMES = {
   '0': 'When website loaded', '1': 'When button pressed', '2': 'When key pressed',
-  '3': 'When mouse enters', '5': 'When mouse leaves', '6': 'Define function',
+  '3': 'When mouse enters', '4': 'When global message received', '5': 'When mouse leaves', '6': 'Define function',
   '7': 'When avatar item bought', '8': 'When input submitted', '9': 'When message received',
   '10': 'When object changed', '11': 'When mouse down', '12': 'When mouse up',
   '13': 'When right clicked', '14': 'When cross-site message received',
@@ -143,6 +147,9 @@ const LENIENT_CALLS = new Set(['87', '63', '128']);
 
 const BREAK = { signal: 'break' };
 const STOP = { signal: 'stop' };
+/** What a block generator yields besides promises and calls ({ callee }), see _drive. */
+const SLICE = {}; // this frame's time is used up
+const TURN = {};  // a run started by this block is halfway through, it has to finish first
 
 /** Blocks between two looks at the clock, and how long scripts may work in one frame. */
 const STEPS_PER_CHECK = 250;
@@ -151,9 +158,16 @@ const SLICE_MS = 12;
 const STALE_SLICE_MS = 50;
 /** Rounds a loop with a Break may spin without a Wait before it is slowed to one per frame. */
 const MAX_FREE_ROUNDS = 100000;
+/** The mouse events of a touch come within this time after it. */
+const TOUCH_ECHO_MS = 700;
 /** CatWeb's cap for objects created with Duplicate. */
 const MAX_RUNTIME_OBJECTS = 2000;
-const MAX_CALL_DEPTH = 400;
+/** Calls inside each other without a Wait; more than that is a function without an end. */
+const MAX_CALL_DEPTH = 10000;
+/** Background functions that start themselves inside each other before the next frame has to come. */
+const MAX_BACKGROUND_DEPTH = 100;
+/** "When object changed" events that cause each other without a Wait. */
+const MAX_CHANGE_DEPTH = 8;
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -173,8 +187,7 @@ class ScriptError extends Error {
  *   script, event  nodes the block belongs to
  *   locals         {l!…} variables
  *   provided       values the event brought along, also readable without "l!"
- *   run            shared by an event and the functions it calls (see newRun): number of
- *                  waits, call depth, protected calls around it, functions being called
+ *   run            shared by an event and the functions it calls (see newRun)
  */
 export class CatWebRuntime {
   /**
@@ -210,11 +223,11 @@ export class CatWebRuntime {
     this.variables = new Map();          // global scope
     this.objectVariables = new Map();    // script globalid -> Map
     this.cookies = this.options.cookies instanceof Map ? this.options.cookies : new Map();
-    this.elementsByGlobalId = new Map(); // elements and modifiers, "Page" for the site itself
+    this.elementsByGlobalId = new Map(); // elements, modifiers and scripts, "Page" for the site itself
     this.scripts = [];
     this.functions = new Map();          // name -> { script, node }, first definition wins
     this.logs = [];
-    this.domListeners = [];
+    this.domListeners = new Map();       // element -> [{ type, handler, options }]
     this.lastAudioPlayed = null;
     this.isRunning = false;
     this.audio = new AudioPlayer({ isAudible: () => this.options.audioEnabled });
@@ -228,18 +241,23 @@ export class CatWebRuntime {
     this._polledKeys = new Set();        // keys used by "If <key> down"
     this._dom = new Map();               // globalid -> element
     this._boundElements = new WeakSet();
-    this._clones = new Map();            // globalid -> { source, scripts }
+    this._deadVariables = new WeakMap(); // script node -> its {o!…} variables
+    this._clones = new Map();            // globalid -> { source, scripts, uses, deleted }
     this._liveClones = new Set();
     this._dupCounter = 0;
     this._tweens = new WeakMap();        // node -> Map(key -> frame callback)
     this._templates = new Map();
     this._jumpTables = new WeakMap();
     this._reported = new Set();
-    this._pressedKeys = new Set();
+    this._heldKeys = new Map();          // key code -> names of the key
+    this._touchedAt = -Infinity;
     this._mouseButtons = new Set();
     this._cursor = { x: 0, y: 0 };
-    this._changeDepth = 0;
     this._generation = 0;
+    this._paused = false;                // a run is stopped halfway, the others queue up
+    this._queue = [];
+    this._queueFront = 0;                // where runs belong that the paused one interrupted
+    this._flushing = false;
     this._syncDepth = 0;
     this._steps = 0;
     this._sliceStart = 0;
@@ -268,7 +286,8 @@ export class CatWebRuntime {
     if (!node || typeof node !== 'object') return;
     this._parents.set(node, parent);
     if (node.class === 'script') this._registerScript(node);
-    else if (node.globalid) this.elementsByGlobalId.set(String(node.globalid), node);
+    const gid = String(node.globalid || '');
+    if (gid && (node.class !== 'script' || !this.elementsByGlobalId.has(gid))) this.elementsByGlobalId.set(gid, node);
     if (Array.isArray(node.children)) for (const child of node.children) this._register(child, node);
   }
 
@@ -317,9 +336,13 @@ export class CatWebRuntime {
   stop() {
     this.isRunning = false;
     this._generation++;
+    this._paused = false;
+    for (const turn of this._queue.splice(0)) turn(); // each one notices that it is over
     this.clock.stop();
     this.audio.stopAll();
     this._unbindDomListeners();
+    this._heldKeys.clear();
+    this._mouseButtons.clear();
   }
 
   destroy() {
@@ -341,7 +364,7 @@ export class CatWebRuntime {
    */
   getVariable(varId) {
     const key = String(varId);
-    return this.variables.has(key) ? this.variables.get(key) : 0;
+    return this.variables.has(key) ? currentTable(this.variables.get(key)) : 0;
   }
 
   /**
@@ -361,9 +384,9 @@ export class CatWebRuntime {
    */
   listVariables() {
     const out = [];
-    for (const [name, value] of this.variables) out.push({ name, scope: 'global', value });
+    for (const [name, value] of this.variables) out.push({ name, scope: 'global', value: currentTable(value) });
     for (const [script, store] of this.objectVariables) {
-      for (const [name, value] of store) out.push({ name: `o!${name}`, scope: 'object', script, value });
+      for (const [name, value] of store) out.push({ name: `o!${name}`, scope: 'object', script, value: currentTable(value) });
     }
     return out;
   }
@@ -371,6 +394,8 @@ export class CatWebRuntime {
   /** @private Returns [store, key, scope] for a variable name like "1", "o!x" or "l!x". */
   _scopeOf(name, ctx) {
     if (name.startsWith('o!')) {
+      const dead = this._deadVariables.get(ctx?.script);
+      if (dead) return [dead, name.slice(2), 'object'];
       const sid = ctx?.script?.globalid ?? '';
       if (!this.objectVariables.has(sid)) this.objectVariables.set(sid, new Map());
       return [this.objectVariables.get(sid), name.slice(2), 'object'];
@@ -383,10 +408,10 @@ export class CatWebRuntime {
   _get(name, ctx) {
     const raw = stripBraces(String(name ?? ''));
     const [store, key, scope] = this._scopeOf(raw, ctx);
-    if (store.has(key)) return store.get(key);
+    if (store.has(key)) return currentTable(store.get(key));
     if (key.includes('.')) {
       const [head, ...path] = key.split('.');
-      let value = store.get(head) ?? (scope === 'global' ? ctx?.provided?.get(head) : undefined);
+      let value = currentTable(store.get(head)) ?? (scope === 'global' ? ctx?.provided?.get(head) : undefined);
       for (const segment of path) value = getEntry(value, segment);
       return value;
     }
@@ -402,9 +427,10 @@ export class CatWebRuntime {
     let result = value;
     if (key.includes('.') && !store.has(key)) {
       const [head, ...path] = key.split('.');
-      if (store.get(head) && typeof store.get(head) === 'object') {
+      const table = currentTable(store.get(head));
+      if (table && typeof table === 'object') {
         target = head;
-        result = setPath(store.get(head), path, value);
+        result = setPath(table, path, value);
       }
     }
     store.set(target, result);
@@ -510,7 +536,7 @@ export class CatWebRuntime {
     if (Array.isArray(table)) return table;
     if (table && typeof table === 'object') {
       if (!isArray) return table;
-      if (Object.keys(table).length === 0) return [];
+      if (Object.keys(table).length === 0) return replaceTable(table, []);
     }
     this._reportOnce(`table-${act.globalid}-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act, 'warn');
     return null;
@@ -537,7 +563,9 @@ export class CatWebRuntime {
    *
    * @param {string|null} targetGlobalId
    * @param {number|string} eventId
-   * @param {object} [eventData] - { locals?: object } extra local variables for the run
+   * @param {object} [eventData]
+   * @param {object} [eventData.locals] - Extra local variables for the run
+   * @param {number} [eventData.changes] - "When object changed" events around this one
    * @returns {Promise<void>}
    */
   triggerEvent(targetGlobalId, eventId, eventData = null) {
@@ -548,29 +576,24 @@ export class CatWebRuntime {
       if (id === '2' && eventData?.key !== undefined) return keyMatches(params(handler.event)[0]?.value, eventData);
       return true;
     });
-    return Promise.all(matches.map(({ script, event }) => this._runEvent(event, script, eventData?.locals))).then(() => undefined);
+    return Promise.all(matches.map(({ script, event }) => this._runEvent(event, script, eventData))).then(() => undefined);
   }
 
   /**
    * Runs one event block on demand (used by the "Run" buttons in the block viewer).
-   * @param {object} eventNode - The event, or a copy of it with the same globalid
+   * @param {object} eventNode - An event of the document this runtime works on
    * @returns {Promise<void>}
    */
   executeEventNode(eventNode) {
     if (!eventNode || !Array.isArray(eventNode.actions)) return Promise.resolve();
-    let event = eventNode;
-    if (!this._scriptOfEvent.has(event)) {
-      const all = this.scripts.flatMap((script) => script.content || []);
-      event = all.find((e) => e?.globalid === eventNode.globalid && String(e?.id) === String(eventNode.id)) || eventNode;
-    }
-    return this._runEvent(event, this._scriptOfEvent.get(event) || null);
+    return this._runEvent(eventNode, this._scriptOfEvent.get(eventNode) || null);
   }
 
   /** @private */
-  _runEvent(event, script, provided = null) {
-    const entries = Object.entries(provided || {});
+  _runEvent(event, script, eventData = null) {
+    const entries = Object.entries(eventData?.locals || {});
     return this._run(event.actions, {
-      script, event, locals: new Map(entries), provided: new Map(entries), run: newRun()
+      script, event, locals: new Map(entries), provided: new Map(entries), run: newRun({ changes: eventData?.changes })
     });
   }
 
@@ -584,30 +607,101 @@ export class CatWebRuntime {
   }
 
   /**
-   * Steps a block generator synchronously, pausing only on yielded promises (Wait).
+   * Steps a run synchronously up to its next Wait. `gen` yields
+   *   - a promise: goes on when it resolves
+   *   - { callee }: runs that generator first and passes on what it returns. Calls are kept
+   *     on a stack of their own, so functions may call each other as deep as they like.
+   *   - SLICE: goes on in the next frame, and everything else waits until then
+   *   - TURN: goes on after the run that is paused
    * @private
    */
   _drive(gen, ctx) {
     const generation = this._generation;
+    const wasAlive = !this._deadScripts.has(ctx.script);
+    const stack = [gen];
     return new Promise((resolve, reject) => {
-      const step = (input, isError) => {
+      /** Calls `fn` once no run is stopped halfway. */
+      const takeTurn = (fn) => {
+        if (this._generation !== generation) resolve(STOP);
+        else if (this._paused) this._enqueue(() => takeTurn(fn));
+        else fn();
+      };
+      const step = () => {
         if (this._syncDepth++ === 0) this._startSlice();
+        let input;
+        let failed = false;
         try {
-          const r = isError ? gen.throw(input) : gen.next(input);
-          if (r.done) resolve(r.value);
-          else r.value.then(resume, (e) => step(e, true));
-        } catch (err) {
-          reject(err);
+          for (;;) {
+            const top = stack[stack.length - 1];
+            let next;
+            try {
+              next = failed ? top.throw(input) : top.next(input);
+            } catch (err) {
+              stack.pop();
+              if (stack.length === 0) {
+                reject(err);
+                return;
+              }
+              [input, failed] = [err, true];
+              continue;
+            }
+            [input, failed] = [undefined, false];
+            if (next.done) {
+              stack.pop();
+              if (stack.length === 0) {
+                resolve(next.value);
+                return;
+              }
+              input = next.value;
+            } else if (next.value.callee) {
+              stack.push(next.value.callee);
+            } else {
+              if (this._generation !== generation) resolve(STOP);
+              else if (next.value === SLICE) pause();
+              else if (next.value === TURN) this._enqueue(() => takeTurn(step));
+              else next.value.then(resume);
+              return;
+            }
+          }
         } finally {
-          this._syncDepth--;
+          if (--this._syncDepth === 0) this._flushQueue();
         }
       };
-      const resume = (value) => {
-        if (this._generation !== generation || this._deadScripts.has(ctx.script)) resolve(STOP);
-        else step(value, false);
+      const resume = () => takeTurn(() => {
+        if (this._deadScripts.has(ctx.script)) resolve(STOP);
+        else step();
+      });
+      const pause = () => {
+        this._paused = true;
+        this._queueFront = 0;
+        this.clock.wait(0).then(() => {
+          if (this._generation === generation) this._paused = false;
+          resume();
+          this._flushQueue();
+        });
       };
-      step(undefined, false);
+      takeTurn(() => {
+        if (wasAlive && this._deadScripts.has(ctx.script)) resolve(STOP);
+        else step();
+      });
     });
+  }
+
+  /** @private Runs that were interrupted by the paused one go on right after it, new ones at the end. */
+  _enqueue(turn) {
+    if (this._syncDepth > 0) this._queue.splice(this._queueFront++, 0, turn);
+    else this._queue.push(turn);
+  }
+
+  /** @private */
+  _flushQueue() {
+    if (this._flushing) return;
+    this._flushing = true;
+    try {
+      while (!this._paused && this._queue.length > 0) this._queue.shift()();
+    } finally {
+      this._flushing = false;
+    }
   }
 
   /** @private All runs of one frame share the time scripts may take. */
@@ -620,7 +714,7 @@ export class CatWebRuntime {
 
   /** @private Waits at least one frame, like Wait in the game. */
   _sleep(seconds, ctx) {
-    ctx.run.waits++;
+    Object.assign(ctx.run, { waits: ctx.run.waits + 1, depth: 0, changes: 0 });
     return this.clock.wait(seconds);
   }
 
@@ -633,15 +727,17 @@ export class CatWebRuntime {
   /* ---------------- control flow ---------------- */
 
   /**
-   * Matches every opener with its `end` and `else`, and notes which loops can be left.
+   * Matches every opener with its `end` and `else`, and notes which loops can be left and
+   * which function calls depend on a condition.
    * @private
-   * @returns {{ ids: string[], end: Map, else: Map, exits: Set }}
+   * @returns {{ ids: string[], end: Map, else: Map, exits: Set, conditional: Set }}
    */
   _jumpTable(actions) {
     let table = this._jumpTables.get(actions);
     if (table) return table;
-    table = { ids: actions.map((a) => (a && typeof a === 'object' ? String(a.id) : '')), end: new Map(), else: new Map(), exits: new Set() };
+    table = { ids: actions.map((a) => (a && typeof a === 'object' ? String(a.id) : '')), end: new Map(), else: new Map(), exits: new Set(), conditional: new Set() };
     const stack = [];
+    let mayHaveLeft = false;
     table.ids.forEach((id, i) => {
       if (IF_IDS.has(id) || LOOP_IDS.has(id)) {
         stack.push({ i, id });
@@ -656,6 +752,9 @@ export class CatWebRuntime {
         if (loop) table.exits.add(loop.i);
       } else if (id === '115' || id === '2') {
         for (const s of stack) table.exits.add(s.i);
+        if (stack.some((s) => IF_IDS.has(s.id))) mayHaveLeft = true;
+      } else if (CALL_IDS[id] && (mayHaveLeft || stack.some((s) => IF_IDS.has(s.id)))) {
+        table.conditional.add(i);
       }
     });
     for (const open of stack) table.end.set(open.i, actions.length);
@@ -677,7 +776,7 @@ export class CatWebRuntime {
       if (onAction) onAction(act, ctx.event);
       if (++this._steps >= STEPS_PER_CHECK) {
         this._steps = 0;
-        if (now() - this._sliceStart > SLICE_MS) yield this.clock.wait(0);
+        if (now() - this._sliceStart > SLICE_MS) yield SLICE;
       }
 
       let result;
@@ -695,9 +794,10 @@ export class CatWebRuntime {
       } else if (id === '24') {
         return BREAK;
       } else if (CALL_IDS[id]) {
-        result = yield* this._callFunction(act, CALL_IDS[id], ctx);
+        result = yield* this._callFunction(act, CALL_IDS[id], table.conditional.has(i), ctx);
       } else {
         result = this._execAction(act, id, ctx);
+        if (this._paused) yield TURN;
         if (result && typeof result.then === 'function') {
           yield result;
           result = undefined;
@@ -755,7 +855,7 @@ export class CatWebRuntime {
   }
 
   /** @private Run function (87/132), in background (63/133) and protected (128/134). */
-  *_callFunction(act, mode, ctx) {
+  *_callFunction(act, mode, isConditional, ctx) {
     const p = params(act);
     const name = this._str(p.find((s) => s.l === 'function') ?? p[0], ctx);
     const fn = this._findFunction(name, ctx);
@@ -778,9 +878,13 @@ export class CatWebRuntime {
 
     if (mode === 'background') {
       const calls = new Set(ctx.run.calls).add(fn.node);
-      const start = () => { this._run(actions, { ...inner, run: newRun(calls) }); };
-      if (ctx.run.calls.has(fn.node)) this._restartNextFrame(fn.node, locals, start);
-      else start();
+      const { changes, nested } = ctx.run;
+      const start = (state) => { this._run(actions, { ...inner, run: newRun({ calls, ...state }) }); };
+      const canSpin = ctx.run.calls.has(fn.node) && ctx.run.waits === 0;
+      if (!canSpin) start({ changes });
+      else if (isConditional && nested < MAX_BACKGROUND_DEPTH) start({ changes, nested: nested + 1 });
+      else this._restartNextFrame(fn, isConditional ? null : formatValue([...locals]), start);
+      if (this._paused) yield TURN;
       return undefined;
     }
 
@@ -791,7 +895,7 @@ export class CatWebRuntime {
     ctx.run.depth++;
     try {
       if (mode === 'run') {
-        const result = yield* this._runRange(actions, 0, actions.length, inner);
+        const result = yield { callee: this._runRange(actions, 0, actions.length, inner) };
         if (result?.signal === 'stop') return result;
         if (output?.value && result?.signal === 'return') this._writeVar(this._name(output, ctx), result.value, ctx);
         return undefined;
@@ -800,15 +904,13 @@ export class CatWebRuntime {
       const success = p.find((s) => s.l === 'success_variable?' || s.l === 'success_variable');
       let failure;
       let value;
-      const depth = ctx.run.depth;
       ctx.run.guards++;
       try {
-        const result = yield* this._runRange(actions, 0, actions.length, inner);
+        const result = yield { callee: this._runRange(actions, 0, actions.length, inner) };
         if (result?.signal === 'stop') failure = result.message ?? '';
         if (result?.signal === 'return') value = result.value;
       } catch (err) {
         failure = err?.message || String(err);
-        ctx.run.depth = depth;
       } finally {
         ctx.run.guards--;
       }
@@ -816,25 +918,28 @@ export class CatWebRuntime {
       if (output?.value && (failure ?? value) !== undefined) this._writeVar(this._name(output, ctx), failure ?? value, ctx);
       return undefined;
     } finally {
-      ctx.run.depth--;
+      ctx.run.depth = Math.max(0, ctx.run.depth - 1); // a Wait in between starts over at 0
       if (isOutermost) ctx.run.calls.delete(fn.node);
     }
   }
 
   /**
-   * A function that starts itself in the background is a game loop: it goes on in the next
-   * frame. Equal calls count once, or two of them would double the work every frame.
+   * A function that always starts itself in the background without a Wait is a game loop: it
+   * goes on in the next frame. Equal calls count once, or two of them would double the work
+   * every frame.
    * @private
+   * @param {{ script: object, node: object }} fn
+   * @param {string|null} key - Equal for equal calls, null when each one counts
+   * @param {() => void} start
    */
-  _restartNextFrame(node, locals, start) {
-    const key = formatValue([...locals]);
+  _restartNextFrame({ script, node }, key, start) {
     if (!this._restarts.has(node)) this._restarts.set(node, new Set());
     const waiting = this._restarts.get(node);
-    if (waiting.has(key)) return;
-    waiting.add(key);
+    if (key !== null && waiting.has(key)) return;
+    if (key !== null) waiting.add(key);
     this._nextFrame(() => {
       waiting.delete(key);
-      start();
+      if (!this._deadScripts.has(script)) start();
     });
   }
 
@@ -861,7 +966,7 @@ export class CatWebRuntime {
       case '79': return this._mouseButtons.has(0);
       case '80': return this._mouseButtons.has(1);
       case '81': return this._mouseButtons.has(2);
-      case '82': return this._pressedKeys.has(this._str(p[0], ctx).trim().toLowerCase());
+      case '82': return this._isKeyDown(this._str(p[0], ctx).trim().toLowerCase());
       case '108': return this.options.darkTheme;
       case '103': case '104': case '105': {
         const a = this._findObject(p[0]?.value, ctx);
@@ -1046,13 +1151,14 @@ export class CatWebRuntime {
       }
 
       // Cookies
-      case '34': this.cookies.set(this._str(p[0], ctx), this._any(p[1], ctx)); return undefined;
+      // Cookies are stored text in the game, so changing a table later doesn't change the cookie.
+      case '34': this.cookies.set(this._str(p[0], ctx), copyTable(this._any(p[1], ctx))); return undefined;
       case '35': {
         const name = this._str(p[0], ctx);
         this.cookies.set(name, toNumber(this.cookies.get(name)) + this._num(p[1], ctx));
         return undefined;
       }
-      case '36': write(this.cookies.get(this._str(p[0], ctx)), out ?? p[1]); return undefined;
+      case '36': write(copyTable(this.cookies.get(this._str(p[0], ctx))), out ?? p[1]); return undefined;
       case '62': this.cookies.delete(this._str(p[0], ctx)); return undefined;
 
       // Time
@@ -1074,7 +1180,7 @@ export class CatWebRuntime {
         write(Math.round(this._cursor.x), p[0]);
         write(Math.round(this._cursor.y), p[1]);
         return undefined;
-      case '32': case '33': this._broadcast(9, this._str(p[0], ctx), 'delivered to this page only', ctx, act); return undefined;
+      case '32': case '33': this._broadcast(['9', '4'], this._str(p[0], ctx), 'delivered to this page only', ctx, act); return undefined;
       case '130': this._broadcastCrossSite(this._str(p[0], ctx), this._str(p[1], ctx), ctx, act); return undefined;
 
       // Audio
@@ -1183,7 +1289,7 @@ export class CatWebRuntime {
         const value = this._str(p[2], ctx);
         node.attributes = (Array.isArray(node.attributes) ? node.attributes : []).filter((a) => String(a?.name?.value) !== name);
         node.attributes.push({ name: { value: name }, value: { value } });
-        this._changed(node, name);
+        this._changed(node, name, ctx);
       }); return undefined;
       case '139': withObject((node) => {
         const name = this._str(p[0], ctx);
@@ -1210,18 +1316,17 @@ export class CatWebRuntime {
   }
 
   /** @private Messages arrive later, so a script that answers itself can't loop on the spot. */
-  _broadcast(eventId, message, note, ctx, act, extra = {}) {
+  _broadcast(eventIds, message, note, ctx, act, extra = {}) {
     this._log('info', `Broadcast "${message}" (${note})`, ctx, act);
     const { id, name } = this.options.user;
-    this._nextFrame(() => this.triggerEvent(null, eventId, {
-      locals: { messageContent: message, messageSenderId: id, messageSenderName: name, ...extra }
-    }));
+    const locals = { messageContent: message, messageSenderId: id, messageSenderName: name, ...extra };
+    this._nextFrame(() => { for (const eventId of eventIds) this.triggerEvent(null, eventId, { locals }); });
   }
 
   /** @private */
   _broadcastCrossSite(message, page, ctx, act) {
     const own = siteOf(this.options.url);
-    if (siteOf(page) === own) this._broadcast(14, message, 'cross-site to this page', ctx, act, { sourceDomain: own });
+    if (siteOf(page) === own) this._broadcast(['14'], message, 'cross-site to this page', ctx, act, { sourceDomain: own });
     else this._log('info', `Broadcast "${message}" cross-site to "${page}" (not sent in the Web Runner)`, ctx, act);
   }
 
@@ -1279,7 +1384,7 @@ export class CatWebRuntime {
 
   /** @private DOM element of a node; the page itself for "Page". */
   _elementOf(node) {
-    if (!node || !this.domRoot) return null;
+    if (!node || !this.domRoot || node.class === 'script') return null;
     if (node === this.page) return this.domRoot;
     const gid = String(node.globalid);
     let el = this._dom.get(gid);
@@ -1317,15 +1422,11 @@ export class CatWebRuntime {
   }
 
   /** @private Fires "When <object> changed" (event 10). */
-  _changed(node, property) {
-    // The depth guard stops change → set → change loops.
-    if (!this.isRunning || !this._handlers.has('10') || this._changeDepth >= 8) return;
-    this._changeDepth++;
-    try {
-      this.triggerEvent(node.globalid, 10, { locals: { changedProperty: property } });
-    } finally {
-      this._changeDepth--;
-    }
+  _changed(node, property, ctx = null) {
+    // The limit ends change → set → change loops that have no Wait.
+    const changes = (ctx?.run.changes ?? 0) + 1;
+    if (!this.isRunning || !this._handlers.has('10') || changes > MAX_CHANGE_DEPTH) return;
+    this.triggerEvent(node.globalid, 10, { locals: { changedProperty: property }, changes });
   }
 
   /* ---------------- properties ---------------- */
@@ -1390,7 +1491,7 @@ export class CatWebRuntime {
     if (key === 'font_transparency' && 'text_transparency' in node) node.text_transparency = value;
     if (changed) this._redraw(node, key);
     this.options.onPropertyChange?.(node.globalid, name, value);
-    if (changed) this._changed(node, name);
+    if (changed) this._changed(node, name, ctx);
   }
 
   /** @private Properties that live in the drawn element instead of the JSON. */
@@ -1502,11 +1603,12 @@ export class CatWebRuntime {
       return;
     }
     const start = now();
+    const later = { ...ctx, run: newRun() };
     active.set(property.key, this.clock.onFrame((time) => {
-      const progress = (time - start) / 1000 / seconds;
-      const done = progress >= 1;
+      // The clock ends a Wait with the same tolerance, so after a Wait as long as the tween it is over.
+      const done = start + seconds * 1000 <= time + 0.5;
       if (done) active.delete(property.key);
-      this._write(node, property, name, done ? target : mix(ease(progress, style, direction)), ctx, act);
+      this._write(node, property, name, done ? target : mix(ease((time - start) / 1000 / seconds, style, direction)), later, act);
       return !done;
     }));
   }
@@ -1547,9 +1649,10 @@ export class CatWebRuntime {
         scripts.push(node);
         originalScripts.add(original);
       } else {
-        newIds.set(oldId, node.globalid);
-        this._clones.set(node.globalid, { source: oldId, scripts: originalScripts });
+        this._clones.set(node.globalid, { source: oldId, scripts: originalScripts, uses: 0, deleted: false });
+        if (this._clones.has(oldId)) this._clones.get(oldId).uses++;
       }
+      newIds.set(oldId, node.globalid);
       (Array.isArray(node.children) ? node.children : []).forEach((child, i) => rename(child, original.children[i]));
     };
     rename(copy, source);
@@ -1581,7 +1684,7 @@ export class CatWebRuntime {
 
   /** @private Draws a node that isn't on the page yet, in the element of its parent. */
   _show(node) {
-    if (!this.domRoot) return;
+    if (!this.domRoot || node.class === 'script') return;
     if (isModifierClass(baseClass(node))) {
       this._redraw(node);
       return;
@@ -1636,14 +1739,19 @@ export class CatWebRuntime {
     const parent = this._detach(node);
     const forget = (n) => {
       const gid = String(n.globalid);
+      if (this.elementsByGlobalId.get(gid) === n) this.elementsByGlobalId.delete(gid);
+      this._liveClones.delete(gid);
       if (n.class === 'script') {
         this._deadScripts.add(n);
         this.scripts = this.scripts.filter((s) => s !== n);
         for (const [id, list] of this._handlers) this._handlers.set(id, list.filter((h) => h.script !== n));
+        // Blocks up to the next Wait still run and may use them.
+        this._deadVariables.set(n, this.objectVariables.get(n.globalid) ?? new Map());
+        this.objectVariables.delete(n.globalid);
       } else {
-        this.elementsByGlobalId.delete(gid);
+        this._unlisten(this._dom.get(gid));
         this._dom.delete(gid);
-        this._liveClones.delete(gid);
+        this._forgetClone(gid);
         for (const tween of this._tweens.get(n)?.values() || []) this.clock.cancel(tween);
       }
       if (Array.isArray(n.children)) n.children.forEach((child) => child && forget(child));
@@ -1651,6 +1759,17 @@ export class CatWebRuntime {
     forget(node);
     if (isModifierClass(baseClass(node))) this._refreshModifiers(parent);
     else el?.remove?.();
+  }
+
+  /** @private Copies of a deleted copy still look up what they were made of. */
+  _forgetClone(gid) {
+    const clone = this._clones.get(gid);
+    if (clone) clone.deleted = true;
+    for (let id = gid, c = clone; c?.deleted && c.uses === 0; c = this._clones.get(id)) {
+      this._clones.delete(id);
+      id = c.source;
+      if (this._clones.has(id)) this._clones.get(id).uses--;
+    }
   }
 
   /* ---------------- console ---------------- */
@@ -1684,7 +1803,14 @@ export class CatWebRuntime {
   _listen(el, type, handler, options) {
     if (!el?.addEventListener) return;
     el.addEventListener(type, handler, options);
-    this.domListeners.push({ el, type, handler, options });
+    if (!this.domListeners.has(el)) this.domListeners.set(el, []);
+    this.domListeners.get(el).push({ type, handler, options });
+  }
+
+  /** @private */
+  _unlisten(el) {
+    for (const { type, handler, options } of this.domListeners.get(el) || []) el.removeEventListener?.(type, handler, options);
+    this.domListeners.delete(el);
   }
 
   /** @private Connects an element with the mouse and input events written for it. */
@@ -1707,11 +1833,35 @@ export class CatWebRuntime {
         continue;
       }
       el.classList?.add('cw-listens');
+      if (type === 'mousedown' || type === 'mouseup') {
+        this._listenForPress(el, type, fire);
+        continue;
+      }
       this._listen(el, type, (e) => {
         if (type === 'contextmenu') e?.preventDefault?.();
-        fire();
+        if (type.startsWith('mouse') || !hitsInnerButton(e, el)) fire();
       });
     }
+  }
+
+  /**
+   * "When mouse down" and "When mouse up", which are about the left button. A finger or pen
+   * counts too, but the browser only sends its mouse events once the finger is lifted.
+   * @private
+   */
+  _listenForPress(el, type, fire) {
+    this._listen(el, type, (e) => {
+      const isFromTouch = now() - this._touchedAt < TOUCH_ECHO_MS;
+      if (!isFromTouch && (e?.button ?? 0) === 0 && !hitsInnerButton(e, el)) fire();
+    });
+    // Otherwise moving the finger would scroll the page and end the press.
+    if (el.style && !el.closest?.('.cw-scrollingframe')) el.style.touchAction = 'none';
+    const onTouch = (e) => {
+      if (!e.pointerType || e.pointerType === 'mouse') return;
+      this._touchedAt = now();
+      if (!hitsInnerButton(e, el)) fire();
+    };
+    for (const name of type === 'mousedown' ? ['pointerdown'] : ['pointerup', 'pointercancel']) this._listen(el, name, onTouch);
   }
 
   /** @private */
@@ -1762,39 +1912,45 @@ export class CatWebRuntime {
     for (const type of ['pointermove', 'mousemove']) this._listen(root, type, track);
     if (win) {
       for (const type of ['pointerup', 'pointercancel', 'mouseup']) this._listen(win, type, release);
-      this._listen(win, 'blur', () => { this._mouseButtons.clear(); this._pressedKeys.clear(); });
+      this._listen(win, 'blur', () => { this._mouseButtons.clear(); this._heldKeys.clear(); });
     }
 
     if (doc) {
       this._listen(doc, 'keydown', (e) => {
         if (!this.isRunning || isTypingTarget(e.target)) return;
-        for (const name of keyNames(e)) this._pressedKeys.add(name);
+        this._heldKeys.set(e.code || e.key, keyNames(e));
         if (e.repeat) return;
         this.triggerEvent(null, 2, { key: e.key, code: e.code });
         this.triggerEvent(null, 16, { locals: { key: robloxKeyName(e) } });
       });
       this._listen(doc, 'keyup', (e) => {
-        for (const name of keyNames(e)) this._pressedKeys.delete(name);
+        // With Shift in between, the same key comes up under another name ("1" and "!").
+        this._heldKeys.delete(e.code || e.key);
+        if (e.key === 'Meta') this._heldKeys.clear(); // macOS doesn't report keys released during Cmd
       });
     }
   }
 
+  /** @private */
+  _isKeyDown(name) {
+    for (const names of this._heldKeys.values()) if (names.has(name)) return true;
+    return false;
+  }
+
   /**
-   * True when the page uses this key ("When <key> pressed" or "If <key> down"), so the app
-   * can leave it to the site instead of using it as a shortcut.
+   * True when the page uses this key ("When <key> pressed", "When any key pressed" or
+   * "If <key> down"), so the app can leave it to the site instead of using it as a shortcut.
    * @param {KeyboardEvent} e
    */
   listensForKey(e) {
-    return (this._handlers.get('2') || []).some((h) => keyMatches(params(h.event)[0]?.value, e)) ||
+    return Boolean(this._handlers.get('16')?.length) ||
+      (this._handlers.get('2') || []).some((h) => keyMatches(params(h.event)[0]?.value, e)) ||
       [...this._polledKeys].some((key) => key && keyMatches(key, e));
   }
 
   /** @private */
   _unbindDomListeners() {
-    for (const { el, type, handler, options } of this.domListeners) {
-      el?.removeEventListener?.(type, handler, options);
-    }
-    this.domListeners = [];
+    for (const el of [...this.domListeners.keys()]) this._unlisten(el);
     this._boundElements = new WeakSet();
   }
 }
@@ -1811,9 +1967,23 @@ function setPath(table, path, value) {
   return child && typeof child === 'object' ? setEntry(table, key, setPath(child, rest, value)) : table;
 }
 
-/** Shared state of an event and the functions it calls. */
-function newRun(calls = new Set()) {
-  return { waits: 0, depth: 0, guards: 0, calls };
+/**
+ * Shared state of an event and the functions it calls.
+ *   waits    number of Waits so far
+ *   depth    function calls inside each other since the last Wait
+ *   guards   protected calls around the current block
+ *   calls    functions being called, including those that started this run in the background
+ *   nested   times a background function started itself on the way here
+ *   changes  "When object changed" events that led here without a Wait
+ */
+function newRun({ calls = new Set(), nested = 0, changes = 0 } = {}) {
+  return { waits: 0, depth: 0, guards: 0, calls, nested, changes };
+}
+
+/** In the game the topmost button takes a click, the one around it gets nothing. */
+function hitsInnerButton(e, el) {
+  const button = e?.target?.closest?.('.cw-textbutton, .cw-imagebutton');
+  return Boolean(button && button !== el && el.contains?.(button));
 }
 
 function distanceToCenter(evt) {

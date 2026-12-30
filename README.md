@@ -76,15 +76,15 @@ Preview and interact with CatWeb JSON sites directly in your web browser without
 - **Live Visual Inspector & Property Editor:** Click any element to inspect its class, `globalid`, parent hierarchy, and live properties with two-way AST synchronization.
 - **Live Editing & Sharing:** The Raw JSON editor re-renders as you type (toggle "Live", or press `Ctrl+Enter`), points to the exact line and column of JSON syntax errors, and remembers your last document across reloads. **Share** copies a `#data=` link that opens the current document for anyone.
 - **Keyboard Shortcuts:** `B` scripts · `E` JSON editor · `C` console · `I` inspector · `D` diagnostics · `R` reload page · `M` sound · `S` share link · `+`/`-` zoom · `0` fit · `?` list shortcuts. Paste JSON (`Ctrl+V`) anywhere outside a text field to render it.
-- **Automated Test Suite (744 Tests):**
+- **Automated Test Suite (781 Tests):**
   ```bash
   npm test                 # runs every suite below + example validation
-  npm run build            # regenerate web-runner/bundle.js after editing web-runner/src/
+  npm run build            # regenerate web-runner/bundle.js after editing web-runner/src/ or css/catweb-engine.css
   npm run serve            # serve the runner locally
   ```
-  Individual suites: `npm run test:runner` (Tier 1–4, script engine, objects and rendering), `test:app` (runtime & app shell), `test:api` (AI protocol), `test:engine` (core engine), `test:visual` (visual elements), `test:examples` (example JSON validation).
+  Individual suites: `npm run test:runner` (Tier 1–4, script engine, scheduling, objects and rendering), `test:app` (runtime & app shell), `test:api` (AI protocol), `test:engine` (core engine), `test:visual` (visual elements), `test:examples` (example JSON validation).
 
-  CI runs the full suite on every pull request and fails if the committed `bundle.js` is out of date with `web-runner/src/`. GitHub Pages only deploys after CI passes.
+  CI runs the full suite on every pull request and fails if the committed `bundle.js` is out of date with `web-runner/src/` or `web-runner/css/catweb-engine.css`. GitHub Pages only deploys after CI passes.
 
 ---
 

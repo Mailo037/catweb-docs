@@ -348,14 +348,14 @@ export function fitTextSize(text, width, height, options = {}) {
 
   const fits = (size) => {
     const em = size * TEXT_EM;
-    if (widest * em > width + 0.5) return false;
+    if (widest * em > width) return false;
     let lines = 0;
     for (const words of paragraphs) {
       lines++;
       let x = 0;
       for (const w of words) {
         const next = x === 0 ? w : x + space + w;
-        if (x > 0 && next * em > width + 0.5) {
+        if (x > 0 && next * em > width) {
           lines++;
           x = w;
         } else {

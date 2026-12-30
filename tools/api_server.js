@@ -114,7 +114,7 @@ export function handleRenderPayload(payloadString, options = {}) {
       body: {
         success: false,
         format: validation.format || 'unknown',
-        elementCount: validation.stats?.elementCount || 0,
+        elementCount: validation.stats?.elementsCount || 0,
         errors: validation.errors,
         warnings: validation.warnings || []
       }
@@ -132,7 +132,7 @@ export function handleRenderPayload(payloadString, options = {}) {
     body: {
       success: true,
       format: validation.format || 'snippet',
-      elementCount: validation.stats?.elementCount || 0,
+      elementCount: validation.stats?.elementsCount || 0,
       image: snapshot.dataUrl,
       mime: 'image/svg+xml',
       width,

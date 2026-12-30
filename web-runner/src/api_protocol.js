@@ -20,15 +20,28 @@ import { validateCatWeb } from './validator.js';
 const CANVAS_WIDTH = 1920;
 const CANVAS_HEIGHT = 1080;
 
-/** Rules of the engine stylesheet; an image can't load it by itself. */
+/** Global IDs from the game may contain control characters, which an SVG file can't hold. */
+const NOT_IN_XML = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu;
+
+/** All render requests share one preview, so each waits for the one before it. */
+let renderQueue = Promise.resolve();
+
+/* global CATWEB_ENGINE_CSS */
+
+/**
+ * Rules of the engine stylesheet; an image can't load it by itself. The bundle carries a
+ * copy (see tools/bundle_runner.js), because a page opened from file:// may not read the
+ * rules of its own stylesheets.
+ */
 function engineCss() {
+  if (typeof CATWEB_ENGINE_CSS === 'string') return CATWEB_ENGINE_CSS;
   if (typeof document === 'undefined') return '';
   for (const sheet of Array.from(document.styleSheets || [])) {
     if (!/catweb-engine\.css/.test(sheet.href || '')) continue;
     try {
       return Array.from(sheet.cssRules).map((rule) => rule.cssText).join('\n');
     } catch {
-      return ''; // opened from file://, where a page may not read its stylesheets
+      return '';
     }
   }
   return '';
@@ -107,7 +120,7 @@ export async function captureCanvasImage(canvasElement, options = {}) {
     `width:${CANVAS_WIDTH}px`, `height:${CANVAS_HEIGHT}px`, 'position:relative', 'overflow:hidden',
     `background-color:${background}`,
     ...['backgroundImage', 'display', 'containerType', 'flexDirection', 'justifyContent', 'alignItems', 'alignContent',
-      'justifyItems', 'gap', 'flexWrap', 'gridTemplateColumns', 'gridTemplateRows', 'gridAutoRows', 'gridAutoColumns',
+      'justifyItems', 'gap', 'flexWrap', 'isolation', 'gridTemplateColumns', 'gridTemplateRows', 'gridAutoRows', 'gridAutoColumns',
       'gridAutoFlow', 'padding']
       .filter((key) => canvasElement.style?.[key])
       .map((key) => `${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${canvasElement.style[key]}`)
@@ -120,7 +133,7 @@ export async function captureCanvasImage(canvasElement, options = {}) {
     `<foreignObject width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}">`,
     `<div xmlns="http://www.w3.org/1999/xhtml" style="${escapeXml(pageStyle)}">${serializePage(canvasElement)}</div>`,
     '</foreignObject></svg>'
-  ].join('\n');
+  ].join('\n').replace(NOT_IN_XML, '');
 
   const svgBase64 = typeof btoa === 'function'
     ? btoa(unescape(encodeURIComponent(svgData)))
@@ -158,10 +171,17 @@ function nextFrames() {
  *
  * @param {string|object|Array} jsonPayload
  * @param {object} appInstance - The CatWebRunnerApp instance
- * @param {object} [options={}]
+ * @param {object} [options={}] - Also see captureCanvasImage
+ * @param {boolean} [options.fromUrl] - The document comes from the page address
  * @returns {Promise<object>} Result payload
  */
-export async function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
+export function handleAiRenderRequest(jsonPayload, appInstance, options = {}) {
+  const result = renderQueue.then(() => renderRequest(jsonPayload, appInstance, options));
+  renderQueue = result.catch(() => {});
+  return result;
+}
+
+async function renderRequest(jsonPayload, appInstance, options) {
   let parsedJson = jsonPayload;
 
   // 1. JSON String parsing
@@ -195,7 +215,7 @@ export async function handleAiRenderRequest(jsonPayload, appInstance, options = 
     const result = {
       success: false,
       format: validation.format || 'unknown',
-      elementCount: validation.stats?.elementCount || 0,
+      elementCount: validation.stats?.elementsCount || 0,
       errors: validation.errors,
       warnings: validation.warnings || []
     };
@@ -206,7 +226,7 @@ export async function handleAiRenderRequest(jsonPayload, appInstance, options = 
   // 3. Render in Web Runner Application
   try {
     if (appInstance && typeof appInstance.loadDocument === 'function') {
-      appInstance.loadDocument(parsedJson);
+      appInstance.loadDocument(parsedJson, { fromUrl: options.fromUrl });
       await nextFrames();
     }
 
@@ -216,7 +236,7 @@ export async function handleAiRenderRequest(jsonPayload, appInstance, options = 
     const result = {
       success: true,
       format: validation.format || appInstance?.currentFormat || 'snippet',
-      elementCount: validation.stats?.elementCount || 0,
+      elementCount: validation.stats?.elementsCount || 0,
       image: imgResult.dataUrl,
       mime: imgResult.mime,
       width: imgResult.width,
@@ -231,7 +251,7 @@ export async function handleAiRenderRequest(jsonPayload, appInstance, options = 
     const result = {
       success: false,
       format: validation.format || 'unknown',
-      elementCount: validation.stats?.elementCount || 0,
+      elementCount: validation.stats?.elementsCount || 0,
       errors: [
         {
           code: 'RENDER_EXCEPTION',
@@ -314,6 +334,19 @@ export function hasUrlPayload() {
   }
 }
 
+/** Removes a document from the page address, so that a reload doesn't load it again. */
+export function removeUrlPayload() {
+  if (typeof window === 'undefined' || !window.location || !window.history?.replaceState) return;
+  try {
+    const url = new URL(window.location.href);
+    for (const key of ['json', 'url', 'render', 'export']) url.searchParams.delete(key);
+    if (/^#(json|data)=/.test(url.hash)) url.hash = '';
+    window.history.replaceState(null, '', url.href);
+  } catch {
+    // Some browsers don't allow it for local files. The link just stays.
+  }
+}
+
 /**
  * Encodes a document for the `#data=` hash protocol (UTF-8 safe Base64).
  *
@@ -383,12 +416,12 @@ async function checkUrlPayload(appInstance) {
 
     if (payload) {
       const shouldExportImage = urlParams.get('render') === 'image' || urlParams.get('export') === 'image';
-      const result = await handleAiRenderRequest(payload, appInstance, { format: 'png' });
+      const result = await handleAiRenderRequest(payload, appInstance, { format: 'png', fromUrl: true });
 
       if (!result.success) {
         // handleAiRenderRequest only renders valid documents. Load invalid ones
         // anyway so a person opening the link sees the diagnostics.
-        appInstance?.loadDocument?.(payload);
+        appInstance?.loadDocument?.(payload, { fromUrl: true });
         appInstance?.toggleDiagnostics?.(true);
       } else if (shouldExportImage && result.image) {
         const viewerLink = document.createElement('a');

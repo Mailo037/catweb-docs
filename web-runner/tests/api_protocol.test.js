@@ -83,6 +83,18 @@ async function runTests() {
     assertEqual(result.errors.length, 0, 'Returns empty errors array');
     assertEqual(result.width, 1920, 'Default snapshot width is 1920');
     assertEqual(result.height, 1080, 'Default snapshot height is 1080');
+    assertEqual(result.elementCount, 2, 'Counts the elements of the document');
+
+    // Two requests at once share one preview, so the second has to wait for the first
+    const svgOf = (answer) => Buffer.from(answer.image.split(',')[1], 'base64').toString();
+    mockApp.loadDocument = ([node]) => { mockApp.previewCanvas.innerHTML = `<p>${node.alias}</p>`; };
+    const [red, green] = await Promise.all(['red', 'green'].map((alias) => handleAiRenderRequest([{ class: 'Frame', globalid: 'f1', alias }], mockApp)));
+    assert(svgOf(red).includes('red') && svgOf(green).includes('green'), 'Requests at the same time each get their own picture');
+
+    // Global IDs from the game can hold characters that XML does not allow
+    mockApp.previewCanvas.innerHTML = 'a\u0003b\ud800c\u{1f600}';
+    const picture = await captureCanvasImage(mockApp.previewCanvas, { format: 'svg' });
+    assert(svgOf({ image: picture.dataUrl }).includes('abc\u{1f600}'), 'The picture leaves out characters that XML does not allow');
   }
 
   /* ============================================================

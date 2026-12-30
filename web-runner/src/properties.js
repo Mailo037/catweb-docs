@@ -107,7 +107,7 @@ const ROWS = [
   ['Stroke Sizing Mode', ['UIStroke'], 'stroke_sizing_mode', 'string', 'FixedSize'],
   ['Stroke Type', ['UIStroke'], 'stroke_type', 'string', 'Round'],
   ['Rotation', ['UIGradient'], 'rotation', 'number', '0'],
-  ['Offset', ['UIGradient'], 'offset', 'vector2', '0, 0'],
+  ['Offset', ['UIGradient'], 'gradient_offset', 'vector2', '0, 0'],
   ['Top Padding', ['UIPadding'], 'top', 'udim', '0, 0'],
   ['Bottom Padding', ['UIPadding'], 'bottom', 'udim', '0, 0'],
   ['Left Padding', ['UIPadding'], 'left', 'udim', '0, 0'],
