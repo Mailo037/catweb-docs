@@ -8,6 +8,8 @@ This library provides confirmed, production-ready resources for CatWeb website c
 - **Reusable Interactive UI Patterns** (animated toggle switch, tab bar, modal, responsive header, glass panel)
 - **Anti-Filter String Decoder System** (character code mapping and drop-in decoder script to prevent `######` text tagging)
 
+Need an icon or sound that isn't here? The [**asset library**](../asset-library/README.md) lists 6,108 labelled icons and 2,406 labelled UI sounds by ID ([browse it with previews](https://mailo037.github.io/catweb-docs/asset-library/)).
+
 ---
 
 ## 1. Icon Library (84 Verified Lucide Icons)
@@ -21,7 +23,8 @@ Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tintin
 - **Card / feature badge:** `size: "{0,32},{0,32}"`
 - **Tint:** white on dark (`#ffffff`), dark on light (`#1a1a1a`), muted (`#888888`), or the page accent.
 - **Icon + text:** put both in a horizontal `UIListLayout`, each with `size: "auto"`.
-- **Never invent an icon ID.** If you need one that isn't listed, ask for the asset ID.
+- **Never invent an icon ID.** If you need one that isn't listed, look it up in the [asset library](../asset-library/README.md), and ask for the asset ID if it isn't there either.
+- **`image` is not the asset ID.** `image_id` takes the ID from the table, `image` the texture inside it. The asset library lists both. If you only have the table's ID, write it in both keys.
 
 ```json
 {
@@ -31,7 +34,7 @@ Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tintin
   "size": "{0,20},{0,20}",
   "position": "{0,0},{0,0}",
   "image_id": "76297972789266",
-  "image": "rbxassetid://76297972789266",
+  "image": "rbxassetid://140159270887922",
   "image_color": "#9ca3af",
   "scale_type": "Fit",
   "background_transparency": "1"
@@ -147,7 +150,7 @@ Pre-uploaded Roblox audio assets for interface interactions.
 | 7 | `send` | `5485567028` | 0:00 | Message sent, prompt dispatched |
 | 8 | `transition` | `119137729729534` | 0:01 | Tab switch, view whoosh |
 
-Lengths of `0:00` mean the clip is under a second, not that it's empty. These are the only confirmed sound IDs; never invent others.
+Lengths of `0:00` mean the clip is under a second, not that it's empty. These are the only confirmed sounds. The [asset library](../asset-library/README.md#sounds) has 2,406 more, labelled from their titles; listen to one before you publish it. Never invent an ID.
 
 **Wiring:** `click` / `toggle` on `When <button> pressed` (`1`), `hover` on `When mouse enters` (`3`), `success` / `error` in the branches after `When <input> submitted` (`8`), `notification` on `When message received` (`9`), `send` on submit, `transition` before a `Redirect` (`4`) or view swap. For rapid-fire feedback (a click per keystroke), reuse one handle instead of spawning a new sound each time.
 
@@ -391,7 +394,7 @@ An overlay covering the whole viewport with a centered modal card, opened and cl
           "position": "{1,-20},{0,24}",
           "anchor": "1,0",
           "image_id": "97241930499310",
-          "image": "rbxassetid://97241930499310",
+          "image": "rbxassetid://91253377019435",
           "image_color": "#a1a1aa",
           "scale_type": "Fit",
           "auto_color": "true",
@@ -437,7 +440,7 @@ A logo, nav links, and a menu button that replaces the links below 700px and ope
      ]},
     {"class":"ImageButton","globalid":"mb","alias":"menubutton","visible":"false",
      "position":"{1,-24},{0.5,0}","anchor":"1,0.5","size":"{0,24},{0,24}",
-     "image":"rbxassetid://84352806499655","image_id":"84352806499655","image_color":"#f2f2f3",
+     "image":"rbxassetid://76687133399846","image_id":"84352806499655","image_color":"#f2f2f3",
      "scale_type":"Fit","auto_color":"true","background_transparency":"1","tooltip":"Menu"},
     {"class":"Frame","globalid":"mm","alias":"mobilemenu","visible":"false",
      "position":"{0,0},{1,0}","size":"auto_y","width":"{1,0}","background_color":"#09090a",

@@ -37,6 +37,7 @@ jobs:
           cp -r skills/catweb/examples/* _site/skills/catweb/examples/ 2>/dev/null || true
           mkdir -p _site/tools/test_fixtures
           cp -r tools/test_fixtures/* _site/tools/test_fixtures/ 2>/dev/null || true
+          cp -r asset-library _site/asset-library
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5

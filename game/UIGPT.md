@@ -475,16 +475,16 @@ Image display element.
   "size": "{1,0},{0,240}",
   "position": "{0,0},{0,0}",
   "image_id": "16944769468",
-  "image": "rbxassetid://16944769468",
+  "image": "rbxassetid://16944769381",
   "image_color": "#ffffff",
   "image_transparency": "0",
   "scale_type": "Fit",
   "background_transparency": "1"
 }
 ```
-*Scaling modes:* `"Fit"`, `"Crop"`, `"Stretch"`, `"Tile"`, `"Slice"`. For UI icons, refer to the verified icon table in `game/Assets.md`.
+*Scaling modes:* `"Fit"`, `"Crop"`, `"Stretch"`, `"Tile"`, `"Slice"`. For UI icons, use the verified icon table in [`Assets.md`](Assets.md) or the larger [asset library](../asset-library/README.md).
 
-`image` (`rbxassetid://N`) and `image_id` (`N`) must name the **same** asset when you write them yourself. CatWeb's own exports sometimes contain two different IDs; if they disagree, `image_id` is the one to trust. `image_color` tints the image (the icon library is pure white so it tints cleanly), and a `UIAspectRatioConstraint` child keeps the natural ratio.
+`image_id` is the ID of the decal, and `image` (`rbxassetid://` in front) is the ID of the texture inside that decal, so CatWeb's own exports contain two different numbers. The [asset library](../asset-library/README.md) lists both for every icon. If you only know one ID, write it in both keys; when they disagree, `image_id` is the one to trust. `image_color` tints the image (the icon library is pure white so it tints cleanly), and a `UIAspectRatioConstraint` child keeps the natural ratio.
 
 ### ImageButton
 Clickable image. Takes every `ImageLabel` key plus `auto_color`, and fires the same events as `TextButton`. Swap the image at runtime with `Set image` (`106`), e.g. for a menu / close toggle.
@@ -496,7 +496,7 @@ Clickable image. Takes every `ImageLabel` key plus `auto_color`, and fires the s
   "size": "{0,24},{0,24}",
   "position": "{0,0},{0,0}",
   "image_id": "84352806499655",
-  "image": "rbxassetid://84352806499655",
+  "image": "rbxassetid://76687133399846",
   "image_color": "#ffffff",
   "scale_type": "Fit",
   "auto_color": "true",

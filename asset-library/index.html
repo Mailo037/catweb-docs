@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CatWeb asset library</title>
+<meta name="claude:search" content="A searchable library of Roblox icon and sound IDs for people who build CatWeb pages. Visitors filter thousands of icons by category and style, tint them, and copy the image ID or ready-made JSON; a second tab lists UI sounds such as clicks, whooshes and open or close sounds. Dark grid layout, also described as an icon picker or asset browser.">
+<style>
+:root{color-scheme:dark;--shell:#0c0c0e;--bar:#141416;--panel:#18181b;--card:#202024;--hover:#27272c;--input:#111113;--line:rgba(255,255,255,.1);--ink:#f4f4f5;--soft:#b4b4bd;--mute:#8b8b95;--ok:#10b981;--r:8px;--tint:#fff;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,ui-sans-serif,sans-serif;--mono:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scrollbar-color:rgba(255,255,255,.2) transparent}
+body{margin:0;background:var(--shell);color:var(--ink);font:15px/1.5 var(--sans);overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+header{position:sticky;top:0;z-index:5;background:var(--bar);border-bottom:1px solid var(--line);padding:12px max(16px,2vw)}
+.top{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:19px;line-height:1.2;margin:0;font-weight:650;white-space:nowrap}
+.tabs{display:flex;background:var(--input);border-radius:var(--r);padding:3px}
+.tabs button{padding:0 14px;min-height:38px;border-radius:6px;color:var(--soft)}
+.tabs button[aria-selected=true]{background:var(--hover);color:var(--ink)}
+#q{flex:1 1 260px;min-height:44px;padding:0 14px;background:var(--input);border:1px solid var(--line);border-radius:var(--r);font-size:16px}
+#q::placeholder{color:var(--mute)}
+main{display:grid;grid-template-columns:220px minmax(0,1fr);gap:0 20px;padding:16px max(16px,2vw) 290px}
+nav{position:sticky;top:85px;align-self:start;max-height:calc(100vh - 100px);overflow:auto;display:flex;flex-direction:column;gap:2px}
+nav button{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:6px;color:var(--soft);text-align:left;font-size:14px}
+nav button:hover{background:var(--panel)}
+nav button[aria-pressed=true]{background:var(--ink);color:#09090b}
+nav span{font-variant-numeric:tabular-nums;opacity:.7}
+.tools{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:14px}
+.tools p{margin:0;color:var(--soft);flex:1 1 180px}
+.tools label{display:inline-flex;align-items:center;gap:8px;color:var(--soft);font-size:14px}
+select{min-height:40px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:0 10px;font-size:15px}
+input[type=color]{width:44px;height:40px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+#grid button{background:var(--panel);border-radius:var(--r);padding:14px 6px 9px;display:flex;flex-direction:column;align-items:center;gap:9px;position:relative}
+#grid button:hover{background:var(--hover)}
+#grid button[aria-pressed=true]{box-shadow:0 0 0 2px #fff}
+#grid button.dark i{background-color:#d9d9de;border-radius:8px;box-shadow:0 0 0 6px #d9d9de}
+#grid span{font-size:13px;line-height:1.25;color:var(--soft);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+i.ic{display:block;flex:none;width:var(--s,48px);height:var(--s,48px);background-repeat:no-repeat}
+i.tint{background-color:var(--tint);-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+#list{display:flex;flex-direction:column;gap:2px}
+.snd{display:grid;grid-template-columns:minmax(0,1fr) 64px 130px auto;gap:4px 14px;align-items:center;padding:8px 12px;background:var(--panel);border-radius:6px}
+.snd:hover{background:var(--hover)}
+.snd b{font-weight:600}.snd small{display:block;color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snd em{font-style:normal;color:var(--soft);font-variant-numeric:tabular-nums;font-size:14px}
+.snd code,.id{font:14px var(--mono);color:var(--soft)}
+.act{display:flex;gap:6px;flex-wrap:wrap}
+.btn{min-height:40px;padding:0 13px;border-radius:6px;background:var(--card);color:var(--ink);font-size:14px;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#34343a}.btn.main{background:#fff;color:#09090b;font-weight:600}.btn.main:hover{background:#dcdce0}
+#more{display:block;margin:18px auto 0}
+#none{color:var(--soft);padding:40px 0;text-align:center}
+aside{position:fixed;z-index:9;right:max(16px,2vw);bottom:16px;width:min(420px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+aside .row{display:flex;gap:14px;align-items:center}
+aside .pic{width:88px;height:88px;border-radius:10px;background:var(--input);display:grid;place-items:center;flex:none}
+aside .pic.dark{background:#d9d9de}
+aside h2{margin:0;font-size:18px;line-height:1.25;overflow-wrap:anywhere;padding-right:34px}
+aside p{margin:2px 0 0;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
+aside dl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;margin:14px 0;align-items:center;font-size:14px}
+aside dt{color:var(--soft)}aside dd{margin:0;font:14px var(--mono);overflow-wrap:anywhere}
+aside dl button{color:var(--soft);min-height:32px;padding:0 8px;border-radius:6px}aside dl button:hover{background:#34343a;color:#fff}
+#x{position:absolute;right:8px;top:8px;width:40px;height:40px;border-radius:8px;font-size:22px;line-height:1;color:var(--soft)}#x:hover{background:#34343a}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#09090b;padding:10px 16px;border-radius:999px;font-weight:600;font-size:14px;z-index:20;opacity:0;pointer-events:none;transition:opacity .15s;white-space:nowrap}
+#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:820px){main{display:block}nav{position:static;flex-direction:row;max-height:none;margin:0 -16px 14px;padding:0 16px;scrollbar-width:none}nav button{flex:none;background:var(--panel);min-height:40px;align-items:center}
+.snd{grid-template-columns:minmax(0,1fr) auto}.snd code{display:none}#toast{bottom:auto;top:70px}}
+</style>
+</head>
+<body>
+<header><div class="top">
+  <h1>CatWeb asset library</h1>
+  <div class="tabs" role="tablist"><button id="tabI" role="tab" aria-selected="true">Icons</button><button id="tabS" role="tab" aria-selected="false">Sounds</button></div>
+  <input id="q" type="search" placeholder="Search: cart, arrow, cat, discord" autocomplete="off" aria-label="Search">
+</div></header>
+<main>
+  <nav id="cats" aria-label="Categories"></nav>
+  <section>
+    <div class="tools">
+      <p id="count">Loading the library</p>
+      <label id="styleL">Style <select id="style"></select></label>
+      <label id="tintL">Tint <input id="tint" type="color" value="#ffffff"></label>
+      <label id="lenL" hidden>Length <select id="len"><option value="">Any</option><option value="1">Up to 1 s</option><option value="3">Up to 3 s</option><option value="10">Up to 10 s</option></select></label>
+    </div>
+    <div id="grid"></div><div id="list" hidden></div>
+    <p id="none" hidden>Nothing matches. Try a shorter word or another category.</p>
+    <button id="more" class="btn" hidden>Show more</button>
+  </section>
+</main>
+<aside id="card" hidden aria-label="Selected icon"></aside>
+<div id="toast" role="status"></div>
+<script>
+{
+const $=i=>document.getElementById(i), CELL=64, COLS=20, PER=400, PAGE=240;
+const ICAT={"navigation": "Navigation and arrows", "actions": "Actions", "status": "Status and alerts", "people": "People and hands", "communication": "Communication", "media": "Media and design", "commerce": "Shop and rewards", "files": "Files, time and data", "tech": "Tech and devices", "places": "Places and transport", "nature": "Nature and weather", "animals": "Animals", "food": "Food and drink", "gaming": "Gaming and sports", "symbols": "Symbols and shapes", "emoji": "Emoji and faces", "brands": "Brand logos", "objects": "Everyday objects", "ui": "UI parts and key prompts"}, SCAT={"click": "Click and tap", "hover": "Hover", "toggle": "Toggle and switch", "open": "Open", "close": "Close and cancel", "transition": "Whoosh and transition", "page": "Paper and pages", "notification": "Notification", "success": "Success", "reward": "Coins and rewards", "error": "Error", "warning": "Warning and alarm", "typing": "Typing", "loading": "Loading and startup", "drag": "Drag, scroll and snap", "pop": "Pop and bounce", "timer": "Timer and countdown", "magic": "Sparkle and magic", "cinematic": "Impacts and risers", "tech": "Tech and glitch", "retro": "Retro and 8-bit", "lock": "Locks and keys", "tools": "Camera, scissors, trash", "fun": "Fun and reactions", "notes": "Single notes", "ambience": "Ambience loops"};
+const STYLES={"":"All styles",tint:"Tintable (white)",outline:"Outline",filled:"Filled",color:"Colour",cartoon:"Cartoon",emoji:"Emoji","3d":"3D",pixel:"Pixel",favicon:"Good as favicon"};
+let icons=[],sounds=[],tab='icons',cat='',shown=PAGE,sel=null;
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+const say=t=>{const s=$('toast');s.textContent=t;s.className='on';clearTimeout(say.t);say.t=setTimeout(()=>s.className='',1600)};
+const copy=async(t,msg)=>{try{await navigator.clipboard.writeText(t);say(msg)}catch{const a=el('textarea',{value:t});document.body.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();say(ok?msg:'Copying is blocked here, ID: '+t.slice(0,40))}};
+const pic=(o,s)=>{const i=el('i',{className:'ic'}),n=o.p%PER,url=`url(previews/icons-${String(Math.floor(o.p/PER)).padStart(2,'0')}.webp)`,pos=`${-(n%COLS)*s}px ${-Math.floor(n/COLS)*s}px`,size=`${COLS*s}px auto`;
+  i.style.setProperty('--s',s+'px');
+  if(o.tint){i.classList.add('tint');for(const k of['maskImage','webkitMaskImage'])i.style[k]=url;for(const k of['maskPosition','webkitMaskPosition'])i.style[k]=pos;for(const k of['maskSize','webkitMaskSize'])i.style[k]=size}
+  else Object.assign(i.style,{backgroundImage:url,backgroundPosition:pos,backgroundSize:size});
+  return i};
+const iconJson=o=>JSON.stringify({class:'ImageLabel',globalid:'ic',alias:o.name,size:'{0,24},{0,24}',position:'{0,0},{0,0}',image_id:o.id,image:'rbxassetid://'+o.image,image_color:o.tint?$('tint').value:'#ffffff',scale_type:'Fit',background_transparency:'1'},null,2);
+const soundJson=o=>JSON.stringify({id:'5',globalid:'s1',text:['Play audio',{value:o.id,t:'string',l:'id',assetbrowser:'audio'},'→',{value:'',t:'string',l:'variable?'}]},null,2);
+const store=id=>'https://create.roblox.com/store/asset/'+id;
+const words=()=>$('q').value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const W=t=>t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const index=(o,extra)=>{o.nw=o.name.split('-');o.tw=o.tags.flatMap(W);o.xw=W(o.title+' '+extra);o.hay=(o.name+' '+o.tags.join(' ')+' '+o.title).toLowerCase()};
+const rank=(o,w)=>{let s=0;for(const x of w){const n=o.name===x?12:o.nw.includes(x)?8:o.tags.includes(x)?7:o.tw.includes(x)?5:o.nw.some(y=>y.startsWith(x))?4:o.tw.some(y=>y.startsWith(x))?3:o.xw.includes(x)?1:0;if(!n)return 0;s+=n}return s};
+const match=()=>{const w=words(),st=$('style').value,ln=+$('len').value;
+  let r=(tab==='icons'?icons:sounds).filter(o=>tab==='icons'?(!st||(st==='tint'?o.tint:st==='favicon'?o.favicon:o.style===st)):(!ln||o.seconds<=ln));
+  if(w.length)r=(k=>k.length?k:r.filter(o=>w.every(x=>x.length>2&&o.hay.includes(x))).map(o=>[1,o]))(r.map(o=>[rank(o,w),o]).filter(a=>a[0])).sort((a,b)=>b[0]-a[0]||a[1].name.split('-').length-b[1].name.split('-').length).map(a=>a[1]);return r};
+const draw=()=>{const all=match(),names=tab==='icons'?ICAT:SCAT,n={};for(const o of all)n[o.category]=(n[o.category]||0)+1;
+  if(cat&&!n[cat]&&words().length)cat='';
+  $('cats').replaceChildren(...[['','All',all.length],...Object.entries(names).map(([k,v])=>[k,v,n[k]||0])].filter(a=>a[2]||a[0]===cat).map(([k,v,c])=>{const b=el('button',{type:'button',onclick(){cat=k;shown=PAGE;draw();scrollTo({top:0})}},v,el('span',{textContent:c}));b.setAttribute('aria-pressed',k===cat);return b}));
+  const r=cat?all.filter(o=>o.category===cat):all,v=r.slice(0,shown);
+  $('count').textContent=r.length.toLocaleString('en')+(tab==='icons'?' icons':' sounds')+(cat?' in '+names[cat]:'');
+  $('none').hidden=!!r.length;$('more').hidden=r.length<=shown;
+  $('grid').hidden=tab!=='icons';$('list').hidden=tab==='icons';
+  if(tab==='icons')$('grid').replaceChildren(...v.map(o=>{const b=el('button',{type:'button',title:o.name+'\n'+o.id,className:o.tone==='dark'?'dark':'',onclick(){pickIcon(o,b)}},pic(o,48),el('span',{textContent:o.name}));b.setAttribute('aria-pressed',sel===o);return b}));
+  else $('list').replaceChildren(...v.map(o=>el('div',{className:'snd'},el('div',{},el('b',{textContent:o.name}),el('small',{textContent:(o.title?o.title+' by ':'by ')+o.creator+(o.credit?', asks for credit: '+o.credit:'')})),el('em',{textContent:o.seconds?o.seconds+' s':'under 1 s'}),el('code',{textContent:o.id}),el('div',{className:'act'},el('button',{type:'button',className:'btn main',textContent:'Copy ID',onclick(){copy(o.id,'Sound ID copied')}}),el('button',{type:'button',className:'btn',textContent:'Copy block',onclick(){copy(soundJson(o),'Play audio block copied')}}),el('a',{className:'btn',href:store(o.id),target:'_blank',rel:'noopener',textContent:'Listen'})))));
+};
+const pickIcon=(o,b)=>{sel=o;for(const e of $('grid').querySelectorAll('[aria-pressed=true]'))e.setAttribute('aria-pressed',false);b.setAttribute('aria-pressed',true);
+  copy(o.id,'Image ID copied');
+  const line=(k,v)=>[el('dt',{textContent:k}),el('dd',{textContent:v}),el('button',{type:'button',textContent:'Copy',onclick(){copy(v,k+' copied')}})];
+  $('card').replaceChildren(el('button',{id:'x',type:'button',textContent:'×',ariaLabel:'Close',onclick(){$('card').hidden=true}}),
+    el('div',{className:'row'},el('div',{className:'pic'+(o.tone==='dark'?' dark':'')},pic(o,64)),el('div',{},el('h2',{textContent:o.name}),el('p',{textContent:ICAT[o.category]+', '+(STYLES[o.style]||o.style).toLowerCase()+(o.tint?', tintable':'')}),el('p',{textContent:'by '+o.creator}))),
+    el('dl',{},...line('Image ID',o.id),...line('Texture',o.image)),
+    el('div',{className:'act'},el('button',{type:'button',className:'btn main',textContent:'Copy ImageLabel JSON',onclick(){copy(iconJson(o),'ImageLabel JSON copied')}}),el('a',{className:'btn',href:store(o.id),target:'_blank',rel:'noopener',textContent:'Creator Store'})));
+  $('card').hidden=false};
+const go=t=>{tab=t;cat='';shown=PAGE;$('tabI').setAttribute('aria-selected',t==='icons');$('tabS').setAttribute('aria-selected',t!=='icons');for(const i of['styleL','tintL'])$(i).hidden=t!=='icons';$('lenL').hidden=t==='icons';$('q').placeholder=t==='icons'?'Search: cart, arrow, cat, discord':'Search: click, whoosh, open, coin';$('card').hidden=true;draw()};
+$('style').replaceChildren(...Object.entries(STYLES).map(([k,v])=>el('option',{value:k,textContent:v})));
+$('tabI').onclick=()=>{location.hash='icons';go('icons')};$('tabS').onclick=()=>{location.hash='sounds';go('sounds')};
+$('q').oninput=$('style').onchange=$('len').onchange=()=>{shown=PAGE;draw()};
+$('tint').oninput=e=>document.documentElement.style.setProperty('--tint',e.target.value);
+$('more').onclick=()=>{shown+=PAGE;draw()};
+addEventListener('keydown',e=>{if(e.key==='Escape')$('card').hidden=true;if(e.key==='/'&&document.activeElement!==$('q')){e.preventDefault();$('q').focus()}});
+addEventListener('hashchange',()=>{const t=location.hash==='#sounds'?'sounds':'icons';if(t!==tab)go(t)});
+Promise.all(['icons.json','sounds.json'].map(f=>fetch(f).then(r=>{if(!r.ok)throw Error(f+' '+r.status);return r.json()}))).then(([a,b])=>{
+  for(const o of a)index(o,o.category+' '+o.style);for(const o of b)index(o,o.category+' '+o.creator);
+  icons=a;sounds=b;go(location.hash==='#sounds'?'sounds':'icons')}).catch(e=>{$('count').textContent='The library files did not load ('+e.message+'). Open this page through a web server, not as a local file.'});
+}
+</script>
+</body>
+</html>

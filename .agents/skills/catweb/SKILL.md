@@ -366,7 +366,7 @@ Image display:
   "size": "{0,24},{0,24}",
   "position": "{0,0},{0,0}",
   "image_id": "76297972789266",
-  "image": "rbxassetid://76297972789266",
+  "image": "rbxassetid://140159270887922",
   "image_color": "#ffffff",
   "scale_type": "Fit",
   "background_transparency": "1"
@@ -572,6 +572,8 @@ Example flat structure:
 ---
 
 ## 6. Curated Asset Quick Reference
+
+For anything not listed here, search [`asset-library/`](https://github.com/Mailo037/catweb-docs/tree/main/asset-library) (6,108 labelled icons, 2,406 UI sounds): open the category file, find the name, copy `image_id` **and** `image` (two different numbers). Never invent an ID.
 
 ### High-Frequency Lucide Icons (Pure White, 256x256)
 | Icon Name | Asset ID | Usage |
