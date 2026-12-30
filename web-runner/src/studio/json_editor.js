@@ -29,8 +29,9 @@ export class JsonEditor {
     this.format = h('button.wr-btn.is-quiet', { onclick: () => this.tidy() }, 'Format');
     this.note = h('div.wr-editor-note', { hidden: true, role: 'alert' },
       h('span', null, 'The site has changed since you wrote this.'),
-      h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'),
-      h('button.wr-btn', { onclick: () => { this.forget(); this.refresh(); } }, 'Show the site'));
+      h('div', null,
+        h('button.wr-btn', { onclick: () => this._keepText() }, 'Keep this text'),
+        h('button.wr-btn', { onclick: () => { this.forget(); this.refresh(); } }, 'Show the site')));
     this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, icon('json'), h('h2', null, 'JSON'), this.status, this.format), this.note, this.editor.el);
     this._apply = debounce(() => this.apply(), DELAY);
   }
@@ -152,7 +153,7 @@ export class JsonEditor {
   _status(text, problem = false) {
     this.status.textContent = '';
     this.status.classList.toggle('is-problem', problem);
-    if (problem) this.status.append(h('button', { onclick: () => this.showError() }, icon('problems', 16), text));
+    if (problem) this.status.append(h('button', { onclick: () => this.showError() }, icon('problems', 16), h('span', null, text)));
     else this.status.append(text || (isTouch() ? '' : `${keyLabel('Mod+Enter')} applies it at once`));
   }
 

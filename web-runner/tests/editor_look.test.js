@@ -540,6 +540,94 @@ describe('The look', () => {
         expect([larger >= 44, wider >= 34, wider > slot]).toEqual([true, true, true]);
       });
     });
+
+    /** Is what has the focus in a menu, and can all of it be seen above this height? */
+    const typesAbove = (height) => page.until((bottom) => {
+      const el = document.querySelector('.wr-menu :focus');
+      const [field, menu] = [el, el?.closest('.wr-menu')].map((one) => one?.getBoundingClientRect());
+      return el && field.top >= menu.top && field.bottom <= menu.bottom && menu.top >= 0 && menu.bottom <= bottom;
+    }, height);
+    const variables = async () => {
+      await page.click('.wr-blocks .wr-slot.is-variable');
+      await page.until(() => document.querySelector('.wr-picker input') === document.activeElement);
+      await still();
+    };
+
+    for (const [number, name, width, height] of [['3.9', 'phone', 390, 844], ['3.10', 'tablet', 820, 1180]]) {
+      works(`${number} the keyboard of a ${name} leaves lists and colors open, above it`, () => inSize(width, height, true)(async () => {
+        const type = async () => {
+          for (const left of [0.6, 0.45, 1]) {
+            await page.resize(width, Math.round(height * left), { touch: true });
+            expect(await typesAbove(Math.round(height * left))).toBe(true);
+          }
+        };
+        await load(scriptPage(), 'blocks');
+        await variables();
+        await type();
+        await page.keys('Escape');
+        await inApp((app) => { app.setMode('page'); app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a1'))]); app.toggleProperties(true); });
+        await still();
+        await page.tap('.wr-props .wr-select.is-color');
+        await still();
+        await page.tap('.wr-color input');
+        await type();
+        // Another way of holding it changes the whole window
+        await page.resize(height, width, { touch: true });
+        await page.until(() => !document.querySelector('.wr-menu'));
+        await page.resize(width, height, { touch: true });
+        await inApp((app) => app.toggleProperties(false));
+      }));
+    }
+
+    works('3.11 stays above a keyboard that lies on top of the window', () => phone(async () => {
+      await load(scriptPage(), 'blocks');
+      await page.run(() => {
+        window.realArea = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: Object.assign(new EventTarget(), { offsetTop: 0, height: 844, scale: 1 }) });
+      });
+      try {
+        await variables();
+        await page.run(() => { visualViewport.height = 500; visualViewport.dispatchEvent(new Event('resize')); });
+        expect(await typesAbove(500)).toBe(true);
+        await page.keys('Escape');
+      } finally {
+        await page.run(() => { Object.defineProperty(window, 'visualViewport', window.realArea); });
+      }
+    }));
+
+    works('3.12 a phone has room for the name of the site, and counts the problems at the console', () => inSize(360, 740, true)(async () => {
+      await load({ title: 'Cats', favicon: '1', background: '#000000', webcontent: troublePage() });
+      await inApp((app) => { app.validate(); app.dock.clear(); app.setMode('blocks'); });
+      await page.frames();
+      const button = () => page.run(() => { const el = document.querySelector('.wr-phone-bar [data-panel="console"]'); return [el.querySelector('.wr-count').textContent, el.getAttribute('aria-pressed')]; });
+      const count = await inApp((app) => app.dock.problems.errors.length);
+      expect(count).toBeGreaterThan(0);
+      expect(await page.run(() => { const el = document.querySelector('.wr-doc > span'); return el.scrollWidth <= el.clientWidth; })).toBe(true);
+      expect(await shown('.is-problems')).toBe(false);
+      expect(await button()).toEqual([String(count), 'false']);
+      await page.tap('.wr-phone-bar button', 'Console');
+      expect(await inApp((app) => [app.dock.isOpen, app.dock.tab])).toEqual([true, 'problems']);
+      await inApp((app) => app.setMode('code'));
+      expect(await button()).toEqual([String(count), 'true']);
+      // The tabs go on at the side: the open one can be seen, the others fade out
+      expect(await page.until(() => {
+        const list = document.querySelector('.wr-dock .wr-tabs');
+        const [at, open] = [list, list.querySelector('[aria-selected="true"]')].map((el) => el.getBoundingClientRect());
+        const style = getComputedStyle(list);
+        return open.left >= at.left && open.right <= at.right + 1 && Number.parseFloat(style.getPropertyValue('--fade-a')) > 0 && style.maskImage.includes('to right');
+      })).toBe(true);
+      await page.tap('.wr-phone-bar button', 'Console');
+      expect([await inApp((app) => app.dock.isOpen), await button()]).toEqual([false, [String(count), 'false']]);
+    }));
+
+    works('3.13 keeps the two answers about changed JSON side by side', () => inSize(360, 740, true)(async () => {
+      await load(layoutPage(), 'json');
+      await inApp((app) => { const { editor } = app.editors.json; const at = editor.text.indexOf('"Go"'); editor.replace(at, at + 4, 'Go'); app.setMode('page'); app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a1'))]); app.edit.nudge(5, 0); app.setMode('json'); });
+      await page.where('.wr-editor-note button');
+      const [text, keep, show] = await page.run(() => [...document.querySelectorAll('.wr-editor-note :is(span, button)')].map((el) => el.getBoundingClientRect().toJSON()));
+      expect([keep.top === show.top, show.left > keep.right, text.bottom <= keep.top, show.right < 360]).toEqual([true, true, true, true]);
+      await page.click('.wr-editor-note button', 'Show the site');
+    }));
   });
 
   describe('4. Text that can be read', () => {
@@ -608,10 +696,6 @@ describe('The look', () => {
       expect((await places()).scrolled).toBe(0);
       await page.keys('Control+Home');
       expect((await places()).note).toBe(true);
-      await phone(async () => {
-        await page.frames();
-        expect((await places()).note).toBe(true);
-      });
       expect(await code()).toContain('foo long');
     });
 
@@ -730,6 +814,28 @@ describe('The look', () => {
         await system({});
       }
     });
+
+    works('4.9 a note never covers the mistake, and the head of the code says what is wrong where', () => phone(async () => {
+      await load(scriptPage(), 'code');
+      await page.click('.wr-code-input');
+      const write = (...lines) => inApp((app, text) => { const { editor } = app.editors.code; editor.replace(0, editor.text.length, text); }, lines.join('\n'));
+      const says = () => page.run(() => document.querySelector('.wr-editor-status').textContent);
+      const notes = () => page.run(() => [...document.querySelectorAll('.wr-code-note')].filter((el) => el.checkVisibility()).map((el) => {
+        const line = el.parentElement.getBoundingClientRect();
+        return [el.textContent, el.getBoundingClientRect().top >= line.bottom];
+      }));
+      await write('when loaded:', '    count = 0 +', '', 'when page.go.pressed:', '    count = 5', '');
+      const text = 'Expected a value at the end of this line';
+      await page.until(() => document.querySelector('.wr-editor-status button'));
+      expect(await says()).toBe(`Line 2: ${text}`);
+      expect(await notes()).toEqual([]);
+      await page.tap('.wr-editor-status button');
+      expect(await notes()).toEqual([[text, true]]);
+      await write('when loaded:', '    count = 0 +', '    count = 1 +', '');
+      await page.until(() => document.querySelector('.wr-editor-status').textContent.startsWith('2'));
+      expect(await says()).toBe(`2 problems, line 2: ${text}`);
+      await write('');
+    }));
   });
 
   describe('5. Fading and menus', () => {
