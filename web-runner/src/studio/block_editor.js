@@ -575,6 +575,7 @@ export class BlockEditor {
   _renameFunction(event, name) {
     const { store } = this.studio;
     const { contents, calls, lost } = renameFunction(store.index.scripts, event, name);
+    if (!contents.size) return;
     const next = new Map([...contents].map(([script, content]) => [keyOf(script), content]));
     store.commit(editNodes(store.doc, [...next.keys()], (script) => patched(script, { content: next.get(keyOf(script)) })), { label: 'Rename a function' });
     const count = (n) => `${n} ${n === 1 ? 'call' : 'calls'}`;
@@ -855,6 +856,11 @@ export class BlockEditor {
     else this._dragBlocks(e, hit);
   }
 
+  /** @private A finger that rested until the menu came. It doesn't press or drag anything any more. */
+  _hasMenu(e) {
+    return this._menuPress === e;
+  }
+
   /** @private A press without moving. */
   _tap(e, hit) {
     if (e.shiftKey && this.selected?.event === hit.event && this.selected.from !== null && hit.index !== null) {
@@ -918,6 +924,7 @@ export class BlockEditor {
     track(e, {
       threshold: 4,
       start: () => {
+        if (this._hasMenu(e)) return;
         this._carrying = true;
         this.select({ event: hit.event, from: null });
         stack.el.classList.add('is-moving');
@@ -925,6 +932,7 @@ export class BlockEditor {
         auto = this._autoPan();
       },
       move: (event, dx, dy) => {
+        if (!auto) return;
         auto.point(event);
         const move = () => {
           stack.el.style.left = `${x + (dx - (this.view.x - auto.x)) / this.view.scale}px`;
@@ -936,6 +944,7 @@ export class BlockEditor {
         stack.el.classList.toggle('is-leaving', this._overBin(event));
       },
       end: (event, moved, cancelled) => {
+        if (this._hasMenu(e)) return;
         this._carrying = false;
         auto?.stop();
         const bin = moved && this._overBin(event);
@@ -971,6 +980,7 @@ export class BlockEditor {
     track(e, {
       threshold: 4,
       start: (event) => {
+        if (this._hasMenu(e)) return;
         const all = closed(actions, this._ids());
         const range = inside ? [this.selected.from, this.selected.to] : rangeOf(all, own.index, { single: e.shiftKey || e.altKey });
         const elements = this._elements(stack.el, ...range);
@@ -983,6 +993,7 @@ export class BlockEditor {
       },
       move: (event) => this._carryMove(event),
       end: (event, moved, cancelled) => {
+        if (this._hasMenu(e)) return;
         if (moved) this._carryEnd(event, cancelled);
         else if (!cancelled) this._tap(e, hit);
       }
@@ -1132,11 +1143,17 @@ export class BlockEditor {
     this._bin(false);
     for (const el of load.elements) el.classList.remove('is-lifted');
     if (cancelled || this.script !== load.script) return;
-    const { source, target, blocks, fresh } = load;
+    const { source, target } = load;
+    let { blocks, fresh } = load;
     const { x, y, scale } = this.view;
     const frame = this.viewport.getBoundingClientRect();
     const place = { x: Math.round((load.point.x + load.offset.x - frame.left - x) / scale), y: Math.round((load.point.y + load.offset.y - frame.top - y) / scale) };
-    if (load.inside && !this.script) this.studio.newScript();
+    if (load.inside && !this.script) {
+      this.studio.newScript();
+      // It didn't know the IDs of what is dropped, so it can have one of them
+      if (fresh) [fresh] = copyBlocks([fresh], this._ids());
+      else blocks = copyBlocks(blocks, this._ids());
+    }
     if (fresh) {
       if (load.inside) this._addEvent(patched(fresh, { x: String(place.x), y: String(place.y) }));
       return;
@@ -1261,6 +1278,8 @@ export class BlockEditor {
 
   /** @private */
   _menu(e) {
+    if (this._carrying) return null;
+    this._menuPress = e;
     this.slots.close();
     const hit = this._hit(e.target);
     if (!hit) {

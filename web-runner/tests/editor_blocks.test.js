@@ -410,4 +410,32 @@ describe('Blocks and the console', () => {
       await inApp((app) => app.dock.close());
     });
   });
+
+  describe('4. With a finger', () => {
+    works('4.1 moves blocks into a folded event, removes a value and picks a variable as color', async () => {
+      await page.resize(390, 844, { touch: true });
+      try {
+        await open([
+          loaded('e1', [log('x1', 'a'), call('x2', 'sum', '9', '5'), act('x3', 31, 'Set', text('Background Color', { l: 'property' }), 'of', { value: 'a3', t: 'object' }, 'to', { value: '#ff0000', t: 'any' })]),
+          pressed('e2', 'a3', [set('x4', 'theme', '0')], { x: '40', y: '400' })
+        ]);
+        const hold = (at) => page.swipe(at, at, { hold: 700 });
+        await hold(await page.where('.wr-hat', 'When go', { x: 0.7 }));
+        await page.tap('.wr-menu .wr-menu-item', 'Fold');
+        await hold(await page.where('.wr-tuple .wr-slot', '9'));
+        await page.tap('.wr-menu .wr-menu-item', 'Remove this value');
+        expect(await values()).toBe('0: 0(a) 132(sum [5] ) 31(Background Color a3 #ff0000) | 1: 11(theme 0)');
+        await page.tap('.wr-block .wr-slot.is-color');
+        await page.tap('.wr-popover .wr-btn', 'Use a variable');
+        await page.tap('.wr-menu-item', 'theme');
+        await page.keys('Enter');
+        expect(await values()).toBe('0: 0(a) 132(sum [5] ) 31(Background Color a3 {theme}) | 1: 11(theme 0)');
+        const [x, y] = await page.where('.wr-hat', 'When go', { x: 0, y: 1 });
+        await page.swipe(await grab('Set'), [x + 6, y + 4]);
+        expect(await values()).toBe('0: 0(a) 132(sum [5] ) | 1: 11(theme 0) 31(Background Color a3 {theme})');
+      } finally {
+        await page.resize(1440, 900);
+      }
+    });
+  });
 });

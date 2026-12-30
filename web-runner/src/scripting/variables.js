@@ -232,6 +232,7 @@ export function renameParam(event, p, name) {
 export function renameFunction(scripts, definition, name) {
   const nameIn = (event) => String(slotsOf(event)[0]?.value ?? '');
   const old = nameIn(definition);
+  if (name === old) return { contents: new Map(), calls: 0, lost: 0 };
   const definitions = (script, wanted) => eventsOf(script).filter((event) => event !== definition && String(event?.id) === FUNCTION_ID && nameIn(event) === wanted).length;
   const home = scripts.find((script) => eventsOf(script).includes(definition));
   const isTaken = (script) => definitions(script, old) + definitions(script, name) > 0;

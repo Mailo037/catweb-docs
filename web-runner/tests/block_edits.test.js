@@ -314,6 +314,7 @@ describe('Blocks', () => {
       const both = renameFunction([home, other], add, 'plus');
       expect([both.calls, both.lost, called(both.contents, home), called(both.contents, other)]).toEqual([4, 0, 'plus plus', 'plus plus']);
       expect(home.content[0].text[1].value).toBe('add');
+      expect(renameFunction([home, other], add, 'add').contents.size).toBe(0);
       // Another script has a function with this name, so its calls mean that one
       const own = script(define('add'), call('add'));
       const only = renameFunction([home, own], add, 'plus');

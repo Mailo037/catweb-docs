@@ -14,8 +14,8 @@ import { actionsOf } from './code_printer.js';
 export { actionsOf, eventsOf };
 
 /** Limits of the game. */
-export const MAX_EVENTS = 90;
-export const MAX_ACTIONS = 360;
+const MAX_EVENTS = 90;
+const MAX_ACTIONS = 360;
 export const MAX_ARGUMENTS = 6;
 
 /**
