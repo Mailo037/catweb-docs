@@ -1,6 +1,21 @@
-# Animals: 186 icons
+# Animals: 190 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
+
+## Preferred: 4 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
+| bug | outline, white | `97124942343221` | `rbxthumb://type=Asset&id=97124942343221&w=420&h=420` | insect, debug, käfer, pest control |
+| paw-print | filled, white | `89754784333747` | `rbxthumb://type=Asset&id=89754784333747&w=420&h=420` | pet, dog, cat, pfote, pets |
+| rabbit | outline, white | `140632739544497` | `rbxthumb://type=Asset&id=140632739544497&w=420&h=420` | bunny, vegan, hase, cruelty free |
+| rat | filled, white | `116176798963562` | `rbxthumb://type=Asset&id=116176798963562&w=420&h=420` | mouse, rodent, maus, pest control rodent |
+
+## More: 186 icons
+
+Only when nothing above fits, or when the page needs another style.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|

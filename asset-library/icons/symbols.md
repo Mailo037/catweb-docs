@@ -1,10 +1,63 @@
-# Symbols and shapes: 290 icons
+# Symbols and shapes: 303 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
+## Preferred: 43 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
-| 10k | filled, white | `134843909678942` | `rbxassetid://85135870340409` | ten thousand, number, milestone, members |
+| abc-letters | outline, white | `94730770618839` | `rbxthumb://type=Asset&id=94730770618839&w=420&h=420` | alphabet, text, spelling |
+| age-rating-18 | filled, white | `130739994599475` | `rbxthumb://type=Asset&id=130739994599475&w=420&h=420` | adults only, ab 18, age limit, 18 up rating |
+| circle | filled, white | `112892337487031` | `rbxassetid://134742622364453` | dot, round, record, brightness 1, lens, panorama fish eye |
+| circle | filled, white | `113026151783147` | `rbxassetid://85992565644352` | record, dot, shape, kreis, fiber manual record |
+| circle-dot | filled, white | `79097960973851` | `rbxassetid://90112776518425` | target, focus, record, adjust, mode standby |
+| copyright | filled, white | `101665429649060` | `rbxassetid://91571951154526` | legal, rights, c in circle |
+| cube | filled, white | `121792107412736` | `rbxassetid://74226754159344` | 3d, block, box, deployed code |
+| cube | outline, white | `90599253456267` | `rbxassetid://79177212497435` | box, package, block, würfel, deployed code |
+| diamond-shape | filled, white | `70437899652968` | `rbxassetid://94513560986750` | rhombus, stat, bullet, keyframe, stat 0 |
+| emoji-symbols | outline, white | `92654628308527` | `rbxassetid://102618785880745` | characters, music note, ampersand, percent |
+| female-symbol | outline, white | `73163234517489` | `rbxassetid://140630859907061` | venus, woman, gender, weiblich |
+| hashtag | outline, white | `85940083345542` | `rbxthumb://type=Asset&id=85940083345542&w=420&h=420` | number sign, channel, raute, tag, numbers |
+| heart | filled, white | `85566723106626` | `rbxassetid://105291564639239` | favorite, like, love, herz |
+| heart-broken | filled, white | `119097548663203` | `rbxassetid://128837153732141` | breakup, sad, dislike, herz, like |
+| heart-check | filled, white | `110573620775234` | `rbxassetid://133629836804290` | health, confirmed, favorite, herz, like |
+| hexagon | filled, white | `137430683664186` | `rbxthumb://type=Asset&id=137430683664186&w=420&h=420` | shape, six sides, sechseck |
+| infinity | outline, white | `107240930238496` | `rbxthumb://type=Asset&id=107240930238496&w=420&h=420` | endless, unlimited, loop, all inclusive |
+| male-symbol | outline, white | `122575628063392` | `rbxthumb://type=Asset&id=122575628063392&w=420&h=420` | man, gender, männlich |
+| number-1-square | filled, white | `96985937570727` | `rbxthumb://type=Asset&id=96985937570727&w=420&h=420` | one, step 1, looks one |
+| number-2-square | filled, white | `106343617897275` | `rbxthumb://type=Asset&id=106343617897275&w=420&h=420` | two, step 2, looks two |
+| number-3-square | filled, white | `114199334972277` | `rbxthumb://type=Asset&id=114199334972277&w=420&h=420` | three, step 3, looks 3 |
+| number-4-square | filled, white | `132475747968493` | `rbxthumb://type=Asset&id=132475747968493&w=420&h=420` | four, step 4, looks 4 |
+| number-5-square | filled, white | `133980834864279` | `rbxthumb://type=Asset&id=133980834864279&w=420&h=420` | five, step 5, looks 5 |
+| number-6-square | filled, white | `114657809392401` | `rbxthumb://type=Asset&id=114657809392401&w=420&h=420` | six, step 6, looks 6 |
+| numbers-123 | outline, white | `95009592977492` | `rbxthumb://type=Asset&id=95009592977492&w=420&h=420` | count, digits, numeric |
+| pentagon | filled, white | `86716851002981` | `rbxthumb://type=Asset&id=86716851002981&w=420&h=420` | shape, five sides, fünfeck |
+| percent | outline, white | `137574507276606` | `rbxthumb://type=Asset&id=137574507276606&w=420&h=420` | discount, rate, prozent |
+| plus-one | outline, white | `76603382694283` | `rbxassetid://105976645364109` | +1, add 1, bonus, score, exposure plus 1, add |
+| plus-two | outline, white | `118678333316671` | `rbxassetid://73346510738599` | +2, add 2, bonus, score, exposure plus 2, add |
+| rectangle | filled, white | `71960234364955` | `rbxassetid://84015383668338` | landscape, shape, rounded, card, crop 7 5, crop landscape |
+| shapes | filled, white | `72941585991463` | `rbxassetid://136751706695201` | category, triangle, square, circle |
+| shapes | filled, white | `71797755328113` | `rbxassetid://92858923149156` | interests, heart, triangle, circle |
+| shapes | filled, white | `109179543511519` | `rbxassetid://81271594179081` | circle, square, design, geometry |
+| sigma | filled, white | `111028860655046` | `rbxassetid://90737512006467` | sum, function, math, summe, functions |
+| sparkles | filled, white | `87098442168371` | `rbxassetid://92629709486503` | ai, magic, new, stars, auto awesome |
+| sparkles | filled, white | `139806206623590` | `rbxassetid://94434457297712` | ai, magic, glitter, stars 2 |
+| star | filled, white | `97099139723191` | `rbxassetid://119344888691258` | rating, favorite, stern, star rate |
+| star-circle | filled, white | `130522872370081` | `rbxassetid://96891671780642` | points, reward, badge, stars |
+| star-half | filled, white | `117386994515433` | `rbxassetid://71789510005142` | half rating, halber stern |
+| star-rounded | filled, white | `124853809220078` | `rbxassetid://72456224491515` | favorite, rating, kids, kid star |
+| star-shine | filled, white | `88286633851407` | `rbxassetid://84324957365034` | sparkle, favorite, new |
+| triangle | filled, white | `91733824099376` | `rbxthumb://type=Asset&id=91733824099376&w=420&h=420` | delta, shape, dreieck, change history |
+| triangle-split | filled, white | `128908704068929` | `rbxassetid://131148847668442` | prism, shape, details |
+
+## More: 260 icons
+
+Only when nothing above fits, or when the page needs another style.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
 | all-seeing-eye | filled, white | `126344257918033` | `rbxassetid://131890964104672` | vision, insight, spy, network, ability, view |
 | all-seeing-eye | outline | `99238959351483` | `rbxassetid://74630198813821` | rays, mystic, occult, vision, view |
 | angel-heart | 3d | `12771067750` | `rbxassetid://12771067678` | revive, wings, halo, extra life, like |
@@ -22,7 +75,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | burst-star | filled, dark | `91181278052717` | `rbxassetid://126283420048012` | spawn, sun, rays, emblem, explosion |
 | caduceus | filled, white | `103134876733435` | `rbxassetid://71831984942522` | medical, doctor, snakes, staff, medizin |
 | christian-cross | filled, white | `87591705811291` | `rbxassetid://85877188339532` | religion, church, faith, kreuz |
-| circle | filled, white | `113026151783147` | `rbxassetid://85992565644352` | record, dot, shape, kreis |
 | circle | outline, white | `93864048956205` | `rbxassetid://109992886615421` | ring, shape, round, kreis |
 | circle | outline, white | `77509785707036` | `rbxassetid://138022268930673` | ring, round, shape, kreis |
 | circle-cross | outline, white | `13423167864` | `rbxassetid://13423167841` | x, crosshair, marker, kreuz |
@@ -35,16 +87,10 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | contrast | filled, white | `74284029516977` | `rbxassetid://80353379614606` | half circle, dark mode, theme, brightness |
 | copyright | outline, white | `12955894704` | `rbxassetid://12955894642` | legal, rights reserved, letter c, footer |
 | copyright | filled | `15308098790` | `rbxassetid://15308098720` | legal, rights reserved, letter c, license |
-| cube | outline, white | `90599253456267` | `rbxassetid://79177212497435` | box, package, block, würfel |
 | cube | outline, white | `113737751533731` | `rbxassetid://82633060732202` | box, 3d, block, würfel |
-| cube | outline, white | `107204644943670` | `rbxassetid://124158363603242` | 3d, block, box, deployed code |
-| cube | filled, white | `121792107412736` | `rbxassetid://74226754159344` | 3d, block, box, deployed code |
 | cube | filled, white | `9802015008` | `rbxassetid://9802014994` | box, 3d, block, würfel |
-| cube | outline, white | `139212497188469` | `rbxassetid://114582844086397` | 3d, box, block, package |
-| cube | outline, white | `77437800203813` | `rbxassetid://132206363117049` | 3d, box, block, package |
 | cube | outline, white | `71760201051907` | `rbxassetid://106675491015420` | box, 3d, block, würfel |
 | cube | filled, white | `115357667049467` | `rbxassetid://122235765585989` | box, 3d, block, würfel |
-| cube | filled, white | `126042378893608` | `rbxassetid://91234822178781` | box, 3d, block, unity, würfel |
 | cube | filled, white | `111281665674972` | `rbxassetid://74701747644575` | box, 3d, block, würfel |
 | cube | filled, white | `12988752476` | `rbxassetid://12988752403` | 3d, block, box, package |
 | cube | filled, favicon | `116941727930140` | `rbxassetid://133636780229356` | 3d, block, model, würfel |
@@ -56,12 +102,8 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | curly-brace-right | outline, dark | `15821266381` | `rbxassetid://15821266345` | bracket, code, parenthesis, klammer |
 | diamond-arrow | outline, dark | `125112596267180` | `rbxassetid://130670290254113` | quaoar, astronomy symbol, square, pointer |
 | diamond-checkered | color | `105071410815527` | `rbxassetid://90855479396466` | rhombus, shape, bavaria, pattern |
-| diamond-shape | filled, white | `122648495046367` | `rbxassetid://107366296147550` | rhombus, card suit, karo, tilted square |
-| diamond-shape | filled, white | `86080107289062` | `rbxassetid://119494135957722` | rhombus, stat, bullet, keyframe |
 | diamond-shape | color | `90841727261209` | `rbxassetid://108740101495824` | rhombus, cursor, marker, raute |
-| emoji-symbols | filled, white | `92654628308527` | `rbxassetid://102618785880745` | characters, music note, ampersand, percent |
 | eye-triangle | outline, dark | `12856769286` | `rbxassetid://12856769244` | all-seeing eye, illuminati, providence, pyramid, view |
-| female-symbol | filled, white | `73163234517489` | `rbxassetid://140630859907061` | venus, woman, gender, weiblich |
 | female-symbol | outline, white | `102673788716867` | `rbxassetid://97289098360352` | venus, woman, gender, weiblich |
 | female-symbol | filled | `134945205325957` | `rbxassetid://121003565974811` | woman, venus, gender, frau |
 | glitch | pixel | `74391861590374` | `rbxassetid://100991777223668` | error, distortion, static, noise, corrupt |
@@ -80,11 +122,7 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | hashtag | filled | `71394718706789` | `rbxassetid://106848579913537` | pound, number sign, channel, raute |
 | hashtag-circle | color | `14760953849` | `rbxassetid://14760953832` | pound, number sign, channel, raute |
 | heart | outline, white | `81821025513215` | `rbxassetid://108591688440625` | like, wishlist, favorites |
-| heart | filled, white | `104177267575250` | `rbxassetid://96657094514819` | like, love, favorite, herz |
 | heart | outline, white | `91950015019081` | `rbxassetid://125373934805238` | like, love, favorite, herz |
-| heart | filled, white | `85566723106626` | `rbxassetid://105291564639239` | favorite, like, love, herz |
-| heart | filled, white | `13321877133` | `rbxassetid://13321877099` | like, love, favorite, herz |
-| heart | filled, white | `15207766273` | `rbxassetid://15207766243` | like, love, favorite, herz |
 | heart | pixel, white | `90021495932864` | `rbxassetid://117081627034349` | love, like, health, herz, 8bit |
 | heart | outline, white | `10881669838` | `rbxassetid://10881669775` | like, love, favorite, herz |
 | heart | pixel, white | `121041414681344` | `rbxassetid://133888806868938` | love, like, health, herz, 8bit |
@@ -102,14 +140,12 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | heart | pixel | `6384934879` | `rbxassetid://6384934870` | love, life, health, herz, like |
 | heart | 3d, favicon | `119906739997690` | `rbxassetid://100047344435584` | love, like, life, valentine, herz |
 | heart | color, favicon | `87915644423081` | `rbxassetid://92597696928936` | love, like, pink, valentine, herz |
-| heart-broken | filled, white | `119097548663203` | `rbxassetid://128837153732141` | breakup, sad, dislike, herz |
 | heart-broken | filled, white | `15331784488` | `rbxassetid://15331784439` | breakup, sad, dislike, herz |
 | heart-broken | filled, white | `112376872678247` | `rbxassetid://131658362723300` | cracked, breakup, sad, herz, like |
 | heart-broken | filled, white | `114982270117632` | `rbxassetid://129704451309041` | breakup, sad, lost life, herz, like |
 | heart-broken | filled, white | `90047509074616` | `rbxassetid://90784857801052` | cracked, breakup, sad, herz, like |
 | heart-broken | emoji, favicon | `76118042080608` | `rbxassetid://104396649874644` | heartbreak, breakup, sad love, herz, like |
 | heart-broken-half | filled | `17493049672` | `rbxassetid://17493049640` | heartbreak, right half, friendship, herz, like |
-| heart-check | filled, white | `107307551537460` | `rbxassetid://101242734443059` | health, confirmed, favorite, herz, like |
 | heart-empty | pixel, dark | `75380851931886` | `rbxassetid://72490262317198` | lost life, health, 8-bit, herz, like |
 | heart-plus | filled | `9760495998` | `rbxassetid://9760495898` | health, medical, heal, hp, life, like, add |
 | heart-plus | pixel | `115683602648176` | `rbxassetid://81653240097099` | extra life, heal, health, add favorite, like |
@@ -184,7 +220,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | medical-cross-hexagon | filled | `18162833037` | `rbxassetid://18162832995` | health, heal, plus, add |
 | miss-badge | cartoon | `18491163344` | `rbxassetid://18491163312` | bad rating, word, fail, missed |
 | nautical-star | 3d | `116656319792059` | `rbxassetid://81148628934253` | army, military, silver, stern |
-| number-9-stack | filled, white | `104888792240690` | `rbxassetid://92265916874345` | nine, digit, layers, badge |
 | number-one | outline, dark | `86231593204378` | `rbxassetid://118287330940211` | 1, first, digit, eins |
 | number-one-circle | color, favicon | `5607692110` | `rbxassetid://5607692090` | 1, metro line, step, first |
 | numbers-123 | outline, white | `138775217691805` | `rbxassetid://93337369152496` | code, digits, counter, input, zahlen |
@@ -194,7 +229,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | parenthesis-left | filled | `16934001578` | `rbxassetid://16934001490` | bracket, round bracket, punctuation, klammer |
 | peace-sign | filled | `15398366198` | `rbxassetid://15398366182` | hippie, anti-war, love, frieden |
 | pentagon | outline, white | `133912211597877` | `rbxassetid://79401436896120` | shape, polygon, five sides, frame |
-| pentagon | filled, white | `15000666449` | `rbxassetid://15000666425` | shape, polygon, five sides |
 | pentagon | outline, white | `9179400917` | `rbxassetid://9179400902` | shape, polygon, five sides |
 | pentagon | outline | `9954121437` | `rbxassetid://9954121419` | shape, five sides, polygon, geometry |
 | pentagon | filled | `115911152929742` | `rbxassetid://73883379553497` | shape, five sides, polygon, geometry |
@@ -204,20 +238,12 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | percent | filled, white | `90001161479478` | `rbxassetid://76868981890241` | discount, sale, math, prozent |
 | percent | filled | `119187882071305` | `rbxassetid://96062901278052` | discount, math, rate, prozent |
 | percent | filled | `16933999740` | `rbxassetid://16933999700` | discount, math, rate, prozent |
-| plus-one | filled, white | `76603382694283` | `rbxassetid://105976645364109` | +1, add 1, bonus, score, exposure |
-| plus-two | filled, white | `118678333316671` | `rbxassetid://73346510738599` | +2, add 2, bonus, score, exposure |
-| quote | filled, white | `139202905568716` | `rbxassetid://71391682347677` | quotation marks, citation, testimonial, text |
 | quote | filled, white | `93508742923381` | `rbxassetid://76953467735011` | quotation marks, citation, testimonial, text |
-| rectangle | filled, white | `121113128336887` | `rbxassetid://73842989153248` | landscape, shape, rounded, card, rechteck |
 | ring | color | `75109449611317` | `rbxassetid://131133453790059` | circle, loading, donut, gradient |
 | rounded-square | outline, white | `18306572469` | `rbxassetid://18306572427` | squircle, frame, shape, border |
 | segmented-wheel | outline, white | `129699725534985` | `rbxassetid://113849598730096` | circle, donut chart, emblem, ring |
 | semicolon | filled, white | `75477419868064` | `rbxassetid://102931404699282` | punctuation, code, character, strichpunkt |
-| shapes | filled, white | `71797755328113` | `rbxassetid://92858923149156` | interests, heart, triangle, circle, categories |
-| shapes | filled, white | `72941585991463` | `rbxassetid://136751706695201` | category, triangle, square, circle |
-| shapes | filled, white | `109179543511519` | `rbxassetid://81271594179081` | circle, square, design, geometry |
 | shapes | outline, white | `75579463769469` | `rbxassetid://93834079771218` | category, triangle, square, circle |
-| sigma | filled, white | `111028860655046` | `rbxassetid://90737512006467` | sum, function, math, summe |
 | slash-circle | filled | `85853048240974` | `rbxassetid://99117546348701` | forward slash, divide, diagonal, line |
 | sparkle | filled, white | `133308354514682` | `rbxassetid://93196074526983` | four point star, ai, shine, twinkle |
 | sparkle | filled, white | `103667426524271` | `rbxassetid://71173794577999` | four-point star, shine, magic, stern |
@@ -231,7 +257,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | sparkle | filled | `131648760644414` | `rbxassetid://113241313473171` | gemini, ai, four-pointed star, magic, generate |
 | sparkle | filled | `13210153766` | `rbxassetid://13210153721` | star, shine, twinkle, ai, new |
 | sparkle | color, favicon | `131114337783191` | `rbxassetid://89177709592977` | four-pointed star, ai, magic, premium |
-| sparkles | filled, white | `87098442168371` | `rbxassetid://92629709486503` | ai, magic, new, stars |
 | sparkles | filled, white | `113533163487231` | `rbxassetid://87273393473760` | magic, shine, ai, stars |
 | sparkles | filled, white | `13518130211` | `rbxassetid://13518130183` | magic, shine, ai, stars |
 | sparkles | filled, white | `94615973739689` | `rbxassetid://93893786571261` | magic, shine, ai, stars |
@@ -271,7 +296,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | triangle | outline, white | `11460422368` | `rbxassetid://11460422329` | shape, hollow, delta, dreieck |
 | triangle | outline, white | `8539427602` | `rbxassetid://8539427585` | shape, hollow, delta, dreieck |
 | triangle | outline, white | `13287870326` | `rbxassetid://13287870257` | shape, hollow, delta, dreieck |
-| triangle | filled, white | `15279809839` | `rbxassetid://15279809820` | up, shape, caret, delta, dreieck |
 | triangle | outline | `9953928522` | `rbxassetid://9953928498` | up, shape, geometry, delta, dreieck |
 | triangle | filled | `111434364037628` | `rbxassetid://127877893439247` | up, shape, geometry, delta, dreieck |
 | triangle | filled | `13162976222` | `rbxassetid://13162976172` | up, shape, geometry, delta, dreieck |

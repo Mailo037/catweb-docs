@@ -1,6 +1,30 @@
-# Gaming and sports: 392 icons
+# Gaming and sports: 400 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
+
+## Preferred: 13 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
+| bomb | filled, white | `123960688501704` | `rbxassetid://98822636877902` | explosive, fuse, boom, bombe |
+| dice-five | filled, white | `93284043531440` | `rbxassetid://102831115820268` | casino, random, chance, würfel |
+| dpad | filled, white | `130504913814096` | `rbxassetid://136388899251336` | controller, directions, gamepad |
+| dumbbell | filled, white | `130370391036821` | `rbxassetid://127958178551825` | fitness, gym, workout, strength, fitness center |
+| golf-flag | outline, white | `129899559558495` | `rbxassetid://99301191041705` | hole, sport, golf course |
+| ice-skate | filled, white | `94851576083545` | `rbxthumb://type=Asset&id=94851576083545&w=420&h=420` | winter sports, schlittschuh, ice skating |
+| kayak | outline, white | `108693409476697` | `rbxthumb://type=Asset&id=108693409476697&w=420&h=420` | canoe, paddle, water sports, kayaking |
+| kitesurf | outline, white | `94894639850104` | `rbxthumb://type=Asset&id=94894639850104&w=420&h=420` | water sports, kite, kitesurfing |
+| lightning-fast | outline, white | `98887223808075` | `rbxassetid://106764806705788` | boost, speed, bolt, energy, bolt boost, zap |
+| paragliding | filled, white | `86880933012269` | `rbxthumb://type=Asset&id=86880933012269&w=420&h=420` | parachute, sport, gleitschirm |
+| podium-bars | filled, white | `76899251191690` | `rbxthumb://type=Asset&id=76899251191690&w=420&h=420` | ranking, scores, rangliste, leaderboard |
+| skiing | outline, white | `105203722066888` | `rbxthumb://type=Asset&id=105203722066888&w=420&h=420` | ski, winter sports, downhill skiing |
+| strategy | outline, white | `102230304506166` | `rbxassetid://83996935091113` | plan, flag, hexagon tiles, conquer |
+
+## More: 387 icons
+
+Only when nothing above fits, or when the page needs another style.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
@@ -48,7 +72,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | battle-axe | filled, white | `107632840951882` | `rbxassetid://109565205082762` | weapon, viking, medieval, axt |
 | battle-axe | pixel | `105913436347169` | `rbxassetid://126840525665958` | weapon, viking, warrior, axt |
 | blaster | cartoon | `12680813654` | `rbxassetid://12680813522` | laser gun, sci-fi, ray gun, weapon |
-| bomb | filled, white | `123960688501704` | `rbxassetid://98822636877902` | explosive, fuse, boom, bombe |
 | bomb | filled, white | `13424571238` | `rbxassetid://13424571211` | explosive, fuse, boom, bombe |
 | bomb | cartoon | `12680878160` | `rbxassetid://12680878054` | explosive, fuse, tnt, boom, bombe |
 | bomb | cartoon, dark, favicon | `17724514753` | `rbxassetid://17724514739` | explosive, fuse, tnt, boom, bombe |
@@ -148,7 +171,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | dice | cartoon | `137143967331778` | `rbxassetid://92190657341460` | random, luck, golden, roll, würfel |
 | dice | cartoon | `84507073161228` | `rbxassetid://116904434697196` | rainbow, random, luck, roll, würfel |
 | dice | cartoon | `114671846743929` | `rbxassetid://83541279291029` | random, luck, rng, roll, würfel |
-| dice-five | filled, white | `121253935443295` | `rbxassetid://94679048761317` | casino, random, chance, würfel |
 | dice-five | color | `114196372041249` | `rbxassetid://116414433788617` | random, luck, roll, würfel |
 | dice-five | filled | `8928227193` | `rbxassetid://8928227182` | random, luck, roll, pips, würfel |
 | dice-four | outline, white | `92587345329041` | `rbxassetid://87856882069750` | random, chance, luck, würfel |
@@ -157,7 +179,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | dodge-backwards | filled, white | `17863001087` | `rbxassetid://17863001052` | ability, dash, evade, skill, person |
 | double-damage | color | `15277711977` | `rbxassetid://15277711925` | x2, boost, sword, gamepass, attack |
 | double-jump | filled | `109820597062339` | `rbxassetid://129818808140936` | ability, leap, arrow, skill |
-| dumbbell | filled, white | `130370391036821` | `rbxassetid://127958178551825` | fitness, gym, workout, strength, hantel |
 | dumbbell | outline, white | `5044376080` | `rbxassetid://5044376068` | gym, fitness, strength, hantel |
 | dumbbell | color | `80167549761291` | `rbxassetid://83941103514312` | weights, gym, fitness, hantel, strength |
 | dumbbell | cartoon | `101833847795003` | `rbxassetid://83584387545687` | weights, gym, fitness, strength, hantel |
@@ -221,7 +242,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | leather-armor | pixel | `120863351572421` | `rbxassetid://106574971508394` | tunic, shirt, chestplate, rpg gear |
 | level-up-crown | color | `5687531929` | `rbxassetid://5687531915` | rank up, reward, king, ice, krone |
 | level-up-square | color | `72366961166690` | `rbxassetid://109413585402353` | upgrade, avatar, arrow up, boost, increase |
-| lightning-fast | filled, white | `98887223808075` | `rbxassetid://106764806705788` | boost, speed, bolt, energy, blitz, zap |
 | magic-wand-star | cartoon | `18908246129` | `rbxassetid://18908246063` | wizard, fairy, spell, zauberstab |
 | magic-wand-star | cartoon | `17601772771` | `rbxassetid://17601772759` | wizard, fairy, spell, zauberstab |
 | magic-wand-star | 3d | `15801084322` | `rbxassetid://15801084307` | wizard, fairy, spell, zauberstab |
@@ -343,7 +363,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | spiked-mace | outline, dark | `80865297117205` | `rbxassetid://114002074986536` | weapon, medieval, club, morning star, keule |
 | spiked-shoulder-armor | filled, dark | `110443113454964` | `rbxassetid://119621064564124` | pauldron, equipment, defense, knight |
 | sprint-shoe | cartoon | `130704458638646` | `rbxassetid://71962525123877` | running, speed, sneaker, gamepass |
-| strategy | outline, white | `102230304506166` | `rbxassetid://83996935091113` | plan, flag, hexagon tiles, conquer, tactics |
 | surfboard | color | `97525766906920` | `rbxassetid://133352841820669` | surfing, beach, summer, water sport |
 | sword | filled, white | `7485051733` | `rbxassetid://7485051715` | weapon, combat, blade, schwert |
 | sword | filled, white | `10708917087` | `rbxassetid://10708917081` | weapon, combat, blade, schwert |

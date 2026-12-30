@@ -1,6 +1,54 @@
-# Nature and weather: 316 icons
+# Nature and weather: 342 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
+
+## Preferred: 37 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
+| bee-flower | filled, white | `137207434475610` | `rbxthumb://type=Asset&id=137207434475610&w=420&h=420` | insect, spring, emoji nature |
+| cloud | filled, white | `123230908148275` | `rbxassetid://131327431912751` | weather, sky, storage, wolke, cloud queue |
+| cloud | filled, white | `132457604802426` | `rbxassetid://121065790985680` | weather, cloudy, wolke, filter drama |
+| cloud-moon | filled, white | `98112525603497` | `rbxthumb://type=Asset&id=98112525603497&w=420&h=420` | night weather, nacht, partly cloudy night, nights stay |
+| cloud-sleet | filled, white | `120194193054250` | `rbxassetid://71796789615168` | weather, rain, snow, hail, weather mix |
+| co2 | outline, white | `98921014416765` | `rbxthumb://type=Asset&id=98921014416765&w=420&h=420` | carbon dioxide, emission, climate |
+| crescent-moon | filled, white | `113935425136725` | `rbxassetid://84442069486927` | night, sleep, mond, bedtime, dark mode |
+| crescent-moon | filled, white | `70825151444033` | `rbxassetid://72296167993286` | night, dark mode, mond, mode night, brightness 2 |
+| crescent-moon | filled, white | `96607113509956` | `rbxthumb://type=Asset&id=96607113509956&w=420&h=420` | night mode, dark theme, nacht, dark mode |
+| crescent-moon | filled, white | `84148632275139` | `rbxthumb://type=Asset&id=84148632275139&w=420&h=420` | night, sleep, mond, nightlight, dark mode |
+| crescent-moon-thin | filled, white | `124503624063456` | `rbxassetid://93963755060262` | night, dark mode, mond, brightness 3 |
+| fire | filled, white | `85070228525293` | `rbxthumb://type=Asset&id=85070228525293&w=420&h=420` | hot, heating, mode heat, local fire department, flame |
+| flare | outline, white | `120646642152945` | `rbxassetid://134945793209920` | sun, light, burst, shine |
+| flood-house | filled, white | `87182609849963` | `rbxassetid://125949631441823` | water, disaster, home, waves |
+| flower | filled, white | `92132926812505` | `rbxassetid://121024669250679` | blossom, plant, petals, blume, filter vintage |
+| flower | filled, white | `93013019720136` | `rbxthumb://type=Asset&id=93013019720136&w=420&h=420` | florist, bloom, blume, local florist |
+| forest | filled, white | `79393599298571` | `rbxassetid://114819147933759` | trees, pine, woods, wald |
+| grass | outline, white | `103808771106530` | `rbxassetid://70597399365300` | plant, lawn, field, gras |
+| honeycomb | filled, white | `98830815170280` | `rbxassetid://85684604661108` | bee, cells, blockchain, hive |
+| hurricane | outline, white | `76039437364949` | `rbxthumb://type=Asset&id=76039437364949&w=420&h=420` | storm, tornado, spiral, cyclone |
+| landslide | filled, white | `131091076196455` | `rbxthumb://type=Asset&id=131091076196455&w=420&h=420` | avalanche, danger, rocks |
+| leaf-bolt | filled, white | `136903029710721` | `rbxthumb://type=Asset&id=136903029710721&w=420&h=420` | eco, green energy, power saving, energy savings leaf, zap |
+| lightning-bolt | filled, white | `117079418447477` | `rbxassetid://123379506975267` | energy, power, electric, blitz, zap |
+| lightning-bolt | filled, white | `89584800244113` | `rbxthumb://type=Asset&id=89584800244113&w=420&h=420` | energy, power, blitz, electric bolt, zap |
+| moon-clock | filled, white | `115179878856199` | `rbxassetid://102751860986795` | sleep tracking, bedtime, sleep score |
+| moon-stars | filled, white | `136138780837614` | `rbxassetid://133266534804969` | night, sleep, nacht |
+| mountains | filled, white | `107325256337720` | `rbxassetid://109694521972173` | landscape, hills, peak, berge, filter hdr |
+| person-tree | filled, white | `88312076760456` | `rbxthumb://type=Asset&id=88312076760456&w=420&h=420` | park, outdoors, nature people |
+| rainbow | outline, white | `96468055009995` | `rbxthumb://type=Asset&id=96468055009995&w=420&h=420` | arc, colours, regenbogen, looks |
+| recycle-leaf | filled, white | `84437862229279` | `rbxassetid://71030501850215` | sustainable, organic, bio, compost |
+| snowflake | outline, white | `110696250307810` | `rbxthumb://type=Asset&id=110696250307810&w=420&h=420` | winter, cold, freeze, schnee, ac unit |
+| sun | filled, white | `110897343168895` | `rbxthumb://type=Asset&id=110897343168895&w=420&h=420` | light theme, day, sonne, light mode |
+| thermometer | filled, white | `70896690104605` | `rbxthumb://type=Asset&id=70896690104605&w=420&h=420` | temperature, fever, heat, device thermostat |
+| tree | filled, white | `126413394555318` | `rbxthumb://type=Asset&id=126413394555318&w=420&h=420` | plant, forest, baum, nature |
+| trees | filled, white | `74997521846194` | `rbxthumb://type=Asset&id=74997521846194&w=420&h=420` | forest, garden, wald, park |
+| virus | filled, white | `129112342736177` | `rbxthumb://type=Asset&id=129112342736177&w=420&h=420` | covid, germ, bacteria, coronavirus |
+| wind | outline, white | `133096751918325` | `rbxassetid://112685784531664` | breeze, blow, weather, air |
+
+## More: 305 icons
+
+Only when nothing above fits, or when the page needs another style.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
@@ -17,7 +65,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | cherry-blossom | color | `90884079421469` | `rbxassetid://113677343030037` | sakura, flower, spring, japan, kirschblüte |
 | cherry-blossom | color | `126944089914176` | `rbxassetid://114919484154594` | sakura, flower, spring, petals, kirschblüte |
 | cherry-blossoms | cartoon | `131652579507116` | `rbxassetid://95101584947691` | sakura, flowers, spring, japan, kirschblüte |
-| cloud | filled, white | `123230908148275` | `rbxassetid://131327431912751` | weather, sky, storage, wolke |
 | cloud | outline, white | `120289622418213` | `rbxassetid://78526648900888` | weather, sky, storage, wolke |
 | cloud | filled, white | `16149050794` | `rbxassetid://16149050754` | weather, sky, storage, wolke |
 | cloud | outline, white | `87937346634086` | `rbxassetid://78060803238436` | weather, storage, sky, wolke |
@@ -35,7 +82,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | cloud-rain | outline, white | `126881492595751` | `rbxassetid://131794353088107` | weather, shower, storm, regen |
 | cloud-rain | outline, white | `72129458427880` | `rbxassetid://102757193172908` | weather, storm, shower, regen |
 | cloud-rain | color | `15548075362` | `rbxassetid://15548075346` | weather, rainy, shower, regen |
-| cloud-sleet | filled, white | `120194193054250` | `rbxassetid://71796789615168` | weather, rain, snow, hail, wolke |
 | cloud-sleet | outline, white | `108241664228227` | `rbxassetid://130207771551776` | weather, rain, snow, hail, wolke |
 | cloud-sun | filled, white | `80213404007045` | `rbxassetid://106546587226077` | partly cloudy, weather, forecast, wetter, light mode |
 | cloud-sun | outline, white | `125743352765113` | `rbxassetid://95333798239909` | partly cloudy, weather, forecast, wolke, light mode |
@@ -44,13 +90,13 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | clouds | filled, white | `134490194999084` | `rbxassetid://85946285550898` | cloudy, weather, overcast, wolke |
 | comet | outline, white | `10456561319` | `rbxassetid://10456561295` | meteor, asteroid, space, falling star, komet |
 | constellation | outline, white | `118690251012774` | `rbxassetid://120980413394918` | stars, astronomy, sky, sternbild |
-| crescent-moon | filled, white | `124503624063456` | `rbxassetid://93963755060262` | night, dark mode, sleep, mond |
-| crescent-moon | filled, white | `70825151444033` | `rbxassetid://72296167993286` | night, dark mode, brightness, mond |
-| crescent-moon | filled, white | `113935425136725` | `rbxassetid://84442069486927` | night, bedtime, dark mode, sleep, mond |
 | crescent-moon | filled, white | `8498174624` | `rbxassetid://8498174594` | night, dark mode, sleep, mond |
 | crescent-moon | filled, white | `15606171603` | `rbxassetid://15606171585` | night, dark mode, sleep, mond |
 | crescent-moon | filled, white | `7219714320` | `rbxassetid://7219714288` | night, dark mode, sleep, mond |
+| crescent-moon | filled, white | `11770452753` | `rbxassetid://11770452703` | night, dark mode, sleep, mond |
+| crescent-moon | filled, white | `89844465718845` | `rbxassetid://139907237257973` | night, dark mode, lunar, mond |
 | crescent-moon | outline, white | `15604217580` | `rbxassetid://15604217557` | night, dark mode, thin, mond |
+| crescent-moon | filled, white | `13025006056` | `rbxassetid://13025006025` | night, thin, lunar, mond, dark mode |
 | crescent-moon | outline, white | `101922194979644` | `rbxassetid://73958241564252` | night, dark mode, theme, mond |
 | crescent-moon | outline, white | `93951985793239` | `rbxassetid://106659703020209` | dark mode, night, brightness, mond |
 | crescent-moon | color, favicon | `5012126128` | `rbxassetid://5012126105` | night, dark mode, sleep, mond |
@@ -76,7 +122,7 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | fire | filled, white | `14502433634` | `rbxassetid://14502433595` | flame, hot, trending, feuer |
 | fire | outline, white | `73788451701118` | `rbxassetid://101176859908686` | flame, hot, streak, feuer |
 | fire | filled, white | `106176368827844` | `rbxassetid://94862299411001` | flame, hot, streak, feuer |
-| fire | filled, white | `120563442845794` | `rbxassetid://78261107444500` | flame, hot, streak, feuer |
+| fire | filled, white | `5067752094` | `rbxassetid://5067752056` | candle, burn, particle, flame |
 | fire | color | `134312877086823` | `rbxassetid://94223996014169` | flame, hot, burn, feuer |
 | fire | color, favicon | `18853828509` | `rbxassetid://18853828468` | flame, hot, trending, streak, feuer |
 | fire | filled | `114330006614688` | `rbxassetid://112881081637551` | flame, hot, burn, feuer |
@@ -92,9 +138,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | fire-cute-face | cartoon | `97651898894078` | `rbxassetid://99513698808584` | kawaii, flame, happy, feuer |
 | fireball-square | color, favicon | `84974682866616` | `rbxassetid://75001085776656` | flame, element, comet, app icon, feuer |
 | flame | outline, white | `136802848902260` | `rbxassetid://85537799028999` | popular, hot, streak |
-| flare | filled, white | `120646642152945` | `rbxassetid://134945793209920` | sun, light, burst, shine |
-| flood-house | filled, white | `87182609849963` | `rbxassetid://125949631441823` | water, disaster, home, waves |
-| flower | filled, white | `92132926812505` | `rbxassetid://121024669250679` | blossom, plant, petals, blume |
 | flower | filled, white | `13700460450` | `rbxassetid://13700460401` | blossom, garden, plant, blume |
 | flower | outline, white | `110158261341302` | `rbxassetid://108644724144932` | blossom, daisy, petals, blume |
 | flower | outline, white | `18298711381` | `rbxassetid://18298711356` | doodle, hand drawn, blossom, blume |
@@ -106,7 +149,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | flower-circle | color, favicon | `13891122340` | `rbxassetid://13891122307` | blossom, floral, bloom, blume |
 | flower-jar | pixel | `82336269694188` | `rbxassetid://104416478081869` | glass, terrarium, bottle, plant |
 | flower-petal | 3d | `97042552770406` | `rbxassetid://121405795834924` | rose, pink, blossom, bluetenblatt |
-| forest | filled, white | `78045529031542` | `rbxassetid://109034500262655` | trees, pine, woods, wald |
 | four-leaf-clover | filled, white | `11999300080` | `rbxassetid://11999300014` | luck, lucky, shamrock, kleeblatt |
 | four-leaf-clover | filled, white | `122675888089323` | `rbxassetid://123550318368193` | luck, lucky, shamrock, kleeblatt |
 | four-leaf-clover | filled, white | `13492314075` | `rbxassetid://13492314042` | luck, lucky, shamrock, kleeblatt |
@@ -122,10 +164,8 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | full-moon | 3d | `10855868393` | `rbxassetid://10855868308` | space, night, lunar, mond |
 | full-moon | 3d | `9013579459` | `rbxassetid://9013579429` | night, space, lunar, mond |
 | galaxy | color, favicon | `92581425137563` | `rbxassetid://124120065206031` | space, spiral, universe, stars, milky way |
-| grass | filled, white | `103808771106530` | `rbxassetid://70597399365300` | plant, lawn, field, gras |
 | grass | filled, white | `111209993532681` | `rbxassetid://110649662434455` | plant, lawn, field, gras |
 | ice-cube | cartoon | `89141106863528` | `rbxassetid://126766892830027` | frozen, cold, freeze, eis |
-| leaf | filled, white | `100161863268731` | `rbxassetid://116376087841662` | plant, autumn, tree, blatt |
 | leaf | filled, white | `78549913811141` | `rbxassetid://95644242251632` | plant, autumn, tree, blatt |
 | leaf | filled, white | `11330204845` | `rbxassetid://11330204834` | eco, plant, organic, blatt |
 | leaf | filled | `80828252358644` | `rbxassetid://122844925827565` | plant, eco, organic, blatt |
@@ -135,7 +175,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | leaf | filled | `87644515194884` | `rbxassetid://125340866969877` | plant, eco, tree, blatt |
 | leaf | pixel | `107416032747933` | `rbxassetid://89092694658890` | plant, eco, minecraft style, blatt |
 | leaves | cartoon | `98763932527695` | `rbxassetid://110258178175148` | leaf, plant, eco, organic, blatt |
-| lightning-bolt | filled, white | `92207541547667` | `rbxassetid://121662279131030` | energy, power, electric, blitz, zap, zap |
 | lightning-bolt | filled, white | `13321880293` | `rbxassetid://13321880274` | energy, electricity, fast, flash, blitz, zap, zap |
 | lightning-bolt | filled, white | `123699649588161` | `rbxassetid://100226440252044` | energy, electricity, fast, flash, blitz, zap, zap |
 | lightning-bolt | filled, white | `11780984655` | `rbxassetid://11780984626` | energy, power, electric, blitz, zap, zap |
@@ -166,7 +205,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | moon-half | color | `90188252261176` | `rbxassetid://87843423435237` | first quarter, lunar phase, night, mond |
 | moon-phase | filled, white | `126026465272284` | `rbxassetid://128902823689725` | gibbous, lunar, night, mond |
 | mountain-lake | filled, white | `87167989782254` | `rbxassetid://125209131214413` | peak, water, landscape, berg |
-| mountains | filled, white | `107325256337720` | `rbxassetid://109694521972173` | landscape, hills, peak, berge |
 | mountains | filled, white | `79535969795847` | `rbxassetid://93402440429096` | peak, alps, landscape, berge |
 | mountains | filled, white | `4929156559` | `rbxassetid://4929156550` | peaks, alps, triangles, berge |
 | mountains | color | `18556836479` | `rbxassetid://18556836444` | snow, forest, landscape, berge |
@@ -236,7 +274,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | star-moon | filled, white | `72453675958359` | `rbxassetid://87539818724402` | night, crescent, starfish, stern |
 | sun | outline, white | `80788164629601` | `rbxassetid://134247383335888` | light mode toggle |
 | sun | filled, white | `8509432951` | `rbxassetid://8509432937` | light mode, day, brightness, sonne |
-| sun | filled, white | `13492317865` | `rbxassetid://13492317832` | light mode, day, brightness, sonne |
 | sun | outline, white | `134410622522060` | `rbxassetid://82174181192946` | light mode, day, brightness, sonne |
 | sun | outline, white | `4375971053` | `rbxassetid://4375971027` | light mode, day, thin, sonne |
 | sun | outline, white | `73114667772087` | `rbxassetid://116100059610252` | light mode, day, brightness, sonne |

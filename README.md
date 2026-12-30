@@ -14,7 +14,7 @@ Everything you need to know about building in **CatWeb** (Roblox) — the Roblox
 2. [JSONScript - Guide for scripting & authoritative block shapes](game/JSONScript.md)
 3. [UIGPT - Guide on how to use the custom JSON format & element schema](game/UIGPT.md)
 4. [Assets & Patterns - Icons, sounds, reusable components & string decoder](game/Assets.md)
-   - [Asset library - 6,108 labelled icons and 2,406 UI sounds by ID](asset-library/README.md) ([browse with previews](https://mailo037.github.io/catweb-docs/asset-library/))
+   - [Asset library - 6,873 labelled icons and 2,406 UI sounds by ID](asset-library/README.md) ([browse with previews](https://mailo037.github.io/catweb-docs/asset-library/))
 5. [AI Agent API & Headless Render Protocol](docs/AI_API.md) — How AI models can validate and render via GitHub Pages
 6. [Documents regarding CatWeb development and the Discord group](guild/)
 

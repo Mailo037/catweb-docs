@@ -1,29 +1,164 @@
-# Tech and devices: 398 icons
+# Tech and devices: 460 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
+## Preferred: 132 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
-| 5g | filled, white | `102125879044344` | `rbxassetid://87483012148168` | network, mobile data, signal, internet |
-| add-to-home-screen | filled, white | `77606472881948` | `rbxassetid://82542016954619` | phone, install app, shortcut, mobile, house |
+| 5g | outline, white | `102125879044344` | `rbxassetid://87483012148168` | network, mobile data, signal, internet |
+| add-to-home-screen | filled, white | `77606472881948` | `rbxassetid://82542016954619` | phone, install app, shortcut, mobile, mobile arrow up right, house |
+| android-debug | filled, white | `105718259459131` | `rbxassetid://81589818669735` | adb, robot, bug, developer |
+| antenna-signal | outline, white | `110543944956931` | `rbxassetid://75442955193091` | broadcast, radio, wireless, podcast, settings input antenna |
+| api | outline, white | `118888678370259` | `rbxassetid://85647933473473` | integration, dpad, interface, developer |
+| ar-sticker | filled, white | `94413736441556` | `rbxassetid://86843889982604` | augmented reality, cube, face, 3d, ar stickers |
+| assistant | filled, white | `111788535951205` | `rbxassetid://108336866629605` | ai, chat, sparkle, help |
+| bluetooth | filled, white | `79399210478116` | `rbxthumb://type=Asset&id=79399210478116&w=420&h=420` | wireless, connect, pair |
+| bluetooth-audio | outline, white | `101376362305171` | `rbxassetid://126144752487352` | wireless, speaker, sound, signal, bluetooth searching |
+| bluetooth-connected | outline, white | `79701303183237` | `rbxassetid://82849225663243` | wireless, paired, dots, device |
+| bluetooth-off | outline, white | `96796883261375` | `rbxassetid://107589702707820` | wireless, disabled, disconnect, slash, bluetooth disabled |
+| braces | outline, white | `73496053690995` | `rbxthumb://type=Asset&id=73496053690995&w=420&h=420` | object, json, curly brackets, data object |
+| brackets-square | outline, white | `86125829100932` | `rbxthumb://type=Asset&id=86125829100932&w=420&h=420` | array, code, json, data array |
+| browser-off | outline, white | `121417041307573` | `rbxassetid://75029279208441` | not supported, screen off, disabled, window, web asset off |
+| browser-verified | filled, white | `86452190120933` | `rbxassetid://73719946070789` | domain verification, window, check, website |
+| bug | filled, white | `113849795710433` | `rbxassetid://119671426838532` | report, insect, debug, beetle, bug report |
+| bulb-refresh | filled, white | `89026825027543` | `rbxthumb://type=Asset&id=89026825027543&w=420&h=420` | ai training, machine learning, model training, reload |
+| bulb-signal | outline, white | `90688364475301` | `rbxthumb://type=Asset&id=90688364475301&w=420&h=420` | ai prediction, live idea, online prediction |
+| bulb-stack | filled, white | `90008318520226` | `rbxassetid://74813325772032` | ai batch, ideas, batch prediction |
+| cable | filled, white | `96573736429891` | `rbxthumb://type=Asset&id=96573736429891&w=420&h=420` | plug, wire, kabel |
+| car-bluetooth | filled, white | `90144557533111` | `rbxthumb://type=Asset&id=90144557533111&w=420&h=420` | driving, car audio, bluetooth drive |
+| cast | filled, white | `87223140941464` | `rbxassetid://85242918636846` | screen share, stream, chromecast, tv |
+| cast-connected | filled, white | `136850051328491` | `rbxassetid://110460054444132` | screen share, stream, chromecast, tv |
+| cast-education | filled, white | `78480427270893` | `rbxassetid://135222328147654` | screen share, lesson, stream, graduation, cast for education |
+| cell-tower | outline, white | `109553222908847` | `rbxassetid://107437186919633` | antenna, broadcast, signal, radio |
+| circuit-board | filled, white | `105162630228121` | `rbxassetid://98893694892371` | motherboard, electronics, platine, developer board |
+| circuit-board-off | filled, white | `132125927151657` | `rbxthumb://type=Asset&id=132125927151657&w=420&h=420` | electronics off, developer board off |
+| clipboard-code | filled, white | `128902333398847` | `rbxassetid://113013574512222` | developer guide, snippet, integration instructions |
+| code | outline, white | `125744104589329` | `rbxassetid://95239450039880` | html, xml, script, brackets, code xml |
+| code-brackets | outline, white | `121273044903228` | `rbxassetid://111849828445660` | html, script, chevrons, developer |
+| code-off | outline, white | `73055811068998` | `rbxassetid://119308996094329` | no script, disabled, brackets, slash |
+| code-square | filled, white | `111275093544430` | `rbxassetid://115407988538605` | html, script, programming, developer, code blocks |
+| computer-mouse | filled, white | `132185555359082` | `rbxthumb://type=Asset&id=132185555359082&w=420&h=420` | pc, scroll wheel, maus |
+| cpu | filled, white | `100999219341689` | `rbxthumb://type=Asset&id=100999219341689&w=420&h=420` | processor, ram, computer, memory |
+| css-text | outline, white | `89977647740318` | `rbxthumb://type=Asset&id=89977647740318&w=420&h=420` | stylesheet, web code, frontend |
+| cube-alert | outline, white | `133470683040696` | `rbxassetid://104769040369946` | deployment warning, package error, deployed code alert, warning |
+| cube-download | outline, white | `110281639734069` | `rbxassetid://110352854436849` | update package, deployment, deployed code update, save |
+| cube-history | filled, white | `128509913699714` | `rbxassetid://119055538086766` | deployed code, clock, version, package, deployed code history |
+| cube-history | outline, white | `97012031646401` | `rbxassetid://115631545872105` | deployed code, package, box, clock, deployed code history |
+| device-hub | filled, white | `136972371285570` | `rbxassetid://117395004084347` | network, nodes, branch, connection |
+| devices | filled, white | `128778791017419` | `rbxassetid://124568594747939` | laptop, phone, responsive, computer |
+| devices | filled, white | `92502958485430` | `rbxassetid://139790840168723` | watch, phone, tablet, electronics, devices other |
+| devices-off | filled, white | `120880885239906` | `rbxthumb://type=Asset&id=120880885239906&w=420&h=420` | no devices, unlink, phonelink off |
+| earbuds | filled, white | `74617377949544` | `rbxthumb://type=Asset&id=74617377949544&w=420&h=420` | headphones, wireless, kopfhörer |
+| earbuds-battery | filled, white | `92112311721194` | `rbxthumb://type=Asset&id=92112311721194&w=420&h=420` | headphones, charge |
+| electric-plug-cable | outline, white | `122497139480987` | `rbxassetid://98342173372371` | power, cord, connect, stecker, electrical services |
+| fax | filled, white | `90829854433438` | `rbxassetid://101667167277346` | fax machine, printer |
+| flow-blocks | filled, white | `118120502629732` | `rbxassetid://138116488051700` | modeling, workflow, process, arrows |
+| function-fx | outline, white | `126340388179461` | `rbxassetid://132304486118597` | formula, math, effects, code |
+| gamepad-off | filled, white | `133570552815214` | `rbxassetid://121898488655580` | controller, no games, disabled, videogame, videogame asset off |
+| git-commit | outline, white | `89938958616665` | `rbxassetid://78811811099162` | version control, node, code, github |
+| globe | filled, white | `138987262346737` | `rbxassetid://101622691313973` | language, web, world, internet |
+| globe-book | outline, white | `110959045371182` | `rbxassetid://120673199970477` | wiki, encyclopedia, knowledge, world |
+| globe-question | outline, white | `107474136823899` | `rbxassetid://132413706557277` | help, world, unknown, internet, globe 2 question |
+| hard-drive | filled, white | `112994903201203` | `rbxassetid://77457389504900` | storage, disk, hdd, festplatte |
+| headphones-battery | filled, white | `122699656892193` | `rbxassetid://140668699874325` | audio device, charge, wireless, power |
+| home-camera | filled, white | `75405714750922` | `rbxthumb://type=Asset&id=75405714750922&w=420&h=420` | security camera, indoor, camera indoor, house |
+| home-camera-outdoor | filled, white | `124831130296938` | `rbxthumb://type=Asset&id=124831130296938&w=420&h=420` | security camera, surveillance, house |
+| home-devices-cast | filled, white | `129995366083389` | `rbxthumb://type=Asset&id=129995366083389&w=420&h=420` | smart home, stream, tv, broadcast on home, house |
+| html-text | outline, white | `124403583864692` | `rbxassetid://88869826447617` | web code, markup |
+| http-text | outline, white | `129905794885201` | `rbxassetid://95837054976651` | url, web protocol |
+| javascript-text | outline, white | `107104841164358` | `rbxassetid://138982850183616` | js, web code |
+| joystick | filled, white | `106574199916261` | `rbxassetid://98328290351779` | arcade, games, controller, play |
+| joystick | outline, white | `114600591384579` | `rbxassetid://100224786437387` | arcade, games, controller, play |
+| keyboard | filled, white | `80904592327311` | `rbxassetid://121332782788896` | typing, keys, input, tastatur |
+| keyboard | filled, white | `129275596031996` | `rbxassetid://82212484316575` | typing, keys, input, tastatur, keyboard alt |
+| keyboard-hide | filled, white | `138849027696889` | `rbxassetid://92369762762830` | close keyboard, typing, dismiss, tastatur |
+| laptop | filled, white | `119354404212003` | `rbxassetid://73715918586346` | computer, chromebook, notebook, device, laptop chromebook, laptop windows |
+| laptop | filled, white | `71341076350959` | `rbxassetid://111923964314380` | computer, macbook, notebook, device, laptop mac |
+| laptop-sync | outline, white | `120862894886351` | `rbxassetid://103618234697408` | rotate, desktop, refresh, device, sync desktop |
+| laptop-upload | filled, white | `113081456499896` | `rbxassetid://102902494128442` | computer, send, arrow up, share, computer arrow up |
+| laptop-upload | outline, white | `122548171737016` | `rbxassetid://127376657135065` | computer, arrow up, publish, hochladen, computer arrow up |
+| lock-cast | filled, white | `100502642873543` | `rbxthumb://type=Asset&id=100502642873543&w=420&h=420` | private broadcast, secure stream, broadcast on personal, security |
+| microscope | filled, white | `105643326106397` | `rbxthumb://type=Asset&id=105643326106397&w=420&h=420` | lab, science, research, biotech |
+| monitor | filled, white | `131194563717814` | `rbxassetid://85649367557215` | desktop, mac, screen, bildschirm, desktop mac |
+| monitor | filled, white | `91147012839123` | `rbxassetid://136965322848675` | desktop, windows, screen, bildschirm, desktop windows |
+| monitor | filled, white | `72351822058849` | `rbxthumb://type=Asset&id=72351822058849&w=420&h=420` | screen, display, bildschirm, mimo |
+| monitor-download | outline, white | `138617035814580` | `rbxthumb://type=Asset&id=138617035814580&w=420&h=420` | update browser, install, browser updated, screen, save |
+| monitor-install | outline, white | `124829283646990` | `rbxthumb://type=Asset&id=124829283646990&w=420&h=420` | download to pc, install desktop, screen |
+| monitor-list | filled, white | `132576419776989` | `rbxassetid://132356147402233` | recorder, log, screen, dvr |
+| monitor-off | filled, white | `91543567137930` | `rbxthumb://type=Asset&id=91543567137930&w=420&h=420` | no access, screen off, desktop access disabled, screen |
+| monitor-phone-star | filled, white | `79567028149080` | `rbxthumb://type=Asset&id=79567028149080&w=420&h=420` | main device, favourite, important devices, screen |
+| monitor-settings | filled, white | `83799258282483` | `rbxassetid://117128205092431` | screen settings, adjust display, display settings, screen |
+| network-hub | filled, white | `85784068038857` | `rbxassetid://91765945685245` | nodes, connections, center |
+| network-nat | outline, white | `86113643140243` | `rbxthumb://type=Asset&id=86113643140243&w=420&h=420` | router, address translation |
+| network-tree | filled, white | `93618574201124` | `rbxassetid://92435703302648` | ethernet, topology, sitemap, lan |
+| nfc | filled, white | `78571784964515` | `rbxthumb://type=Asset&id=78571784964515&w=420&h=420` | contactless, tap to pay |
+| php-text | outline, white | `76597139806077` | `rbxthumb://type=Asset&id=76597139806077&w=420&h=420` | web code, server |
+| ping | outline, white | `110330678840901` | `rbxthumb://type=Asset&id=110330678840901&w=420&h=420` | latency, terminal, network ping |
+| puzzle-off | filled, white | `77661366123814` | `rbxassetid://132231567038421` | plugin disabled, add-on off, extension off |
+| puzzle-piece | filled, white | `113023100144121` | `rbxassetid://97456991407964` | extension, plugin, addon, puzzleteil |
+| robot | filled, white | `128904499029937` | `rbxassetid://129869670083940` | bot, ai, npc, android, robot 2 |
+| scanner | filled, white | `87097783317187` | `rbxthumb://type=Asset&id=87097783317187&w=420&h=420` | document feeder, copier, adf scanner |
+| server | filled, white | `119542792722033` | `rbxassetid://94754375608632` | dns, hosting, database, rack |
+| signal-link | outline, white | `105564087239755` | `rbxassetid://97691573502948` | connect, waves, leak add |
+| sim-card-off | filled, white | `70791773523010` | `rbxthumb://type=Asset&id=70791773523010&w=420&h=420` | missing sim, no card, no sim |
+| smart-display | filled, white | `136708857519700` | `rbxthumb://type=Asset&id=136708857519700&w=420&h=420` | smart speaker, screen, home max |
+| smart-speaker | filled, white | `108958113629067` | `rbxthumb://type=Asset&id=108958113629067&w=420&h=420` | google home, home mini, sound |
+| smartphone | filled, white | `86392188092197` | `rbxthumb://type=Asset&id=86392188092197&w=420&h=420` | android phone, handy, mobile 2, phone android, mobile |
+| smartphone-ad | filled, white | `114925967536725` | `rbxassetid://85638737117776` | advert, mobile text, ad units, mobile |
+| smartphone-ban | filled, white | `116417858861422` | `rbxassetid://95129624565299` | app blocked, mobile, mobile block, app blocking, blocked |
+| smartphone-camera-front | filled, white | `121579790388605` | `rbxassetid://129910048825812` | selfie camera, mobile camera front, mobile |
+| smartphone-camera-rear | filled, white | `85915756380236` | `rbxassetid://140296906295825` | back camera, mobile camera rear, mobile |
+| smartphone-charging | filled, white | `135313194423893` | `rbxthumb://type=Asset&id=135313194423893&w=420&h=420` | battery, mobile, laden, mobile charge, charging station |
+| smartphone-check | filled, white | `82840442791757` | `rbxthumb://type=Asset&id=82840442791757&w=420&h=420` | mobile friendly, verified, mobile check, mobile |
+| smartphone-code | filled, white | `100854968356848` | `rbxassetid://90308332358739` | developer mode, app development, mobile code, mobile |
+| smartphone-dock | filled, white | `100511986049692` | `rbxassetid://110420748407338` | charging dock, holder, mobile |
+| smartphone-download | filled, white | `99949144836536` | `rbxthumb://type=Asset&id=99949144836536&w=420&h=420` | install app, mobile download, mobile arrow down, install mobile, mobile, save |
+| smartphone-foldable | filled, white | `133655048702834` | `rbxthumb://type=Asset&id=133655048702834&w=420&h=420` | folding phone, flip, devices fold, mobile |
+| smartphone-home-bar | filled, white | `132781886355031` | `rbxthumb://type=Asset&id=132781886355031&w=420&h=420` | iphone, handy, mobile 3, phone iphone, mobile, house |
+| smartphone-info | filled, white | `93069705700522` | `rbxthumb://type=Asset&id=93069705700522&w=420&h=420` | device information, mobile, mobile info, perm device information |
+| smartphone-lock | filled, white | `86916532826353` | `rbxthumb://type=Asset&id=86916532826353&w=420&h=420` | secure phone, mobile, mobile lock portrait, phonelink lock, security |
+| smartphone-off | filled, white | `87764766011750` | `rbxthumb://type=Asset&id=87764766011750&w=420&h=420` | no phone, handyverbot, mobile off, mobile |
+| smartphone-question | filled, white | `84942706063102` | `rbxassetid://121770088023591` | unknown device, mobile question, device unknown, mobile, help |
+| smartphone-ring | filled, white | `122424192296936` | `rbxthumb://type=Asset&id=122424192296936&w=420&h=420` | ringing, contactless, mobile, mobile sound, phonelink ring |
+| smartphone-settings | filled, white | `126051732977953` | `rbxassetid://75598433925609` | app settings, mobile, mobile gear, phonelink setup |
+| smartphone-share | filled, white | `84415607359827` | `rbxthumb://type=Asset&id=84415607359827&w=420&h=420` | mobile, screen share, app shortcut, mobile share, mobile screen share |
+| smartphone-text | filled, white | `97178441693111` | `rbxthumb://type=Asset&id=97178441693111&w=420&h=420` | always on display, mobile, mobile text 2, aod |
+| smartphone-ticket | filled, white | `100990537501251` | `rbxthumb://type=Asset&id=100990537501251&w=420&h=420` | online booking, mobile ticket, book online, mobile |
+| smartphone-training | filled, white | `98939826566501` | `rbxthumb://type=Asset&id=98939826566501&w=420&h=420` | ai on phone, machine learning, on device training, mobile |
+| smartphone-vibrate | filled, white | `106555805066210` | `rbxthumb://type=Asset&id=106555805066210&w=420&h=420` | vibration, edge sensor, mobile sensor lo, edgesensor low, mobile |
+| smartphone-x | filled, white | `77636412832350` | `rbxthumb://type=Asset&id=77636412832350&w=420&h=420` | erase phone, mobile, mobile cancel, phonelink erase, close |
+| smartphones-share | filled, white | `84752069914876` | `rbxthumb://type=Asset&id=84752069914876&w=420&h=420` | offline share, transfer, mobile share stack |
+| stream-dots | outline, white | `127786318720040` | `rbxassetid://116780386392408` | loading, radial, burst, circle, ellipsis, more |
+| terminal | outline, white | `129620346864303` | `rbxassetid://98478749190503` | console, command line, prompt, shell, terminal 2 |
+| terminal-plus | outline, white | `111631237825915` | `rbxassetid://133651504020575` | command line, console, new, add, terminal add |
+| token-sparkles | filled, white | `108538288268177` | `rbxassetid://130535048881483` | ai, generate, coin, letter t, generating tokens |
+| tv | filled, white | `131501353452208` | `rbxassetid://100958695417259` | television, screen, monitor, fernseher, tv gen |
+| tv | outline, white | `82798682313776` | `rbxassetid://70987567493623` | television, screen, monitor, fernseher, tv gen |
+| tv | filled, white | `72548639990321` | `rbxthumb://type=Asset&id=72548639990321&w=420&h=420` | television, screen, fernseher |
+| tv-wifi | filled, white | `110497958156851` | `rbxthumb://type=Asset&id=110497958156851&w=420&h=420` | smart tv, stream, connected tv |
+| webcam-stand | filled, white | `90235239809087` | `rbxthumb://type=Asset&id=90235239809087&w=420&h=420` | security camera, cctv, nest cam wired stand |
+
+## More: 328 icons
+
+Only when nothing above fits, or when the page needs another style.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
 | ai-brain-head | outline | `100256769805612` | `rbxassetid://122881914244490` | artificial intelligence, circuit, robot, machine learning |
 | ai-chip | filled, white | `86429339151257` | `rbxassetid://112900160687847` | artificial intelligence, circuit, processor, neural, ki |
 | ai-chip | outline | `123548577424652` | `rbxassetid://99019567209832` | artificial intelligence, processor, circuit, ki |
 | ai-letters | color | `106299289772087` | `rbxassetid://131577140549158` | artificial intelligence, chatbot, gradient, ki |
 | ai-sparkles | outline, white | `128949384372628` | `rbxassetid://79232231330919` | artificial intelligence, magic, generate, assistant, ki |
 | airplay | outline, white | `114101546629026` | `rbxassetid://111431465717827` | cast, screen share, tv, stream |
-| android-debug | filled, white | `105718259459131` | `rbxassetid://81589818669735` | adb, robot, bug, developer |
-| antenna-signal | outline, white | `110543944956931` | `rbxassetid://75442955193091` | broadcast, radio, wireless, podcast |
-| api | filled, white | `118888678370259` | `rbxassetid://85647933473473` | integration, dpad, interface, developer |
-| api | filled, white | `97374440473233` | `rbxassetid://121118916476883` | integration, developer, diamond arrows, connection |
 | api | filled, white | `113113401217979` | `rbxassetid://130180862372187` | integration, developer, diamond arrows, connection |
 | api-circuit | outline | `122572590270364` | `rbxassetid://76231172633158` | code, integration, developer, hexagon |
 | api-circuit | outline | `128188657423536` | `rbxassetid://127831029706692` | gear, network, integration, developer |
 | api-window-gear | color | `13810916076` | `rbxassetid://13810916039` | developer, settings, browser, code |
 | apk-download | outline, white | `79176634223211` | `rbxassetid://98118597065539` | android, install, app, file, save |
-| ar-sticker | filled, white | `84619246071179` | `rbxassetid://74192436344557` | augmented reality, cube, face, 3d |
 | ar-view-off | outline, white | `81393959335183` | `rbxassetid://102168040619263` | 3d cube, augmented reality, disabled, scan |
-| assistant | filled, white | `111788535951205` | `rbxassetid://108336866629605` | ai, chat, sparkle, help |
 | atom | outline, white | `119874402810083` | `rbxassetid://135512783453829` | orbit, science, build, react |
 | atom | outline, white | `10293362260` | `rbxassetid://10293362238` | science, physics, react, nuclear |
 | atom | outline, white | `120209046211838` | `rbxassetid://136352421917024` | science, physics, react, orbit |
@@ -37,11 +172,8 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | atom-circle | color | `120008934762596` | `rbxassetid://84306311284542` | science, physics, nuclear, chemistry |
 | blueprint-pencil | color | `12968609266` | `rbxassetid://12968609181` | design, plan, construction, bauplan, edit |
 | bluetooth | filled, white | `72196230585294` | `rbxassetid://113308644475026` | wireless, connect, device, pairing |
-| bluetooth-audio | filled, white | `101376362305171` | `rbxassetid://126144752487352` | wireless, speaker, sound, signal |
 | bluetooth-circle | color, favicon | `10748014884` | `rbxassetid://10748014860` | wireless, connection, pairing, logo |
 | bluetooth-circle | color | `15513113510` | `rbxassetid://15513113489` | wireless, connection, pairing, logo |
-| bluetooth-connected | filled, white | `79701303183237` | `rbxassetid://82849225663243` | wireless, paired, dots, device |
-| bluetooth-off | filled, white | `96796883261375` | `rbxassetid://107589702707820` | wireless, disabled, disconnect, slash |
 | bot | outline, white | `112115724845308` | `rbxassetid://82560529058554` | robot, ai, chatbot, assistant, npc |
 | braces | outline, white | `85054065089093` | `rbxassetid://81549632664479` | code, curly brackets, json, programming |
 | braces | outline, white | `99075520971237` | `rbxassetid://134961841742107` | curly brackets, json, data object, code |
@@ -49,11 +181,7 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | brain | outline, white | `110674321553035` | `rbxassetid://95401359203683` | ai, intelligence, logic |
 | brain | color, favicon | `70721796550416` | `rbxassetid://136820357071030` | ai, mind, intelligence, think, gehirn |
 | brain | color, favicon | `121599921269261` | `rbxassetid://138170862152920` | ai, mind, intelligence, think, gehirn |
-| browser-off | outline, white | `121417041307573` | `rbxassetid://75029279208441` | not supported, screen off, disabled, window |
-| browser-verified | filled, white | `140615300822086` | `rbxassetid://118452138191793` | domain verification, window, check, website |
 | browser-warning | outline, white | `134438898501970` | `rbxassetid://75337362546331` | http error, website, window, alert, 404 |
-| bug | filled, white | `113849795710433` | `rbxassetid://119671426838532` | report, insect, debug, beetle, käfer |
-| bug | filled, white | `86120136770699` | `rbxassetid://120374293901918` | report, insect, debug, beetle, käfer |
 | bug | filled, white | `119852535530723` | `rbxassetid://81432687787233` | report, insect, debug, beetle, käfer |
 | bug | outline, white | `99215948674187` | `rbxassetid://90520565732225` | debug, error, report, issue |
 | bug | outline, white | `6935098558` | `rbxassetid://6935098545` | debug, tester, report, issue |
@@ -66,38 +194,27 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | calculator | filled, white | `75236871513226` | `rbxassetid://85861816563977` | math, numbers, compute, taschenrechner |
 | calculator | outline, white | `113918213616157` | `rbxassetid://117669141988556` | math, calculate, plus minus, rechner |
 | car-battery | filled, white | `119630481065827` | `rbxassetid://130771364050040` | power, accumulator, energy, autobatterie |
-| cast | filled, white | `87223140941464` | `rbxassetid://85242918636846` | screen share, stream, chromecast, tv |
-| cast-connected | outline, white | `136850051328491` | `rbxassetid://110460054444132` | screen share, stream, chromecast, tv |
-| cast-education | filled, white | `78480427270893` | `rbxassetid://135222328147654` | screen share, lesson, stream, graduation |
 | cat-flask | filled, white | `116660429064572` | `rbxassetid://84856291507870` | lab, science, beaker, chemistry, katze |
 | cat-globe | outline, white | `116112325266952` | `rbxassetid://100517224190331` | catweb, web, world, internet, browser |
-| cell-tower | outline, white | `109553222908847` | `rbxassetid://107437186919633` | antenna, broadcast, signal, radio |
-| code | outline, white | `125744104589329` | `rbxassetid://95239450039880` | html, xml, script, brackets, developer |
 | code | outline, white | `92621037994465` | `rbxassetid://122141851091082` | html, script, brackets, developer |
 | code | outline, white | `5970247019` | `rbxassetid://5970247016` | html, script, brackets, developer |
-| code | outline, white | `136852272791029` | `rbxassetid://140013014943385` | html, script, brackets, developer |
 | code | outline, white | `121756123743155` | `rbxassetid://131431650384842` | html, script, brackets, developer |
 | code | outline, white | `118615044530905` | `rbxassetid://140076833387955` | html, script, brackets, developer |
 | code | filled, white | `92666204317996` | `rbxassetid://113445252077193` | html, brackets, programming, developer |
 | code | filled | `110387852693188` | `rbxassetid://109078275720644` | developer, programming, brackets, html |
 | code | outline | `6764322030` | `rbxassetid://6764322026` | source code, programming, developer, html, brackets |
 | code-braces-circle | color, favicon | `16330868235` | `rbxassetid://16330868180` | programming, bot, developer, script |
-| code-brackets | outline, white | `121273044903228` | `rbxassetid://111849828445660` | html, script, chevrons, developer |
 | code-brackets | filled, white | `71773531631289` | `rbxassetid://89701457014294` | html, script, chevrons, developer |
 | code-brackets | outline, white | `135094447415935` | `rbxassetid://101915153590322` | html, script, chevrons, developer |
 | code-brackets | outline, white | `133960643508482` | `rbxassetid://106660502704736` | html, programming, developer, script, angle |
 | code-circle | outline, white | `121862627390105` | `rbxassetid://125011839998089` | html, script, brackets, developer |
 | code-diamond | color, favicon | `95974167418528` | `rbxassetid://139618071945755` | developer, programming, brackets, badge |
 | code-hexagon | filled | `86540163662581` | `rbxassetid://76748601721647` | developer, programming, brackets, badge |
-| code-off | outline, white | `73055811068998` | `rbxassetid://119308996094329` | no script, disabled, brackets, slash |
-| code-square | filled, white | `111275093544430` | `rbxassetid://115407988538605` | html, script, programming, developer, brackets |
-| code-square | filled, white | `98915037709669` | `rbxassetid://93686373226919` | html, script, brackets, developer |
 | code-square | filled, white | `122145937478055` | `rbxassetid://110547168452780` | html, script, brackets, developer |
 | code-square | filled, white | `138725213314758` | `rbxassetid://110974328132887` | html, script, brackets, developer |
 | code-window | outline, white | `4728126427` | `rbxassetid://4728126418` | browser, html, editor, developer, website |
 | computer-error | outline | `132891424463530` | `rbxassetid://104751045083356` | pc, monitor, x, offline, crash |
 | computer-mouse | outline, white | `115397205524759` | `rbxassetid://89329476902191` | scroll, click, device, maus |
-| computer-mouse | filled, white | `10088146947` | `rbxassetid://10088146939` | click, buttons, device, maus |
 | computer-network | pixel | `96223498741204` | `rbxassetid://122114469399141` | windows 95, lan, retro, netzwerk |
 | computer-phone | outline, white | `16149060598` | `rbxassetid://16149060569` | responsive, devices, monitor, cross platform |
 | computer-phone | outline | `16149065565` | `rbxassetid://16149065537` | devices, responsive, monitor, mobile |
@@ -111,9 +228,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | cube-axes | outline | `14539678943` | `rbxassetid://14539678908` | 3d, augmented reality, xyz, hexagon |
 | cube-circle | color | `119838615432954` | `rbxassetid://94344915652043` | 3d, package, box, block |
 | cube-gear | outline, white | `129675563248510` | `rbxassetid://114673753213917` | module, package, settings, build |
-| cube-history | outline, white | `97012031646401` | `rbxassetid://115631545872105` | deployed code, package, box, clock, version |
-| cube-history | filled, white | `128509913699714` | `rbxassetid://119055538086766` | deployed code, clock, version, package |
-| cube-history | outline, white | `97287275022821` | `rbxassetid://95054789654809` | deployed code, clock, version, package |
 | desktop-computer | filled, white | `12684119292` | `rbxassetid://12684119225` | pc, monitor, tower, rechner |
 | desktop-computer | filled, white | `73803765813874` | `rbxassetid://101432192656222` | pc, monitor, tower, rechner |
 | desktop-computer | outline, white | `124215953700108` | `rbxassetid://95400557935648` | pc, monitor, tower, rechner |
@@ -122,10 +236,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | desktop-computer | 3d | `120448510220537` | `rbxassetid://116220685630481` | pc, monitor, keyboard, retro |
 | desktop-computer | 3d | `130179103983592` | `rbxassetid://105183928568731` | my computer, windows xp, pc, rechner |
 | desktop-computer-circle | color | `11785729842` | `rbxassetid://11785729795` | my computer, pc, monitor, tower |
-| device-hub | filled, white | `136972371285570` | `rbxassetid://117395004084347` | network, nodes, branch, connection |
-| device-unknown | filled, white | `84942706063102` | `rbxassetid://121770088023591` | phone, question mark, mobile, help |
-| devices | filled, white | `92502958485430` | `rbxassetid://139790840168723` | watch, phone, tablet, electronics |
-| devices | filled, white | `128778791017419` | `rbxassetid://124568594747939` | laptop, phone, responsive, computer |
 | dna | filled, white | `10673587331` | `rbxassetid://10673587315` | genetics, biology, helix, science |
 | dna | outline, white | `18587011212` | `rbxassetid://18587011184` | genetics, biology, helix, science |
 | dna | outline, white | `87148944431615` | `rbxassetid://112632899471472` | genetics, biology, helix, science |
@@ -144,7 +254,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | earth | filled, white | `109587531883880` | `rbxassetid://113317489584405` | globe, world, web, internet, public |
 | earth | cartoon, favicon | `15293472782` | `rbxassetid://15293472760` | globe, world, planet, map, weltkugel |
 | earth | 3d | `99919975277643` | `rbxassetid://91898240234329` | globe, world, planet, map, weltkugel |
-| electric-plug-cable | filled, white | `122497139480987` | `rbxassetid://98342173372371` | power, cord, connect, stecker |
 | eye-tracking | outline, white | `97280393586944` | `rbxassetid://112925242517193` | scan, vision, focus, view |
 | firewall | outline, white | `85115117657060` | `rbxassetid://79415483289119` | brick wall, shield, protection, security |
 | firewall | outline, white | `100832261513101` | `rbxassetid://119862856635009` | brick wall, shield, security, protection |
@@ -155,8 +264,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | flask | color | `104058291147904` | `rbxassetid://81751128783568` | chemistry, potion, poison, science, lab |
 | flask-bubbling | filled, white | `13551034687` | `rbxassetid://13551034662` | science, chemistry, experiment, reaction |
 | flask-sparkles | outline, white | `81586949110846` | `rbxassetid://104494029835417` | science, chemistry, lab, potion, experiment |
-| flow-blocks | filled, white | `118120502629732` | `rbxassetid://138116488051700` | modeling, workflow, process, arrows, swap |
-| function-fx | filled, white | `126340388179461` | `rbxassetid://132304486118597` | formula, math, effects, code |
 | function-fx | filled, white | `138159274694210` | `rbxassetid://73803123374423` | effects, formula, math, vfx |
 | gamepad | outline, white | `107728836883544` | `rbxassetid://94202525861625` | controller, games, play, joystick |
 | gamepad | outline, white | `106359167982842` | `rbxassetid://112061798075673` | controller, games, console, play |
@@ -177,13 +284,10 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | gamepad-circle | color, favicon | `108160403229687` | `rbxassetid://112147826492721` | controller, playing, in game, roblox |
 | gamepad-circle | color, favicon | `18304871965` | `rbxassetid://18304871909` | controller, gaming, dripping, play |
 | gamepad-hexagon | color, favicon | `14103413622` | `rbxassetid://14103413604` | controller, gaming, badge, green |
-| gamepad-off | filled, white | `133570552815214` | `rbxassetid://121898488655580` | controller, no games, disabled, videogame |
 | gamepad-retro | filled, white | `112983760289373` | `rbxassetid://129011997336231` | controller, nes, games, console |
 | gear-chip | cartoon | `126768245889091` | `rbxassetid://81868392774393` | cpu, processor, system, technology, settings |
 | gear-code | filled, white | `99581296648152` | `rbxassetid://87350324375899` | developer, settings, script, programming |
-| git-commit | outline, white | `89938958616665` | `rbxassetid://78811811099162` | version control, node, code, github |
 | globe | outline, white | `132473860015433` | `rbxassetid://78576752295853` | internationalization, website url |
-| globe | outline, white | `138987262346737` | `rbxassetid://101622691313973` | language, web, world, internet, website |
 | globe | outline, white | `80984584737538` | `rbxassetid://93730749759563` | web, internet, world, language, website |
 | globe | outline, white | `11395780614` | `rbxassetid://11395780588` | web, internet, world, website, language |
 | globe | outline, white | `132895367940072` | `rbxassetid://92416323895079` | language, web, world, internet, website |
@@ -195,7 +299,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | globe-americas | filled, white | `11887653913` | `rbxassetid://11887653877` | earth, world, planet, erde |
 | globe-americas | filled, white | `138879575539759` | `rbxassetid://96232528933854` | earth, world, planet, public, erde |
 | globe-americas | filled, white | `104558365693619` | `rbxassetid://72693962548744` | earth, world, planet, erde |
-| globe-book | outline, white | `110959045371182` | `rbxassetid://120673199970477` | wiki, encyclopedia, knowledge, world |
 | globe-circle | outline | `8662313623` | `rbxassetid://8662313615` | language, web, internet, world, website |
 | globe-circle | color, favicon | `18633556896` | `rbxassetid://18633556853` | web, internet, world, sunset, website |
 | globe-cursor | color | `127592223205475` | `rbxassetid://114706675270605` | internet, website, www, browser |
@@ -203,11 +306,9 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | globe-off | outline, white | `100659617367595` | `rbxassetid://118891573042571` | no internet, offline, blocked, disabled |
 | globe-off | outline, white | `94322438101107` | `rbxassetid://117536370758607` | offline, no internet, blacklisted, blocked, web |
 | globe-paper-plane | color | `126572509384192` | `rbxassetid://92930105804765` | travel, send, world, weltkugel |
-| globe-question | outline, white | `107474136823899` | `rbxassetid://132413706557277` | help, world, unknown, internet |
 | globe-search | outline, white | `109471723641797` | `rbxassetid://134832864337992` | web search, internet, magnifier, find, suche, magnifying glass |
 | globe-search | outline, white | `75593194861231` | `rbxassetid://73347989774231` | web search, explore, travel, magnifier, magnifying glass |
 | hammer-code | filled, white | `87423024594288` | `rbxassetid://139747252343501` | developer, build, programming, dev tools |
-| hard-drive | filled, white | `112994903201203` | `rbxassetid://77457389504900` | storage, disk, hdd, festplatte |
 | hard-drive | outline, white | `107004648437627` | `rbxassetid://99557710382563` | storage, disk, hdd, festplatte |
 | hard-drive | outline, white | `98475924382258` | `rbxassetid://122250189518077` | storage, disk, server, save |
 | hard-drive | outline, white | `76322760264450` | `rbxassetid://110341989793298` | storage, disk, hdd, festplatte |
@@ -217,14 +318,9 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | hard-drive | filled | `106720308514842` | `rbxassetid://134078763165823` | server, storage, disk, festplatte |
 | hard-drive | 3d | `138646201673388` | `rbxassetid://122691914312004` | windows 10, storage, disk, festplatte |
 | hdmi-plug | outline, white | `98710194333169` | `rbxassetid://112244490162569` | cable, connector, video input, usb |
-| headphones-battery | filled, white | `122699656892193` | `rbxassetid://140668699874325` | audio device, charge, wireless, power |
 | hotspot | outline, white | `132477381261157` | `rbxassetid://76989494569797` | tether, broadcast, signal, podcast, wireless |
 | http | filled, white | `85385093274769` | `rbxassetid://122347239391085` | protocol, url, web, request |
-| joystick | outline, white | `114600591384579` | `rbxassetid://100224786437387` | arcade, games, controller, play |
-| joystick | filled, white | `106574199916261` | `rbxassetid://98328290351779` | arcade, games, controller, play |
 | joystick | filled, white | `18749336384` | `rbxassetid://18749336354` | arcade, games, controller, retro |
-| keyboard | filled, white | `80904592327311` | `rbxassetid://121332782788896` | typing, keys, input, tastatur |
-| keyboard | filled, white | `129275596031996` | `rbxassetid://82212484316575` | typing, keys, input, tastatur |
 | keyboard | outline, white | `136550406969193` | `rbxassetid://76422750337937` | typing, keys, input, tastatur |
 | keyboard | emoji | `105417537295459` | `rbxassetid://82610197183171` | typing, keys, input, tastatur |
 | keyboard | color | `6512452166` | `rbxassetid://6512452159` | typing, keys, input, tastatur |
@@ -232,11 +328,7 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | keyboard | cartoon | `80974351939792` | `rbxassetid://91309743605184` | typing, keys, input, tastatur |
 | keyboard-broken | outline, dark | `6002804530` | `rbxassetid://6002804527` | typing, keys, cracked, input, tastatur |
 | keyboard-circle | outline, white | `139352594333946` | `rbxassetid://115011058954802` | typing, keys, input, tastatur |
-| keyboard-hide | filled, white | `138849027696889` | `rbxassetid://92369762762830` | close keyboard, typing, dismiss, tastatur |
 | keycard-scan | filled, white | `91814050851399` | `rbxassetid://114897519790019` | access card, contactless, nfc, door reader, hand |
-| laptop | filled, white | `83470339351743` | `rbxassetid://79325635587166` | computer, chromebook, notebook, device |
-| laptop | filled, white | `71341076350959` | `rbxassetid://111923964314380` | computer, macbook, notebook, device |
-| laptop | filled, white | `70455035206756` | `rbxassetid://74026260684068` | computer, notebook, device, pc |
 | laptop | outline, white | `116356697411104` | `rbxassetid://94620115993280` | computer, notebook, device, pc |
 | laptop | filled, white | `102026028773152` | `rbxassetid://118857375525302` | computer, notebook, device, pc |
 | laptop | outline, white | `13716523689` | `rbxassetid://13716523646` | computer, notebook, device, pc |
@@ -250,15 +342,10 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | laptop-circle | color | `107666329636759` | `rbxassetid://130860840132385` | computer, notebook, purple, device |
 | laptop-code | 3d | `133099685459553` | `rbxassetid://133463231133918` | isometric, programming, computer, notebook |
 | laptop-globe | filled | `96909411652682` | `rbxassetid://70836410826750` | internet, online, world, network |
-| laptop-sync | outline, white | `120862894886351` | `rbxassetid://103618234697408` | rotate, desktop, refresh, device |
-| laptop-upload | outline, white | `122548171737016` | `rbxassetid://127376657135065` | computer, arrow up, publish, hochladen |
-| laptop-upload | filled, white | `113081456499896` | `rbxassetid://102902494128442` | computer, send, arrow up, share |
 | lightbulb-refresh | filled, white | `79513582020862` | `rbxassetid://94961627681740` | model training, ai, idea, learning, reload |
 | local-script | pixel | `15107728330` | `rbxassetid://15107728317` | roblox studio, code, client, computer |
 | memory-chip | outline, white | `102150913009869` | `rbxassetid://100184644665688` | ram, hardware, computer, storage, speicher |
 | molecule | color | `128402328178454` | `rbxassetid://83797026574211` | material, atom, chemistry, science |
-| monitor | filled, white | `131194563717814` | `rbxassetid://85649367557215` | desktop, mac, screen, bildschirm |
-| monitor | filled, white | `91147012839123` | `rbxassetid://136965322848675` | desktop, windows, screen, bildschirm |
 | monitor | outline, white | `93297610187634` | `rbxassetid://108928773009113` | desktop, screen, display, bildschirm |
 | monitor | pixel, white | `114960783234616` | `rbxassetid://85636090588340` | computer, screen, desktop, pc, bildschirm |
 | monitor | outline, white | `128457831817685` | `rbxassetid://72906126385812` | desktop, mac, screen, bildschirm |
@@ -280,8 +367,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | network-nodes | filled, white | `107099348668000` | `rbxassetid://106168327267607` | hub, molecule, connectivity, graph |
 | network-ping | outline, white | `109479025493718` | `rbxassetid://89317230162140` | bounce, latency, connection, angle |
 | orbit | outline, white | `94012442306368` | `rbxassetid://120620065652329` | radar, rings, space, signal |
-| phone-code | filled, white | `100854968356848` | `rbxassetid://90308332358739` | developer mode, mobile, programming, app |
-| phone-dock | filled, white | `100511986049692` | `rbxassetid://110420748407338` | device, mobile, charging, stand |
 | power-generator | filled, white | `110530130560619` | `rbxassetid://104671030925850` | high voltage, electricity, warning, strom |
 | power-outlet | outline, white | `114547857568812` | `rbxassetid://121963104341644` | socket, plug, electricity, steckdose |
 | power-plug | outline, white | `113728797369947` | `rbxassetid://134496349939197` | electricity, socket, charge, stecker |
@@ -290,11 +375,7 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | presentation-screen | outline | `6885729528` | `rbxassetid://6885729519` | whiteboard, projector, billboard, tafel |
 | printer | 3d | `97957476081984` | `rbxassetid://75464451995860` | print, paper, office, drucker |
 | printer-obj | cartoon | `111420900415296` | `rbxassetid://127587275263110` | 3d print, export, model, drucker |
-| puzzle-piece | filled, white | `113023100144121` | `rbxassetid://97456991407964` | extension, plugin, addon, puzzleteil |
-| puzzle-piece | filled, white | `7245838718` | `rbxassetid://7245838712` | extension, plugin, addon, puzzleteil |
 | puzzle-piece | filled, white | `126713090656571` | `rbxassetid://116234408008833` | extension, plugin, addon, puzzleteil |
-| puzzle-piece | filled, white | `81605929189161` | `rbxassetid://120043273379320` | extension, plugin, addon, puzzleteil |
-| puzzle-piece | filled, white | `8898417869` | `rbxassetid://8898417863` | extension, plugin, addon, puzzleteil |
 | puzzle-piece | filled, white | `119308423902116` | `rbxassetid://110100299235290` | extension, plugin, addon, puzzleteil |
 | puzzle-piece | outline, white | `120525203924876` | `rbxassetid://130846133152473` | extension, plugin, addon, module |
 | qr-code-add | filled, white | `76964853974235` | `rbxassetid://112091022400889` | scan, barcode, plus, link |
@@ -305,7 +386,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | radio-tower | outline, white | `129004272905521` | `rbxassetid://139919066512681` | antenna, broadcast, signal, live, podcast |
 | retro-tv | 3d | `14094357889` | `rbxassetid://14094357878` | television, crt, screen, fernseher |
 | retro-tv | pixel | `118912705669206` | `rbxassetid://106744891977165` | television, antenna, screen, frame, fernseher |
-| robot | filled, white | `128904499029937` | `rbxassetid://129869670083940` | bot, ai, npc, android |
 | robot | outline, white | `15332132841` | `rbxassetid://15332132816` | bot, ai, automation, chatbot |
 | robot-404-sign | cartoon | `71085453624322` | `rbxassetid://80405821785081` | not found, error page, bot, missing |
 | robot-head | cartoon, favicon | `6524195487` | `rbxassetid://6524195485` | bot, android, ai, roboter |
@@ -323,7 +403,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | security-camera | 3d | `137031307598441` | `rbxassetid://70908713045717` | cctv, surveillance, monitoring, kamera |
 | sensor | filled, white | `16900752051` | `rbxassetid://16900752016` | broadcast, signal, live, motion, radio waves |
 | server | filled, white | `15567974338` | `rbxassetid://15567974330` | hosting, database, rack, storage |
-| server | filled, white | `119542792722033` | `rbxassetid://94754375608632` | dns, hosting, database, rack |
 | server | filled, white | `9692125179` | `rbxassetid://9692125126` | hosting, database, rack, storage |
 | server | outline, white | `117338785557314` | `rbxassetid://95498291180289` | hosting, database, console, rack |
 | server | outline, white | `110979930356248` | `rbxassetid://89923483771136` | database, hosting, storage, rack |
@@ -349,14 +428,12 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | speed-camera | filled, white | `72140431628592` | `rbxassetid://134698701035245` | radar, traffic, blitzer, surveillance |
 | square-brackets | outline, white | `129356237846422` | `rbxassetid://88088043696223` | data array, code, list, programming |
 | stack-hexagon | outline, white | `93328588721424` | `rbxassetid://124378054546605` | cards, module, library, layers |
-| stream-dots | filled, white | `102801127839316` | `rbxassetid://91528010091675` | loading, radial, burst, circle, ellipsis, more |
 | tablet | outline, white | `132361591008690` | `rbxassetid://134616667923000` | ipad, device, mobile, screen |
 | tablet | cartoon | `100231022782912` | `rbxassetid://99091442673360` | ipad, device, touchscreen, mobile |
 | tablet | cartoon | `18605033503` | `rbxassetid://18605033470` | phone, device, touchscreen, mobile |
 | tablet-and-phone | outline, white | `125147978600342` | `rbxassetid://89683478977672` | ipad, iphone, mobile devices, touch |
 | tablet-landscape | cartoon | `132890000404181` | `rbxassetid://132777902419854` | device, touchscreen, screen, mobile |
 | task-manager | 3d | `108008078656536` | `rbxassetid://87878189189133` | computer, system monitor, performance, activity |
-| terminal | outline, white | `129620346864303` | `rbxassetid://98478749190503` | console, command line, prompt, shell, code |
 | terminal | outline, white | `110522838208161` | `rbxassetid://125501431420797` | console, command line, code, shell, script |
 | terminal | outline, white | `104373920477794` | `rbxassetid://78467548362841` | console, command line, prompt, shell |
 | terminal | outline, white | `17545509147` | `rbxassetid://17545509112` | console, command line, prompt, shell, code |
@@ -364,7 +441,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | terminal | color, favicon | `94126227214119` | `rbxassetid://91907355383375` | console, linux, command line, shell |
 | terminal | cartoon | `135489270190170` | `rbxassetid://93606851688974` | console, command line, code, shell |
 | terminal-crown | cartoon | `93239927694264` | `rbxassetid://94373101022768` | admin panel, console, commands, owner |
-| terminal-plus | outline, white | `110343865831632` | `rbxassetid://77443720951867` | command line, console, new, add, shell |
 | terminal-square | outline, white | `121100706765759` | `rbxassetid://103327125341396` | console, command line, prompt, shell |
 | terminal-square | outline, white | `128845142198255` | `rbxassetid://81810908367084` | command line, console, code, shell |
 | terminal-square | outline, white | `135673830408212` | `rbxassetid://116592854241448` | console, command line, prompt, shell |
@@ -379,9 +455,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | terminal-window | color | `127785523568049` | `rbxassetid://129014317733776` | console, command line, cmd, shell |
 | test-tube | filled | `125093218195757` | `rbxassetid://88065516251752` | beta tester, science, lab, reagenzglas |
 | test-tube-search | outline, white | `110866011934930` | `rbxassetid://117509537424483` | lab research, science, experiment, magnifier, magnifying glass |
-| token-sparkles | filled, white | `108538288268177` | `rbxassetid://130535048881483` | ai, generate, coin, letter t |
-| tv | outline, white | `82798682313776` | `rbxassetid://70987567493623` | television, screen, monitor, fernseher |
-| tv | filled, white | `131501353452208` | `rbxassetid://100958695417259` | television, screen, monitor, fernseher |
 | tv-circle | color, favicon | `16466071447` | `rbxassetid://16466071409` | television, screen, watch, fernseher |
 | tv-square | color, favicon | `114333725832153` | `rbxassetid://127739764232158` | television, screen, channel, fernseher |
 | two-way-radio | filled, white | `81332068792072` | `rbxassetid://105036227358423` | cb radio, dispatch, transceiver, police radio, funk |

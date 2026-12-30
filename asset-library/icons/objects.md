@@ -1,11 +1,59 @@
-# Everyday objects: 204 icons
+# Everyday objects: 225 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
+
+## Preferred: 38 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
+| baby-stroller | filled, white | `126526723484597` | `rbxassetid://72997203434916` | child friendly, pram, kinderwagen |
+| backpack | filled, white | `107630243606749` | `rbxthumb://type=Asset&id=107630243606749&w=420&h=420` | school bag, inventory, rucksack |
+| balance-scale | outline, white | `86049772211062` | `rbxthumb://type=Asset&id=86049772211062&w=420&h=420` | justice, law, waage |
+| bandages-crossed | filled, white | `73276873413443` | `rbxassetid://91044940401248` | healing, plaster, heal, first aid |
+| blender | filled, white | `107300383482330` | `rbxthumb://type=Asset&id=107300383482330&w=420&h=420` | mixer, kitchen, smoothie |
+| briefcase | filled, white | `80499314089231` | `rbxassetid://138381209139050` | business, work, job, suitcase, business center |
+| briefcases | filled, white | `90540621686916` | `rbxassetid://80701555582856` | cases, luggage, jobs, work |
+| cleaning-brush | filled, white | `110308992135679` | `rbxassetid://110426675295816` | broom, clean up, putzen, cleaning services, paint |
+| clothes-hanger | outline, white | `137556670229501` | `rbxthumb://type=Asset&id=137556670229501&w=420&h=420` | wardrobe, garderobe, checkroom |
+| clothes-iron | filled, white | `132030878799167` | `rbxthumb://type=Asset&id=132030878799167&w=420&h=420` | laundry, bügeln |
+| coffee-maker | filled, white | `105265164134207` | `rbxthumb://type=Asset&id=105265164134207&w=420&h=420` | espresso machine, kitchen, kaffeemaschine |
+| conveyor-belt | filled, white | `101993324677644` | `rbxassetid://77232797873154` | factory, box, production, package |
+| electric-meter | filled, white | `78555600613935` | `rbxthumb://type=Asset&id=78555600613935&w=420&h=420` | power meter, energy, stromzähler |
+| fan-off | filled, white | `120941480149430` | `rbxthumb://type=Asset&id=120941480149430&w=420&h=420` | ventilation off, no cooling, mode fan off |
+| fire-extinguisher | filled, white | `101227089450235` | `rbxassetid://85670216033471` | safety, feuerlöscher, flame |
+| flag | filled, white | `75108086015715` | `rbxassetid://90997678338026` | report, goal, marker, milestone |
+| flashlight | filled, white | `84565033496551` | `rbxassetid://103182370342400` | torch, taschenlampe, flashlight on |
+| flashlight | filled, white | `140087017739059` | `rbxassetid://127214341614238` | highlight, torch, light, taschenlampe |
+| flashlight-off | filled, white | `130996308899221` | `rbxassetid://100369109941521` | torch off, taschenlampe |
+| fluorescent-light | filled, white | `133752876081797` | `rbxassetid://109642467045731` | lamp, tube, glow, ceiling |
+| gas-meter | filled, white | `140404626141278` | `rbxthumb://type=Asset&id=140404626141278&w=420&h=420` | energy, gaszähler |
+| gavel | outline, white | `102244444771448` | `rbxassetid://91242040888744` | judge, law, rules, court |
+| handsaw | filled, white | `77332228218749` | `rbxthumb://type=Asset&id=77332228218749&w=420&h=420` | saw, wood, tool, carpenter |
+| heat-pump | filled, white | `124812867411234` | `rbxthumb://type=Asset&id=124812867411234&w=420&h=420` | heating, climate, wärmepumpe |
+| hvac | filled, white | `138154479433212` | `rbxassetid://119768585851985` | ventilation, heating, air conditioning, vent |
+| lightbulb | filled, white | `72285360601295` | `rbxassetid://73132241393548` | idea, tip, light, lamp, emoji objects |
+| lightbulb | filled, white | `132550999442927` | `rbxthumb://type=Asset&id=132550999442927&w=420&h=420` | idea, tip, glühbirne |
+| lightbulb-circle | filled, white | `94003945267920` | `rbxthumb://type=Asset&id=94003945267920&w=420&h=420` | idea, tip, hint |
+| microwave | filled, white | `91594042223280` | `rbxthumb://type=Asset&id=91594042223280&w=420&h=420` | kitchen, mikrowelle |
+| oil-barrel | filled, white | `129790102536093` | `rbxthumb://type=Asset&id=129790102536093&w=420&h=420` | fuel, drum, fass |
+| package | outline, white | `89528045721909` | `rbxassetid://126416836022196` | box, delivery, parcel, shipping, package 2 |
+| package | filled, white | `86460136593495` | `rbxassetid://94108074565091` | box, delivery, shipping, paket, package 2 |
+| party-popper | filled, white | `95631560484591` | `rbxthumb://type=Asset&id=95631560484591&w=420&h=420` | confetti, congrats, celebration |
+| power-outlet | filled, white | `131883729458886` | `rbxthumb://type=Asset&id=131883729458886&w=420&h=420` | socket, electricity, steckdose |
+| shirt-hanger | filled, white | `79398516097512` | `rbxthumb://type=Asset&id=79398516097512&w=420&h=420` | laundry, clothes, reinigung, dry cleaning |
+| suitcase | filled, white | `100340889946396` | `rbxassetid://133093895488707` | luggage, trip, bag, koffer, card travel |
+| toy-brick | filled, white | `81140729706810` | `rbxassetid://112731048117744` | building block, build, lego, stud |
+| washing-machine | filled, white | `91983820179084` | `rbxthumb://type=Asset&id=91983820179084&w=420&h=420` | laundry, waschmaschine, local laundry service |
+
+## More: 187 icons
+
+Only when nothing above fits, or when the page needs another style.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
 | baby-bottle | emoji | `137301957680833` | `rbxassetid://124152278645602` | milk, infant, feeding, babyflasche |
-| baby-stroller | filled, white | `126526723484597` | `rbxassetid://72997203434916` | child friendly, pram, kinderwagen |
 | baby-stroller | filled, white | `116266287210495` | `rbxassetid://73934412783520` | pram, carriage, buggy, kinderwagen |
 | backpack | outline, white | `71796709445911` | `rbxassetid://71313705624264` | inventory, school bag, rucksack, travel |
 | backpack | outline | `74698441052137` | `rbxassetid://128332242032737` | bag, inventory, school, rucksack |
@@ -26,7 +74,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | balance-scale-circle | color | `15573828131` | `rbxassetid://15573828117` | justice, law, court, waage |
 | balloon | outline, white | `10708926840` | `rbxassetid://10708926828` | party, birthday, celebration, string, ballon |
 | balloon | color | `7057383254` | `rbxassetid://7057383247` | party, birthday, green, luftballon |
-| bandages-crossed | filled, white | `73276873413443` | `rbxassetid://91044940401248` | healing, plaster, heal, first aid, pflaster |
 | bike-helmet | filled, dark | `11149019836` | `rbxassetid://11149019820` | safety, protection, cycling, fahrradhelm |
 | binoculars | filled, white | `6266103561` | `rbxassetid://6266103551` | spectate, search, view, scout, fernglas |
 | binoculars | filled, white | `15646966213` | `rbxassetid://15646966196` | spectate, view, explore, fernglas |
@@ -35,8 +82,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | binoculars | 3d | `5806537602` | `rbxassetid://5806537595` | spy, spectate, search, fernglas |
 | box-open | outline, white | `111225237345468` | `rbxassetid://123419106595949` | package, unarchive, carton, container |
 | briefcase | filled, white | `109816028225864` | `rbxassetid://93077756407185` | work, job, business, career, arbeit |
-| briefcase | filled, white | `80499314089231` | `rbxassetid://138381209139050` | business, work, job, suitcase |
-| briefcases | filled, white | `90540621686916` | `rbxassetid://80701555582856` | cases, luggage, jobs, work |
 | broom | outline, white | `73128911384045` | `rbxassetid://79491041315373` | clean, sweep, brush, besen |
 | broom | outline, white | `131457609851966` | `rbxassetid://90855249191849` | mop, clean, brush, clear, besen |
 | broom | cartoon | `15536322492` | `rbxassetid://15536322443` | witch, sweep, clean, besen |
@@ -49,7 +94,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | clothes-hanger | outline, white | `15726694750` | `rbxassetid://15726694719` | wardrobe, outfit, fashion, avatar, kleidung |
 | clothes-hanger | outline, white | `7377759712` | `rbxassetid://7377759693` | wardrobe, outfit, fashion, kleidung |
 | coil-spring | cartoon | `117691517270550` | `rbxassetid://108151055785904` | bounce, jump, spiral, feder |
-| conveyor-belt | filled, white | `101993324677644` | `rbxassetid://77232797873154` | factory, box, production, package, delivery |
 | desk-globe | outline, white | `115703136062830` | `rbxassetid://140096574480080` | geography, school, world, globus |
 | desk-globe | pixel | `83383744753926` | `rbxassetid://131114926405111` | world, windows 98, geography, internet |
 | duct-tape | pixel | `110129350165776` | `rbxassetid://97832110020773` | roll, repair, adhesive, klebeband |
@@ -63,10 +107,8 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | fish-hook | outline, white | `73581994528203` | `rbxassetid://74212503537937` | fishing, bait, phishing, angelhaken |
 | fishing-rod | outline, white | `77147840158527` | `rbxassetid://79202555468684` | fishing pole, hook, fish, angel |
 | fishing-rod | outline, white | `136669736890206` | `rbxassetid://72829664893179` | fishing pole, hook, fish, angel |
-| flag | filled, white | `75108086015715` | `rbxassetid://90997678338026` | report, goal, marker, milestone, fahne |
 | flag | filled, white | `132660996953750` | `rbxassetid://117684263500277` | report, goal, banner, checkpoint |
 | flag | outline, white | `93739376271306` | `rbxassetid://138457823916309` | report, goal, checkpoint, mark |
-| flashlight | filled, white | `140087017739059` | `rbxassetid://127214341614238` | highlight, torch, light, taschenlampe |
 | flashlight | filled, white | `10708894111` | `rbxassetid://10708894099` | torch, light, lamp, taschenlampe |
 | flashlight | filled, white | `74044897388938` | `rbxassetid://108891002524183` | torch, light, lamp, taschenlampe |
 | flashlight | filled, white | `116498923068968` | `rbxassetid://109451685046869` | torch, light, lamp, taschenlampe |
@@ -80,8 +122,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | flashlight | cartoon | `115502896585884` | `rbxassetid://71376616617873` | torch, light, lamp, taschenlampe |
 | flashlight-circle | color | `11391729927` | `rbxassetid://11391729913` | torch, light, button, taschenlampe |
 | flashlight-circle | filled | `18116144652` | `rbxassetid://18116144637` | torch, light on, lamp, taschenlampe |
-| fluorescent-light | filled, white | `133752876081797` | `rbxassetid://109642467045731` | lamp, tube, glow, ceiling |
-| gavel | filled, white | `102244444771448` | `rbxassetid://91242040888744` | judge, law, rules, court, ban |
 | gavel | filled, white | `123458791772895` | `rbxassetid://132951852332342` | judge, law, rules, moderation, hammer |
 | gavel | cartoon | `86556809847366` | `rbxassetid://79659656152389` | judge, law, court, hammer |
 | gift-box-maple-leaves | cartoon | `14511382639` | `rbxassetid://14511382616` | present, autumn, fall, surprise, geschenk |
@@ -97,7 +137,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | hard-hat | outline, white | `112203804962687` | `rbxassetid://73115681128003` | builders club, construction, safety helmet, bauhelm |
 | hard-hat | outline | `6885733918` | `rbxassetid://6885733911` | construction, helmet, builder, bauhelm |
 | hard-hat | 3d | `119306938813509` | `rbxassetid://138919637043964` | construction, safety, helmet, builder, bauhelm |
-| hvac | filled, white | `138154479433212` | `rbxassetid://119768585851985` | ventilation, heating, air conditioning, vent |
 | key | filled, white | `14565902171` | `rbxassetid://14565902150` | unlock, password, access, login, schluessel |
 | key | outline, white | `79187931144938` | `rbxassetid://75571752584083` | unlock, password, access, login, schluessel |
 | key | 3d | `8728045632` | `rbxassetid://8728045543` | unlock, door, old key, schlüssel, login |
@@ -110,15 +149,13 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | life-buoy | filled, white | `115993010304643` | `rbxassetid://106018920184242` | support, help, lifesaver, rescue ring |
 | life-jacket | 3d | `89824506568862` | `rbxassetid://98925782746077` | vest, swimming, boat safety, schwimmweste |
 | lightbulb | outline, white | `114237527539643` | `rbxassetid://129848908668493` | tips, insights, inspiration |
-| lightbulb | filled, white | `72285360601295` | `rbxassetid://73132241393548` | idea, tip, light, lamp, hint |
 | lightbulb | filled, white | `123439999010471` | `rbxassetid://77717908073534` | idea, hint, lamp, glühbirne |
 | lightbulb | outline, white | `6302688458` | `rbxassetid://6302688447` | idea, lamp, dim, glühbirne |
-| lightbulb | filled, white | `130938062190902` | `rbxassetid://74888619733969` | idea, hint, lamp, glühbirne |
 | lightbulb | outline, white | `126746145168865` | `rbxassetid://78938836504577` | idea, hint, lamp, glühbirne |
 | lightbulb | filled, white | `75286801618485` | `rbxassetid://105991918088751` | idea, glow, lamp, glühbirne |
 | lightbulb | filled, white | `94755161690254` | `rbxassetid://106534778176462` | idea, tip, lamp, glühbirne |
 | lightbulb | outline, white | `91849421438630` | `rbxassetid://111612280415839` | idea, hint, lamp, glühbirne |
-| lightbulb | filled, white | `106055162674070` | `rbxassetid://120917706894298` | idea, hint, lamp, glühbirne |
+| lightbulb | filled, white | `110187316193260` | `rbxassetid://129218771640265` | idea, logic, lamp, glühbirne |
 | lightbulb | cartoon, favicon | `8666869734` | `rbxassetid://8666869712` | idea, tip, hint, light, glühbirne |
 | lightbulb | outline | `18557003457` | `rbxassetid://18557003434` | idea, hint, logic, glühbirne |
 | magic-carpet | cartoon | `128807179208001` | `rbxassetid://72877771270616` | gold, flying rug, fabric, teppich |
@@ -130,15 +167,12 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | moon-barrel | cartoon | `126106669772246` | `rbxassetid://77621665972248` | container, can, keg, crescent, fass |
 | motocross-helmet | 3d, dark | `124185772909955` | `rbxassetid://81973964040981` | motorcycle, dirt bike, racing, helm |
 | old-key | 3d | `114442206351829` | `rbxassetid://110562700210132` | rusty, antique, unlock, schlüssel, login |
-| package | outline, white | `89528045721909` | `rbxassetid://126416836022196` | box, delivery, parcel, shipping, paket |
-| package | filled, white | `86460136593495` | `rbxassetid://94108074565091` | box, delivery, shipping, paket |
 | package | filled, white | `10291359765` | `rbxassetid://10291359747` | inventory, delivery, cardboard, karton, box |
 | package | outline, white | `5430510717` | `rbxassetid://5430510661` | box, delivery, parcel, shipping, paket |
 | package | filled, white | `118568742282451` | `rbxassetid://132843954546304` | inventory, delivery, cardboard, karton, box |
 | package | filled, white | `75153588624412` | `rbxassetid://140217940575618` | box, delivery, parcel, shipping, paket |
 | package | outline, white | `14646810445` | `rbxassetid://14646810400` | box, delivery, carton, shipping, paket |
 | package | filled, white | `16242491475` | `rbxassetid://16242491425` | box, product, parcel, shipping, paket |
-| package | outline, white | `87703418650996` | `rbxassetid://87246322401825` | box, delivery, parcel, shipping, paket |
 | package | color, favicon | `76080079683866` | `rbxassetid://107407615841105` | box, parcel, delivery, paket |
 | package | cartoon | `112759982129988` | `rbxassetid://89007221803062` | box, parcel, delivery, paket |
 | package | color | `116691196764213` | `rbxassetid://114127796023683` | box, parcel, delivery, paket |
@@ -176,7 +210,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | spiky-hair | 3d, dark | `118456741069561` | `rbxassetid://87819910998745` | hairstyle, wig, black, avatar item, haare |
 | spotlight | outline | `125329252753600` | `rbxassetid://133357821541877` | stage light, lamp, beam, scheinwerfer |
 | star-button | 3d | `71088603893383` | `rbxassetid://129301948692865` | sewing, pearl, cute, knopf |
-| suitcase | filled, white | `100340889946396` | `rbxassetid://133093895488707` | luggage, trip, bag, koffer |
 | t-shirt | outline, white | `85328750975017` | `rbxassetid://108624008776072` | clothing, clothes, merch, avatar shop, hemd |
 | t-shirt | filled, white | `86331685507989` | `rbxassetid://110398058780039` | clothing, clothes, merch, hemd |
 | t-shirt | outline, white | `84582942189851` | `rbxassetid://105837152438777` | clothing, clothes, merch, avatar shop, hemd |
@@ -191,7 +224,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | top-hat | filled, white | `13285138862` | `rbxassetid://13285138825` | accessory, magician, clothing, hut |
 | torch | color | `14585800267` | `rbxassetid://14585800230` | flame, olympic, fire, fackel |
 | torch | filled | `16999847832` | `rbxassetid://16999847774` | flame, olympic, liberty, fackel |
-| toy-brick | filled, white | `81140729706810` | `rbxassetid://112731048117744` | building block, build, lego, stud |
 | toy-brick | outline, white | `115632192904823` | `rbxassetid://111646410632556` | building block, build, lego, stud |
 | traffic-cone-circle | cartoon | `17714188976` | `rbxassetid://17714188957` | construction, under construction, road work, blue |
 | trash-can | color | `101581462013965` | `rbxassetid://122693872610593` | garbage, bin, delete, mülleimer |

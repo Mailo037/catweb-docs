@@ -1,6 +1,24 @@
-# Emoji and faces: 158 icons
+# Emoji and faces: 161 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
+
+## Preferred: 7 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
+| baby-face | filled, white | `96159225827947` | `rbxassetid://114500885607813` | kid, toddler, child care |
+| emoticon-smile | outline, white | `122787718414321` | `rbxassetid://75158808507576` | happy, text face, smiley, colon |
+| sad-face | filled, white | `133786231915311` | `rbxassetid://79600447869561` | unhappy, frown, dissatisfied, traurig, sentiment sad |
+| sad-face | filled, white | `108413499220905` | `rbxthumb://type=Asset&id=108413499220905&w=420&h=420` | unhappy, frown, traurig, mood bad |
+| smiley-face | filled, white | `102909005381918` | `rbxassetid://128220331183530` | happy, emoticon, smile, mood |
+| smiley-plus | filled, white | `127321222931703` | `rbxthumb://type=Asset&id=127321222931703&w=420&h=420` | add emoji, react, add reaction, add |
+| sticker-smiley | filled, white | `110001559399035` | `rbxassetid://130614780735577` | emote, face, happy, peel |
+
+## More: 154 icons
+
+Only when nothing above fits, or when the page needs another style.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
@@ -46,7 +64,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | devil-grin | filled, dark | `72413655061249` | `rbxassetid://83942642578106` | demon, horns, evil, monster, teufel |
 | earth-epic-face | color | `138476182637927` | `rbxassetid://100165201087385` | planet, smiley, world, awesome face, globe |
 | embarrassed-face | emoji | `99451494439579` | `rbxassetid://104467291232965` | sweat, nervous, worried, teal |
-| emoticon-smile | filled, white | `122787718414321` | `rbxassetid://75158808507576` | happy, text face, smiley, colon |
 | epic-face | color, favicon | `75855100229341` | `rbxassetid://79545277803990` | awesome face, roblox, happy, meme |
 | epic-face | color, favicon | `97981912808036` | `rbxassetid://123233999037135` | awesome face, roblox, happy, meme |
 | epic-face | color, favicon | `87044299513601` | `rbxassetid://99156048430349` | smiley, awesome face, happy, grin |
@@ -97,7 +114,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | pirate-skull | cartoon | `16668657892` | `rbxassetid://16668657849` | crossbones, scarf, cute, pirat |
 | roblox-head-smile | color, favicon | `102452496480081` | `rbxassetid://88508248601368` | noob, yellow, happy, smiley, avatar |
 | rolling-eyes-face | emoji | `87652080621826` | `rbxassetid://139349891580196` | annoyed, bored, whatever, looking up |
-| sad-face | filled, white | `133786231915311` | `rbxassetid://79600447869561` | unhappy, frown, dissatisfied, traurig |
 | sad-face | 3d | `74975670092718` | `rbxassetid://118188704587372` | disappointed, meme, unhappy, smiley |
 | sad-face | 3d | `13806906944` | `rbxassetid://13806906915` | bored, meme, sigh, leaning on hand |
 | sad-face | color, favicon | `135327860196067` | `rbxassetid://140714861047794` | unhappy, blue smiley, frown, traurig |
@@ -124,7 +140,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | skull-crossbones | emoji | `139157002187846` | `rbxassetid://101744092846401` | danger, poison, pirate, death |
 | skull-tilted | color | `15716246663` | `rbxassetid://15716246638` | dead, death, bone, halloween |
 | smiley-badge | color, favicon | `96616429269900` | `rbxassetid://129540865739690` | happy face, sun, sticker, friendly |
-| smiley-face | filled, white | `102909005381918` | `rbxassetid://128220331183530` | happy, emoticon, smile |
 | smiley-face | filled, white | `11955884989` | `rbxassetid://11955884948` | happy, smile, emoticon, emote |
 | smiley-face | outline, white | `135688045747635` | `rbxassetid://79115950719617` | happy, smile, emoticon, emote |
 | smiley-face | outline, white | `123552345012545` | `rbxassetid://100626894486990` | happy, smile, emoticon, emote |
@@ -149,7 +164,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | speechless-face | emoji | `136310334183179` | `rbxassetid://126257302161200` | annoyed, sweat, unamused, side eye |
 | split-face-mask | color | `15237371480` | `rbxassetid://15237371443` | black white, duality, half, theater |
 | starry-eyed-face | cartoon | `9357795076` | `rbxassetid://9357795060` | happy, excited, cute, sparkling eyes |
-| sticker-smiley | filled, white | `96871569940142` | `rbxassetid://118291372877547` | emote, face, happy, peel |
 | sunglasses-cat-face | emoji, favicon | `119880446129018` | `rbxassetid://79040930700111` | cool cat, smiley, swag, katze |
 | sunglasses-face | emoji | `14017550489` | `rbxassetid://14017550460` | cool, smiley, summer, swag |
 | sunglasses-face | emoji, favicon | `8018379459` | `rbxassetid://8018379454` | cool, smiley, summer, swag |

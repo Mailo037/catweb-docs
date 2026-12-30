@@ -1,11 +1,26 @@
-# Brand logos: 214 icons
+# Brand logos: 216 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
+
+## Preferred: 5 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
+| android-logo | filled, white | `133703595228103` | `rbxassetid://114413086311942` | robot head, mobile, google |
+| dev-logo | filled, white | `137130586721067` | `rbxthumb://type=Asset&id=137130586721067&w=420&h=420` | dev.to, developer, blog |
+| flutter-bird | outline, white | `127839891998285` | `rbxthumb://type=Asset&id=127839891998285&w=420&h=420` | dash, mascot, flutter dash |
+| google-translate-logo | outline, white | `102926033084753` | `rbxassetid://93505098931992` | language, localization, translation, multilingual, g translate |
+| polymer-logo | filled, white | `106464959676234` | `rbxassetid://118417617309597` | code brackets, web components, developer |
+
+## More: 211 icons
+
+Only when nothing above fits, or when the page needs another style.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
 | adidas-logo | filled, white | `13381609510` | `rbxassetid://13381609473` | trefoil, sport, clothing, shoes |
-| android-logo | filled, white | `133703595228103` | `rbxassetid://114413086311942` | robot head, mobile, google |
 | android-logo | filled, white | `110783030416642` | `rbxassetid://134336007878490` | robot, mobile, google, phone |
 | android-logo | filled, favicon | `9355469595` | `rbxassetid://9355469585` | google, robot, mobile, phone os |
 | android-logo | filled, favicon | `16875660484` | `rbxassetid://16875660451` | google, robot, mobile, phone os |
@@ -67,7 +82,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | google-photos-logo | outline, white | `109067575014518` | `rbxassetid://133235165661273` | pinwheel, gallery, windmill |
 | google-play-logo | cartoon, favicon | `102184400116608` | `rbxassetid://129166398243675` | android, app store, download, play store |
 | google-play-music-logo | filled, white | `102704723322579` | `rbxassetid://115371096046852` | player, song, streaming, triangle |
-| google-translate-logo | filled, white | `74787699661177` | `rbxassetid://132345683023788` | language, localization, translation, multilingual |
 | google-translate-logo | color, favicon | `9408994743` | `rbxassetid://9408994737` | language, translation, app, übersetzer |
 | google-voice-search-logo | color | `126255323478057` | `rbxassetid://136245174462943` | microphone, mic, assistant, speech, magnifying glass |
 | hm-logo | filled | `91082891928112` | `rbxassetid://108927983079392` | h&m, fashion, clothing store, wordmark |
@@ -109,7 +123,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | playstation-logo-circle | color, favicon | `121507574150088` | `rbxassetid://111612755112464` | sony, console, ps5, gaming |
 | playstation-logo-circle | color, favicon | `78722556951722` | `rbxassetid://133244339536035` | ps, sony, console, gaming |
 | playstation-plus-logo | 3d | `75278732198594` | `rbxassetid://80040687542848` | ps plus, subscription, sony, premium, add |
-| polymer-logo | filled, white | `106464959676234` | `rbxassetid://118417617309597` | code brackets, web components, developer |
 | python-logo | filled, white | `75283119754607` | `rbxassetid://137991587690875` | code, programming, snake, developer |
 | python-logo | color, favicon | `18689314049` | `rbxassetid://18689314031` | programming language, code, snake, script |
 | python-logo | color, favicon | `78142364289431` | `rbxassetid://122549987258604` | programming language, code, snake, script |

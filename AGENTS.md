@@ -15,7 +15,7 @@ This page is the short version. Read it first, then open the detailed docs only 
 | Write scripts (event/action IDs, exact slot shapes) | [`game/JSONScript.md`](game/JSONScript.md) §3.3 and §7 |
 | Check a script before shipping | [`game/JSONScript.md`](game/JSONScript.md) §9 |
 | Use icons, sounds or ready-made components | [`game/Assets.md`](game/Assets.md) |
-| Find an icon or sound that isn't in there | [`asset-library/`](asset-library/README.md): search the category file for the name, copy the ID |
+| Find an icon or sound that isn't in there | [`asset-library/`](asset-library/README.md): search the category file for the name, take a "Preferred" icon if one fits, copy both IDs |
 | Save data across visits or share it between users | [`game/CatDocs.md`](game/CatDocs.md), "Persistent / Cross-User Data" |
 | Look up a game limit, property name or behaviour | [`game/CatDocs.md`](game/CatDocs.md) |
 | Render or validate from code (URL, postMessage, HTTP) | [`docs/AI_API.md`](docs/AI_API.md) |

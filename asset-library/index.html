@@ -38,6 +38,7 @@ input[type=color]{width:44px;height:40px;padding:3px;background:var(--panel);bor
 #grid button:hover{background:var(--hover)}
 #grid button[aria-pressed=true]{box-shadow:0 0 0 2px #fff}
 #grid button.dark i{background-color:#d9d9de;border-radius:8px;box-shadow:0 0 0 6px #d9d9de}
+#grid button.pref::after{content:'';position:absolute;right:9px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--ok)}
 #grid span{font-size:13px;line-height:1.25;color:var(--soft);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 i.ic{display:block;flex:none;width:var(--s,48px);height:var(--s,48px);background-repeat:no-repeat}
 i.tint{background-color:var(--tint);-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
@@ -50,6 +51,7 @@ i.tint{background-color:var(--tint);-webkit-mask-repeat:no-repeat;mask-repeat:no
 .act{display:flex;gap:6px;flex-wrap:wrap}
 .btn{min-height:40px;padding:0 13px;border-radius:6px;background:var(--card);color:var(--ink);font-size:14px;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
 .btn:hover{background:#34343a}.btn.main{background:#fff;color:#09090b;font-weight:600}.btn.main:hover{background:#dcdce0}
+#pref{gap:8px;background:var(--panel);border:1px solid var(--line)}#pref i{width:8px;height:8px;border-radius:50%;background:var(--ok)}#pref:hover{background:var(--hover)}#pref[aria-pressed=true]{background:#fff;color:#09090b}
 #more{display:block;margin:18px auto 0}
 #none{color:var(--soft);padding:40px 0;text-align:center}
 aside{position:fixed;z-index:9;right:max(16px,2vw);bottom:16px;width:min(420px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
@@ -80,6 +82,7 @@ aside dl button{color:var(--soft);min-height:32px;padding:0 8px;border-radius:6p
   <section>
     <div class="tools">
       <p id="count">Loading the library</p>
+      <button id="pref" type="button" class="btn" aria-pressed="false"><i></i>Preferred only</button>
       <label id="styleL">Style <select id="style"></select></label>
       <label id="tintL">Tint <input id="tint" type="color" value="#ffffff"></label>
       <label id="lenL" hidden>Length <select id="len"><option value="">Any</option><option value="1">Up to 1 s</option><option value="3">Up to 3 s</option><option value="10">Up to 10 s</option></select></label>
@@ -96,7 +99,7 @@ aside dl button{color:var(--soft);min-height:32px;padding:0 8px;border-radius:6p
 const $=i=>document.getElementById(i), CELL=64, COLS=20, PER=400, PAGE=240;
 const ICAT={"navigation": "Navigation and arrows", "actions": "Actions", "status": "Status and alerts", "people": "People and hands", "communication": "Communication", "media": "Media and design", "commerce": "Shop and rewards", "files": "Files, time and data", "tech": "Tech and devices", "places": "Places and transport", "nature": "Nature and weather", "animals": "Animals", "food": "Food and drink", "gaming": "Gaming and sports", "symbols": "Symbols and shapes", "emoji": "Emoji and faces", "brands": "Brand logos", "objects": "Everyday objects", "ui": "UI parts and key prompts"}, SCAT={"click": "Click and tap", "hover": "Hover", "toggle": "Toggle and switch", "open": "Open", "close": "Close and cancel", "transition": "Whoosh and transition", "page": "Paper and pages", "notification": "Notification", "success": "Success", "reward": "Coins and rewards", "error": "Error", "warning": "Warning and alarm", "typing": "Typing", "loading": "Loading and startup", "drag": "Drag, scroll and snap", "pop": "Pop and bounce", "timer": "Timer and countdown", "magic": "Sparkle and magic", "cinematic": "Impacts and risers", "tech": "Tech and glitch", "retro": "Retro and 8-bit", "lock": "Locks and keys", "tools": "Camera, scissors, trash", "fun": "Fun and reactions", "notes": "Single notes", "ambience": "Ambience loops"};
 const STYLES={"":"All styles",tint:"Tintable (white)",outline:"Outline",filled:"Filled",color:"Colour",cartoon:"Cartoon",emoji:"Emoji","3d":"3D",pixel:"Pixel",favicon:"Good as favicon"};
-let icons=[],sounds=[],tab='icons',cat='',shown=PAGE,sel=null;
+let icons=[],sounds=[],tab='icons',cat='',shown=PAGE,sel=null,pref=false;
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
 const say=t=>{const s=$('toast');s.textContent=t;s.className='on';clearTimeout(say.t);say.t=setTimeout(()=>s.className='',1600)};
 const copy=async(t,msg)=>{try{await navigator.clipboard.writeText(t);say(msg)}catch{const a=el('textarea',{value:t});document.body.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();say(ok?msg:'Copying is blocked here, ID: '+t.slice(0,40))}};
@@ -105,16 +108,17 @@ const pic=(o,s)=>{const i=el('i',{className:'ic'}),n=o.p%PER,url=`url(previews/i
   if(o.tint){i.classList.add('tint');for(const k of['maskImage','webkitMaskImage'])i.style[k]=url;for(const k of['maskPosition','webkitMaskPosition'])i.style[k]=pos;for(const k of['maskSize','webkitMaskSize'])i.style[k]=size}
   else Object.assign(i.style,{backgroundImage:url,backgroundPosition:pos,backgroundSize:size});
   return i};
-const iconJson=o=>JSON.stringify({class:'ImageLabel',globalid:'ic',alias:o.name,size:'{0,24},{0,24}',position:'{0,0},{0,0}',image_id:o.id,image:'rbxassetid://'+o.image,image_color:o.tint?$('tint').value:'#ffffff',scale_type:'Fit',background_transparency:'1'},null,2);
+const iconJson=o=>JSON.stringify({class:'ImageLabel',globalid:'ic',alias:o.name,size:'{0,24},{0,24}',position:'{0,0},{0,0}',image_id:o.id,image:o.image,image_color:o.tint?$('tint').value:'#ffffff',scale_type:'Fit',background_transparency:'1'},null,2);
 const soundJson=o=>JSON.stringify({id:'5',globalid:'s1',text:['Play audio',{value:o.id,t:'string',l:'id',assetbrowser:'audio'},'→',{value:'',t:'string',l:'variable?'}]},null,2);
 const store=id=>'https://create.roblox.com/store/asset/'+id;
 const words=()=>$('q').value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const W=t=>t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const index=(o,extra)=>{o.nw=o.name.split('-');o.tw=o.tags.flatMap(W);o.xw=W(o.title+' '+extra);o.hay=(o.name+' '+o.tags.join(' ')+' '+o.title).toLowerCase()};
-const rank=(o,w)=>{let s=0;for(const x of w){const n=o.name===x?12:o.nw.includes(x)?8:o.tags.includes(x)?7:o.tw.includes(x)?5:o.nw.some(y=>y.startsWith(x))?4:o.tw.some(y=>y.startsWith(x))?3:o.xw.includes(x)?1:0;if(!n)return 0;s+=n}return s};
+const SAME={house:'home',moon:'crescent-moon',settings:'gear',close:'x',delete:'trash-can',trash:'trash-can',edit:'pencil',profile:'user',email:'mail',chat:'message-text',cart:'shopping-cart',flame:'fire',warning:'alert-triangle',info:'info-circle',help:'question-circle',mute:'volume-off',sound:'volume-high',language:'globe',date:'calendar',time:'clock'};
+const rank=(o,w)=>{let s=0;for(const x of w){const n=o.name===x||o.name===SAME[x]?12:o.nw[0]===x?10:o.tags[0]===x?9:o.nw.includes(x)||o.tags.includes(x)?8:o.tw.includes(x)?5:o.nw.some(y=>y.startsWith(x))?4:o.tw.some(y=>y.startsWith(x))?3:o.xw.includes(x)?1:0;if(!n)return 0;s+=n}return o.preferred?s+(s>=5*w.length?6:2):s};
 const match=()=>{const w=words(),st=$('style').value,ln=+$('len').value;
-  let r=(tab==='icons'?icons:sounds).filter(o=>tab==='icons'?(!st||(st==='tint'?o.tint:st==='favicon'?o.favicon:o.style===st)):(!ln||o.seconds<=ln));
-  if(w.length)r=(k=>k.length?k:r.filter(o=>w.every(x=>x.length>2&&o.hay.includes(x))).map(o=>[1,o]))(r.map(o=>[rank(o,w),o]).filter(a=>a[0])).sort((a,b)=>b[0]-a[0]||a[1].name.split('-').length-b[1].name.split('-').length).map(a=>a[1]);return r};
+  let r=(tab==='icons'?icons:sounds).filter(o=>tab==='icons'?(!pref||o.preferred)&&(!st||(st==='tint'?o.tint:st==='favicon'?o.favicon:o.style===st)):(!ln||o.seconds<=ln));
+  if(w.length)r=(k=>k.length?k:r.filter(o=>w.every(x=>x.length>2&&o.hay.includes(x))).map(o=>[1,o]))(r.map(o=>[rank(o,w),o]).filter(a=>a[0])).sort((a,b)=>b[0]-a[0]||a[1].name.split('-').length-b[1].name.split('-').length).map(a=>a[1]);else if(!cat)r=[...r.filter(o=>o.preferred),...r.filter(o=>!o.preferred)];return r};
 const draw=()=>{const all=match(),names=tab==='icons'?ICAT:SCAT,n={};for(const o of all)n[o.category]=(n[o.category]||0)+1;
   if(cat&&!n[cat]&&words().length)cat='';
   $('cats').replaceChildren(...[['','All',all.length],...Object.entries(names).map(([k,v])=>[k,v,n[k]||0])].filter(a=>a[2]||a[0]===cat).map(([k,v,c])=>{const b=el('button',{type:'button',onclick(){cat=k;shown=PAGE;draw();scrollTo({top:0})}},v,el('span',{textContent:c}));b.setAttribute('aria-pressed',k===cat);return b}));
@@ -122,22 +126,23 @@ const draw=()=>{const all=match(),names=tab==='icons'?ICAT:SCAT,n={};for(const o
   $('count').textContent=r.length.toLocaleString('en')+(tab==='icons'?' icons':' sounds')+(cat?' in '+names[cat]:'');
   $('none').hidden=!!r.length;$('more').hidden=r.length<=shown;
   $('grid').hidden=tab!=='icons';$('list').hidden=tab==='icons';
-  if(tab==='icons')$('grid').replaceChildren(...v.map(o=>{const b=el('button',{type:'button',title:o.name+'\n'+o.id,className:o.tone==='dark'?'dark':'',onclick(){pickIcon(o,b)}},pic(o,48),el('span',{textContent:o.name}));b.setAttribute('aria-pressed',sel===o);return b}));
+  if(tab==='icons')$('grid').replaceChildren(...v.map(o=>{const b=el('button',{type:'button',title:o.name+(o.preferred?' (preferred)':'')+'\n'+o.id,className:o.tone==='dark'?'dark':o.preferred?'pref':'',onclick(){pickIcon(o,b)}},pic(o,48),el('span',{textContent:o.name}));b.setAttribute('aria-pressed',sel===o);return b}));
   else $('list').replaceChildren(...v.map(o=>el('div',{className:'snd'},el('div',{},el('b',{textContent:o.name}),el('small',{textContent:(o.title?o.title+' by ':'by ')+o.creator+(o.credit?', asks for credit: '+o.credit:'')})),el('em',{textContent:o.seconds?o.seconds+' s':'under 1 s'}),el('code',{textContent:o.id}),el('div',{className:'act'},el('button',{type:'button',className:'btn main',textContent:'Copy ID',onclick(){copy(o.id,'Sound ID copied')}}),el('button',{type:'button',className:'btn',textContent:'Copy block',onclick(){copy(soundJson(o),'Play audio block copied')}}),el('a',{className:'btn',href:store(o.id),target:'_blank',rel:'noopener',textContent:'Listen'})))));
 };
 const pickIcon=(o,b)=>{sel=o;for(const e of $('grid').querySelectorAll('[aria-pressed=true]'))e.setAttribute('aria-pressed',false);b.setAttribute('aria-pressed',true);
   copy(o.id,'Image ID copied');
   const line=(k,v)=>[el('dt',{textContent:k}),el('dd',{textContent:v}),el('button',{type:'button',textContent:'Copy',onclick(){copy(v,k+' copied')}})];
   $('card').replaceChildren(el('button',{id:'x',type:'button',textContent:'×',ariaLabel:'Close',onclick(){$('card').hidden=true}}),
-    el('div',{className:'row'},el('div',{className:'pic'+(o.tone==='dark'?' dark':'')},pic(o,64)),el('div',{},el('h2',{textContent:o.name}),el('p',{textContent:ICAT[o.category]+', '+(STYLES[o.style]||o.style).toLowerCase()+(o.tint?', tintable':'')}),el('p',{textContent:'by '+o.creator}))),
-    el('dl',{},...line('Image ID',o.id),...line('Texture',o.image)),
-    el('div',{className:'act'},el('button',{type:'button',className:'btn main',textContent:'Copy ImageLabel JSON',onclick(){copy(iconJson(o),'ImageLabel JSON copied')}}),el('a',{className:'btn',href:store(o.id),target:'_blank',rel:'noopener',textContent:'Creator Store'})));
+    el('div',{className:'row'},el('div',{className:'pic'+(o.tone==='dark'?' dark':'')},pic(o,64)),el('div',{},el('h2',{textContent:o.name}),el('p',{textContent:ICAT[o.category]+', '+(STYLES[o.style]||o.style).toLowerCase()+(o.tint?', tintable':'')+(o.preferred?', preferred':'')}),el('p',{textContent:'by '+o.creator}))),
+    el('dl',{},...line('Image ID',o.id),...line('Image',o.image)),
+    el('div',{className:'act'},el('button',{type:'button',className:'btn main',textContent:'Copy ImageLabel JSON',onclick(){copy(iconJson(o),'ImageLabel JSON copied')}}),...(o.image.startsWith('rbxasset')?[el('a',{className:'btn',href:store(o.id),target:'_blank',rel:'noopener',textContent:'Creator Store'})]:[])));
   $('card').hidden=false};
-const go=t=>{tab=t;cat='';shown=PAGE;$('tabI').setAttribute('aria-selected',t==='icons');$('tabS').setAttribute('aria-selected',t!=='icons');for(const i of['styleL','tintL'])$(i).hidden=t!=='icons';$('lenL').hidden=t==='icons';$('q').placeholder=t==='icons'?'Search: cart, arrow, cat, discord':'Search: click, whoosh, open, coin';$('card').hidden=true;draw()};
+const go=t=>{tab=t;cat='';shown=PAGE;$('tabI').setAttribute('aria-selected',t==='icons');$('tabS').setAttribute('aria-selected',t!=='icons');for(const i of['styleL','tintL','pref'])$(i).hidden=t!=='icons';$('lenL').hidden=t==='icons';$('q').placeholder=t==='icons'?'Search: cart, arrow, cat, discord':'Search: click, whoosh, open, coin';$('card').hidden=true;draw()};
 $('style').replaceChildren(...Object.entries(STYLES).map(([k,v])=>el('option',{value:k,textContent:v})));
 $('tabI').onclick=()=>{location.hash='icons';go('icons')};$('tabS').onclick=()=>{location.hash='sounds';go('sounds')};
 $('q').oninput=$('style').onchange=$('len').onchange=()=>{shown=PAGE;draw()};
 $('tint').oninput=e=>document.documentElement.style.setProperty('--tint',e.target.value);
+$('pref').onclick=()=>{pref=!pref;$('pref').setAttribute('aria-pressed',pref);shown=PAGE;draw()};
 $('more').onclick=()=>{shown+=PAGE;draw()};
 addEventListener('keydown',e=>{if(e.key==='Escape')$('card').hidden=true;if(e.key==='/'&&document.activeElement!==$('q')){e.preventDefault();$('q').focus()}});
 addEventListener('hashchange',()=>{const t=location.hash==='#sounds'?'sounds':'icons';if(t!==tab)go(t)});

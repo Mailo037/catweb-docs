@@ -1,6 +1,44 @@
-# Food and drink: 237 icons
+# Food and drink: 259 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
+
+## Preferred: 27 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
+| bbq-grill | filled, white | `82496468314998` | `rbxthumb://type=Asset&id=82496468314998&w=420&h=420` | barbecue, grillen, outdoor grill |
+| bento-box | filled, white | `87944577627264` | `rbxthumb://type=Asset&id=87944577627264&w=420&h=420` | lunch box, meal, grid layout |
+| brunch | filled, white | `102076605163915` | `rbxthumb://type=Asset&id=102076605163915&w=420&h=420` | breakfast, drink and meal, brunch dining |
+| burger | filled, white | `92814547574982` | `rbxthumb://type=Asset&id=92814547574982&w=420&h=420` | hamburger, fast food, lunch, lunch dining |
+| burger-drink | filled, white | `131413418471995` | `rbxassetid://81823186916624` | fast food, hamburger, soda, restaurant, fastfood |
+| cake | filled, white | `94621583414135` | `rbxassetid://98499978513701` | birthday, candle, party, kuchen |
+| coffee-cup | filled, white | `73781592846007` | `rbxassetid://122044936595725` | breakfast, tea, mug, cafe, local cafe |
+| coffee-cup | filled, white | `134069172363586` | `rbxthumb://type=Asset&id=134069172363586&w=420&h=420` | tea, café, kaffee |
+| cookie | filled, white | `123282617502300` | `rbxassetid://94102718179225` | biscuit, sweet, consent, keks |
+| croissant | filled, white | `131458689237631` | `rbxthumb://type=Asset&id=131458689237631&w=420&h=420` | bakery, breakfast, bäcker, bakery dining |
+| cutlery-off | filled, white | `90685802595341` | `rbxthumb://type=Asset&id=90685802595341&w=420&h=420` | no eating, fork knife off, no meals |
+| drink-off | outline, white | `86381681134456` | `rbxthumb://type=Asset&id=86381681134456&w=420&h=420` | drinks not allowed, no drinks |
+| egg | filled, white | `94678755526299` | `rbxthumb://type=Asset&id=94678755526299&w=420&h=420` | breakfast, ei, easter |
+| egg-fried | filled, white | `112476861551926` | `rbxthumb://type=Asset&id=112476861551926&w=420&h=420` | breakfast, spiegelei, egg alt |
+| food-off | filled, white | `120820606856879` | `rbxthumb://type=Asset&id=120820606856879&w=420&h=420` | no eating, essen verboten, no food |
+| fork-knife | filled, white | `92950875771872` | `rbxassetid://99290877111287` | eat, dining, essen, restaurant |
+| fork-knife-crossed | filled, white | `137925746598893` | `rbxthumb://type=Asset&id=137925746598893&w=420&h=420` | restaurant, eat, essen, local dining |
+| fork-knife-pair | filled, white | `73443323737499` | `rbxassetid://93328239558834` | cutlery, besteck, flatware |
+| home-fork-spoon | filled, white | `73292055675911` | `rbxassetid://123243354309212` | donation, shelter, restaurant, food bank, house |
+| ice-cream | filled, white | `131184935009603` | `rbxthumb://type=Asset&id=131184935009603&w=420&h=420` | dessert, eis, summer, icecream |
+| kebab | filled, white | `98316967183265` | `rbxthumb://type=Asset&id=98316967183265&w=420&h=420` | skewer, grill, döner, kebab dining |
+| noodle-bowl | filled, white | `88743463592837` | `rbxthumb://type=Asset&id=88743463592837&w=420&h=420` | spaghetti, dinner, pasta, dinner dining |
+| person-eating | filled, white | `121060900769653` | `rbxthumb://type=Asset&id=121060900769653&w=420&h=420` | eat, restaurant, essen, dining |
+| pizza-slice | filled, white | `133933445039919` | `rbxthumb://type=Asset&id=133933445039919&w=420&h=420` | fast food, italian, local pizza |
+| tea-cup | filled, white | `73258995706359` | `rbxthumb://type=Asset&id=73258995706359&w=420&h=420` | drink, mug, tee, emoji food beverage |
+| toast-bread | filled, white | `81635807186213` | `rbxthumb://type=Asset&id=81635807186213&w=420&h=420` | breakfast, frühstück, breakfast dining |
+| water-glass | filled, white | `105327547622500` | `rbxthumb://type=Asset&id=105327547622500&w=420&h=420` | drink, cup, wasser, local drink |
+
+## More: 232 icons
+
+Only when nothing above fits, or when the page needs another style.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
@@ -39,8 +77,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | burger | cartoon | `88569187789989` | `rbxassetid://100311208326594` | hamburger, cheeseburger, fast food, meal |
 | burger | cartoon | `91662959959517` | `rbxassetid://124864127038832` | hamburger, cheeseburger, fast food, meal |
 | burger-circle | color, favicon | `14934954866` | `rbxassetid://14934954849` | hamburger, cheeseburger, fast food, restaurant |
-| burger-drink | filled, white | `131413418471995` | `rbxassetid://81823186916624` | fast food, hamburger, soda, restaurant |
-| cake | filled, white | `94621583414135` | `rbxassetid://98499978513701` | birthday, candle, party, kuchen, torte |
 | cake | filled, white | `122245847723545` | `rbxassetid://136479103498524` | birthday, candle, party, kuchen, torte |
 | cake | pixel | `5971536625` | `rbxassetid://5971536621` | minecraft style, birthday, dessert, kuchen |
 | cake-slice | emoji | `101111832256078` | `rbxassetid://132697345861740` | shortcake, strawberry, dessert, birthday, kuchen |
@@ -82,7 +118,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | chocolate-kiss | filled, white | `7893092339` | `rbxassetid://7893092313` | candy, sweet, drop, schokolade |
 | citrus-slice | outline, white | `13492317369` | `rbxassetid://13492317343` | lemon, orange, lime, fruit, zitrone |
 | cleaver | cartoon | `93950707463837` | `rbxassetid://119255230688132` | knife, butcher, chef, kitchen, messer |
-| coffee-cup | filled, white | `73781592846007` | `rbxassetid://122044936595725` | breakfast, tea, mug, cafe, kaffee |
 | coffee-cup | outline, white | `8520703919` | `rbxassetid://8520703906` | cafe, tea, hot drink, kaffee |
 | coffee-cup | cartoon | `76289343414423` | `rbxassetid://81821555647299` | hot drink, cafe, steam, espresso, kaffee |
 | coffee-cup | cartoon | `16410571685` | `rbxassetid://16410571652` | hot drink, cafe, beans, espresso, kaffee |
@@ -90,7 +125,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | coffee-cup-badge | color, favicon | `7742947254` | `rbxassetid://7742947148` | cafe, hot drink, tea, kaffee |
 | coffee-mug | emoji | `14198386847` | `rbxassetid://14198386817` | cup, hot drink, cafe, kaffee, tasse |
 | coffee-to-go-circle | outline | `79316673709362` | `rbxassetid://108382059243481` | cup, cafe, takeaway, coffee shop, kaffee |
-| cookie | filled, white | `123282617502300` | `rbxassetid://94102718179225` | biscuit, sweet, consent, keks |
 | cookie | filled, favicon | `83564094235803` | `rbxassetid://135595447961836` | biscuit, cookies consent, snack, keks |
 | cookie | cartoon, favicon | `86911786273137` | `rbxassetid://105543303607563` | biscuit, chocolate chip, snack, keks |
 | cooking-pot | filled, dark | `80530358195710` | `rbxassetid://78810027534781` | kitchen, saucepan, soup, kochtopf |
@@ -115,7 +149,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | egg-circle | color | `11102415044` | `rbxassetid://11102415033` | breakfast, hatch, badge, ei |
 | eggs | filled, white | `9194077652` | `rbxassetid://9194077649` | easter, breakfast, hatch, eier |
 | fork | outline, white | `9882846735` | `rbxassetid://9882846701` | cutlery, restaurant, eat, gabel |
-| fork-knife | outline, dark | `13431237586` | `rbxassetid://13431237531` | restaurant, cutlery, eat, crossed, besteck |
 | fries | color | `17151426577` | `rbxassetid://17151426540` | french fries, fast food, potato, pommes |
 | fries | cartoon, favicon | `13895497261` | `rbxassetid://13895497211` | french fries, fast food, potato, pommes |
 | fries | emoji | `135290929667443` | `rbxassetid://131995279813425` | french fries, fast food, smiley, potato, pommes |

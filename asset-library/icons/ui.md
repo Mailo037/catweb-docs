@@ -1,6 +1,57 @@
-# UI parts and key prompts: 266 icons
+# UI parts and key prompts: 284 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
+
+## Preferred: 40 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
+| briefcase-chip | filled, white | `121643937955259` | `rbxassetid://89251884307525` | business, pill, badge, work, business chip |
+| capslock | outline, white | `140484473981022` | `rbxassetid://128589747908382` | shift, chevron up, keyboard, uppercase, keyboard capslock |
+| cards-stack | filled, white | `128319274333055` | `rbxassetid://120404549490740` | flashcards, notes, copy, deck |
+| check-pill | filled, white | `76394117613106` | `rbxassetid://104374683218347` | toggle on, attribute, badge, enabled, edit attributes |
+| checkbox-checked | filled, white | `90043041822787` | `rbxassetid://77216915657818` | tick, selected, done, form, check box |
+| checkbox-empty | outline, white | `71899187709478` | `rbxassetid://84482483509627` | unchecked, square, form, blank, stop, check box outline blank |
+| click-target | outline, white | `128223393158369` | `rbxassetid://137825885722808` | cursor click, advert, goal, ads click |
+| cursor | filled, white | `135274052902088` | `rbxassetid://73128140256723` | mouse pointer, arrow, select, mauszeiger, arrow selector tool |
+| cursor-click | outline, white | `73860910215244` | `rbxassetid://105415519701518` | web traffic, mouse pointer, press, klick |
+| dashboard-plus | filled, white | `112736085718802` | `rbxthumb://type=Asset&id=112736085718802&w=420&h=420` | add widget, layout, dashboard customize, add |
+| dock-right-bottom | outline, white | `101449676512468` | `rbxthumb://type=Asset&id=101449676512468&w=420&h=420` | snap to corner, pin end |
+| dots-grid | filled, white | `91737774702815` | `rbxthumb://type=Asset&id=91737774702815&w=420&h=420` | spacing, padding, layout, margin, ellipsis, more |
+| drag-handle | outline, white | `140130294062306` | `rbxassetid://71360381725222` | equals, two lines, reorder, menu |
+| grid | filled, white | `77549967381343` | `rbxassetid://106356301744856` | table, raster, cells, grid on, apps |
+| grid-golden-ratio | outline, white | `137655209738333` | `rbxassetid://134889464906630` | composition, layout guide, grid goldenratio |
+| grid-lines-3x3 | outline, white | `103137915783183` | `rbxassetid://113674539986704` | hash, table lines |
+| grid-lines-4x4 | filled, white | `100945915748001` | `rbxassetid://92842436072343` | table lines, raster |
+| grip-vertical | outline, white | `103462524150398` | `rbxassetid://117692085871588` | drag handle, dots, reorder, move, drag indicator |
+| key-command | filled, white | `95006784541016` | `rbxthumb://type=Asset&id=95006784541016&w=420&h=420` | mac, cmd, shortcut, keyboard command key, login |
+| key-control | outline, white | `103584767169431` | `rbxthumb://type=Asset&id=103584767169431&w=420&h=420` | ctrl, caret, shortcut, keyboard control key, login |
+| key-option | outline, white | `115703793369757` | `rbxassetid://104920100547921` | mac, alt, shortcut, keyboard option key, login |
+| lines-2 | outline, white | `108576553806268` | `rbxthumb://type=Asset&id=108576553806268&w=420&h=420` | spacing wide, row height, density large |
+| lines-3 | outline, white | `96843170166881` | `rbxthumb://type=Asset&id=96843170166881&w=420&h=420` | spacing medium, menu, row height, density medium |
+| lines-4 | outline, white | `98180773047238` | `rbxthumb://type=Asset&id=98180773047238&w=420&h=420` | spacing compact, rows, density small |
+| maximize-line | outline, white | `132671546388394` | `rbxthumb://type=Asset&id=132671546388394&w=420&h=420` | window, underscore |
+| minimize-line | outline, white | `82383453812957` | `rbxthumb://type=Asset&id=82383453812957&w=420&h=420` | window, underscore |
+| minus-square | filled, white | `93330258561206` | `rbxassetid://125772223246264` | indeterminate checkbox, remove, collapse, partial, chips, indeterminate check box |
+| padding-dots | filled, white | `123897051706012` | `rbxthumb://type=Asset&id=123897051706012&w=420&h=420` | spacing, layout, ellipsis, more |
+| plus-one-chip | filled, white | `136858624957996` | `rbxassetid://73259703112590` | vote, like, pill, add, voting chip |
+| radio-button-checked | filled, white | `91358294015729` | `rbxassetid://113716841120458` | selected, record, circle dot, option |
+| radio-unchecked | outline, white | `109568010620297` | `rbxassetid://86938535493486` | empty circle, option, radio button unchecked |
+| selection-cursor | outline, white | `119062889427404` | `rbxassetid://112839061270608` | highlight, marquee, arrow, select area, ink selection |
+| selection-off | outline, white | `116110511633276` | `rbxassetid://87508743242481` | clear selection, unselect, deselect |
+| sidebar-close | filled, white | `73580892965819` | `rbxassetid://82705623383875` | collapse sidebar, hide panel, left panel close |
+| sidebar-open | filled, white | `118972977425159` | `rbxassetid://124062646667301` | expand sidebar, show panel, left panel open |
+| switch-access | filled, white | `119079100609105` | `rbxassetid://71728720598436` | accessibility, square dots, focus, selection |
+| tag-dots | filled, white | `98102918905981` | `rbxthumb://type=Asset&id=98102918905981&w=420&h=420` | more options, label, more, ellipsis |
+| timeline-tracks | filled, white | `122779378861614` | `rbxassetid://137264321841237` | pills, rows, stacked bars, layers, view object track |
+| undock-arrow | outline, white | `93121609885414` | `rbxthumb://type=Asset&id=93121609885414&w=420&h=420` | pop out, pin invoke |
+| window-bottom-bar | filled, white | `77665826053510` | `rbxthumb://type=Asset&id=77665826053510&w=420&h=420` | cta, button bar, dock, call to action |
+
+## More: 244 icons
+
+Only when nothing above fits, or when the page needs another style.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
@@ -8,7 +59,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | app-window | color | `137461476063023` | `rbxassetid://74219214987215` | program, windows, application, layout |
 | blank-key | 3d | `131596830360707` | `rbxassetid://74180562403532` | keyboard, keycap, empty, key prompt, taste, login |
 | blocks | outline, white | `102144285590152` | `rbxassetid://94201966177888` | modules, extensions, components, apps, addons |
-| briefcase-chip | filled, white | `104926845084602` | `rbxassetid://108027065400101` | business, pill, badge, work |
 | browser-layout | outline, white | `117931171948240` | `rbxassetid://133340216311391` | interface, window, webpage, article |
 | browser-window | filled | `89991077046101` | `rbxassetid://104289333738921` | website, web page, application, fenster |
 | brush-circle | filled, white | `10910151314` | `rbxassetid://10910151204` | paint stain, scribble, ink, round background, grunge |
@@ -21,23 +71,15 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | button-start | filled, white | `17811066470` | `rbxassetid://17811066426` | xbox, menu, gamepad, controller |
 | button-x | filled, white | `17811040588` | `rbxassetid://17811040426` | xbox, gamepad, controller, button prompt, close |
 | button-y | filled, white | `17811053179` | `rbxassetid://17811053161` | xbox, gamepad, controller, button prompt |
-| capslock | outline, white | `140484473981022` | `rbxassetid://128589747908382` | shift, chevron up, keyboard, uppercase |
-| cards-stack | filled, white | `128319274333055` | `rbxassetid://120404549490740` | flashcards, notes, copy, deck |
 | cards-tilted | outline, white | `116338569918764` | `rbxassetid://80145670400037` | squares, stack, empty badge, frames |
 | cat-crosshair | outline | `12490575904` | `rbxassetid://12490575832` | cursor, aim, kitten, target |
-| check-pill | filled, white | `76394117613106` | `rbxassetid://104374683218347` | toggle on, attribute, badge, enabled |
-| checkbox-checked | filled, white | `90043041822787` | `rbxassetid://77216915657818` | tick, selected, done, form |
 | checkbox-checked | outline, white | `92167026235673` | `rbxassetid://82389157073560` | tick, selected, done, form |
 | checkbox-checked | outline, white | `17517422192` | `rbxassetid://17517422165` | selected, done, tick, form |
-| checkbox-checked | filled, white | `13444317859` | `rbxassetid://13444317823` | check square, tick, done, selected |
 | checkbox-checked | filled | `131729897873559` | `rbxassetid://136879728110477` | tick, done, selected, form, blue |
-| checkbox-empty | outline, white | `71899187709478` | `rbxassetid://84482483509627` | unchecked, square, form, blank |
 | checkbox-empty | outline, white | `118590715383145` | `rbxassetid://113710193894409` | unchecked, square, form, blank |
 | checkbox-empty | outline, white | `17517423176` | `rbxassetid://17517423161` | unchecked, unselected, square, form |
-| checkbox-empty | outline, white | `128161437833307` | `rbxassetid://137868358915222` | unchecked, square, off, form |
 | checkbox-empty | outline, white | `133448164381817` | `rbxassetid://121673775463261` | unchecked, square, form, blank |
 | checkbox-empty | outline | `87761271792430` | `rbxassetid://84945347698772` | unchecked, square, form, blue |
-| circle | filled | `84273237871725` | `rbxassetid://132875403083636` | dot, button, shape, kreis |
 | circle | outline | `85305271703739` | `rbxassetid://88591962966461` | ring, halo, crosshair, cursor, kreis |
 | circle-arrows | outline, white | `88084572464478` | `rbxassetid://103189475216306` | cycle, ring, refresh, loop |
 | circle-button | filled | `122421103954308` | `rbxassetid://100445744306297` | joystick, thumbstick, knob, glossy |
@@ -64,7 +106,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | crosshair-cursor | color | `16833411889` | `rbxassetid://16833411854` | mouse pointer, aim, select, hover |
 | crosshair-hand-pointer | pixel | `12279499220` | `rbxassetid://12279499183` | cursor, click, aim, link |
 | cursor | outline, white | `14913216508` | `rbxassetid://14913216473` | mouse pointer, arrow, select, mauszeiger |
-| cursor | filled, white | `91740431405058` | `rbxassetid://126134269872886` | mouse pointer, arrow, select, mauszeiger |
 | cursor | pixel, white | `140650234002950` | `rbxassetid://134525311721959` | mouse pointer, arrow, select, mauszeiger |
 | cursor | filled, white | `78668057642403` | `rbxassetid://109078399472798` | mouse pointer, arrow, select, mauszeiger |
 | cursor | pixel, white | `86178883891930` | `rbxassetid://76359752315155` | mouse pointer, arrow, select, mauszeiger |
@@ -90,7 +131,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | cursor | filled | `14015304275` | `rbxassetid://14015304246` | mouse pointer, arrow, click, mauszeiger |
 | cursor | outline | `133704909704689` | `rbxassetid://127706946326543` | mouse, pointer, navigation, mauszeiger |
 | cursor-ban | outline, white | `118536842971952` | `rbxassetid://120107856259332` | mouse pointer, not allowed, disabled, forbidden, blocked |
-| cursor-click | filled, white | `73860910215244` | `rbxassetid://105415519701518` | web traffic, mouse pointer, press, klick |
 | cursor-click | filled, white | `12804017070` | `rbxassetid://12804017021` | pointer, mouse, tap, select |
 | cursor-click | filled, white | `15007212175` | `rbxassetid://15007212125` | mouse pointer, tap, press, select, klick |
 | cursor-click | outline, white | `131626658097410` | `rbxassetid://119123840407172` | mouse pointer, tap, press, select, klick |
@@ -116,13 +156,11 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | diamond-frame | color | `89044173448923` | `rbxassetid://76301450955186` | border, rhombus, slot, neon |
 | dots-scattered | filled, white | `95338821804679` | `rbxassetid://108670129622160` | pattern, spots, particles, texture, ellipsis, more |
 | dotted-ring | color | `99669406766268` | `rbxassetid://84300345703027` | halftone, circle, loading, frame |
-| dpad | filled, white | `130504913814096` | `rbxassetid://136388899251336` | gamepad, controller, directions, buttons |
 | dpad-down | outline | `131449251430182` | `rbxassetid://98557278429237` | xbox, gamepad, controller button, cross |
 | dpad-down | color | `14910618405` | `rbxassetid://14910618386` | xbox, gamepad button, controller prompt, arrow |
 | dpad-left | color | `14910618345` | `rbxassetid://14910618313` | xbox, gamepad button, controller prompt, arrow |
 | dpad-right | color | `14910618270` | `rbxassetid://14910618239` | xbox, gamepad button, controller prompt, arrow |
 | dpad-up | color | `14910618180` | `rbxassetid://14910618145` | xbox, gamepad button, controller prompt, arrow |
-| drag-handle | filled, white | `140130294062306` | `rbxassetid://71360381725222` | equals, two lines, reorder, menu |
 | dropdown-button | outline, white | `4376173166` | `rbxassetid://4376173145` | triangle down, select, expand, arrow |
 | dropdown-menu | outline, white | `128939781765853` | `rbxassetid://71722246311501` | select, pill, triangle down, options, hamburger |
 | elevator-buttons | color | `87077033533925` | `rbxassetid://74069183655629` | lift, up down, arrows, aufzug |
@@ -140,8 +178,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | gradient-circle | color | `116153097737432` | `rbxassetid://78120279954273` | round, dot, button background, kreis |
 | grid-dots | filled, white | `14915356757` | `rbxassetid://14915356735` | pattern, background, halftone, punkte, ellipsis, more |
 | grid-subdivide | color | `83609111849639` | `rbxassetid://116584146017948` | mesh, raster, blueprint, table |
-| grip-vertical | filled, white | `84380486307299` | `rbxassetid://89061037823996` | drag handle, dots, reorder, move |
-| grip-vertical | filled, white | `103462524150398` | `rbxassetid://117692085871588` | drag handle, dots, reorder, move |
 | hammer-cursor | 3d | `17735955022` | `rbxassetid://17735955008` | delete tool, build, crosshair, pointer |
 | hand-click | outline, white | `13060727647` | `rbxassetid://13060727541` | tap, pointer, finger, press, klick |
 | hand-click | color | `136673223701522` | `rbxassetid://137900042648601` | tap, press, pointer, touch, clicker |
@@ -190,12 +226,10 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | line-height | filled, white | `119265329411362` | `rbxassetid://132708206618543` | scroll list, up down arrow, sort, spacing |
 | line-height | filled, white | `107549185639457` | `rbxassetid://95230431528780` | scroll list, up down arrow, sort, spacing |
 | minimize | outline, white | `108411406938439` | `rbxassetid://133306763152544` | exit fullscreen, shrink, collapse, window |
-| minus-square | filled, white | `93330258561206` | `rbxassetid://125772223246264` | indeterminate checkbox, remove, collapse, partial |
 | mouse-left-click | filled, white | `16081386327` | `rbxassetid://16081386298` | button prompt, input, pc, maus |
 | mouse-left-click | filled, white | `16844605213` | `rbxassetid://16844605170` | button prompt, control, lmb, maus |
 | mouse-right-click | outline, dark | `8549839059` | `rbxassetid://8549838996` | mouse button, input prompt, computer mouse, rechtsklick |
 | mouse-scroll-wheel | color | `7118897687` | `rbxassetid://7118897678` | middle click, computer mouse, input prompt, maus |
-| move | filled, white | `118637451153467` | `rbxassetid://106505136703671` | arrows, drag, four directions, tool |
 | move | cartoon | `95220768241601` | `rbxassetid://93908783083284` | arrows, drag, four directions, tool |
 | move | filled | `132005407853681` | `rbxassetid://112459446074747` | arrows, drag, four directions, cursor |
 | move | color | `99323407322117` | `rbxassetid://122184268451325` | arrows, drag, four directions, tool |
@@ -211,7 +245,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | playstation-buttons | color | `108131926892619` | `rbxassetid://137450822450480` | gamepad, triangle circle cross square, controller, input prompt |
 | playstation-cross-button | color | `119917409751380` | `rbxassetid://118362119469195` | gamepad, controller, input prompt, letter x |
 | playstation-triangle-button | color | `13352995747` | `rbxassetid://13352995695` | gamepad, controller, input prompt, console |
-| plus-one-chip | filled, white | `127417086158242` | `rbxassetid://84229906039513` | vote, like, pill, add, badge |
 | polka-dots | filled | `7402796933` | `rbxassetid://7402796923` | circles, pattern, decoration, bubbles, ellipsis, more |
 | polygon-ring | outline, white | `116904685467110` | `rbxassetid://129113028640753` | frame, badge, border, achievement, circle |
 | position-bottom-left | outline, white | `93759296222590` | `rbxassetid://79083858144409` | alignment, layout, constraint, dashed frame |
@@ -220,7 +253,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | preview-eye | filled, white | `12910867555` | `rbxassetid://12910867309` | view, visible, show, pane |
 | progress-bar-vertical | color | `86389625285212` | `rbxassetid://100631310346840` | segments, meter, ice, health bar |
 | radio-button-checked | outline, white | `121152494099093` | `rbxassetid://89010518359043` | selected, option, circle dot, form |
-| radio-button-checked | filled, white | `115284412934367` | `rbxassetid://103019064580872` | selected, record, circle dot, option |
 | radio-button-checked | filled, white | `17517423991` | `rbxassetid://17517423956` | selected, option, circle dot, form |
 | radio-button-checked | filled, white | `18638167498` | `rbxassetid://18638167445` | record, circle dot, cursor, selected |
 | radio-button-unchecked | outline, white | `17517424801` | `rbxassetid://17517424792` | circle, unselected, option, form |
@@ -231,7 +263,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | rounded-square | filled | `114201937392887` | `rbxassetid://72691031972664` | glass button, squircle, app icon base, background |
 | rounded-square-button | color | `78433476043649` | `rbxassetid://103410700133479` | red, app icon base, glossy, background |
 | scroll-vertical | color | `13720618009` | `rbxassetid://13720617983` | mouse wheel, up down, swipe, chevrons |
-| selection-cursor | filled, white | `91237261788842` | `rbxassetid://75936852988089` | highlight, marquee, arrow, select area |
 | selection-cursor | filled, white | `132794774566619` | `rbxassetid://99463159552749` | marquee, dashed box, select, auswahl |
 | semicircle-right | outline, white | `109414368751857` | `rbxassetid://125665662452585` | arc, curve, half ring, decoration |
 | semicircle-up | outline, white | `73620107887223` | `rbxassetid://94445213465972` | arc, curve, half ring, decoration |
@@ -248,9 +279,7 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | square-slash | outline, white | `9087431537` | `rbxassetid://9087431519` | empty box, none, truss, disabled |
 | stone-panel | cartoon | `120631519061041` | `rbxassetid://107091785574986` | button, frame, rock, vines, game menu |
 | store-button | color | `104598800695977` | `rbxassetid://136907529202478` | shop, basket, buy, gui |
-| switch-access | filled, white | `119079100609105` | `rbxassetid://71728720598436` | accessibility, square dots, focus, selection |
 | teardrop-shape | filled, white | `99240265925528` | `rbxassetid://116292598185848` | pin, bubble, leaf, rounded |
-| timeline-tracks | filled, white | `122779378861614` | `rbxassetid://137264321841237` | pills, rows, stacked bars, layers |
 | toggle-off | outline, white | `102759594698768` | `rbxassetid://77582085602102` | switch, disabled, setting, schalter |
 | toggle-off | color | `132048540165881` | `rbxassetid://132943887592012` | switch, disabled, red, schalter |
 | toggle-off | color, dark | `5533209517` | `rbxassetid://5533209494` | switch, disabled, setting, schalter |

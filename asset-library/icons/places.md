@@ -1,13 +1,165 @@
-# Places and transport: 257 icons
+# Places and transport: 355 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
+## Preferred: 144 icons
+
+Look here first. High-quality Material Symbols that all match each other.
+
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
-| airline-seat-flat-angled | filled, white | `103030194008290` | `rbxassetid://96749335598050` | bed, sleep, recline, hotel, flight |
-| airplane | filled, white | `86994403230734` | `rbxassetid://138022586306102` | flight, travel, airport, plane, flugzeug |
+| airline-seat-flat-angled | filled, white | `103030194008290` | `rbxassetid://96749335598050` | bed, sleep, recline, hotel |
+| airplane | filled, white | `74458206720787` | `rbxassetid://97086610011149` | flight, travel, airport, plane, airplanemode active |
+| airplane-off | filled, white | `75566182649347` | `rbxassetid://103618349903422` | flight mode, disabled, plane, flugzeug, airplanemode inactive |
+| airplane-tail | filled, white | `99764429310079` | `rbxthumb://type=Asset&id=99764429310079&w=420&h=420` | airline, flight, aviation, airlines |
+| airplane-takeoff | filled, white | `140685312411486` | `rbxassetid://107554574242353` | flight, departure, airport, flugzeug, flight takeoff |
+| anchor | outline, white | `70898475923501` | `rbxthumb://type=Asset&id=70898475923501&w=420&h=420` | ship, harbour, port, anker |
+| apartment-building | filled, white | `122110075108130` | `rbxthumb://type=Asset&id=122110075108130&w=420&h=420` | flat, city, office |
+| armchair | filled, white | `102566719776264` | `rbxassetid://94856323670589` | seat, furniture, event seat, sessel |
+| armchair | filled, white | `81715856968166` | `rbxthumb://type=Asset&id=81715856968166&w=420&h=420` | seat, living room, sofa, chair |
+| baby-crib | filled, white | `108337595257793` | `rbxthumb://type=Asset&id=108337595257793&w=420&h=420` | baby bed, nursery |
+| balcony | filled, white | `82237018853174` | `rbxthumb://type=Asset&id=82237018853174&w=420&h=420` | terrace, balkon, outdoor |
+| bank | filled, white | `86181063808218` | `rbxassetid://127915333764744` | government, museum, courthouse, finance, account balance |
+| bathtub | filled, white | `121179623015295` | `rbxthumb://type=Asset&id=121179623015295&w=420&h=420` | bath, badewanne, wash |
+| beach-umbrella | filled, white | `71479035040189` | `rbxassetid://140662640452206` | parasol, summer, vacation, sonnenschirm, beach access |
+| bed | filled, white | `77652119400039` | `rbxassetid://124023920104939` | sleep, hotel, bedroom, bett, king bed |
+| bed | filled, white | `106273748266595` | `rbxthumb://type=Asset&id=106273748266595&w=420&h=420` | sleep, hotel, schlafen |
+| bed-double | filled, white | `94147377341240` | `rbxthumb://type=Asset&id=94147377341240&w=420&h=420` | master bedroom, sleep, bedroom parent |
+| bed-person | filled, white | `72014816738785` | `rbxassetid://139433052490439` | hotel, sleep, übernachtung |
+| bed-single | filled, white | `91648729519627` | `rbxthumb://type=Asset&id=91648729519627&w=420&h=420` | kids room, sleep, schlafzimmer, bedroom child |
+| bicycle | filled, white | `116243310809638` | `rbxthumb://type=Asset&id=116243310809638&w=420&h=420` | cycling, fahrrad, pedal bike |
+| boat | filled, white | `129504364047784` | `rbxassetid://98594630248025` | ship, ferry, water, schiff, directions boat |
+| building-off | filled, white | `105651816851311` | `rbxassetid://102551157215625` | no company, closed office, domain disabled |
+| buildings-plus | filled, white | `76359591982704` | `rbxthumb://type=Asset&id=76359591982704&w=420&h=420` | add office, property, add home work, add |
+| bungalow | filled, white | `71875572466919` | `rbxthumb://type=Asset&id=71875572466919&w=420&h=420` | house, holiday home, hut |
+| bus | filled, white | `95081945048071` | `rbxassetid://130156074543174` | public transport, vehicle, transit, stop, directions bus |
+| bus-alert | filled, white | `118717053867248` | `rbxassetid://123332484440340` | warning, delay, transport, exclamation |
+| bus-clock | filled, white | `117595768919110` | `rbxthumb://type=Asset&id=117595768919110&w=420&h=420` | timetable, schedule, abfahrt, departure board |
+| bus-off | filled, white | `131519023954971` | `rbxthumb://type=Asset&id=131519023954971&w=420&h=420` | no transfer, no bus |
+| camera-pin | filled, white | `78844427515158` | `rbxthumb://type=Asset&id=78844427515158&w=420&h=420` | sightseeing, photo spot, local see |
+| car | filled, white | `133938970741568` | `rbxassetid://113283333445942` | vehicle, drive, automobile, auto, directions car |
+| car-alert | filled, white | `107873886101251` | `rbxthumb://type=Asset&id=107873886101251&w=420&h=420` | accident, small damage, minor crash, warning |
+| car-and-train | filled, white | `71440588077090` | `rbxassetid://115690583626075` | traffic, public transport, commute |
+| car-building | filled, white | `106513468495581` | `rbxthumb://type=Asset&id=106513468495581&w=420&h=420` | city, traffic, emoji transportation |
+| car-check | filled, white | `115960813127319` | `rbxthumb://type=Asset&id=115960813127319&w=420&h=420` | safe drive, insurance, no crash |
+| car-crash | filled, white | `138874120251965` | `rbxthumb://type=Asset&id=138874120251965&w=420&h=420` | accident, unfall, collision |
+| car-electric | filled, white | `130776344600611` | `rbxassetid://81391472447584` | ev, lightning, charging, auto |
+| car-key | filled, white | `84329604673574` | `rbxthumb://type=Asset&id=84329604673574&w=420&h=420` | rent a car, mietwagen, car rental, login |
+| car-lift | filled, white | `103488459903370` | `rbxthumb://type=Asset&id=103488459903370&w=420&h=420` | garage, workshop, werkstatt, car repair |
+| car-wash | filled, white | `113131321616053` | `rbxthumb://type=Asset&id=113131321616053&w=420&h=420` | clean car, waschanlage, local car wash |
+| castle | filled, white | `129860292543791` | `rbxthumb://type=Asset&id=129860292543791&w=420&h=420` | fortress, burg, kingdom |
+| ceiling-lamp | filled, white | `83596812088325` | `rbxthumb://type=Asset&id=83596812088325&w=420&h=420` | lighting, licht, light |
+| chair | filled, white | `104911700233441` | `rbxthumb://type=Asset&id=104911700233441&w=420&h=420` | seat, stuhl, dining, chair alt |
+| chalet | filled, white | `78516281124651` | `rbxthumb://type=Asset&id=78516281124651&w=420&h=420` | mountain hut, ski lodge |
+| charging-station | filled, white | `90744595916014` | `rbxthumb://type=Asset&id=90744595916014&w=420&h=420` | electric car, ladesäule, ev station |
+| church | filled, white | `98198418178903` | `rbxthumb://type=Asset&id=98198418178903&w=420&h=420` | kirche, chapel, religion |
+| circus-tent | filled, white | `127502993979160` | `rbxthumb://type=Asset&id=127502993979160&w=420&h=420` | event, fair, zelt, festival |
+| city | filled, white | `136334586308769` | `rbxthumb://type=Asset&id=136334586308769&w=420&h=420` | buildings, town, stadt, location city |
+| compass | filled, white | `137845717421336` | `rbxassetid://111682177318106` | explore, discover, navigation, kompass |
+| compass-calibration | filled, white | `123668531062481` | `rbxassetid://112613441258863` | sensor, signal, direction, navigation |
+| cottage | filled, white | `86621517222845` | `rbxthumb://type=Asset&id=86621517222845&w=420&h=420` | house, home, hütte |
+| couch | filled, white | `99084959300805` | `rbxthumb://type=Asset&id=99084959300805&w=420&h=420` | living room, sofa, wohnzimmer, living |
+| curtains | filled, white | `112863377769587` | `rbxthumb://type=Asset&id=112863377769587&w=420&h=420` | window, drapes, vorhang |
+| curtains-closed | filled, white | `125700651546728` | `rbxthumb://type=Asset&id=125700651546728&w=420&h=420` | window, drapes, vorhang |
+| cyclist | outline, white | `96205232859283` | `rbxassetid://135782087220454` | bike, bicycle, ride, fahrrad, directions bike |
+| delivery-scooter | filled, white | `95280942766866` | `rbxassetid://81582873577491` | moped, food delivery, vehicle, lieferung |
+| desk | outline, white | `77453101436691` | `rbxthumb://type=Asset&id=77453101436691&w=420&h=420` | table, office, schreibtisch |
+| directions | filled, white | `70574747163852` | `rbxassetid://117356084382176` | navigation, route, turn right, sign |
+| directions-circle | filled, white | `126477521282928` | `rbxassetid://109371223819849` | navigation, route, turn right, sign, assistant direction |
+| door | filled, white | `137607706829336` | `rbxthumb://type=Asset&id=137607706829336&w=420&h=420` | entrance, home, tür, door front, exit |
+| door-closed | filled, white | `125238043257553` | `rbxthumb://type=Asset&id=125238043257553&w=420&h=420` | exit, entrance, tür, door back |
+| door-off | filled, white | `77220659172044` | `rbxthumb://type=Asset&id=77220659172044&w=420&h=420` | no room, closed, no meeting room, exit |
+| door-open | filled, white | `91466790889579` | `rbxthumb://type=Asset&id=91466790889579&w=420&h=420` | room, exit, meeting room |
+| electric-bike | filled, white | `107685210131463` | `rbxassetid://106272717520071` | ebike, bicycle, bolt, vehicle |
+| electric-moped | filled, white | `125913032342411` | `rbxassetid://93067866537521` | scooter, vehicle, bolt, roller |
+| electric-rickshaw | filled, white | `109294465963673` | `rbxassetid://134902804594724` | vehicle, tuk tuk, taxi, bolt |
+| electric-scooter | filled, white | `85014924801446` | `rbxassetid://81271854747502` | vehicle, kick scooter, bolt, roller |
+| elevator | filled, white | `105907356671000` | `rbxthumb://type=Asset&id=105907356671000&w=420&h=420` | lift, aufzug, up down |
+| escalator | filled, white | `92006963550675` | `rbxthumb://type=Asset&id=92006963550675&w=420&h=420` | stairs, rolltreppe, mall |
+| factory | filled, white | `96406447719853` | `rbxassetid://70485619642101` | industry, production, fabrik |
+| farmhouse | filled, white | `88518714590413` | `rbxassetid://86532308831451` | holiday home, cottage, gite |
+| fence | filled, white | `131714561994742` | `rbxassetid://92245250465666` | garden, zaun, barrier |
+| ferris-wheel | filled, white | `99515290656658` | `rbxthumb://type=Asset&id=99515290656658&w=420&h=420` | amusement park, theme park, riesenrad, attractions |
+| fire-truck | filled, white | `93807432781829` | `rbxassetid://123137259943671` | fire brigade, feuerwehr, emergency, flame |
+| fireplace | filled, white | `119698547836195` | `rbxassetid://132044190083470` | warm, kamin, living room |
+| flight-stops | outline, white | `120432936469687` | `rbxthumb://type=Asset&id=120432936469687&w=420&h=420` | layover, stopover, route, airline stops |
+| fort | filled, white | `87541348852330` | `rbxassetid://113541575962613` | fortress, castle, burg |
+| garage | filled, white | `134416329725444` | `rbxassetid://84939312341483` | car, parking, stellplatz |
+| gas-pump | filled, white | `95933148875045` | `rbxthumb://type=Asset&id=95933148875045&w=420&h=420` | fuel, petrol, tankstelle, local gas station |
+| gps-fixed | filled, white | `108369818887576` | `rbxassetid://80087076362378` | current position, target, standort, my location |
+| gps-not-fixed | outline, white | `118792306730147` | `rbxassetid://109778708214816` | location, crosshair, target, aim, location searching |
+| gps-off | outline, white | `93810711537502` | `rbxassetid://128806097097487` | location disabled, crosshair, no signal, tracking |
+| home-and-building | filled, white | `111854081254879` | `rbxassetid://78415326348777` | house, office, city, work, home work |
+| home-bell | filled, white | `83189325265220` | `rbxthumb://type=Asset&id=83189325265220&w=420&h=420` | ring, klingel, visitor, doorbell, house, notification |
+| home-plus | filled, white | `70511584605188` | `rbxthumb://type=Asset&id=70511584605188&w=420&h=420` | add house, smart home, add home, house, add |
+| hot-tub | filled, white | `101365896883746` | `rbxassetid://113273183844768` | spa, bath, sauna, steam |
+| house-bed | filled, white | `76853698511819` | `rbxthumb://type=Asset&id=76853698511819&w=420&h=420` | shelter, overnight, unterkunft, night shelter, home |
+| house-foundation | outline, white | `133695991299800` | `rbxassetid://80164133804769` | construction, base, home |
+| house-variant | filled, white | `85936245930508` | `rbxthumb://type=Asset&id=85936245930508&w=420&h=420` | property, home, other houses |
+| house-wood | filled, white | `111111536182274` | `rbxthumb://type=Asset&id=111111536182274&w=420&h=420` | barn, facade, house siding, home |
+| houseboat | filled, white | `106836383933396` | `rbxthumb://type=Asset&id=106836383933396&w=420&h=420` | boat, water, holiday |
+| houses | filled, white | `78817080800031` | `rbxassetid://74637422786328` | holiday village, neighborhood, homes, haus |
+| kitchen-counter | filled, white | `135879046466895` | `rbxthumb://type=Asset&id=135879046466895&w=420&h=420` | sink, worktop, küche, countertops |
+| log-cabin | filled, white | `75821465003384` | `rbxthumb://type=Asset&id=75821465003384&w=420&h=420` | hut, forest house, hütte |
+| map | filled, white | `115769230231416` | `rbxthumb://type=Asset&id=115769230231416&w=420&h=420` | navigation, atlas, karte |
+| map-pin | filled, white | `103207134999436` | `rbxassetid://124333970450899` | location, marker, standort, location on |
+| map-pin-alert | filled, white | `119338462991488` | `rbxassetid://110004559854617` | wrong location, gps error, fmd bad, warning |
+| map-pin-drop | filled, white | `93566947641290` | `rbxthumb://type=Asset&id=93566947641290&w=420&h=420` | place marker, set location |
+| map-pin-edit | filled, white | `97923570068140` | `rbxassetid://79108765927514` | change address, marker, edit location, pencil |
+| map-pin-off | filled, white | `78460211892078` | `rbxthumb://type=Asset&id=78460211892078&w=420&h=420` | gps off, no location, location off |
+| map-pin-pencil | filled, white | `110515396495041` | `rbxthumb://type=Asset&id=110515396495041&w=420&h=420` | change address, marker, edit location alt, edit |
+| map-pin-plus | filled, white | `100456282254856` | `rbxassetid://116930307343530` | add location, marker, place, hospital, add |
+| map-pin-plus | filled, white | `136008226231388` | `rbxassetid://136380130393515` | add location, marker, place, standort, add location alt, add |
+| map-pin-plus-chat | filled, white | `127995245347845` | `rbxthumb://type=Asset&id=127995245347845&w=420&h=420` | add place, comment plus, maps ugc, add |
+| map-pin-question | filled, white | `76036628200150` | `rbxthumb://type=Asset&id=76036628200150&w=420&h=420` | unknown place, not listed location, help |
+| map-pin-signal | filled, white | `85190182508858` | `rbxthumb://type=Asset&id=85190182508858&w=420&h=420` | share location, sos, emergency share |
+| map-pin-user | filled, white | `126556341602787` | `rbxthumb://type=Asset&id=126556341602787&w=420&h=420` | location of person, check in, person pin circle, profile |
+| map-pin-x | filled, white | `134411787672777` | `rbxassetid://92355388049323` | wrong location, remove, marker, place, close |
+| mosque | filled, white | `77834188247787` | `rbxthumb://type=Asset&id=77834188247787&w=420&h=420` | islam, moschee, religion |
+| museum | filled, white | `106898322637604` | `rbxthumb://type=Asset&id=106898322637604&w=420&h=420` | gallery, art, ausstellung |
+| office-building | filled, white | `128954066036399` | `rbxassetid://132529732471791` | domain, company, business, city, domain add |
+| office-building | filled, white | `83840261778227` | `rbxthumb://type=Asset&id=83840261778227&w=420&h=420` | company, business, firma, corporate fare |
+| parking | filled, white | `138819375648319` | `rbxthumb://type=Asset&id=138819375648319&w=420&h=420` | p, car park, parkplatz, local parking |
+| patio-umbrella | filled, white | `79139467608795` | `rbxthumb://type=Asset&id=79139467608795&w=420&h=420` | terrace, garden table, parasol, deck |
+| person-exit-sign | outline, white | `103649425541425` | `rbxassetid://75667750763267` | wayfinding, directions, follow the signs |
+| plane-landing | filled, white | `75376711160467` | `rbxassetid://75160879455876` | arrival, ankunft, flight land |
+| plane-ticket | filled, white | `118510230227383` | `rbxthumb://type=Asset&id=118510230227383&w=420&h=420` | boarding pass, flight, travel, airplane ticket |
+| planes-transfer | filled, white | `119744991984706` | `rbxassetid://78763339307633` | connecting flight, layover, connecting airports |
+| refrigerator | filled, white | `107177089976734` | `rbxassetid://131555473675321` | fridge, kitchen, appliance, kuehlschrank |
+| road-add | outline, white | `109928791678820` | `rbxassetid://122650064616214` | street, lane, plus, straße |
+| road-edit | filled, white | `89719856493804` | `rbxthumb://type=Asset&id=89719856493804&w=420&h=420` | route change, street, pencil |
+| rocking-horse | filled, white | `97150601369228` | `rbxthumb://type=Asset&id=97150601369228&w=420&h=420` | nursery, kids room, baby, bedroom baby |
+| route-pin | outline, white | `113261420618549` | `rbxthumb://type=Asset&id=113261420618549&w=420&h=420` | trip, travel mode, mode of travel |
+| scooter-and-bike | filled, white | `139030641519721` | `rbxthumb://type=Asset&id=139030641519721&w=420&h=420` | rental, mobility |
+| seat-airplane | filled, white | `101551809585175` | `rbxassetid://100658807198809` | cabin class, flight class |
+| seat-flat | filled, white | `87889706247220` | `rbxassetid://116561011840877` | lie down, bed, sleeping, airline seat flat |
+| seat-legroom-extra | filled, white | `108578604381617` | `rbxassetid://84559709759102` | airline, leg, chair, flight, airline seat legroom extra |
+| seat-legroom-normal | filled, white | `98302471910095` | `rbxassetid://105993816164674` | airline, leg, chair, flight, airline seat legroom normal |
+| seat-legroom-reduced | filled, white | `133674594071107` | `rbxassetid://81942614842693` | flight, airplane seat, airline seat legroom reduced |
+| seat-recline-extra | outline, white | `88397757225021` | `rbxassetid://119203142511923` | flight, relax, airplane seat, airline seat recline extra |
+| seat-recline-normal | outline, white | `123675169279397` | `rbxassetid://128107278572905` | airline, sit, person, chair, airline seat recline normal |
+| seat-suite | filled, white | `88856846739741` | `rbxthumb://type=Asset&id=88856846739741&w=420&h=420` | bed, first class, sleeping, airline seat individual suite |
+| shower-square | filled, white | `102385510387870` | `rbxthumb://type=Asset&id=102385510387870&w=420&h=420` | bath, dusche, wash, bathroom |
+| sliding-doors | filled, white | `83115712147022` | `rbxthumb://type=Asset&id=83115712147022&w=420&h=420` | elevator doors, entrance, door sliding |
+| store-24 | filled, white | `80571796999727` | `rbxthumb://type=Asset&id=80571796999727&w=420&h=420` | 24 hours, shop, kiosk, local convenience store |
+| subway | filled, white | `88575319719578` | `rbxassetid://77710391498757` | metro, train, u-bahn, directions subway |
+| suitcase | filled, white | `81062098937782` | `rbxthumb://type=Asset&id=81062098937782&w=420&h=420` | travel, koffer, trip, luggage |
+| suitcase-off | filled, white | `92645478575821` | `rbxthumb://type=Asset&id=92645478575821&w=420&h=420` | no bags, no luggage |
+| taxi | filled, white | `114648341228204` | `rbxthumb://type=Asset&id=114648341228204&w=420&h=420` | cab, ride, local taxi |
+| tractor | filled, white | `108136264817933` | `rbxthumb://type=Asset&id=108136264817933&w=420&h=420` | farm, farming, harvest, agriculture |
+| train | filled, white | `134146957134865` | `rbxassetid://91511716340507` | railway, subway, transport, metro, directions railway |
+| user-pin-square | filled, white | `118473473919327` | `rbxthumb://type=Asset&id=118473473919327&w=420&h=420` | location of person, check in, person pin, profile |
+| van | filled, white | `102962480653492` | `rbxassetid://100652317799838` | airport shuttle, bus, vehicle, transport |
+| window-blinds | filled, white | `96683140892491` | `rbxthumb://type=Asset&id=96683140892491&w=420&h=420` | shutter, jalousie, smart home |
+| window-blinds-closed | filled, white | `118446858561435` | `rbxthumb://type=Asset&id=118446858561435&w=420&h=420` | shutter, jalousie, smart home |
+
+## More: 211 icons
+
+Only when nothing above fits, or when the page needs another style.
+
+| Name | Look | image_id | image | Also find it as |
+|---|---|---|---|---|
 | airplane | filled, white | `125589042394989` | `rbxassetid://94908621166950` | flight, travel, plane, flugzeug |
-| airplane | filled, white | `77323261675836` | `rbxassetid://117375849085857` | flight, travel, plane, flugzeug |
 | airplane | filled, white | `13168801288` | `rbxassetid://13168801255` | flight, travel, plane, flugzeug |
 | airplane | filled, white | `80971120259348` | `rbxassetid://95154400803445` | flight, travel, airline, flugzeug |
 | airplane | filled, white | `107565956447301` | `rbxassetid://85970647582747` | flight, travel, takeoff, flugzeug |
@@ -15,8 +167,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | airplane | emoji | `138623457281909` | `rbxassetid://109300954325062` | flight, travel, jet, flugzeug |
 | airplane | emoji | `12687087147` | `rbxassetid://12687087068` | flight, travel, jet, flugzeug |
 | airplane-circle | color | `13349851189` | `rbxassetid://13349851152` | flight, travel, airline, flugzeug |
-| airplane-off | filled, white | `75566182649347` | `rbxassetid://103618349903422` | flight mode, disabled, plane, flugzeug |
-| airplane-takeoff | filled, white | `140685312411486` | `rbxassetid://107554574242353` | flight, departure, airport, flugzeug |
 | anchor | outline, white | `89785748895485` | `rbxassetid://92056748308992` | ship, harbor, navy, anker |
 | anchor | filled, white | `92229941554049` | `rbxassetid://115739619258011` | ship, harbor, navy, anker |
 | anchor | outline, white | `131667391226564` | `rbxassetid://87664495163627` | ship, harbor, navy, anker |
@@ -24,16 +174,11 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | anchor | filled, dark | `11730437273` | `rbxassetid://11730437232` | ship, harbor, nautical, anker |
 | anchor-circle | color | `80404444169891` | `rbxassetid://124827161554876` | ship, harbor, nautical, anker |
 | apartment-building | color | `132810339380671` | `rbxassetid://96846146637483` | office, house, city, block, gebaeude |
-| armchair | filled, white | `102566719776264` | `rbxassetid://94856323670589` | seat, furniture, event seat, sessel |
-| bank | filled, white | `80265380343333` | `rbxassetid://74605099330344` | account balance, finance, museum, government, building |
 | bank | filled, white | `4869213035` | `rbxassetid://4869213016` | finance, money, columns, building |
 | bank | filled, white | `108575088988874` | `rbxassetid://128117140223030` | museum, courthouse, government, columns, temple |
 | bank | color | `74012625048590` | `rbxassetid://84846717924332` | finance, money, columns, building |
 | bathroom-badge | color | `84289064180769` | `rbxassetid://132375485982834` | bathtub, sign, wash, badezimmer |
 | bathtub-circle | color | `89899994988113` | `rbxassetid://89978225790965` | bathroom, bath, wash, badewanne |
-| beach-umbrella | filled, white | `71479035040189` | `rbxassetid://140662640452206` | parasol, summer, vacation, sonnenschirm |
-| bed | filled, white | `77652119400039` | `rbxassetid://124023920104939` | sleep, hotel, bedroom, bett |
-| bed | filled, white | `119031994167706` | `rbxassetid://131882660306941` | hotel, sleep, bedroom, rest, bett |
 | bed | 3d | `88854922809269` | `rbxassetid://81811218704123` | sleep, bedroom, furniture, bett |
 | bicycle | outline, white | `16191766686` | `rbxassetid://16191766648` | bike, cycling, transport, fahrrad |
 | bicycle | outline, white | `14547829111` | `rbxassetid://14547829073` | bike, cycling, transport, fahrrad |
@@ -44,32 +189,27 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | bicycle | outline, dark | `14548426754` | `rbxassetid://14548426733` | bike, cycling, ride, fahrrad |
 | bicycle-circle | cartoon | `10583467475` | `rbxassetid://10583467445` | bike, cycling, ride, fahrrad |
 | billboard | 3d | `103766340560852` | `rbxassetid://136844855255541` | advertisement, ad, sign, blank, werbung |
-| boat | filled, white | `129504364047784` | `rbxassetid://98594630248025` | ship, ferry, water, schiff |
 | bridge | outline, white | `5950120331` | `rbxassetid://5950120307` | suspension, golden gate, crossing, brücke |
 | building-add | outline, white | `97681474979649` | `rbxassetid://120483989031023` | company, domain, office, plus, gebäude |
 | building-square | filled, white | `106412727569425` | `rbxassetid://120679068381110` | warehouse, house, map, büro |
 | buildings | filled, white | `86834326038587` | `rbxassetid://112156834218743` | city, apartment, office, gebäude |
 | buildings | filled | `14160383061` | `rbxassetid://14160383044` | skyline, town, apartments, stadt |
 | buildings-square | filled, white | `90296458206165` | `rbxassetid://110638790643823` | city, skyline, map, stadt |
-| bus | filled, white | `95081945048071` | `rbxassetid://130156074543174` | public transport, vehicle, transit, stop |
 | bus | filled, white | `10804592316` | `rbxassetid://10804592292` | public transport, vehicle, transit, stop |
 | bus | filled, white | `14054480869` | `rbxassetid://14054480836` | public transport, vehicle, transit, stop |
 | bus | filled, white | `15170526477` | `rbxassetid://15170526465` | public transport, vehicle, transit, stop |
-| bus-alert | filled, white | `118717053867248` | `rbxassetid://123332484440340` | warning, delay, transport, exclamation |
 | bus-badge | color | `103027910376251` | `rbxassetid://134604364863755` | transport, public transit, text, haltestelle |
 | bus-circle | filled | `88671678544109` | `rbxassetid://104852901896101` | transport, public transit, stop, vehicle |
 | bus-circle | color, favicon | `80109929492988` | `rbxassetid://114663213784461` | transport, public transit, stop, vehicle |
 | bus-garage-circle | color | `6146791412` | `rbxassetid://6146791388` | depot, vehicle, parking, shed |
 | bus-square | filled | `14054479174` | `rbxassetid://14054479135` | transport, public transit, stop, vehicle |
 | car | filled, white | `12338080454` | `rbxassetid://12338080417` | vehicle, drive, automobile, auto |
-| car | filled, white | `133938970741568` | `rbxassetid://113283333445942` | vehicle, drive, automobile, auto |
 | car | filled, white | `82734412385826` | `rbxassetid://123358713103625` | vehicle, drive, automobile, auto |
 | car | filled, white | `13773498994` | `rbxassetid://13773498965` | vehicle, taxi, automobile, auto |
 | car | filled, white | `13773422520` | `rbxassetid://13773422471` | vehicle, drive, automobile, auto |
 | car | filled, white | `9033642924` | `rbxassetid://9033642906` | vehicle, drive, automobile, auto |
 | car | filled | `18863521918` | `rbxassetid://18863521820` | vehicle, automobile, drive, auto |
 | car | cartoon, favicon | `118341633542415` | `rbxassetid://124394537931186` | vehicle, automobile, red, auto |
-| car-electric | filled, white | `130776344600611` | `rbxassetid://81391472447584` | ev, lightning, charging, auto |
 | car-headlight | filled, white | `15117469673` | `rbxassetid://15117469663` | lamp, vehicle part, tuning, scheinwerfer |
 | car-hood-open | outline, white | `130097240045367` | `rbxassetid://116240816583948` | vehicle, repair, engine, motorhaube |
 | car-passengers | filled, white | `11544061740` | `rbxassetid://11544061651` | carpool, people, ride, seats |
@@ -85,35 +225,24 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | castle-tower | filled | `17187612836` | `rbxassetid://17187612828` | rook, chess, fortress, burg |
 | chair | emoji | `100069804712065` | `rbxassetid://70742022243221` | seat, furniture, wooden, stuhl |
 | coach-bus | color | `107837691483901` | `rbxassetid://71832723735233` | transport, travel, tour, reisebus |
-| compass | filled, white | `137845717421336` | `rbxassetid://111682177318106` | explore, discover, navigation, kompass |
 | compass | outline, white | `92593417908623` | `rbxassetid://118307226070581` | explore, navigation, discover, kompass |
 | compass | outline, white | `87665598929664` | `rbxassetid://119443013340733` | explore, navigation, discover, kompass |
 | compass | outline, white | `136309809071047` | `rbxassetid://125300760963399` | explore, navigation, discover, kompass |
-| compass | filled, white | `5950114118` | `rbxassetid://5950114098` | explore, navigation, safari, kompass |
 | compass | color, favicon | `126609230986847` | `rbxassetid://72985075553067` | navigation, direction, north, kompass |
-| compass-calibration | filled, white | `123668531062481` | `rbxassetid://112613441258863` | sensor, signal, direction, navigation |
 | compass-needle | 3d | `100166958308459` | `rbxassetid://104971434737110` | navigation, direction, north, kompass |
 | compass-rose | filled, white | `17824309501` | `rbxassetid://17824309485` | star, navigation, map, windrose |
 | compass-rose | filled, white | `123008916061880` | `rbxassetid://120003283655696` | star, navigation, north, windrose |
 | construction-crane | filled, white | `91505795702229` | `rbxassetid://102961591114449` | building, under construction, site, kran |
 | coolant-temperature | filled, white | `16082263369` | `rbxassetid://16082263347` | thermometer, car dashboard, engine heat, water |
-| cyclist | filled, white | `96205232859283` | `rbxassetid://135782087220454` | bike, bicycle, ride, fahrrad |
 | cyclist | filled, white | `80407493143630` | `rbxassetid://84556485579779` | bicycle, bike rider, sport, radfahrer |
-| delivery-scooter | filled, white | `95280942766866` | `rbxassetid://81582873577491` | moped, food delivery, vehicle, lieferung |
 | delivery-truck | filled, white | `126107760238699` | `rbxassetid://87183998145898` | shipping, cargo, lorry, lkw, transport |
 | delivery-truck | 3d | `4595447302` | `rbxassetid://4595447292` | shipping, vehicle, lorry, lkw |
 | delivery-van | 3d, dark | `124517437065992` | `rbxassetid://132945568959002` | truck, vehicle, shipping, transporter |
 | desk | outline | `73899775193878` | `rbxassetid://122357099077995` | table, furniture, drawers, schreibtisch |
-| directions | filled, white | `70574747163852` | `rbxassetid://117356084382176` | navigation, route, turn right, sign |
-| directions-circle | filled, white | `126477521282928` | `rbxassetid://109371223819849` | navigation, route, turn right, sign |
 | door-exit | filled, white | `7059852447` | `rbxassetid://7059852436` | leave, open door, quit, ausgang |
 | door-open | filled, white | `12122755735` | `rbxassetid://12122755689` | exit, enter, leave, tür |
 | door-open | filled, white | `11974681815` | `rbxassetid://11974681757` | exit, enter, leave, tür |
 | door-open | filled, white | `123943986957701` | `rbxassetid://129430728801761` | exit, enter, leave, room, tuer |
-| electric-bike | filled, white | `107685210131463` | `rbxassetid://106272717520071` | ebike, bicycle, bolt, vehicle, fahrrad |
-| electric-moped | filled, white | `125913032342411` | `rbxassetid://93067866537521` | scooter, vehicle, bolt, roller |
-| electric-rickshaw | filled, white | `109294465963673` | `rbxassetid://134902804594724` | vehicle, tuk tuk, taxi, bolt |
-| electric-scooter | filled, white | `85014924801446` | `rbxassetid://81271854747502` | vehicle, kick scooter, bolt, roller |
 | elevator-door-open | outline, dark | `104538030628881` | `rbxassetid://103781959572442` | lift, arrows apart, expand horizontal, aufzug, exit |
 | emergency-exit | filled, white | `11472784890` | `rbxassetid://11472784835` | running man, door, leave, escape, notausgang |
 | emergency-exit-sign | outline, white | `15212042233` | `rbxassetid://15212042218` | running man, escape, door, notausgang |
@@ -128,16 +257,11 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | flip-car | color | `11201188809` | `rbxassetid://11201188797` | upside down, vehicle, reset, button |
 | gas-pump | filled, white | `16183338104` | `rbxassetid://16183338092` | fuel, petrol, station, tankstelle |
 | gas-pump-circle | color | `121091567187374` | `rbxassetid://70683862400415` | fuel, petrol station, gasoline, tankstelle |
-| gps-fixed | outline, white | `101266171533924` | `rbxassetid://129743560688360` | location, crosshair, target, my position |
-| gps-not-fixed | outline, white | `118792306730147` | `rbxassetid://109778708214816` | location, crosshair, target, aim |
-| gps-off | outline, white | `93810711537502` | `rbxassetid://128806097097487` | location disabled, crosshair, no signal, tracking |
 | headlight-high-beam | outline, white | `12338955890` | `rbxassetid://12338955851` | car lights, dashboard, lamp, fernlicht |
 | headlight-low-beam | outline, white | `12338957239` | `rbxassetid://12338957155` | car lights, dashboard, lamp, abblendlicht |
 | helicopter | 3d | `75908033611994` | `rbxassetid://123848209289645` | aircraft, chopper, green, hubschrauber |
 | helicopter-hexagon | color | `13260993004` | `rbxassetid://13260992963` | aircraft, chopper, badge, hubschrauber |
-| home-and-building | filled, white | `111854081254879` | `rbxassetid://78415326348777` | house, office, city, work, real estate |
 | hospital | color | `16824809289` | `rbxassetid://16824809276` | clinic, medical, building, krankenhaus |
-| hot-tub | filled, white | `101365896883746` | `rbxassetid://113273183844768` | spa, bath, sauna, steam, relax |
 | house | filled, white | `10378292569` | `rbxassetid://10378292460` | home, cottage, chimney, window, haus |
 | house | filled, white | `11956062449` | `rbxassetid://11956062417` | home, building, real estate, haus |
 | house | outline, white | `5076713317` | `rbxassetid://5076713302` | home, building, property, haus |
@@ -145,7 +269,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | house | color | `11234860277` | `rbxassetid://11234860268` | home, building, cottage, haus |
 | house-snow | cartoon | `108494933102270` | `rbxassetid://112620784992531` | winter, cottage, home, christmas, haus |
 | house-with-tree | color | `8621489936` | `rbxassetid://8621489889` | home, cottage, garden, village, haus |
-| houses | filled, white | `136544957344405` | `rbxassetid://129259398058787` | holiday village, neighborhood, homes, haus |
 | hoverboard | 3d | `75289771879756` | `rbxassetid://84793754288442` | scooter, ride, electric, vehicle |
 | kitchen-shelf | cartoon | `99490436450382` | `rbxassetid://113923387540178` | cooking, utensils, pots, küche |
 | lighthouse | filled, white | `102156787997652` | `rbxassetid://124256171380341` | coast, beacon, harbor, leuchtturm |
@@ -160,7 +283,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | map-pin | filled, white | `17703459622` | `rbxassetid://17703459601` | location, marker, place, standort |
 | map-pin | filled, white | `136988506986449` | `rbxassetid://87735436865778` | location, marker, ping, standort |
 | map-pin | outline, white | `11715804818` | `rbxassetid://11715804797` | location, marker, gps, standort |
-| map-pin | filled, white | `73945826379941` | `rbxassetid://113088185732881` | location, teleport, marker, standort |
 | map-pin | outline, white | `13549782540` | `rbxassetid://13549782519` | location, marker, gps, standort |
 | map-pin | outline, white | `95656019819190` | `rbxassetid://110984602293148` | location, marker, place, standort |
 | map-pin | filled, white | `10516012789` | `rbxassetid://10516012746` | location, waypoint, marker, standort |
@@ -174,10 +296,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | map-pin | color | `5329534890` | `rbxassetid://5329534870` | location, marker, checkpoint, standort |
 | map-pin-circle | filled, white | `88740312676048` | `rbxassetid://89310928353792` | explore nearby, location, gps, standort |
 | map-pin-circle | filled | `71921439096923` | `rbxassetid://108892370583423` | location, gps, place, standort |
-| map-pin-edit | filled, white | `112125099921211` | `rbxassetid://128892186682773` | edit location, pencil, marker, standort |
-| map-pin-plus | filled, white | `100456282254856` | `rbxassetid://116930307343530` | add location, marker, place, hospital |
-| map-pin-plus | filled, white | `136008226231388` | `rbxassetid://136380130393515` | add location, marker, place, standort |
-| map-pin-x | filled, white | `134411787672777` | `rbxassetid://92355388049323` | wrong location, remove, marker, place, close |
 | map-question | outline, white | `92679899963729` | `rbxassetid://72307617925454` | lost, unknown, help, karte |
 | microwave | color | `135879235252368` | `rbxassetid://95944821312043` | oven, kitchen, appliance, mikrowelle |
 | military-helicopter | cartoon | `129312478531055` | `rbxassetid://118219973996606` | aircraft, army, chopper, hubschrauber |
@@ -193,7 +311,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | navigation-arrow | filled, white | `129824222820390` | `rbxassetid://93473983672584` | location, compass, gps, send |
 | navigation-arrow | outline, white | `139306605954621` | `rbxassetid://72280025404738` | compass, gps, direction, location |
 | no-pedestrians | outline, white | `14548700205` | `rbxassetid://14548700195` | do not enter, forbidden sign, walking man, verboten |
-| office-building | filled, white | `135405322643153` | `rbxassetid://118404588406827` | domain, company, business, city |
 | office-chair | outline, white | `13361652533` | `rbxassetid://13361652471` | desk, seat, furniture, stuhl |
 | person-stairs | filled, white | `127894613619159` | `rbxassetid://119562794287387` | steps, walk, sign, treppe |
 | police-car | 3d | `11282772026` | `rbxassetid://11282771927` | cop, vehicle, law enforcement, polizeiauto |
@@ -203,11 +320,9 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | prison-house | outline, white | `91903853719275` | `rbxassetid://129776552929733` | jail, handcuffs, police, gefängnis, home |
 | pyramids | color | `16307805942` | `rbxassetid://16307805919` | egypt, desert, mountains, triangles, pyramide |
 | rainbow-fence | cartoon | `129436100392941` | `rbxassetid://96621315165246` | barrier, colorful, build, zaun |
-| refrigerator | filled, white | `107177089976734` | `rbxassetid://131555473675321` | fridge, kitchen, appliance, kuehlschrank |
 | restroom | filled, white | `9883427164` | `rbxassetid://9883427145` | toilet, bathroom, wc, men women, toilette |
 | restroom | filled, white | `108189952348850` | `rbxassetid://139368937757724` | toilet, bathroom, wc, men women |
 | restroom-female | color | `92740989392933` | `rbxassetid://116923028101520` | toilet, women, bathroom, wc |
-| road-add | filled, white | `109928791678820` | `rbxassetid://122650064616214` | street, lane, plus, straße |
 | rocket | filled, white | `16149155554` | `rbxassetid://16149155528` | launch, boost, space, startup, rakete |
 | rocket | cartoon | `16149159439` | `rbxassetid://16149159407` | launch, space, startup, rakete |
 | rocket | cartoon, favicon | `16670799872` | `rbxassetid://16670799841` | launch, space, startup, rakete |
@@ -220,10 +335,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | sailing-ship | filled | `117535023047831` | `rbxassetid://76196518425724` | pirate, galleon, boat, sea, segelschiff |
 | school | filled, white | `11887382904` | `rbxassetid://11887382866` | education, building, university, schule |
 | school | cartoon | `112046444056662` | `rbxassetid://97499338009627` | building, education, classroom, schule |
-| seat-legroom-extra | filled, white | `108578604381617` | `rbxassetid://84559709759102` | airline, leg, chair, flight |
-| seat-legroom-normal | filled, white | `98302471910095` | `rbxassetid://105993816164674` | airline, leg, chair, flight |
-| seat-recline-extra | filled, white | `135369186402915` | `rbxassetid://115196179120418` | airline, sit, person, chair |
-| seat-recline-normal | filled, white | `123675169279397` | `rbxassetid://128107278572905` | airline, sit, person, chair |
 | ship-drydock | filled, white | `17079617953` | `rbxassetid://17079617886` | shipyard, port, boat, werft |
 | signpost | filled, white | `104749831452394` | `rbxassetid://92559495578198` | wooden sign, board, notice, schild |
 | signpost | outline, white | `73869839497157` | `rbxassetid://106157063521264` | directions, sign, guide, wegweiser |
@@ -248,7 +359,6 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | traffic-light-sign | color | `6155143898` | `rbxassetid://6155143894` | signal ahead, road, warning, ampel |
 | traffic-light-sign | color | `111570106269597` | `rbxassetid://100467928169772` | warning, road sign, signals ahead, verkehrsschild |
 | traffic-light-sign | color | `93029109368093` | `rbxassetid://110115351013708` | warning, road sign, signals ahead, triangle |
-| train | filled, white | `134146957134865` | `rbxassetid://91511716340507` | railway, subway, transport, metro, zug |
 | train | filled, white | `106326718560164` | `rbxassetid://129739746653788` | railway, subway, metro, transport, zug |
 | train | color | `13805175815` | `rbxassetid://13805175775` | subway, metro, railway, zug, transit |
 | train-circle | color | `6966328516` | `rbxassetid://6966328511` | subway, metro, railway, zug, station |
@@ -258,6 +368,5 @@ How to use the columns: [asset library README](../README.md). `image_id` goes in
 | treasure-map | 3d | `14490672425` | `rbxassetid://14490672411` | scroll, pirate, x marks the spot, parchment |
 | u-turn-sign | color, favicon | `13437996481` | `rbxassetid://13437996438` | traffic sign, road, turn around, wenden |
 | usa-map | filled | `109280221458521` | `rbxassetid://112414157248665` | united states, america, country, karte |
-| van | filled, white | `102962480653492` | `rbxassetid://100652317799838` | airport shuttle, bus, vehicle, transport |
 | viking-ship | filled, white | `5604244027` | `rbxassetid://5604243999` | longship, dragon, boat, wikinger |
 | watchtower | filled, white | `13542646975` | `rbxassetid://13542646957` | guard, lookout, outpost, wachturm |
