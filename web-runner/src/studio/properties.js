@@ -24,6 +24,9 @@ import { toast } from '../ui/dialog.js';
 
 const FOLDED = 'catweb-runner:folded';
 const ALIGNMENTS = [['left', 'align-left'], ['center', 'align-center'], ['right', 'align-right'], ['top', 'align-top'], ['middle', 'align-middle'], ['bottom', 'align-bottom']];
+/** How many letters the options of a choice may have together to stand next to each other. */
+const SEGMENT_LETTERS = 20;
+const SIDES = { left: 'L', right: 'R', top: 'T', bottom: 'B' };
 /** Keys that the panel edits in another way than one row each. */
 const HANDLED = new Set(['class', 'globalid', 'alias', 'children', 'content', 'visible', 'position', 'size', 'width', 'height', 'anchor', 'image', 'text_transparency']);
 
@@ -163,7 +166,9 @@ export class PropertiesPanel {
       case 'boolean': return row(this._bind(toggleField({ value, label, onchange: (on) => change(String(on)) }), read));
       case 'choice': {
         const options = field.options;
-        if (field.icons || (options.length <= 3 && options.every((option) => (field.names?.[option] ?? option).length < 10))) {
+        // Side by side all of them are as wide as the longest one, and a word must not be cut off
+        const letters = Math.max(...options.map((option) => (field.names?.[option] ?? option).length)) * options.length;
+        if (field.icons || (options.length <= 3 && letters <= SEGMENT_LETTERS)) {
           return row(this._bind(segmentedField({ value, options, icons: field.icons, names: field.names, label, onchange: change }), read));
         }
         return row(this._bind(selectField({ value, options, names: field.names, label, onchange: change }), read));
@@ -282,7 +287,7 @@ export class PropertiesPanel {
       this._udimPair({ read: read('y'), write: write('y'), names: ['Y', ''], label: `${field.label} Y` }));
   }
 
-  /** @private Two plain numbers; "inf" is shown as no limit. */
+  /** @private Two plain numbers; "inf" is shown as an empty field. */
   _pair(nodes, key, field) {
     const limits = field.type === 'limits';
     const read = (i) => () => {
@@ -297,7 +302,7 @@ export class PropertiesPanel {
       this._set(nodes, { [key]: parts.join(', ') }, `Change ${field.label.toLowerCase()}`, key);
     };
     const make = (i, label) => {
-      const number = numberField({ value: read(i)(), label, name: `${field.label} ${label}`, unit: limits ? 'px' : '', step: limits ? 1 : 0.05, placeholder: limits ? 'No limit' : '', onchange: (n) => write(i, n), ondone: () => this._done() });
+      const number = numberField({ value: read(i)(), label, name: `${field.label} ${label}`, unit: limits ? 'px' : '', step: limits ? 1 : 0.05, placeholder: limits ? 'Any' : '', onchange: (n) => write(i, n), ondone: () => this._done() });
       if (limits) number.input.addEventListener('change', () => { if (!number.input.value.trim()) write(i, key === 'max_size' ? null : 0); });
       return this._bind(number, read(i));
     };
@@ -552,20 +557,20 @@ export class PropertiesPanel {
       ] : this._row('Padding', h('button.wr-btn.is-quiet', { onclick: () => studio.edit.addModifier('UIPadding', [key]) }, icon('plus', 16), 'Add')));
   }
 
-  /** @private */
+  /** @private Two sides in a row. When one of them has a percentage, every side has a row with both numbers, like the size. */
   _padding(node) {
-    const side = (name, label) => {
-      const read = () => parseUDim(valueOf(this._fresh([node])[0], name));
-      const uses = () => read().scale !== 0 && read().offset === 0;
-      const number = numberField({
-        value: 0, label, name: `Padding ${name}`, unit: 'px',
-        onchange: (n) => this._set([node], { [name]: udimText({ ...read(), offset: n }) }, 'Change padding', `pad-${name}`), ondone: () => this._done()
+    const read = (name) => parseUDim(valueOf(this._fresh([node])[0], name));
+    const hasPercent = () => Object.keys(SIDES).some((name) => read(name).scale !== 0);
+    const both = hasPercent();
+    // "Undo" can bring a percentage back
+    if (!both) this._sync.push(() => { if (hasPercent()) { this._shape = ''; this.refresh(); } });
+    return h('div.wr-prop-grid', null, Object.entries(SIDES).map(([name, letter]) => {
+      const [percent, pixels] = this._udimPair({
+        read: () => read(name), write: (value) => this._set([node], { [name]: udimText({ ...read(name), ...value }) }, 'Change padding', `pad-${name}`),
+        names: both ? [letter, ''] : ['', letter], label: `Padding ${name}`
       });
-      return [this._bind(number, () => read().offset), uses() || read().scale ? this._bind(numberField({
-        value: read().scale, name: `Padding ${name} in percent`, unit: '%', factor: 100, onchange: (n) => this._set([node], { [name]: udimText({ ...read(), scale: n }) }, 'Change padding', `pads-${name}`), ondone: () => this._done()
-      }), () => read().scale) : null];
-    };
-    return h('div.wr-prop-grid.is-padding', null, side('left', 'L'), side('right', 'R'), side('top', 'T'), side('bottom', 'B'));
+      return both ? [percent, pixels] : pixels;
+    }));
   }
 
   /** @private Corners, outlines, shadows and the other modifiers. */
