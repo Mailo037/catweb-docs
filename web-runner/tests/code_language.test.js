@@ -11,7 +11,9 @@ import { collectIds, DocumentIndex } from '../src/model/document.js';
 import { ACTIONS, EVENTS, makeAction, makeEvent, slotKind, slotsOf } from '../src/scripting/blocks.js';
 import { compileCode } from '../src/scripting/code_compiler.js';
 import { actionKey, eventKey, printEvent, valuesOf } from '../src/scripting/code_printer.js';
+import { complete } from '../src/scripting/code_complete.js';
 import { SourceCache, codeToScript, functionNames, mergeActions, scriptToCode } from '../src/scripting/code_sync.js';
+import { TextHistory } from '../src/ui/text_history.js';
 
 const page = () => [
   { class: 'TextLabel', globalid: 'aa', alias: 'title', text: 'Hi', background_color: 'ff0000', position: '0,0,0,0', size: '0,100,0,20' },
@@ -441,6 +443,45 @@ describe('Code language', () => {
       const merged = mergeActions([a, b, c], [makeAction('0', undefined, ['1']), makeAction('0', undefined, ['3'])], new Set());
       expect(merged[0]).toBe(a);
       expect(merged[1]).toBe(c);
+    });
+  });
+
+  describe('8. Suggestions and steps', () => {
+    const suggest = (line, asked) => {
+      const text = `when loaded:\n    points = 1\n    a = 1\n    ${line}`;
+      return complete(text, text.length, { index, functions: new Map(), variables: [], propertiesOf: () => [], asked });
+    };
+
+    test('8.1 a word that is complete needs no suggestion', () => {
+      for (const line of ['pass', 'break', 'w = page.title.size', 'b = a', 'x = points', 'x = true', 'x = page.title']) expect(suggest(line)).toBe(null);
+      for (const line of ['y = p', 'n = t']) expect(suggest(line)?.sure ?? false).toBe(false);
+      for (const line of ['y = poi', 'retu', 'x = ran', 'page.tit']) expect(suggest(line).sure).toBe(true);
+      expect(suggest('b = a', true).items.length > 0).toBe(true);
+    });
+
+    test('8.2 typing is one step until there is a pause', () => {
+      const history = new TextHistory('');
+      const type = (text, time, more) => history.add(text, { kind: 'type', before: text.length - 1, after: text.length, time, ...more });
+      type('a', 0);
+      type('ab', 100);
+      type('abc', 2000);
+      type('abc\n', 2100, { starts: true });
+      type('abc\n', 2101, { starts: true });
+      type('abc\nd', 2200);
+      history.add('abc', { kind: null });
+      const seen = [];
+      while (history.go(-1)) seen.push(history.step.text);
+      expect(seen).toEqual(['abc\nd', 'abc', 'ab', '']);
+      expect(history.go(1) && history.step.text).toBe('ab');
+      history.add('x');
+      expect(history.go(1)).toBe(false);
+    });
+
+    test('8.3 the steps do not fill the memory', () => {
+      const history = new TextHistory('');
+      for (let i = 0; i < 400; i++) history.add('x'.repeat(200000 + i));
+      expect(history.steps.length <= 101).toBe(true);
+      expect(history.step.text.length).toBe(200399);
     });
   });
 
