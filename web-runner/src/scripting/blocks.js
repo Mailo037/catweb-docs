@@ -5,6 +5,8 @@
  * from them, and both make new blocks with `makeEvent` / `makeAction`.
  */
 
+import { patched } from '../model/document.js';
+
 export const CATEGORIES = {
   events:     { name: 'Events' },
   logic:      { name: 'Logic' },
@@ -320,17 +322,34 @@ function fill(text, values) {
   });
 }
 
-/** The same block with another value in one slot (counted without the words between). */
-export function withSlot(block, slotIndex, value) {
+/**
+ * A block with other slots. `change(slot, i)` gets every slot, counted without the words
+ * between, and returns it or a new one. Nothing changed: the block itself comes back.
+ */
+export function mapSlots(block, change) {
   let i = -1;
-  return {
-    ...block,
-    text: block.text.map((part) => {
-      if (!part || typeof part !== 'object') return part;
-      i++;
-      return i === slotIndex ? { ...part, value } : part;
-    })
-  };
+  let same = true;
+  const text = [];
+  for (const part of Array.isArray(block?.text) ? block.text : []) {
+    const next = part && typeof part === 'object' ? change(part, ++i) : part;
+    if (next !== part) {
+      same = false;
+      const words = text.at(-1);
+      if (typeof words === 'string') text[text.length - 1] = wordsFor(words, part, next);
+    }
+    text.push(next);
+  }
+  return same ? block : patched(block, { text });
+}
+
+/** Words can repeat the value behind them, "to (10)" (JSONScript.md §3.4). The game writes the name of an element there. */
+function wordsFor(words, slot, next) {
+  const copy = Array.isArray(slot.value) ? null : `(${slot.value})`;
+  if (copy && words.endsWith(copy)) {
+    const rest = words.slice(0, -copy.length);
+    return next.value === '' ? rest.trimEnd() : `${rest}(${next.value})`;
+  }
+  return slot.t === 'object' ? words.replace(/\s*\(Object "[^"]*"\)$/, '') : words;
 }
 
 /* ============================================================

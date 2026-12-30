@@ -39,6 +39,7 @@ const SUITES = [
   'document_model',
   'block_edits',
   'editor',
+  'editor_blocks',
   'editor_build',
   'editor_code',
   'editor_files'

@@ -5,7 +5,7 @@
 
 import { hexToRgb, hsvToRgb, rgbToHex, rgbToHsv } from '../script_values.js';
 import { copyText, h, icon, track } from './dom.js';
-import { openPopover } from './menu.js';
+import { closeMenus, openPopover } from './menu.js';
 
 /**
  * @param {HTMLElement} at
@@ -16,8 +16,10 @@ import { openPopover } from './menu.js';
  * @param {(color: string) => void} options.oncolor
  * @param {(opacity: number) => void} [options.onopacity]
  * @param {Function} [options.onclose]
+ * @param {{ label: string, icon: string, starts: string, run: (text: string) => void }} [options.other] -
+ *   Something that can stand here instead of a color. The button runs it, and so does typing `starts` into the field
  */
-export function openColorPicker(at, { color, opacity = null, swatches = [], oncolor, onopacity, ondone, onclose }) {
+export function openColorPicker(at, { color, opacity = null, swatches = [], oncolor, onopacity, ondone, onclose, other }) {
   let [hue, saturation, value] = rgbToHsv(hexToRgb(color) ?? [255, 255, 255]);
   let alpha = opacity;
 
@@ -27,7 +29,7 @@ export function openColorPicker(at, { color, opacity = null, swatches = [], onco
   const hueStrip = h('div.wr-color-strip.is-hue', { tabindex: '0', role: 'slider', 'aria-label': 'Hue' }, hueKnob);
   const alphaKnob = h('span.wr-knob');
   const alphaStrip = h('div.wr-color-strip.is-alpha', { tabindex: '0', role: 'slider', 'aria-label': 'Opacity' }, alphaKnob);
-  const hex = h('input.wr-input.is-mono', { type: 'text', spellcheck: 'false', 'aria-label': 'Color as hex', maxlength: 7 });
+  const hex = h('input.wr-input.is-mono', { type: 'text', spellcheck: 'false', 'aria-label': 'Color as hex', maxlength: other ? null : 7 });
   const percent = h('input.wr-input', { type: 'text', inputmode: 'numeric', 'aria-label': 'Opacity in percent' });
 
   const current = () => rgbToHex(hsvToRgb([hue, saturation, value]));
@@ -91,7 +93,17 @@ export function openColorPicker(at, { color, opacity = null, swatches = [], onco
     colorChanged(from);
     return true;
   };
-  hex.addEventListener('input', () => { if (/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex.value.trim())) take(hex.value, hex); });
+  const runOther = (text) => {
+    closeMenus();
+    other.run(text);
+  };
+  hex.addEventListener('input', () => {
+    if (other && hex.value.includes(other.starts)) {
+      runOther(other.starts);
+      return;
+    }
+    if (/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex.value.trim())) take(hex.value, hex);
+  });
   hex.addEventListener('change', () => { draw(); ondone?.(); });
   percent.addEventListener('change', () => {
     const n = parseFloat(percent.value);
@@ -121,7 +133,8 @@ export function openColorPicker(at, { color, opacity = null, swatches = [], onco
       h('button.wr-icon-btn', { 'data-tip': 'Copy', 'aria-label': 'Copy color', onclick: () => copyText(current()) }, icon('copy'))),
     swatches.length > 0 && h('div.wr-swatches', null, swatches.map((color2) => h('button.wr-swatch', {
       style: { '--color': color2 }, 'data-tip': color2, 'aria-label': color2, onclick: () => { take(color2); ondone?.(); }
-    }))));
+    }))),
+    other && h('button.wr-btn', { onclick: () => runOther('') }, icon(other.icon), other.label));
   draw();
   return openPopover(at, box, { width: 248, onclose: () => { ondone?.(); onclose?.(); }, title: 'Color' });
 }

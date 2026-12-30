@@ -8,10 +8,10 @@ import { describe, expect, test } from './harness.js';
 import { DocumentIndex } from '../src/model/document.js';
 import { makeSite, SITES } from '../src/model/templates.js';
 import {
-  ACTION_BY_ID, ACTIONS, CATEGORIES, categoryOf, EVENTS, fromTree, isCondition, isElse, isEnd, isLoop, labelOf, makeAction, makeEvent, opens, toTree
+  ACTION_BY_ID, ACTIONS, CATEGORIES, categoryOf, EVENTS, fromTree, isCondition, isElse, isEnd, isLoop, labelOf, makeAction, makeEvent, mapSlots, opens, toTree
 } from '../src/scripting/blocks.js';
 import {
-  closed, copyBlocks, familyOf, insertAt, makeBlocks, placedTree, rangeOf, readBlocks, removeRange, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
+  closed, copyBlocks, familyOf, insertAt, limitOf, makeBlocks, placedTree, rangeOf, readBlocks, removeRange, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
 } from '../src/scripting/block_edit.js';
 import { compileCode } from '../src/scripting/code_compiler.js';
 import { complete } from '../src/scripting/code_complete.js';
@@ -19,7 +19,8 @@ import { guide } from '../src/scripting/code_guide.js';
 import { highlight } from '../src/scripting/code_highlight.js';
 import { printEvent, valuesOf } from '../src/scripting/code_printer.js';
 import { scriptToCode, functionTable, SourceCache } from '../src/scripting/code_sync.js';
-import { namedVariables, numberVariables, variablesOf } from '../src/scripting/variables.js';
+import { bareName, freeNumber, namedVariables, numberVariables, renameFunction, renameParam, variablesOf } from '../src/scripting/variables.js';
+import { CatWebRuntime } from '../src/runtime.js';
 
 const page = () => [
   { class: 'TextLabel', globalid: 'aa', alias: 'title', text: 'Hi' },
@@ -154,6 +155,54 @@ describe('Blocks', () => {
       expect(readBlocks('[]')).toBe(null);
       expect(readBlocks('5')).toBe(null);
     });
+
+    test('2.10 blocks that were left open are closed, wherever they go', () => {
+      const open = event('if a > 0:\n  b = 1').actions.slice(0, 2);
+      const target = event('c = 1\nc = 2');
+      expect(ids(insertAt(target, 0, open, used()))).toBe('20 11 25 11 11');
+      const broken = { ...target, actions: [...target.actions, ...open] };
+      expect(ids(wrapRange(broken, 2, 4, '22', used()))).toBe('11 11 22 20 11 25 25');
+      const both = toggleElse(broken, 2, used());
+      expect(ids(both)).toBe('11 11 20 11 112 25');
+      expect(ids(toggleElse({ ...both, actions: both.actions.slice(0, 5) }, 2, used()))).toBe('11 11 20 11');
+      expect(ids(broken)).toBe('11 11 20 11');
+    });
+
+    test('2.11 the result of a function stays the result when it is protected', () => {
+      const call = makeAction('132', 'a', ['f', ['1'], 'result']);
+      const safe = turnBlock(call, ACTION_BY_ID.get('134'));
+      const slots = (block) => Object.fromEntries(block.text.filter((part) => part.l?.endsWith('variable?')).map((part) => [part.l, part.value ?? '']));
+      expect(slots(safe)).toEqual({ 'success_variable?': '', 'variable?': 'result' });
+      const full = mapSlots(safe, (part) => (part.l === 'success_variable?' ? { ...part, value: 'ok' } : part));
+      const back = turnBlock(full, ACTION_BY_ID.get('132'));
+      expect([slots(back), valuesOf(back)]).toEqual([{ 'variable?': 'result' }, valuesOf(call)]);
+    });
+
+    test('2.12 only what grows is too large for the game', () => {
+      const blocks = (n) => ({ ...event('a = 1'), actions: Array.from({ length: n }, () => makeAction('24', 'x')) });
+      const events = (n) => Array.from({ length: n }, () => event('a = 1'));
+      const full = events(90);
+      expect(limitOf(full.slice(1), full)).toBe(null);
+      expect(limitOf(full, [...full, event('a = 1')])).toContain('90 events');
+      const more = events(95);
+      expect([limitOf(more, more.slice(1)), limitOf(more, [...more.slice(1), { ...more[0] }])]).toEqual([null, null]);
+      const large = blocks(400);
+      expect(limitOf([large], [removeRange(large, 0, 1)])).toBe(null);
+      expect(limitOf([large], [insertAt(large, 0, [makeAction('24', 'x')], used())])).toContain('360 blocks');
+      expect(limitOf([], [blocks(361)])).toContain('360 blocks');
+    });
+
+    test('2.13 words that repeat a value follow it', () => {
+      const block = { id: '11', globalid: 'a', text: ['Set (score)', { value: 'score', t: 'string', l: 'variable' }, 'to (all) (10)', { value: '10', t: 'string', l: 'any' }] };
+      const words = (i, value) => mapSlots(block, (part, at) => (at === i ? { ...part, value } : part)).text.filter((part) => typeof part === 'string');
+      expect(words(1, '25')).toEqual(['Set (score)', 'to (all) (25)']);
+      expect(words(1, '')).toEqual(['Set (score)', 'to (all)']);
+      expect(words(0, 'points')).toEqual(['Set (points)', 'to (all) (10)']);
+      const hide = { id: '9', globalid: 'b', text: ['Hide (Object "title")', { value: 'aa', t: 'object' }] };
+      expect(mapSlots(hide, (part) => ({ ...part, value: 'bb' })).text[0]).toBe('Hide');
+      expect(mapSlots(block, (part) => part) === block).toBe(true);
+      expect(block.text[2]).toBe('to (all) (10)');
+    });
   });
 
   describe('3. Variables', () => {
@@ -202,6 +251,95 @@ describe('Blocks', () => {
       const one = script(event('item1x = 1\nvar("item{i}x") = 2\nother = 3'));
       const { names } = numberVariables([one]);
       expect([names.has('item1x'), names.has('other')]).toEqual([false, true]);
+    });
+
+    /** What a script logs, with names and with numbers instead. */
+    const compare = (one) => {
+      const prints = (scripts) => {
+        const logs = [];
+        const doc = { favicon: '1', title: 't', background: '#000000', webcontent: JSON.parse(JSON.stringify([...page(), ...scripts])) };
+        new CatWebRuntime(doc, null, { onLog: (entry) => logs.push(entry.message) }).start();
+        return logs;
+      };
+      const { scripts, names, kept } = numberVariables([one]);
+      return { before: prints([one]), after: prints(scripts), names, kept };
+    };
+
+    test('3.7 names that are put together in a text, a value or an element stay too', () => {
+      const text = (value, ...more) => compare(script(event(`item1 = "A"\nitem2 = "aa"\ni = 2\nother = 3\n${more.join('\n')}`.trim()), { ...event('a = 1'), actions: [makeAction('0', 'l', [value])] }));
+      const inText = text('{item{i}} {other}');
+      expect(inText.before).toEqual(['aa 3']);
+      expect(inText.after).toEqual(['aa 3']);
+      expect([inText.names.has('item1'), inText.names.has('item2'), inText.names.has('i'), inText.names.has('other'), inText.kept]).toEqual([false, false, true, true, true]);
+      const inValue = compare(script(event('item1 = "A"\nitem2 = "B"\ni = 2\nshow("{item{i}}")'), event('log(l!text)', 'def show(text):')));
+      expect([inValue.before, inValue.after, inValue.kept]).toEqual([['B'], ['B'], true]);
+      const get = makeAction('39', 'g', ['Text', '{item{i}}', 'found']);
+      const start = event('item1 = "dd"\nitem2 = "aa"\ni = 2');
+      const inElement = compare(script({ ...start, actions: [...start.actions, get, makeAction('0', 'l', ['{found}'])] }));
+      expect([inElement.before, inElement.after, inElement.kept]).toEqual([['Hi'], ['Hi'], true]);
+    });
+
+    test('3.8 an element in a variable keeps no names, other braces in braces keep all', () => {
+      const start = event('target = "aa"\nother = 1');
+      const show = (value) => numberVariables([script({ ...start, actions: [...start.actions, makeAction('9', 'h', [value])] })]);
+      expect([show('{{target}}').names.size, show('{{target}}').kept]).toEqual([2, false]);
+      const any = numberVariables([script({ ...start, actions: [...start.actions, makeAction('0', 'l', ['{{target}}'])] })]);
+      expect([any.names.size, any.kept]).toEqual([0, true]);
+      expect(numberVariables([script(start)]).kept).toBe(false);
+    });
+
+    test('3.9 words that repeat a name get the number as well', () => {
+      const start = event('score = 1');
+      const words = { ...start, actions: [{ ...start.actions[0], text: ['Set (score)', ...start.actions[0].text.slice(1)] }] };
+      expect(numberVariables([script(words)]).scripts[0].content[0].actions[0].text[0]).toBe('Set (1)');
+    });
+
+    test('3.10 a new number is neither a variable nor a function', () => {
+      const start = { ...makeEvent('0', 'e'), actions: [makeAction('11', 'a', ['1', 'x']), makeAction('11', 'b', ['o!3', 'x']), makeAction('87', 'c', ['4'])] };
+      expect(freeNumber([script(start, makeEvent('6', 'f', ['2']))])).toBe('5');
+      expect(freeNumber([])).toBe('1');
+    });
+
+    test('3.11 only braces around the whole name go away', () => {
+      expect(['{score}', ' score ', 'item{2}', '{item{i}}', '{a}{b}', 'broken}', '{{x}}'].map(bareName)).toEqual(['score', 'score', 'item{2}', 'item{i}', '{a}{b}', 'broken', '{x}']);
+    });
+
+    test('3.12 the calls of a function follow its name', () => {
+      const define = (name) => ({ ...makeEvent('6', name, [name]), actions: [] });
+      const call = (name) => ({ ...event('a = 1'), actions: [makeAction('132', 'c', [name]), makeAction('63', 'd', [name])] });
+      const called = (contents, one) => (contents.get(one) ?? one.content).flatMap((item) => item.actions).map((action) => action.text[1].value).join(' ');
+      const add = define('add');
+      const home = script(add, call('add'));
+      const other = script(call('add'));
+      const both = renameFunction([home, other], add, 'plus');
+      expect([both.calls, both.lost, called(both.contents, home), called(both.contents, other)]).toEqual([4, 0, 'plus plus', 'plus plus']);
+      expect(home.content[0].text[1].value).toBe('add');
+      expect(renameFunction([home, other], add, 'add').contents.size).toBe(0);
+      // Another script has a function with this name, so its calls mean that one
+      const own = script(define('add'), call('add'));
+      const only = renameFunction([home, own], add, 'plus');
+      expect([only.calls, called(only.contents, home), only.contents.has(own)]).toEqual([2, 'plus plus', false]);
+      // Two of them would be one afterwards
+      const taken = script(add, define('plus'), call('add'));
+      const none = renameFunction([taken], add, 'plus');
+      expect([none.calls, none.lost, called(none.contents, taken)]).toEqual([0, 2, 'add add']);
+      // "o!" functions belong to their script
+      const secret = define('o!add');
+      const hidden = [script(secret, call('o!add')), script(call('o!add'))];
+      const kept = renameFunction(hidden, secret, 'o!plus');
+      expect([kept.calls, kept.contents.has(hidden[1])]).toEqual([2, false]);
+    });
+
+    test('3.13 what a function does with a parameter follows its name', () => {
+      const add = event('l!sum = a + b\nlog("{l!a} {a}")\nreturn l!sum', 'def add(a, b):');
+      const next = renameParam(add, 0, 'first');
+      expect(next.variable_overrides.map((param) => param.value)).toEqual(['first', 'b']);
+      expect(JSON.stringify(next.actions)).toContain('{l!first} ');
+      expect(JSON.stringify(next.actions).includes('l!a}')).toBe(false);
+      // The function has a variable of this name: they would become one
+      const clash = renameParam(add, 0, 'sum');
+      expect([clash.variable_overrides[0].value, clash.actions === add.actions]).toEqual(['sum', true]);
+      expect(renameParam(add, 0, 'b').actions === add.actions).toBe(true);
     });
   });
 

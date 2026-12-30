@@ -13,6 +13,7 @@ import { nodeAtPath, repair } from './model/repair.js';
 import { PRELOADED_SAMPLES } from './model/samples.js';
 import { DocumentStore } from './model/store.js';
 import { COMPONENTS, ELEMENTS, LAYOUTS } from './model/templates.js';
+import { limitOf } from './scripting/block_edit.js';
 import { makeEvent } from './scripting/blocks.js';
 import { freePlace, SourceCache } from './scripting/code_sync.js';
 import { namedVariables, variablesOf } from './scripting/variables.js';
@@ -104,8 +105,8 @@ export class CatWebRunnerApp {
     this.view = new PageView(this.stage.canvas, this.stage.canvasStage, {
       runtime: () => ({
         url: this.stage.url.textContent || 'catweb://site.rbx',
-        onLog: (entry) => this._log(entry),
-        onAction: (action, event) => this._ran(action, event),
+        onLog: (entry, block) => this._log(entry, block),
+        onAction: (action) => this._ran(action),
         onVariableChange: () => this.dock.variablesChanged(),
         onPageChange: (key, value) => this._pageChanged(key, value)
       }),
@@ -621,33 +622,31 @@ export class CatWebRunnerApp {
   }
 
   /** @private */
-  _log(entry) {
-    this.dock.add(entry);
-    if (entry.level === 'error' && this.mode === 'blocks') this.editors.blocks.markError(entry.actionGid || entry.eventGid, entry.message);
+  _log(entry, running) {
+    const block = this.view.keyOfBlock(running);
+    this.dock.add({ ...entry, block });
+    if (entry.level === 'error' && block !== undefined) this.editors.blocks.markError(block, entry.message);
   }
 
   /** @private A block has just run. */
-  _ran(action, event) {
+  _ran(action) {
     const pane = this.editors[this.mode];
-    if (!pane?.flash) return;
-    const block = this._blockOf(action?.globalid);
-    if (block) pane.flash(block);
-    void event;
+    const place = pane?.flash && this._blockOf(this.view.keyOfBlock(action));
+    if (place) pane.flash(place.block);
   }
 
-  /** @private Block of the document with this ID. */
-  _blockOf(id) {
-    if (!id) return null;
+  /** @private Where the document has the event or block with this key: { block, script, event }. */
+  _blockOf(key) {
     if (this._blocksOf !== this.store.doc) {
       this._blocksOf = this.store.doc;
       this._blocks = new Map();
       for (const script of this.store.index.scripts) {
         for (const event of eventsOf(script)) {
-          for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) if (block?.globalid && !this._blocks.has(block.globalid)) this._blocks.set(block.globalid, { block, script, event });
+          for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) if (block && typeof block === 'object') this._blocks.set(keyOf(block), { block, script, event });
         }
       }
     }
-    return this._blocks.get(id)?.block ?? null;
+    return this._blocks.get(key) ?? null;
   }
 
   /** @private Scripts can change the title and the background of the page. */
@@ -676,9 +675,15 @@ export class CatWebRunnerApp {
     this.editors[this.mode].reveal?.(action ?? event);
   }
 
-  revealBlock(id) {
-    if (!this._blockOf(id)) return;
-    const { block, script, event } = this._blocks.get(id);
+  /** @param {number} key - keyOf() an event or a block */
+  revealBlock(key) {
+    this.flush();
+    const place = this._blockOf(key);
+    if (!place) {
+      toast('This block is not there any more');
+      return;
+    }
+    const { block, script, event } = place;
     this.openEvent(keyOf(script), event, block === event ? null : block);
   }
 
@@ -703,6 +708,11 @@ export class CatWebRunnerApp {
     const events = eventsOf(script);
     const event = makeEvent(id, newId(used), [node.globalid], {});
     Object.assign(event, freePlace(events));
+    const limit = limitOf(events, [...events, event]);
+    if (limit) {
+      toast(limit, { kind: 'problem' });
+      return;
+    }
     const next = patched(script, { content: [...events, event] });
     const place = new index.constructor(doc);
     this.store.commit(replaceNode(doc, place, keyOf(script), next), { label: 'Add an event' });

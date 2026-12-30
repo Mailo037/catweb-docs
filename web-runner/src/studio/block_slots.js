@@ -3,7 +3,7 @@
  * that can be picked.
  */
 
-import { isModifier, isScript, nameOf, newId } from '../model/document.js';
+import { isModifier, isScript, keyOf, nameOf, newId } from '../model/document.js';
 import { classOf } from '../model/element_schema.js';
 import { baseClass, propertyNames } from '../properties.js';
 import {
@@ -11,7 +11,7 @@ import {
 } from '../scripting/blocks.js';
 import { functionTable } from '../scripting/code_sync.js';
 import { paramsOf } from '../scripting/code_printer.js';
-import { variablesOf } from '../scripting/variables.js';
+import { bareName, freeNumber, variablesOf } from '../scripting/variables.js';
 import { openColorPicker } from '../ui/color_picker.js';
 import { h, icon } from '../ui/dom.js';
 import { openPicker } from '../ui/menu.js';
@@ -39,18 +39,27 @@ export class SlotEditor {
     this.studio = studio;
     this.editor = editor;
     this.input = null;
+    /** The color picker, while it changes a slot */
+    this.colors = null;
   }
 
   get isOpen() {
     return this.input !== null;
   }
 
-  /** @param {object} hit - { event, index, slot, t, p }: which slot of which block */
-  open(hit, { color = false } = {}) {
+  /**
+   * @param {object} hit - { event, index, slot, t, p }: which slot of which block
+   * @param {object} [options]
+   * @param {boolean} [options.color] - Its color was pressed, not the slot
+   * @param {HTMLElement} [options.added] - The slot of a value that the block only gets when something is typed
+   */
+  open(hit, { color = false, added = null } = {}) {
     this.close();
     const place = this.editor.at(hit);
-    const el = this.editor.elementOf(hit);
+    const el = added ?? this.editor.elementOf(hit);
     if (!place || !el) return;
+    // Until something is picked, other edits can move the block
+    hit = { ...hit, key: keyOf(place.block) };
     if (hit.p !== undefined) {
       this._write(el, hit, 'param', paramsOf(place.block)[hit.p] ?? '');
       return;
@@ -63,10 +72,12 @@ export class SlotEditor {
 
     if (color || (kind === 'color' && (value === '' || colorOf(value)))) {
       const mark = value.startsWith('#') || (value === '' && String(part.l) !== 'hex') ? '#' : '';
-      openColorPicker(el, {
+      this.colors = openColorPicker(el, {
         color: colorOf(value) ?? '#ffffff', swatches: this.studio.properties.swatches(),
-        oncolor: (next) => this.editor.setSlot(hit, mark + next.replace('#', ''), { merge: `slot-color-${hit.event}-${hit.index}-${hit.slot}` }),
-        ondone: () => this.studio.store.endMerge()
+        oncolor: (next) => this.editor.setSlot(hit, mark + next.replace('#', ''), { merge: `slot-color-${hit.key}-${hit.slot}` }),
+        ondone: () => this.studio.store.endMerge(),
+        onclose: () => { this.colors = null; },
+        other: { label: 'Use a variable', icon: 'variable', starts: '{', run: (text) => this._writeVariable(hit, text) }
       });
       return;
     }
@@ -75,7 +86,7 @@ export class SlotEditor {
       return;
     }
     if (kind === 'variable' || kind === 'table') {
-      this._pickVariable(el, value, kind, isOptional(part), hit, set);
+      this._pickVariable(el, value, kind, part, hit, set);
       return;
     }
     if (kind === 'function') {
@@ -91,10 +102,29 @@ export class SlotEditor {
       return;
     }
     if (LISTS[kind]) {
-      openPicker(el, { value, items: LISTS[kind], custom: (text) => [{ value: text, label: `Use “${text}”`, icon: 'edit' }], onpick: set, placeholder: kind === 'key' ? 'Search or type a key' : 'Search' });
+      openPicker(el, { value, items: LISTS[kind], top: this._nothing(part, value, set), custom: (text) => [{ value: text, label: `Use “${text}”`, icon: 'edit' }], onpick: set, placeholder: kind === 'key' ? 'Search or type a key' : 'Search' });
       return;
     }
-    this._write(el, hit, kind, value);
+    this._write(el, hit, kind, value, Boolean(added));
+  }
+
+  /** @private A variable instead of a color: from the list, or typed. */
+  _writeVariable(hit, text) {
+    const place = this.editor.at(hit);
+    const el = place && this.editor.elementOf(hit);
+    if (!el) return;
+    this._write(el, hit, 'text', String(this._part(place.block, hit).value ?? ''));
+    if (!text) {
+      this._insertVariable(this._open.box.querySelector('.wr-slot-var'), hit);
+      return;
+    }
+    this.input.value = text;
+    this.input.dispatchEvent(new Event('input'));
+  }
+
+  /** @private For slots that may stay empty. */
+  _nothing(part, value, set) {
+    return isOptional(part) && value ? [{ value: '', label: 'Nothing', icon: 'x', run: () => set('') }] : [];
   }
 
   /** @private */
@@ -151,19 +181,19 @@ export class SlotEditor {
   }
 
   /** @private */
-  _pickVariable(el, value, kind, optional, hit, set) {
+  _pickVariable(el, value, kind, part, hit, set) {
     const names = this.names(hit);
     const table = kind === 'table';
-    const free = nextNumber(names);
+    const free = freeNumber(this.studio.store.index.scripts);
     openPicker(el, {
       value, placeholder: table ? 'Find or name a table' : 'Find or name a variable',
       items: [...names].sort((a, b) => Number(table && b.table) - Number(table && a.table)).map(({ name, group }) => ({ value: name, icon: 'variable', group })),
       top: [
         { value: free, label: `New ${table ? 'table' : 'variable'} ${free}`, icon: 'plus', run: () => set(free) },
-        ...(optional && value ? [{ value: '', label: 'Nothing', icon: 'x', run: () => set('') }] : [])
+        ...this._nothing(part, value, set)
       ],
       custom: (text) => {
-        const [, scope = '', name = ''] = /^([lo]!)?(.*)$/s.exec(text.replace(/[{}\s]+/g, ''));
+        const [, scope = '', name = ''] = /^([lo]!)?(.*)$/s.exec(bareName(text.replace(/\s+/g, '')));
         if (!name) return [];
         const make = (prefix, hint) => ({ value: prefix + name, label: `New “${prefix}${name}”`, hint, icon: 'plus' });
         const all = [make('', 'For all scripts of the page'), make('o!', 'Only in this script'), make('l!', 'Only while this event runs')];
@@ -215,13 +245,13 @@ export class SlotEditor {
   /* ---------------- text ---------------- */
 
   /** @private Turns the slot into a field. */
-  _write(el, hit, kind, value) {
+  _write(el, hit, kind, value, added = false) {
     const input = h('textarea.wr-slot-input', { rows: 1, spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', value, 'aria-label': 'Value', inputmode: kind === 'image' || kind === 'audio' ? 'numeric' : null });
     const named = kind === 'param' || kind === 'function';
     const box = h('span.wr-slot.is-editing', { class: `is-${kind}`, data: { text: value } }, input,
       !named && h('button.wr-slot-var', { tabindex: '-1', 'data-tip': 'Insert a variable', 'aria-label': 'Insert a variable', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); this._insertVariable(e.currentTarget, hit); } }, icon('variable', 14)));
     this.input = input;
-    this._open = { hit, kind, value, box, el };
+    this._open = { hit, kind, value, box, el, added };
     el.replaceWith(box);
     const fit = () => { box.dataset.text = `${input.value} `; };
     fit();
@@ -274,12 +304,13 @@ export class SlotEditor {
   /** Keeps what was typed and shows the slot again. */
   close() {
     if (!this.input) return;
-    const { hit, value, box, el } = this._open;
+    const { hit, value, box, el, added } = this._open;
     const next = this.input.value;
     this._closeList();
     this.input = null;
     this._open = null;
-    box.replaceWith(el);
+    if (added && next === '') box.remove();
+    else box.replaceWith(el);
     if (next === value) return;
     if (hit.p !== undefined) this.editor.setParam(hit, next.trim());
     else this.editor.setSlot(hit, next);
@@ -293,7 +324,7 @@ export class SlotEditor {
     openPicker(button, {
       items: this.names(hit).map(({ name, group }) => ({ value: name, icon: 'variable', group })), placeholder: 'Find a variable', empty: 'No variables yet', custom: true,
       onpick: (name) => {
-        const text = `{${name.replace(/[{}]/g, '')}}`;
+        const text = `{${bareName(name)}}`;
         if (at === null) input.value = text;
         else input.setRangeText(text, at, input.selectionEnd, 'end');
         input.dispatchEvent(new Event('input'));
@@ -371,11 +402,4 @@ export class SlotEditor {
     this._list?.remove();
     this._list = null;
   }
-}
-
-function nextNumber(names) {
-  const used = new Set(names.map(({ name }) => name));
-  let n = 1;
-  while (used.has(String(n))) n++;
-  return String(n);
 }

@@ -213,7 +213,12 @@
  * DOCK
  * ============================================================ */
 
-.wr-dock { position: relative; display: flex; flex-direction: column; flex: none; height: 220px; max-height: 70%; border-radius: var(--radius); background: var(--main-1); }
+.wr-dock {
+  position: relative; display: flex; flex-direction: column; flex: none; height: var(--dock, 220px); max-height: 70%; border-radius: var(--radius); background: var(--main-1);
+  clip-path: inset(-8px 0 0); transition: height var(--t) var(--ease), margin-top var(--t) var(--ease), opacity var(--t) var(--ease);
+}
+.wr-dock.is-closed { height: 0; margin-top: calc(-1 * var(--s-2)); opacity: 0; visibility: hidden; transition: height var(--t) var(--ease), margin-top var(--t) var(--ease), opacity var(--t) var(--ease), visibility 0s var(--t); }
+.wr-dock.is-sizing { transition: none; }
 .wr-dock-grip { position: absolute; left: 0; right: 0; top: -8px; height: 10px; cursor: row-resize; touch-action: none; }
 .wr-dock-grip::after { left: calc(50% - 16px); top: 3px; width: 32px; height: 2px; }
 .wr-dock > header { display: flex; align-items: center; justify-content: space-between; flex: none; padding: 6px 6px 4px; }

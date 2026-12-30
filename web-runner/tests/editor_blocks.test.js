@@ -1,0 +1,441 @@
+/**
+ * Test Suite: the block editor and the console
+ * What happens to a script when blocks are dragged, changed and run, in a real browser.
+ */
+
+import { describe, expect } from './harness.js';
+import { page, useEditor, works, inApp, load, middle, script, undo, block, slot, menu, menuLabels, set, log, loaded, pressed, scriptPage } from './editor_page.js';
+
+const act = (globalid, id, ...text) => ({ id: String(id), globalid, text });
+const text = (value, more) => ({ value, t: 'string', ...more });
+const end = (globalid) => act(globalid, 25, 'end');
+const equal = (globalid, value) => act(globalid, 18, 'If', text(value, { l: 'any' }), 'is equal to', text('1', { l: 'any' }));
+const define = (globalid, name, actions, params = [], more = {}) => ({
+  id: '6', globalid, text: ['Define function', text(name, { l: 'function' })], variable_overrides: params.map((value) => ({ value })), actions, x: '460', y: '40', width: '350', ...more
+});
+const call = (globalid, name, ...values) => act(globalid, 132, 'Run function', text(name, { l: 'function' }), { t: 'tuple', value: values.map((value) => text(value, { l: 'any' })) }, '→', text('', { l: 'variable?' }));
+const open = async (content, extra = []) => {
+  await inApp((app) => { app.dock.close(); });
+  await load([...scriptPage(content), ...extra], 'blocks');
+};
+/** Where to take a block to move it: its corner goes to where it is dropped. */
+const grab = (name) => block(name, { x: 0, y: 0 }).then(([x, y]) => [x, y + 8]);
+/** "0: 11(a 1) 25" with the values in the blocks, for the open script */
+const values = () => inApp((app) => app.store.index.node(app.scriptKey).content.map((event) => `${event.id}: ${event.actions.map((action) => {
+  const slots = action.text.filter((part) => part && typeof part === 'object').map((part) => (Array.isArray(part.value) ? `[${part.value.map((one) => one.value).join(',')}]` : part.value ?? ''));
+  return action.id + (slots.length ? `(${slots.join(' ')})` : '');
+}).join(' ')}`.trim()).join(' | '));
+const ids = () => inApp((app) => app.store.index.node(app.scriptKey).content.flatMap((event) => event.actions.map((action) => action.globalid)));
+const toast = () => page.until(() => document.querySelector('.wr-toast')?.textContent);
+const wait = (ms) => page.run((time) => new Promise((done) => setTimeout(done, time)), ms);
+/** Closes every message, so that the next one is the one that is read. */
+const quiet = () => page.run(() => { for (const el of document.querySelectorAll('.wr-toast')) el.remove(); });
+
+describe('Blocks and the console', () => {
+  useEditor();
+
+  describe('1. Moving blocks', () => {
+    works('1.1 the keyboard waits while blocks are held', async () => {
+      await open([loaded('e1', [log('x1', 'a'), equal('x2', 'a'), log('x3', 'in'), end('x4')]), pressed('e2', 'a3', [log('x5', 'other')])]);
+      const [x, y] = await block('Log a');
+      await page.drag(await page.where('.wr-palette-item', 'Wait', { x: 0.1 }), [x, y + 24]);
+      const before = await values();
+      const [tx, ty] = await block('Log other', { x: 0, y: 1 });
+      await page.drag(await grab('If'), [tx, ty + 8], { before: () => page.keys('Control+z', 'Delete', 'Control+d') });
+      expect([before, await values()]).toEqual(['0: 0(a) 3(1) 18(a 1) 0(in) 25 | 1: 0(other)', '0: 0(a) 3(1) | 1: 0(other) 18(a 1) 0(in) 25']);
+      expect(new Set(await ids()).size).toBe(6);
+      await undo();
+      expect(await values()).toBe(before);
+      // Escape still puts them back
+      await page.drag(await grab('If'), [tx, ty + 8], { before: () => page.keys('Escape') });
+      expect(await values()).toBe(before);
+    });
+
+    works('1.2 an If that was left open takes nothing in', async () => {
+      const content = () => [loaded('e1', [log('x1', 'a'), equal('x2', 'a'), log('x3', 'in')]), pressed('e2', 'a3', [log('x4', 'b'), log('x5', 'c')])];
+      await open(content());
+      await page.drag(await grab('If'), await grab('Log b'));
+      expect(await values()).toBe('0: 0(a) | 1: 18(a 1) 0(in) 25 0(b) 0(c)');
+      await open(content());
+      const [x, y] = await block('If', { x: 0, y: 1 });
+      await page.drag(await grab('Log b'), [x, y + 10]);
+      expect(await values()).toBe('0: 0(a) 18(a 1) 0(in) 25 0(b) 0(c) | 1:');
+      await open(content());
+      await page.click(await block('If'));
+      await page.keys('Alt+ArrowUp');
+      expect(await values()).toBe('0: 18(a 1) 0(in) 25 0(a) | 1: 0(b) 0(c)');
+      await page.keys('Control+d');
+      expect(await script()).toBe('0: 18 0 25 18 0 25 0 | 1: 0 0');
+    });
+
+    works('1.3 what is picked on the page goes into its block, wherever that is now', async () => {
+      const hide = act('x2', 9, 'Hide', { value: 'a3', t: 'object' });
+      const pick = async (meanwhile) => {
+        await open([loaded('e1', [log('x1', 'first'), hide, log('x3', 'second')])]);
+        await page.click(await slot('Hide', 'object'));
+        await menu('Pick it on the page');
+        await inApp((app, from) => {
+          const { blocks } = app.editors;
+          blocks.remove({ event: blocks.selected.event, from, to: from + 1 });
+        }, meanwhile);
+        await page.click(await middle('title'));
+        return values();
+      };
+      expect(await pick(0)).toBe('0: 9(a2) 0(second)');
+      expect(await pick(1)).toBe('0: 0(first) 0(second)');
+    });
+
+    works('1.4 a folded event takes blocks at its end', async () => {
+      await open([loaded('e1', [log('x1', 'a')]), pressed('e2', 'a3', [log('x2', 'b'), equal('x3', 'b')])]);
+      await page.click(await page.where('.wr-hat', 'When go', { x: 0.7 }), null, { button: 'right' });
+      await menu('Fold');
+      expect(await page.run(() => document.querySelectorAll('.wr-blocks .wr-block').length)).toBe(1);
+      const [x, y] = await page.where('.wr-hat', 'When go', { x: 0, y: 1 });
+      await page.drag(await grab('Log a'), [x + 8, y]);
+      expect(await values()).toBe('0: | 1: 0(b) 18(b 1) 25 0(a)');
+      expect(await page.run(() => document.querySelector('.wr-hat.is-selected').textContent)).toContain('4 blocks');
+      await page.drag(await page.where('.wr-palette-item', 'Wait', { x: 0.1 }), [x + 40, y - 10]);
+      expect(await values()).toBe('0: | 1: 0(b) 18(b 1) 25 0(a) 3(1)');
+    });
+
+    works('1.5 else belongs to the selected If', async () => {
+      await open([loaded('e1', [equal('x1', 'out'), equal('x2', 'in'), log('x3', 'in'), end('x4'), log('x5', 'after'), end('x6')])]);
+      await page.click(await block('If in'));
+      await page.click('.wr-palette-item', 'else');
+      expect(await script()).toBe('0: 18 18 0 112 25 0 25');
+      await page.click(await block('If in'));
+      await page.click('.wr-palette-item', 'else');
+      expect(await script()).toBe('0: 18 18 0 112 25 0 25');
+      expect(await toast()).toContain('has an else already');
+      await page.click(await block('Log after'));
+      await page.click('.wr-palette-item', 'else');
+      expect(await script()).toBe('0: 18 18 0 112 25 0 112 25');
+      await quiet();
+    });
+
+    works('1.6 the limits of the game hold for every way to add something', async () => {
+      const many = (n, make) => Array.from({ length: n }, (_, i) => make(i));
+      await open([loaded('e1', many(359, (i) => log(`x${i}`, 'a')))]);
+      const size = () => inApp((app) => app.store.index.node(app.scriptKey).content.map((event) => event.actions.length).join(' '));
+      const from = async (...path) => {
+        await quiet();
+        await page.click(await block('Log'), null, { button: 'right' });
+        for (const label of path.slice(0, -1)) await page.mouse('mouseMoved', await page.where('.wr-menu .wr-menu-item', label));
+        await page.click('.wr-menu:last-of-type .wr-menu-item', path.at(-1));
+      };
+      await from('Put into', 'If');
+      expect([await size(), await toast()]).toEqual(['359', 'CatWeb allows 360 blocks in one event. Move some into a function.']);
+      await from('Add a comment above');
+      await page.keys('Escape');
+      expect(await size()).toBe('360');
+      await from('Add a comment above');
+      expect([await size(), await toast()]).toEqual(['360', 'CatWeb allows 360 blocks in one event. Move some into a function.']);
+      expect(await page.run(() => document.querySelector('.wr-slot-input'))).toBe(null);
+      // It can still get smaller
+      await page.keys('Delete');
+      expect(await size()).toBe('359');
+
+      const events = many(89, (i) => loaded(`v${i}`, [], { x: String(40 + 400 * i) }));
+      await open(events);
+      const count = () => inApp((app) => app.store.index.node(app.scriptKey).content.length);
+      const paste = (n) => inApp((app, list) => app.editors.blocks.paste(JSON.stringify(list)), events.slice(0, n));
+      await quiet();
+      expect(await paste(3)).toBe(true);
+      expect([await count(), await toast()]).toEqual([89, 'CatWeb allows 90 events in one script. Add another script.']);
+      await paste(1);
+      expect(await count()).toBe(90);
+      await quiet();
+      await inApp((app) => app.addEventFor(app.store.index.byAlias.get('go')[0], '1'));
+      expect([await count(), await toast()]).toEqual([90, 'CatWeb allows 90 events in one script. Add another script.']);
+      await quiet();
+    });
+
+    works('1.7 makes a script for the first block on an empty canvas', async () => {
+      await load(scriptPage().slice(0, 2), 'blocks');
+      const [x, y] = await page.where('.wr-blocks', null, { x: 0.4, y: 0.7 });
+      await page.drag(await page.where('.wr-palette-item', 'Wait', { x: 0.1 }), [x, y]);
+      expect(await script()).toBe('0: 3');
+      await undo();
+      await undo();
+      expect(await inApp((app) => app.store.index.scripts.length)).toBe(0);
+    });
+  });
+
+  describe('2. Values', () => {
+    works('2.1 a value that was added by mistake goes away again', async () => {
+      await open([loaded('e1', [call('x1', 'sum', '9')])]);
+      const before = await inApp((app) => app.store.canUndo);
+      await page.click('.wr-slot-add');
+      await page.keys('Escape');
+      expect(await values()).toBe('0: 132(sum [9] )');
+      expect([before, await inApp((app) => app.store.canUndo)]).toEqual([false, false]);
+      await page.click('.wr-slot-add');
+      await page.type('5');
+      await page.keys('Enter');
+      expect(await values()).toBe('0: 132(sum [9,5] )');
+      await page.click(await page.where('.wr-tuple .wr-slot', '9'), null, { button: 'right' });
+      await menu('Remove this value');
+      expect(await values()).toBe('0: 132(sum [5] )');
+      await undo();
+      expect(await values()).toBe('0: 132(sum [9,5] )');
+      // An empty text is a value too
+      await page.click(await page.where('.wr-tuple .wr-slot', '9'));
+      await page.keys('Backspace', 'Enter');
+      expect(await values()).toBe('0: 132(sum [,5] )');
+    });
+
+    works('2.2 a color can come from a variable', async () => {
+      const paint = (value) => [loaded('e1', [set('x0', 'theme', 'x'), act('x1', 31, 'Set', text('Background Color', { l: 'property' }), 'of', { value: 'a3', t: 'object' }, 'to', { value, t: 'any' })])];
+      const last = () => inApp((app) => app.store.index.node(app.scriptKey).content[0].actions[1].text.at(-1).value);
+      await open(paint('#ff0000'));
+      await page.click(await slot('SetBackground', 'color'));
+      await page.click('.wr-popover .wr-btn', 'Use a variable');
+      expect(await menuLabels()).toEqual(['theme']);
+      await page.type('theme.accent');
+      await page.keys('Enter', 'Enter');
+      expect(await last()).toBe('{theme.accent}');
+      await open(paint(''));
+      await page.click(await slot('SetBackground', 'color'));
+      await page.click('.wr-popover input[aria-label="Color as hex"]');
+      await page.keys('Control+a');
+      await page.type('{the');
+      await page.keys('Enter', 'Enter');
+      expect(await last()).toBe('{theme}');
+      // Colors are still picked as before, in one step
+      await open(paint('#ff0000'));
+      await page.click(await slot('SetBackground', 'color'));
+      await page.click('.wr-popover input[aria-label="Color as hex"]');
+      await page.keys('Control+a');
+      await page.type('00ff00');
+      await page.keys('Escape');
+      expect(await last()).toBe('#00ff00');
+      await undo();
+      expect(await last()).toBe('#ff0000');
+    });
+
+    works('2.3 new functions and variables get a number nothing else has', async () => {
+      await open([loaded('e1', [set('x1', '1', '0'), set('x2', '', '0')]), define('e2', '2', [])]);
+      await page.click(await page.where('.wr-block .wr-slot.is-variable', 'variable'));
+      expect((await menuLabels())[0]).toBe('New variable 3');
+      await page.keys('Enter');
+      await page.click('.wr-palette-item', 'Define function');
+      expect(await inApp((app) => app.store.index.node(app.scriptKey).content.at(-1).text[1].value)).toBe('4');
+    });
+
+    works('2.4 finds every variable in the list', async () => {
+      await open([loaded('e1', Array.from({ length: 120 }, (_, i) => set(`x${i}`, `name${i}`, '0')))]);
+      const chips = () => page.run(() => [...document.querySelectorAll('.wr-palette-var')].filter((el) => el.offsetParent).length);
+      expect(await page.until(() => document.querySelectorAll('.wr-palette-var').length)).toBe(120);
+      await page.click('.wr-panel-search input');
+      await page.type('name11');
+      expect(await chips()).toBe(11);
+      await page.drag(await page.where('.wr-palette-var', 'name119'), await slot('Set name0', 'text'));
+      expect(await inApp((app) => app.store.index.node(app.scriptKey).content[0].actions[0].text[3].value)).toBe('{name119}');
+      await page.click('.wr-panel-search input');
+      await page.keys('Escape');
+      expect(await chips()).toBe(120);
+    });
+
+    works('2.5 words that repeat a value follow it', async () => {
+      await open([loaded('e1', [{ ...set('x1', 'score', '10'), text: ['Set (score)', text('score', { l: 'variable' }), 'to (10)', text('10', { l: 'any' })] }])]);
+      await page.click(await page.where('.wr-block .wr-slot.is-text', '10'));
+      await page.type('25');
+      await page.keys('Enter');
+      expect(await inApp((app) => app.store.index.node(app.scriptKey).content[0].actions[0].text.map((part) => part.value ?? part))).toEqual(['Set (score)', 'score', 'to (25)', '25']);
+    });
+
+    works('2.6 what may stay empty can be emptied, and put together names keep their braces', async () => {
+      await open([loaded('e1', [act('x1', 107, 'Set', { value: 'a3', t: 'object' }, 'image to avatar of', { value: '1', t: 'number', l: 'userid' }, text('150x150', { l: 'resolution?' })), set('x2', 'a', '0')])]);
+      await page.click('.wr-block .wr-slot.is-resolution');
+      await menu('Nothing');
+      expect(await inApp((app) => app.store.index.node(app.scriptKey).content[0].actions[0].text.at(-1).value)).toBe('');
+      await page.click(await slot('Set a', 'variable'));
+      await page.type('item{2}');
+      await page.keys('Enter');
+      expect(await inApp((app) => app.store.index.node(app.scriptKey).content[0].actions[1].text[1].value)).toBe('item{2}');
+    });
+
+    works('2.7 the calls follow the name of a function, and its blocks a parameter', async () => {
+      const other = { class: 'script', globalid: 's2', alias: 'second', enabled: 'true', content: [loaded('f1', [call('y1', 'add', '1')])] };
+      await open([loaded('e1', [call('x1', 'add', '2')]), define('e2', 'add', [log('x2', '{l!value} of {value}')], ['value'])], [other]);
+      const names = () => inApp((app) => app.store.index.scripts.flatMap((node) => node.content.flatMap((event) => [event, ...event.actions])).filter((item) => ['6', '132'].includes(item.id)).map((item) => item.text[1].value).join(' '));
+      await quiet();
+      await page.click(await page.where('.wr-hat .wr-slot.is-function'));
+      await page.keys('Control+a');
+      await page.type('plus');
+      await page.keys('Enter');
+      expect([await names(), await toast()]).toEqual(['plus plus plus', 'Changed 2 calls of the function too']);
+      await undo();
+      expect(await names()).toBe('add add add');
+      await page.click('.wr-hat [data-p="0"]');
+      await page.keys('Control+a');
+      await page.type('amount');
+      await page.keys('Enter');
+      expect(await inApp((app) => { const event = app.store.index.node(app.scriptKey).content[1]; return [event.variable_overrides[0].value, event.actions[0].text[1].value]; })).toEqual(['amount', '{l!amount} of {value}']);
+      await undo();
+      expect(await values()).toBe('0: 132(add [2] ) | 6: 0({l!value} of {value})');
+      await quiet();
+    });
+  });
+
+  describe('3. While the page runs', () => {
+    works('3.1 a selected block gets the keys before the page', async () => {
+      await open([loaded('e1', [log('x1', 'a'), log('x2', 'b')]), { ...loaded('e2', [log('x3', 'key')]), id: '16', text: ['When any key pressed...'], x: '460' }]);
+      await inApp((app) => app.toggleRun(true));
+      const count = () => inApp((app) => app.runtime.logs.filter((entry) => entry.message === 'key').length);
+      await page.click(await block('Log a'));
+      await page.keys('ArrowDown', 'Delete');
+      expect(await values()).toBe('0: 0(a) | 16: 0(key)');
+      await page.keys('Escape');
+      expect(await inApp((app) => app.editors.blocks.selected)).toBe(null);
+      const before = await count();
+      await page.keys('k');
+      expect(await count() - before).toBe(1);
+      await inApp((app) => app.toggleRun(false));
+    });
+
+    works('3.2 the buttons of the console work while a script prints', async () => {
+      await open([loaded('e1', [act('x1', 23, 'Repeat forever'), act('x2', 12, 'Increase', text('n', { l: 'variable' }), 'by', { value: '1', t: 'number' }), log('x3', 'n {n}'), act('x4', 3, 'Wait', { value: '0.02', t: 'number' }, 'seconds'), end('x5')])]);
+      await inApp((app) => { app.toggleRun(true); app.dock.open('console'); });
+      const long = async (target, name) => {
+        await page.press(await page.where(target, name));
+        await wait(260);
+        await page.release();
+        await page.frames();
+      };
+      await wait(400);
+      await long('.wr-log:nth-of-type(2) .wr-log-where');
+      expect(await inApp((app) => app.editors.blocks.selected)).toEqual({ event: await inApp((app) => window.CatWeb.keyOf(app.store.index.node(app.scriptKey).content[0])), from: 2, to: 3 });
+      // Text that is marked and buttons with the focus stay
+      const kept = await page.run(async () => {
+        const row = document.querySelectorAll('.wr-log')[1];
+        getSelection().selectAllChildren(row.querySelector('.wr-log-text'));
+        document.querySelector('.wr-dock-tools .wr-btn').focus();
+        const marked = String(getSelection());
+        await new Promise((done) => setTimeout(done, 300));
+        return [marked !== '' && String(getSelection()) === marked, document.activeElement.textContent, row.isConnected];
+      });
+      expect(kept).toEqual([true, 'Clear', true]);
+      const rows = await page.run(() => document.querySelectorAll('.wr-log').length);
+      await long('.wr-dock-tools .wr-btn', 'Clear');
+      expect(await page.run(() => document.querySelectorAll('.wr-log').length) < rows).toBe(true);
+      await long('.wr-dock-tools [aria-label="Close"]');
+      expect(await inApp((app) => app.dock.isOpen)).toBe(false);
+      await inApp((app) => app.toggleRun(false));
+    });
+
+    works('3.3 shows the block that ran, also when IDs are shared or missing', async () => {
+      const run = (id, name) => act(id, 132, 'Run function', text(name, { l: 'function' }), { t: 'tuple', value: [] });
+      const second = { class: 'script', globalid: 's2', alias: 'second', enabled: 'true', content: [loaded('e1', [log('x1', 'fine too'), run('x2', 'missing')])] };
+      await open([loaded('e1', [log('x1', 'fine'), log('x2', 'never failed')])], [second]);
+      const where = () => inApp((app) => [app.store.index.node(app.scriptKey).alias, app.editors.blocks.selected?.from, [...document.querySelectorAll('.wr-blocks .wr-block-mark')].map((el) => el.closest('[data-i]').dataset.i).join(' ')]);
+      const show = async (message) => page.click(await page.until((wanted) => {
+        const box = [...document.querySelectorAll('.wr-log')].find((el) => el.textContent.includes(wanted))?.querySelector('.wr-log-where')?.getBoundingClientRect();
+        return box && !document.querySelector('.wr-dock').getAnimations().length && [box.x + box.width / 2, box.y + box.height / 2];
+      }, message));
+      // It failed while the page was in front
+      await inApp((app) => { app.setMode('page'); app.toggleRun(true); app.dock.open('console'); });
+      await show('"missing" is not defined');
+      expect(await where()).toEqual(['second', 1, '1']);
+      await show('fine too');
+      expect(await where()).toEqual(['second', 0, '1']);
+      await inApp((app) => app.toggleRun(false));
+
+      const bare = (value) => ({ id: '9', text: ['Hide', { value, t: 'object' }] });
+      await open([loaded(undefined, [bare('no1'), bare('no2')])]);
+      await inApp((app) => { app.toggleRun(true); app.dock.open('console'); });
+      expect(await page.until(() => document.querySelectorAll('.wr-log.is-warn').length)).toBe(2);
+      await show('"no2"');
+      expect((await where()).slice(0, 2)).toEqual(['logic', 1]);
+      // The link still leads there after an edit
+      await inApp((app) => { app.toggleRun(false); app.editors.blocks.select({ event: app.editors.blocks.selected.event, from: 0 }); app.editors.blocks.remove(); });
+      await show('"no2"');
+      expect((await where())[1]).toBe(0);
+      await show('"no1"');
+      expect(await toast()).toBe('This block is not there any more');
+      await page.keys('c');
+      await quiet();
+    });
+
+    works('3.4 only the blocks that run light up', async () => {
+      const loop = (id, more) => [act('x1', 23, 'Repeat forever'), log('x2', id), act('x3', 3, 'Wait', { value: '0.03', t: 'number' }, 'seconds'), end('x4'), ...more];
+      const second = { class: 'script', globalid: 's2', alias: 'second', enabled: 'true', content: [loaded('e1', loop('two', []))] };
+      await open([pressed('e1', 'a3', loop('one', []))], [second]);
+      await inApp((app) => app.toggleRun(true));
+      const lit = () => page.run(async () => {
+        const found = new Set();
+        for (let i = 0; i < 12; i++) {
+          for (const el of document.querySelectorAll('.wr-blocks .wr-block')) if (el.getAnimations().length || el.firstElementChild.getAnimations().length) found.add(el.textContent.slice(0, 6));
+          await new Promise((done) => setTimeout(done, 30));
+        }
+        return [...found].sort().join(' ');
+      });
+      expect(await lit()).toBe('');
+      await inApp((app) => app.openScript(window.CatWeb.keyOf(app.store.index.scripts[1])));
+      expect(await lit()).toContain('Logtwo');
+      await inApp((app) => app.toggleRun(false));
+    });
+
+    works('3.5 the dock slides, its tabs fade', async () => {
+      await open();
+      const height = () => page.run(() => Math.round(document.querySelector('.wr-dock').getBoundingClientRect().height));
+      const between = () => page.run(async () => {
+        const all = [];
+        for (let i = 0; i < 40; i++) {
+          await new Promise((done) => requestAnimationFrame(done));
+          all.push(document.querySelector('.wr-dock').offsetHeight);
+        }
+        const last = all.at(-1);
+        return [all.some((one) => one > 0 && one < 220 && one !== last), last];
+      });
+      expect(await height()).toBe(0);
+      const stage = await page.run(() => document.querySelector('.wr-work').offsetHeight);
+      await inApp((app) => app.dock.toggle('console'));
+      expect(await between()).toEqual([true, 220]);
+      const fades = await inApp((app) => { app.dock.open('problems'); return document.querySelector('.wr-dock-body').getAnimations().length; });
+      expect(fades).toBe(1);
+      await inApp((app) => app.dock.toggle('problems'));
+      expect(await between()).toEqual([true, 0]);
+      expect(await page.run(() => [document.querySelector('.wr-work').offsetHeight, getComputedStyle(document.querySelector('.wr-dock')).visibility])).toEqual([stage, 'hidden']);
+      // Its height is kept
+      await inApp((app) => app.dock.open('variables'));
+      await between();
+      const [x, y] = await page.where('.wr-dock-grip', null);
+      await page.drag([x, y], [x, y - 100]);
+      expect(await height()).toBe(320);
+      await page.drag([x, y - 100], [x, y + 50], { before: () => page.keys('Escape') });
+      expect((await between())[1]).toBe(320);
+      await page.drag([x, y - 100], [x, y]);
+      expect(await height()).toBe(220);
+      await inApp((app) => app.dock.close());
+    });
+  });
+
+  describe('4. With a finger', () => {
+    works('4.1 moves blocks into a folded event, removes a value and picks a variable as color', async () => {
+      await page.resize(390, 844, { touch: true });
+      try {
+        await open([
+          loaded('e1', [log('x1', 'a'), call('x2', 'sum', '9', '5'), act('x3', 31, 'Set', text('Background Color', { l: 'property' }), 'of', { value: 'a3', t: 'object' }, 'to', { value: '#ff0000', t: 'any' })]),
+          pressed('e2', 'a3', [set('x4', 'theme', '0')], { x: '40', y: '400' })
+        ]);
+        const hold = (at) => page.swipe(at, at, { hold: 700 });
+        await hold(await page.where('.wr-hat', 'When go', { x: 0.7 }));
+        await page.tap('.wr-menu .wr-menu-item', 'Fold');
+        await hold(await page.where('.wr-tuple .wr-slot', '9'));
+        await page.tap('.wr-menu .wr-menu-item', 'Remove this value');
+        expect(await values()).toBe('0: 0(a) 132(sum [5] ) 31(Background Color a3 #ff0000) | 1: 11(theme 0)');
+        await page.tap('.wr-block .wr-slot.is-color');
+        await page.tap('.wr-popover .wr-btn', 'Use a variable');
+        await page.tap('.wr-menu-item', 'theme');
+        await page.keys('Enter');
+        expect(await values()).toBe('0: 0(a) 132(sum [5] ) 31(Background Color a3 {theme}) | 1: 11(theme 0)');
+        const [x, y] = await page.where('.wr-hat', 'When go', { x: 0, y: 1 });
+        await page.swipe(await grab('Set'), [x + 6, y + 4]);
+        expect(await values()).toBe('0: 0(a) 132(sum [5] ) | 1: 11(theme 0) 31(Background Color a3 {theme})');
+      } finally {
+        await page.resize(1440, 900);
+      }
+    });
+  });
+});

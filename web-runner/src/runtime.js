@@ -203,7 +203,8 @@ export class CatWebRuntime {
    * @param {HTMLElement} [domRoot] - Root DOM container where the tree is rendered
    * @param {object} [options]
    * @param {boolean} [options.audioEnabled=true]
-   * @param {(entry: {level: string, message: string, time: number, eventGid?: string, actionGid?: string, scriptGid?: string}) => void} [options.onLog]
+   * @param {(entry: {level: string, message: string, time: number, eventGid?: string, actionGid?: string, scriptGid?: string}, block: object|null) => void} [options.onLog] -
+   *   `block` is the action or event the entry is about. Many have no ID of their own, or share one
    * @param {(name: string, value: any, scope: string) => void} [options.onVariableChange]
    * @param {(action: object, event: object) => void} [options.onAction]
    * @param {(assetId: string) => void} [options.onAudio]
@@ -256,6 +257,8 @@ export class CatWebRuntime {
     this._templates = new Map();
     this._jumpTables = new WeakMap();
     this._reported = new Set();
+    this._warned = new WeakMap();        // action -> what was already said about it
+    this._originals = new WeakMap();     // event or action of a duplicated script -> the one it was copied from
     this._heldKeys = new Map();          // key code -> names of the key
     this._touchedAt = -Infinity;
     this._touchPath = null;              // what the last touch started on, from the inside out
@@ -548,7 +551,7 @@ export class CatWebRuntime {
       if (keys.length === 0) return replaceTable(table, []);
       if (keys.every((key) => /^[1-9]\d*$/.test(key))) return table;
     }
-    this._reportOnce(`table-${act.globalid}-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act, 'warn');
+    this._warnOnce(`table-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act);
     return null;
   }
 
@@ -882,7 +885,7 @@ export class CatWebRuntime {
       // Many published sites poll in a Repeat forever without a Wait. Those run once per
       // frame here; a loop that searches for its Break first gets time to find it.
       if (!hasExit || ++withoutWait > MAX_FREE_ROUNDS) {
-        this._reportOnce(`loop-${act.globalid}`, 'Repeat forever runs without a Wait. The Web Runner goes on once per frame, but in CatWeb such a loop can freeze the page. Add a Wait inside it.', ctx, act, 'warn');
+        this._warnOnce('loop', 'Repeat forever runs without a Wait. The Web Runner goes on once per frame, but in CatWeb such a loop can freeze the page. Add a Wait inside it.', ctx, act);
         yield this._sleep(0, ctx);
       }
     }
@@ -924,7 +927,7 @@ export class CatWebRuntime {
       if (!canSpin) start({ changes, burst });
       else if (!isConditional) this._restartNextFrame(fn, formatValue([...locals]), start);
       else if (++chain.runs > MAX_BACKGROUND_RUNS) {
-        this._reportOnce(`background-${act.globalid}`, `Function "${name}" keeps starting itself in the background without a Wait. The Web Runner goes on once per frame. Add a Wait inside it.`, ctx, act, 'warn');
+        this._warnOnce('background', `Function "${name}" keeps starting itself in the background without a Wait. The Web Runner goes on once per frame. Add a Wait inside it.`, ctx, act);
         this._restartNextFrame(fn, formatValue([...locals]), () => start({ chain }));
       } else if (nested < MAX_BACKGROUND_DEPTH) start({ changes, burst, chain, nested: nested + 1 });
       else this._startFirst(() => start({ changes, burst, chain }));
@@ -1412,7 +1415,7 @@ export class CatWebRuntime {
     if (node) return node;
     const message = `${ACTION_NAMES[String(act.id)]}: no element with globalid "${this._resolveObjectId(slot?.value, ctx)}"`;
     if (ctx.run.guards > 0) throw new ScriptError(message, act);
-    this._reportOnce(`object-${act.globalid}`, message, ctx, act, 'warn');
+    this._warnOnce('object', message, ctx, act);
     return null;
   }
 
@@ -1521,7 +1524,7 @@ export class CatWebRuntime {
     if (!property) return;
     const coerced = this._coerce(property, value);
     if (coerced === null) {
-      this._reportOnce(`value-${act?.globalid}-${name}`, `${name}: "${formatValue(value)}" can't be used here. ${VALUE_HINTS[property.type] ?? ''}`.trim(), ctx, act, 'warn');
+      this._warnOnce(`value-${name}`, `${name}: "${formatValue(value)}" can't be used here. ${VALUE_HINTS[property.type] ?? ''}`.trim(), ctx, act);
       return;
     }
     this._write(node, property, name, coerced, ctx, act);
@@ -1697,6 +1700,7 @@ export class CatWebRuntime {
       if (node.class === 'script') {
         scripts.push(node);
         originalScripts.add(original);
+        this._linkOriginals(node, original);
       } else {
         this._clones.set(node.globalid, { source: oldId, scripts: originalScripts, uses: 0, deleted: false });
         if (this._clones.has(oldId)) this._clones.get(oldId).uses++;
@@ -1722,6 +1726,23 @@ export class CatWebRuntime {
       });
     }
     return copy.globalid;
+  }
+
+  /** The event or action as it was written. A duplicated script has its own ones. */
+  originalOf(block) {
+    return this._originals.get(block) ?? block;
+  }
+
+  /** @private */
+  _linkOriginals(script, original) {
+    const link = (copies, blocks, inside) => {
+      if (Array.isArray(copies)) copies.forEach((copy, i) => {
+        if (!copy || typeof copy !== 'object') return;
+        this._originals.set(copy, this.originalOf(blocks[i]));
+        inside?.(copy, blocks[i]);
+      });
+    };
+    link(script.content, original.content, (event, old) => link(event.actions, old.actions));
   }
 
   /** @private */
@@ -1840,7 +1861,7 @@ export class CatWebRuntime {
     };
     this.logs.push(entry);
     if (this.logs.length > 500) this.logs.shift();
-    this.options.onLog?.(entry);
+    this.options.onLog?.(entry, act ?? ctx?.event ?? null);
   }
 
   /** @private */
@@ -1848,6 +1869,15 @@ export class CatWebRuntime {
     if (this._reported.has(key)) return;
     this._reported.add(key);
     this._log(level, message, ctx, act);
+  }
+
+  /** @private A warning about one block, once for each of them. */
+  _warnOnce(kind, message, ctx, act) {
+    const block = this.originalOf(act) ?? this;
+    const said = this._warned.get(block) ?? new Set();
+    if (said.has(kind)) return;
+    this._warned.set(block, said.add(kind));
+    this._log('warn', message, ctx, act);
   }
 
   /* ---------------- DOM wiring ---------------- */

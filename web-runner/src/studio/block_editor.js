@@ -3,18 +3,19 @@
  * palette, between stacks and inside of each other.
  */
 
-import { cloneJson, keyOf, newId, patched, replaceNode } from '../model/document.js';
+import { cloneJson, editNodes, keyOf, newId, patched, replaceNode } from '../model/document.js';
 import {
-  actionsOf, copyBlocks, eventsOf, familyOf, insertAt, makeBlocks, MAX_ACTIONS, MAX_EVENTS, placedTree, findNode, rangeOf, readBlocks, removeRange,
+  actionsOf, closed, copyBlocks, eventsOf, familyOf, insertAt, limitOf, listOf, makeBlocks, placedTree, findNode, rangeOf, readBlocks, removeRange,
   replaceBlock, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
 } from '../scripting/block_edit.js';
-import { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, slotsOf } from '../scripting/blocks.js';
+import { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, mapSlots, slotsOf } from '../scripting/blocks.js';
 import { paramsOf } from '../scripting/code_printer.js';
 import { functionNames } from '../scripting/code_sync.js';
+import { bareName, freeNumber, renameFunction, renameParam } from '../scripting/variables.js';
 import { copyText, h, icon, isTouch, perFrame, track, isPhone } from '../ui/dom.js';
 import { toast } from '../ui/dialog.js';
-import { contextMenu, openMenu } from '../ui/menu.js';
-import { eventEl, nodeEl } from './block_view.js';
+import { closeMenus, contextMenu, openMenu } from '../ui/menu.js';
+import { eventEl, nodeEl, slotEl } from './block_view.js';
 import { SlotEditor } from './block_slots.js';
 
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
@@ -23,6 +24,9 @@ const GAP = 24;
 const WIDTH = 350;
 /** How far (in stage pixels) a block may be from a place to snap to it. */
 const REACH = { x: 90, y: 34 };
+
+/** The part of a block with its own words, without what is inside of it. */
+const headOf = (el) => (el?.classList.contains('is-c') ? el.firstElementChild : el);
 
 export class BlockEditor {
   constructor(studio) {
@@ -64,6 +68,12 @@ export class BlockEditor {
     this.viewport.addEventListener('pointerleave', () => studio.stage.point(null));
     // The browser scrolls to a focused field by itself; the view moves instead
     this.viewport.addEventListener('scroll', () => this.viewport.scrollTo(0, 0));
+    // A page that runs gets the keys it listens for, but not the ones for a selected block
+    this.viewport.addEventListener('keydown', (e) => {
+      if (!this.selected || e.key.length === 1 || e.ctrlKey || e.metaKey || !this.onKey(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
     contextMenu(this.viewport, (e) => this._menu(e), 'Block');
     for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => this._touches.delete(e.pointerId), true);
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (this._waiting) this._firstLook(); }).observe(this.viewport);
@@ -99,6 +109,8 @@ export class BlockEditor {
     const all = scriptKey !== this.key || this._names.text !== this._drawnNames;
     if (!all && script === this._script) return;
     this.slots.close();
+    // A menu is for the blocks as they were
+    if (!this.slots.colors) closeMenus();
     if (scriptKey !== this.key) {
       this.selected = null;
       for (const { el } of this.stacks.values()) el.remove();
@@ -349,14 +361,20 @@ export class BlockEditor {
   }
 
   eventOf(key) {
-    return this.stacks.get(key)?.event ?? null;
+    return eventsOf(this.script).find((event) => event && typeof event === 'object' && keyOf(event) === key) ?? null;
   }
 
-  /** The event and block of a place. */
-  at({ event: key, index }) {
-    const event = this.eventOf(key);
-    const block = event && (index === null ? event : actionsOf(event)[index]);
-    return block ? { event, block, index } : null;
+  /**
+   * The event and block of a place. With the `key` of the block it is also found when other
+   * edits have moved it, and when it is gone there is none.
+   */
+  at({ event: eventKey, index, key }) {
+    const is = (block) => block && typeof block === 'object' && keyOf(block) === key;
+    const event = key === undefined || index === null ? this.eventOf(eventKey) : eventsOf(this.script).find((one) => actionsOf(one).some(is));
+    if (!event) return null;
+    const at = key === undefined || index === null ? index : actionsOf(event).findIndex(is);
+    const block = at === null ? event : actionsOf(event)[at];
+    return block ? { event, block, index: at } : null;
   }
 
   /** The DOM element of a slot, or of the whole block. */
@@ -365,8 +383,7 @@ export class BlockEditor {
     const block = index === null ? stack?.el.querySelector('.wr-hat') : stack?.el.querySelector(`[data-i="${index}"]`);
     if (p !== undefined) return block?.querySelector(`[data-p="${p}"]`);
     if (slot === undefined) return block;
-    const head = block?.classList.contains('is-c') ? block.firstElementChild : block;
-    return head?.querySelector(`.wr-slot[data-s="${slot}"]${t === undefined ? '' : `[data-t="${t}"]`}`);
+    return headOf(block)?.querySelector(`.wr-slot[data-s="${slot}"]${t === undefined ? '' : `[data-t="${t}"]`}`);
   }
 
   /** @private */
@@ -386,7 +403,7 @@ export class BlockEditor {
     if (this.folded.delete(place.event)) this._redraw(place.event);
     this.select(place.index === null ? { event: place.event, from: null } : { event: place.event, from: place.index });
     const el = this.elementOf(place);
-    if (el) requestAnimationFrame(() => this.show(el.classList.contains('is-c') ? el.firstElementChild : el));
+    if (el) requestAnimationFrame(() => this.show(headOf(el)));
   }
 
   /** @private */
@@ -404,8 +421,7 @@ export class BlockEditor {
     this._flashes.set(`${place.event}:${place.index}`, place);
     this._flashNow ??= perFrame(() => {
       for (const at of this._flashes.values()) {
-        const el = this.elementOf(at);
-        const head = el?.classList.contains('is-c') ? el.firstElementChild : el;
+        const head = headOf(this.elementOf(at));
         if (!head?.animate || performance.now() - (head._flashed ?? 0) < 150) continue;
         head._flashed = performance.now();
         head.animate([{ filter: 'brightness(1.75)' }, { filter: 'brightness(1)' }], { duration: 480, easing: 'ease-out' });
@@ -421,10 +437,13 @@ export class BlockEditor {
     this._drawMarks();
   }
 
-  /** A block that failed while the page was running. */
-  markError(id, message) {
-    if (!id) return;
-    this._marks.set(String(id), message);
+  /**
+   * A block that failed while the page was running.
+   * @param {number} key - keyOf() the block
+   */
+  markError(key, message) {
+    if (this._marks.get(key) === message) return;
+    this._marks.set(key, message);
     this._drawMarks();
   }
 
@@ -439,14 +458,13 @@ export class BlockEditor {
     for (const old of this.space.querySelectorAll('.wr-block-mark')) old.remove();
     const add = (block, message) => {
       const place = this._where.get(block);
-      const el = place && this.elementOf(place);
-      const head = el?.classList.contains('is-c') ? el.firstElementChild : el;
+      const head = place && headOf(this.elementOf(place));
       if (head && !head.querySelector(':scope > .wr-block-mark')) head.append(h('span.wr-block-mark', { 'data-tip': message, 'data-tip-side': 'top' }, icon('problems', 14)));
     };
     for (const [block, message] of this._problems ?? []) add(block, message);
     if (!this._marks.size) return;
     for (const { event } of this.stacks.values()) {
-      for (const block of [event, ...actionsOf(event)]) if (this._marks.has(String(block?.globalid))) add(block, this._marks.get(String(block.globalid)));
+      for (const block of [event, ...actionsOf(event)]) if (block && typeof block === 'object' && this._marks.has(keyOf(block))) add(block, this._marks.get(keyOf(block)));
     }
   }
 
@@ -500,17 +518,23 @@ export class BlockEditor {
    * CHANGES
    * ============================================================ */
 
-  /** @private */
+  /** @private Every edit of the blocks. False when nothing changed because the game would refuse it. */
   _commit(events, label, options = {}) {
     const { store } = this.studio;
     const script = this.script;
-    if (!script) return;
+    if (!script) return false;
+    const limit = limitOf(eventsOf(script), events);
+    if (limit) {
+      toast(limit, { kind: 'problem' });
+      return false;
+    }
     store.commit(replaceNode(store.doc, store.index, this.key, patched(script, { content: events })), { label, ...options });
+    return true;
   }
 
   /** @private Replaces one event, or takes it out with null. */
   _change(key, next, label, options) {
-    this._commit(eventsOf(this.script).flatMap((event) => (event && typeof event === 'object' && keyOf(event) === key ? (next ? [next] : []) : [event])), label, options);
+    return this._commit(eventsOf(this.script).flatMap((event) => (event && typeof event === 'object' && keyOf(event) === key ? (next ? [next] : []) : [event])), label, options);
   }
 
   /** @private */
@@ -519,52 +543,71 @@ export class BlockEditor {
   }
 
   /** @private */
-  _changeBlock(hit, block, label, options) {
-    const { event, index } = this.at(hit);
-    this._change(hit.event, index === null ? block : replaceBlock(event, index, block), label, options);
+  _changeBlock({ event, block, index }, next, label, options) {
+    if (next !== block) this._change(keyOf(event), index === null ? next : replaceBlock(event, index, next), label, options);
   }
 
+  /** @param {object} hit - Slot of a block. Behind the last value of a function call, the value is added */
   setSlot(hit, value, options) {
     const place = this.at(hit);
     if (!place) return;
-    let i = -1;
-    const text = place.block.text.map((part) => {
-      if (!part || typeof part !== 'object' || ++i !== hit.slot) return part;
-      if (hit.t === undefined) return { ...part, value };
-      return { ...part, value: part.value.map((entry, t) => (t === hit.t ? { t: 'string', l: 'any', ...(typeof entry === 'object' ? entry : {}), value } : entry)) };
-    });
-    this._changeBlock(hit, patched(place.block, { text }), 'Change a value', options);
+    if (place.index === null && String(place.block.id) === FUNCTION_ID) {
+      this._renameFunction(place.event, value.trim());
+      return;
+    }
+    this._changeBlock(place, mapSlots(place.block, (part, i) => {
+      if (i !== hit.slot) return part;
+      if (hit.t === undefined) return part.value === value ? part : { ...part, value };
+      const values = Array.isArray(part.value) ? [...part.value] : [];
+      const t = Math.min(hit.t, values.length);
+      values[t] = { t: 'string', l: 'any', ...(values[t] && typeof values[t] === 'object' ? values[t] : {}), value };
+      return { ...part, value: values };
+    }), 'Change a value', options);
+  }
+
+  /** @private */
+  _removeArgument(hit) {
+    const place = this.at(hit);
+    if (place) this._changeBlock(place, mapSlots(place.block, (part, i) => (i === hit.slot ? { ...part, value: part.value.filter((_, t) => t !== hit.t) } : part)), 'Remove a value');
+  }
+
+  /** @private The calls of a function follow its name, also in other scripts. */
+  _renameFunction(event, name) {
+    const { store } = this.studio;
+    const { contents, calls, lost } = renameFunction(store.index.scripts, event, name);
+    if (!contents.size) return;
+    const next = new Map([...contents].map(([script, content]) => [keyOf(script), content]));
+    store.commit(editNodes(store.doc, [...next.keys()], (script) => patched(script, { content: next.get(keyOf(script)) })), { label: 'Rename a function' });
+    const count = (n) => `${n} ${n === 1 ? 'call' : 'calls'}`;
+    if (calls) toast(`Changed ${count(calls)} of the function too`);
+    else if (lost) toast(`${count(lost)} of the function still ${lost === 1 ? 'has' : 'have'} the old name`, { kind: 'problem' });
   }
 
   /** Picks the function a block runs. One that doesn't exist yet is made. */
   setFunction(hit, name, params) {
     const place = this.at(hit);
     if (!place) return;
-    let i = -1;
-    const text = place.block.text.map((part) => {
-      if (!part || typeof part !== 'object') return part;
-      i++;
+    const block = mapSlots(place.block, (part, i) => {
       if (i === hit.slot) return { ...part, value: name };
       // A field for every parameter
       if (part.t === 'tuple' && params?.length && !(part.value ?? []).length) return { ...part, value: params.map(() => ({ value: '', t: 'string', l: 'any' })) };
       return part;
     });
-    const block = patched(place.block, { text });
-    const events = eventsOf(this.script).map((event) => (event && typeof event === 'object' && keyOf(event) === hit.event ? (place.index === null ? block : replaceBlock(event, place.index, block)) : event));
-    if (!params && !functionNames(this.studio.store.index.scripts).has(name)) {
-      const stack = this.stacks.get(hit.event);
+    const events = eventsOf(this.script).map((event) => (event === place.event ? replaceBlock(event, place.index, block) : event));
+    const isNew = !params && !functionNames(this.studio.store.index.scripts).has(name);
+    if (isNew) {
+      const stack = this.stacks.get(keyOf(place.event));
       events.push(makeEvent(FUNCTION_ID, newId(this._ids()), [name], { x: stack.x + stack.width + GAP * 2, y: stack.y }));
-      toast(`Made the function ${name}`);
     }
-    this._commit(events, 'Pick a function');
+    if (this._commit(events, 'Pick a function') && isNew) toast(`Made the function ${name}`);
   }
 
-  setParam({ event: key, p }, name) {
-    const event = this.eventOf(key);
-    const names = paramsOf(event);
-    if (name) names[p] = name.replace(/[{}\s]/g, '').replace(/^[lo]!/, '');
-    else names.splice(p, 1);
-    this._change(key, patched(event, { variable_overrides: names.map((value) => ({ value })) }), 'Change the parameters');
+  /** Renames a parameter, or removes it with an empty name. */
+  setParam(hit, text) {
+    const event = this.at(hit)?.event;
+    if (!event) return;
+    const name = bareName(text.replace(/\s/g, '')).replace(/^[lo]!/, '').replace(/[{}]/g, '');
+    this._change(keyOf(event), name ? renameParam(event, hit.p, name) : patched(event, { variable_overrides: event.variable_overrides.filter((_, p) => p !== hit.p) }), name ? 'Rename a parameter' : 'Remove a parameter');
   }
 
   /** @private */
@@ -573,18 +616,17 @@ export class BlockEditor {
     const names = paramsOf(event);
     let n = names.length + 1;
     while (names.includes(`value${n}`)) n++;
-    this._change(key, patched(event, { variable_overrides: [...names, `value${n}`].map((value) => ({ value })) }), 'Add a parameter');
+    this._change(key, patched(event, { variable_overrides: [...(Array.isArray(event.variable_overrides) ? event.variable_overrides : []), { value: `value${n}` }] }), 'Add a parameter');
     this.slots.open({ event: key, index: null, p: names.length });
   }
 
-  /** @private */
+  /** @private Opens a field for another value. The block only gets it when something is typed. */
   _addArgument(hit) {
     const { block } = this.at(hit);
-    const count = slotsOf(block)[hit.slot]?.value?.length ?? 0;
-    let i = -1;
-    const text = block.text.map((part) => (part && typeof part === 'object' && ++i === hit.slot ? { ...part, value: [...(part.value ?? []), { value: '', t: 'string', l: 'any' }] } : part));
-    this._changeBlock(hit, patched(block, { text }), 'Add a value');
-    this.slots.open({ event: hit.event, index: hit.index, slot: hit.slot, t: count });
+    const t = slotsOf(block)[hit.slot]?.value?.length ?? 0;
+    const added = slotEl(block, { value: '', t: 'string', l: 'any' }, hit.slot, this.context, t);
+    headOf(this.elementOf({ event: hit.event, index: hit.index })).querySelector(`.wr-tuple[data-s="${hit.slot}"] > .wr-slot-add`).before(added);
+    this.slots.open({ event: hit.event, index: hit.index, slot: hit.slot, t }, { added });
   }
 
   /** Goes on to the next or previous slot with the Tab key. */
@@ -611,60 +653,61 @@ export class BlockEditor {
     if (!this.script) this.studio.newScript();
     const used = this._ids();
     if (isEvent) {
-      const event = makeEvent(id, newId(used), id === FUNCTION_ID ? [this._newFunctionName()] : [], this._freePlace());
-      this._addEvent(event);
+      this._addEvent(this._newEvent(id, used, this._freePlace()));
       return;
     }
     const blocks = makeBlocks(id, used);
-    let key = this.selected?.event ?? [...this.stacks.keys()].at(-1);
-    if (key === undefined) {
-      const event = patched(makeEvent('0', newId(used), [], this._freePlace()), { actions: blocks });
-      this._addEvent(event);
+    const place = this._selectedPlace(used);
+    if (!place) {
+      this._addEvent(patched(makeEvent('0', newId(used), [], this._freePlace()), { actions: blocks }));
       return;
     }
-    const event = this.eventOf(key);
-    const actions = actionsOf(event);
-    let at = actions.length;
-    if (this.selected && this.selected.from !== null) {
-      // A selected If or loop that is still empty gets the block inside
-      const node = findNode(placedTree(actions), this.selected.from);
-      at = node?.body && !node.body.length && node.last === this.selected.to ? node.index + 1 : this.selected.to;
-    }
-    if (id === ELSE_ID && !takesElse(actions, at)) {
-      const holder = this.selected && this.selected.from !== null && findNode(placedTree(actions), this.selected.from);
-      if (!holder?.body || !isCondition(holder.action) || holder.otherwise) {
-        toast('Select an If first. Else belongs inside of it.');
+    const { key, event, from, to } = place;
+    let at = to;
+    if (from !== null) {
+      const node = findNode(placedTree(event.actions), from);
+      const single = node.last === to;
+      if (single && id === ELSE_ID && isCondition(node.action)) {
+        if (node.otherwise) toast('This If has an else already');
+        else this._change(key, toggleElse(event, node.index, used), 'Add else');
         return;
       }
-      at = holder.endIndex ?? holder.last;
+      // A selected If or loop that is still empty gets the block inside
+      if (single && node.body && !node.body.length) at = node.index + 1;
     }
-    if (!this._room(event, blocks.length)) return;
-    this._change(key, insertAt(event, at, blocks, used), 'Add a block');
+    if (id === ELSE_ID && !takesElse(event.actions, at)) {
+      toast('Select an If first. Else belongs inside of it.');
+      return;
+    }
+    if (!this._change(key, insertAt(event, at, blocks, used), 'Add a block')) return;
     this.select({ event: key, from: at });
     const el = this.elementOf({ event: key, index: at });
     if (el) this.show(el);
   }
 
-  /** @private */
-  _addEvent(event) {
-    const events = eventsOf(this.script);
-    if (events.length >= MAX_EVENTS) {
-      toast(`CatWeb allows ${MAX_EVENTS} events in one script. Add another script.`, { kind: 'problem' });
-      return false;
-    }
-    this._moved = keyOf(event);
-    this._commit([...events, event], 'Add an event');
-    this.select({ event: keyOf(event), from: null });
-    const el = this.elementOf({ event: keyOf(event), index: null });
-    if (el) this.show(el);
-    return true;
+  /**
+   * @private The selected event, or the last one, and the selected blocks in it. Without any,
+   * `from` is null and `to` its end. Some old scripts leave an If open until their event ends.
+   * Here it is closed, or it would swallow what is put behind it.
+   */
+  _selectedPlace(used) {
+    const key = this.selected?.event ?? [...this.stacks.keys()].at(-1);
+    const old = key === undefined ? null : this.eventOf(key);
+    if (!old) return null;
+    const event = patched(old, { actions: closed(actionsOf(old), used) });
+    if (!this.selected || this.selected.from === null) return { key, event, from: null, to: event.actions.length };
+    const { from, to } = this.selected;
+    const range = rangeOf(event.actions, from, { single: to === from + 1, to: to - 1 });
+    return { key, event, from: range[0], to: range[1] };
   }
 
   /** @private */
-  _room(event, count) {
-    if (actionsOf(event).length + count <= MAX_ACTIONS) return true;
-    toast(`CatWeb allows ${MAX_ACTIONS} blocks in one event. Move some into a function.`, { kind: 'problem' });
-    return false;
+  _addEvent(event) {
+    this._moved = keyOf(event);
+    if (!this._commit([...eventsOf(this.script), event], 'Add an event')) return;
+    this.select({ event: keyOf(event), from: null });
+    const el = this.elementOf({ event: keyOf(event), index: null });
+    if (el) this.show(el);
   }
 
   /** @private Where a new event fits: next to the others, in the visible part if there is space. */
@@ -680,12 +723,9 @@ export class BlockEditor {
     return { x: Math.round(box.x + box.width + GAP * 2), y: Math.round(box.y) };
   }
 
-  /** @private */
-  _newFunctionName() {
-    const names = functionNames(this.studio.store.index.scripts);
-    let n = 1;
-    while (names.has(String(n))) n++;
-    return String(n);
+  /** @private A new event; a function gets a name nothing else has. */
+  _newEvent(id, used, place) {
+    return makeEvent(id, newId(used), id === FUNCTION_ID ? [freeNumber(this.studio.store.index.scripts)] : [], place);
   }
 
   remove(selected = this.selected) {
@@ -702,21 +742,18 @@ export class BlockEditor {
     }
   }
 
-  duplicate(selected = this.selected) {
-    if (!selected) return;
-    const { event: key, from, to } = selected;
-    const event = this.eventOf(key);
+  duplicate() {
+    if (!this.selected) return;
     const used = this._ids();
+    const { key, event, from, to } = this._selectedPlace(used);
     if (from === null) {
       const stack = this.stacks.get(key);
-      const [copy] = copyBlocks([event], used);
+      const [copy] = copyBlocks([this.eventOf(key)], used);
       this._addEvent({ ...copy, x: String(Math.round(stack.x + 32)), y: String(Math.round(stack.y + stack.height + GAP)) });
       return;
     }
-    const blocks = copyBlocks(actionsOf(event).slice(from, to), used);
-    if (!this._room(event, blocks.length)) return;
-    this._change(key, insertAt(event, to, blocks, used), 'Duplicate');
-    this.select({ event: key, from: to, to: to + blocks.length });
+    const blocks = copyBlocks(event.actions.slice(from, to), used);
+    if (this._change(key, insertAt(event, to, blocks, used), 'Duplicate')) this.select({ event: key, from: to, to: to + blocks.length });
   }
 
   copy(selected = this.selected) {
@@ -739,21 +776,18 @@ export class BlockEditor {
       const copies = copyBlocks(found.events, used).map((event, i) => ({
         ...event, x: String(Math.round(place.x + (Number(found.events[i].x) - Number(first.x) || 0))), y: String(Math.round(place.y + (Number(found.events[i].y) - Number(first.y) || 0)))
       }));
-      this._commit([...events, ...copies], 'Paste');
-      this.select({ event: keyOf(copies[0]), from: null });
+      if (this._commit([...events, ...copies], 'Paste')) this.select({ event: keyOf(copies[0]), from: null });
       return true;
     }
     const blocks = copyBlocks(found.actions, used);
-    const key = this.selected?.event ?? [...this.stacks.keys()].at(-1);
-    if (key === undefined) {
+    const place = this._selectedPlace(used);
+    if (!place) {
       this._addEvent(patched(makeEvent('0', newId(used), [], this._freePlace()), { actions: blocks }));
       return true;
     }
-    const event = this.eventOf(key);
-    const at = this.selected && this.selected.from !== null ? this.selected.to : this.selected ? 0 : actionsOf(event).length;
-    if (!this._room(event, blocks.length)) return true;
-    this._change(key, insertAt(event, at, blocks, used), 'Paste');
-    this.select({ event: key, from: at, to: at + blocks.length });
+    const { key, event, from, to } = place;
+    const at = this.selected && from === null ? 0 : to;
+    if (this._change(key, insertAt(event, at, blocks, used), 'Paste')) this.select({ event: key, from: at, to: at + blocks.length });
     return true;
   }
 
@@ -785,29 +819,15 @@ export class BlockEditor {
 
   /** @private Moves a block up or down in its list. */
   _shift(direction) {
-    const { event: key, from, to } = this.selected;
-    const event = this.eventOf(key);
-    const actions = actionsOf(event);
-    const tree = placedTree(actions);
-    const before = findNode(tree, from);
-    if (!before) return;
-    const range = rangeOf(actions, from, { single: true });
-    const siblings = [];
-    const collect = (nodes) => {
-      if (nodes.some((node) => node.index === range[0])) siblings.push(...nodes);
-      for (const node of nodes) if (node.body) { collect(node.body); if (node.body2) collect(node.body2); }
-    };
-    collect(tree);
-    const at = siblings.findIndex((node) => node.index === from);
-    const end = siblings.findIndex((node) => node.last === to);
-    const other = direction < 0 ? siblings[at - 1] : siblings[end + 1];
+    const used = this._ids();
+    const { key, event, from, to } = this._selectedPlace(used);
+    const { nodes } = listOf(placedTree(event.actions), from);
+    const other = direction < 0 ? nodes[nodes.findIndex((node) => node.index === from) - 1] : nodes[nodes.findIndex((node) => node.last === to) + 1];
     if (!other) return;
-    const moving = actions.slice(from, to);
-    const rest = [...actions.slice(0, from), ...actions.slice(to)];
-    const place = direction < 0 ? other.index : other.last - (to - from);
-    this._change(key, patched(event, { actions: [...rest.slice(0, place), ...moving, ...rest.slice(place)] }), 'Move blocks');
-    this.select({ event: key, from: place, to: place + moving.length });
-    this.show(this.elementOf({ event: key, index: place }));
+    const at = direction < 0 ? other.index : other.last - (to - from);
+    if (!this._change(key, insertAt(removeRange(event, from, to), at, event.actions.slice(from, to), used), 'Move blocks')) return;
+    this.select({ event: key, from: at, to: at + to - from });
+    this.show(this.elementOf({ event: key, index: at }));
   }
 
   /* ============================================================
@@ -836,6 +856,11 @@ export class BlockEditor {
     else this._dragBlocks(e, hit);
   }
 
+  /** @private A finger that rested until the menu came. It doesn't press or drag anything any more. */
+  _hasMenu(e) {
+    return this._menuPress === e;
+  }
+
   /** @private A press without moving. */
   _tap(e, hit) {
     if (e.shiftKey && this.selected?.event === hit.event && this.selected.from !== null && hit.index !== null) {
@@ -860,16 +885,18 @@ export class BlockEditor {
 
   /** @private */
   _turnMenu(hit) {
-    const { block } = this.at(hit);
+    const place = this.at(hit);
+    const { block } = place;
     const table = hit.index === null ? EVENT_BY_ID : ACTION_BY_ID;
     const el = this.elementOf(hit).querySelector('.is-turning');
     openMenu(el ?? this.elementOf(hit), familyOf(block, hit.index === null).map((id) => ({
-      label: labelOf(table.get(id)), checked: String(block.id) === id, action: () => this._changeBlock(hit, turnBlock(block, table.get(id)), 'Change a block')
+      label: labelOf(table.get(id)), checked: String(block.id) === id, action: () => this._changeBlock(place, turnBlock(block, table.get(id)), 'Change a block')
     })), { title: 'Turn into' });
   }
 
   /** @private */
   _widen(e, key) {
+    const { script } = this;
     const stack = this.stacks.get(key);
     const start = Math.max(200, Number(stack.event.width) || WIDTH);
     let width = start;
@@ -880,7 +907,7 @@ export class BlockEditor {
         stack.el.style.setProperty('--stack', `${width}px`);
       },
       end: (event, moved, cancelled) => {
-        if (moved && !cancelled) {
+        if (moved && !cancelled && this.script === script) {
           this._moved = key;
           this._change(key, patched(stack.event, { width: String(width) }), 'Change the width');
         } else stack.el.style.setProperty('--stack', `${start}px`);
@@ -890,12 +917,14 @@ export class BlockEditor {
 
   /** @private */
   _dragStack(e, hit) {
+    const { script } = this;
     const stack = this.stacks.get(hit.event);
     const { x, y } = stack;
     let auto = null;
     track(e, {
       threshold: 4,
       start: () => {
+        if (this._hasMenu(e)) return;
         this._carrying = true;
         this.select({ event: hit.event, from: null });
         stack.el.classList.add('is-moving');
@@ -903,6 +932,7 @@ export class BlockEditor {
         auto = this._autoPan();
       },
       move: (event, dx, dy) => {
+        if (!auto) return;
         auto.point(event);
         const move = () => {
           stack.el.style.left = `${x + (dx - (this.view.x - auto.x)) / this.view.scale}px`;
@@ -914,6 +944,7 @@ export class BlockEditor {
         stack.el.classList.toggle('is-leaving', this._overBin(event));
       },
       end: (event, moved, cancelled) => {
+        if (this._hasMenu(e)) return;
         this._carrying = false;
         auto?.stop();
         const bin = moved && this._overBin(event);
@@ -926,7 +957,7 @@ export class BlockEditor {
         const place = { x: String(Math.round(parseFloat(stack.el.style.left))), y: String(Math.round(parseFloat(stack.el.style.top))) };
         stack.el.style.left = `${x}px`;
         stack.el.style.top = `${y}px`;
-        if (cancelled) return;
+        if (cancelled || this.script !== script) return;
         if (bin) {
           this.remove({ event: hit.event, from: null });
           return;
@@ -940,6 +971,7 @@ export class BlockEditor {
   /** @private */
   _dragBlocks(e, hit) {
     const { event: key } = hit;
+    const { script } = this;
     const stack = this.stacks.get(key);
     const actions = actionsOf(stack.event);
     const own = findNode(placedTree(actions), hit.index);
@@ -948,17 +980,20 @@ export class BlockEditor {
     track(e, {
       threshold: 4,
       start: (event) => {
-        const range = inside ? [this.selected.from, this.selected.to] : rangeOf(actions, own.index, { single: e.shiftKey || e.altKey });
+        if (this._hasMenu(e)) return;
+        const all = closed(actions, this._ids());
+        const range = inside ? [this.selected.from, this.selected.to] : rangeOf(all, own.index, { single: e.shiftKey || e.altKey });
         const elements = this._elements(stack.el, ...range);
         const rect = elements[0].getBoundingClientRect();
         this.select({ event: key, from: range[0], to: range[1] });
         this._carry(event, {
-          blocks: actions.slice(...range), source: { event: key, from: range[0], to: range[1] }, elements,
+          script, blocks: all.slice(...range), source: { event: key, from: range[0], to: range[1] }, elements,
           copies: elements.map((el) => el.cloneNode(true)), offset: { x: rect.left - e.clientX, y: rect.top - e.clientY }, width: stack.el.offsetWidth, down: e
         });
       },
       move: (event) => this._carryMove(event),
       end: (event, moved, cancelled) => {
+        if (this._hasMenu(e)) return;
         if (moved) this._carryEnd(event, cancelled);
         else if (!cancelled) this._tap(e, hit);
       }
@@ -978,9 +1013,9 @@ export class BlockEditor {
         }
         const used = this._ids();
         const blocks = isEvent ? null : makeBlocks(id, used);
-        const fresh = isEvent ? makeEvent(id, newId(used), id === FUNCTION_ID ? [this._newFunctionName()] : [], {}) : null;
+        const fresh = isEvent ? this._newEvent(id, used, {}) : null;
         const copies = fresh ? [eventEl(fresh, this.context)] : placedTree(blocks).map((node) => nodeEl(node, this.context));
-        this._carry(event, { blocks, fresh, source: null, elements: [], copies, offset: { x: Math.max(-90, rect.left - e.clientX), y: rect.top - e.clientY }, width: WIDTH, down: e });
+        this._carry(event, { script: this.script, blocks, fresh, source: null, elements: [], copies, offset: { x: Math.max(-90, rect.left - e.clientX), y: rect.top - e.clientY }, width: WIDTH, down: e });
       },
       move: (event) => (variable === undefined ? this._carryMove(event) : this._variableMove(event)),
       end: (event, moved, cancelled) => {
@@ -1018,22 +1053,32 @@ export class BlockEditor {
     const base = this.space.getBoundingClientRect();
     const { scale } = this.view;
     for (const [key, { el, event }] of this.stacks) {
-      if (this.folded.has(key)) continue;
+      // Counted with all ends, as insertAt() does
+      const actions = closed(actionsOf(event), new Set());
+      const tree = placedTree(actions);
+      const add = (index, x, y) => {
+        if (isElse && !takesElse(actions, index)) return;
+        targets.push({ event: key, index, x: (x - base.left) / scale, y: (y - base.top) / scale });
+      };
+      if (this.folded.has(key)) {
+        const hat = el.querySelector('.wr-hat').getBoundingClientRect();
+        add(actions.length, hat.left, hat.bottom);
+        continue;
+      }
       for (const list of el.querySelectorAll('.wr-stack-list, .wr-block-body')) {
         if (list.closest('.is-lifted')) continue;
-        const add = (index, x, y) => {
-          if (isElse && !takesElse(actionsOf(event), index)) return;
-          targets.push({ event: key, index, x: (x - base.left) / scale, y: (y - base.top) / scale });
-        };
         const children = [...list.children].filter((child) => child.dataset.last !== undefined && !child.classList.contains('is-lifted'));
-        const box = list.getBoundingClientRect();
         for (const child of children) {
           const rect = child.getBoundingClientRect();
           add(Number(child.dataset.i), rect.left, rect.top);
         }
-        const last = children.at(-1);
-        if (last) add(Number(last.dataset.last), last.getBoundingClientRect().left, last.getBoundingClientRect().bottom);
-        else add(Number(list.dataset.from), box.left, box.top);
+        const from = Number(list.dataset.from);
+        const holder = from && findNode(tree, from - 1);
+        const end = !holder ? actions.length : from - 1 === holder.index ? holder.elseIndex ?? holder.endIndex : holder.endIndex;
+        const last = children.at(-1)?.getBoundingClientRect();
+        const box = list.getBoundingClientRect();
+        if (last) add(end, last.left, last.bottom);
+        else add(end, box.left, box.top);
       }
     }
     return targets;
@@ -1097,11 +1142,18 @@ export class BlockEditor {
     this.marker.remove();
     this._bin(false);
     for (const el of load.elements) el.classList.remove('is-lifted');
-    if (cancelled) return;
-    const { source, target, blocks, fresh } = load;
+    if (cancelled || this.script !== load.script) return;
+    const { source, target } = load;
+    let { blocks, fresh } = load;
     const { x, y, scale } = this.view;
     const frame = this.viewport.getBoundingClientRect();
     const place = { x: Math.round((load.point.x + load.offset.x - frame.left - x) / scale), y: Math.round((load.point.y + load.offset.y - frame.top - y) / scale) };
+    if (load.inside && !this.script) {
+      this.studio.newScript();
+      // It didn't know the IDs of what is dropped, so it can have one of them
+      if (fresh) [fresh] = copyBlocks([fresh], this._ids());
+      else blocks = copyBlocks(blocks, this._ids());
+    }
     if (fresh) {
       if (load.inside) this._addEvent(patched(fresh, { x: String(place.x), y: String(place.y) }));
       return;
@@ -1118,34 +1170,32 @@ export class BlockEditor {
     if (blocks.length === 1 && String(blocks[0].id) === ELSE_ID) return;
     // Blocks can't be on their own. New ones start with the page, old ones wait in a function
     const used = this._ids();
-    const event = patched(makeEvent(source ? FUNCTION_ID : '0', newId(used), source ? [this._newFunctionName()] : [], { x: place.x, y: place.y - 40 }), { actions: blocks });
-    if (eventsOf(this.script).length >= MAX_EVENTS) {
-      this._addEvent(event);
-      return;
-    }
+    const event = patched(this._newEvent(source ? FUNCTION_ID : '0', used, { x: place.x, y: place.y - 40 }), { actions: closed(blocks, used) });
     this._moved = keyOf(event);
-    const events = eventsOf(this.script).map((old) => (source && keyOf(old) === source.event ? removeRange(old, source.from, source.to) : old));
-    this._commit([...events, event], source ? 'Move blocks out' : 'Add a block');
-    this.select({ event: keyOf(event), from: 0, to: blocks.length });
+    const own = source && this.eventOf(source.event);
+    const events = eventsOf(this.script).map((old) => (old === own ? removeRange(old, source.from, source.to) : old));
+    if (this._commit([...events, event], source ? 'Move blocks out' : 'Add a block')) this.select({ event: keyOf(event), from: 0, to: event.actions.length });
   }
 
   /** @private */
-  _dropInto(source, target, blocks) {
+  _dropInto(source, target, moving) {
     const used = this._ids();
+    const blocks = closed(moving, used);
     const event = this.eventOf(target.event);
-    if (!source || source.event !== target.event) {
-      if (!this._room(event, blocks.length)) return;
-      const events = eventsOf(this.script).map((old) => {
-        if (keyOf(old) === target.event) return insertAt(old, target.index, blocks, used);
-        return source && keyOf(old) === source.event ? removeRange(old, source.from, source.to) : old;
-      });
-      this._commit(events, source ? 'Move blocks' : 'Add a block');
-      this.select({ event: target.event, from: target.index, to: target.index + blocks.length });
-      return;
+    let at = target.index;
+    let done;
+    if (source?.event === target.event) {
+      if (at >= source.to) at -= moving.length;
+      done = at === source.from || this._change(target.event, insertAt(removeRange(event, source.from, source.to), at, blocks, used), 'Move blocks');
+    } else {
+      const own = source && this.eventOf(source.event);
+      done = this._commit(eventsOf(this.script).map((old) => {
+        if (old === event) return insertAt(old, at, blocks, used);
+        return old === own ? removeRange(old, source.from, source.to) : old;
+      }), source ? 'Move blocks' : 'Add a block');
     }
-    const at = target.index >= source.to ? target.index - blocks.length : target.index;
-    if (at !== source.from) this._change(target.event, insertAt(removeRange(event, source.from, source.to), at, blocks, used), 'Move blocks');
-    this.select({ event: target.event, from: at, to: at + blocks.length });
+    // A folded event only shows that it has more blocks now
+    if (done) this.select(this.folded.has(target.event) ? { event: target.event, from: null } : { event: target.event, from: at, to: at + blocks.length });
   }
 
   /** @private The sidebar takes blocks to delete them, on phones the bar at the bottom. */
@@ -1216,8 +1266,8 @@ export class BlockEditor {
     ghost.remove();
     this.viewport.classList.remove('takes-variable');
     slot?.classList.remove('is-target');
-    if (cancelled || !slot) return;
-    const hit = this._hit(slot);
+    const hit = !cancelled && slot && this._hit(slot);
+    if (!hit) return;
     this.setSlot(hit, ['variable', 'table'].includes(slot.dataset.kind) ? name : `{${name}}`);
     this.select({ event: hit.event, from: hit.index });
   }
@@ -1228,6 +1278,8 @@ export class BlockEditor {
 
   /** @private */
   _menu(e) {
+    if (this._carrying) return null;
+    this._menuPress = e;
     this.slots.close();
     const hit = this._hit(e.target);
     if (!hit) {
@@ -1243,7 +1295,8 @@ export class BlockEditor {
     }
     const inside = this.selected?.event === hit.event && (hit.index === null ? this.selected.from === null : this.selected.from !== null && hit.index >= this.selected.from && hit.index < this.selected.to);
     if (!inside) this.select({ event: hit.event, from: hit.index });
-    const { event, block } = this.at(hit);
+    const place = this.at(hit);
+    const { event, block } = place;
     const { studio } = this;
     const used = () => this._ids();
     const edit = [
@@ -1255,7 +1308,7 @@ export class BlockEditor {
     const family = familyOf(block, hit.index === null);
     const turn = family.length > 1 && { label: 'Turn into', icon: 'convert', items: () => family.filter((id) => id !== String(block.id)).map((id) => {
       const spec = (hit.index === null ? EVENT_BY_ID : ACTION_BY_ID).get(id);
-      return { label: labelOf(spec), swatch: spec.category, action: () => this._changeBlock(hit, turnBlock(block, spec), 'Change a block') };
+      return { label: labelOf(spec), swatch: spec.category, action: () => this._changeBlock(place, turnBlock(block, spec), 'Change a block') };
     }) };
     const code = { label: 'Show as code', icon: 'code', action: () => { studio.setMode('code'); studio.editors.code.reveal(block); } };
     if (hit.index === null) {
@@ -1271,13 +1324,18 @@ export class BlockEditor {
     const single = to - from === node.last - node.index;
     return [
       ...edit, 'line',
+      hit.t !== undefined && { label: 'Remove this value', icon: 'minus', action: () => this._removeArgument(hit) },
       single && turn,
       { label: 'Put into', icon: 'blocks', items: () => [['18', 'If'], ['18+else', 'If with else'], ['22', 'Repeat'], ['23', 'Repeat forever']].map(([id, label]) => ({
-        label, swatch: ACTION_BY_ID.get(id.split('+')[0]).category, action: () => { this._change(hit.event, wrapRange(event, from, to, id, used()), 'Put into a block'); this.select({ event: hit.event, from }); }
+        label, swatch: ACTION_BY_ID.get(id.split('+')[0]).category, action: () => { if (this._change(hit.event, wrapRange(event, from, to, id, used()), 'Put into a block')) this.select({ event: hit.event, from }); }
       })) },
       single && node.body && { label: 'Take out what is inside', icon: 'fit', action: () => this._change(hit.event, unwrapBlock(event, node.index), 'Take out of a block') },
       single && isCondition(node.action) && { label: node.otherwise ? 'Remove else' : 'Add else', icon: node.otherwise ? 'minus' : 'plus', action: () => this._change(hit.event, toggleElse(event, node.index, used()), node.otherwise ? 'Remove else' : 'Add else') },
-      { label: 'Add a comment above', icon: 'comment', action: () => { this._change(hit.event, insertAt(event, from, [makeAction('124', newId(used()))], used()), 'Add a comment'); this.select({ event: hit.event, from }); this.slots.open({ event: hit.event, index: from, slot: 0 }); } },
+      { label: 'Add a comment above', icon: 'comment', action: () => {
+        if (!this._change(hit.event, insertAt(event, from, [makeAction('124', newId(used()))], used()), 'Add a comment')) return;
+        this.select({ event: hit.event, from });
+        this.slots.open({ event: hit.event, index: from, slot: 0 });
+      } },
       code, 'line',
       { label: 'Delete', icon: 'trash', keys: 'Delete', danger: true, action: () => this.remove() }
     ];
@@ -1320,8 +1378,7 @@ export class BlockEditor {
     else if (key === 'ArrowLeft' || key === 'ArrowRight') this._sideways(key === 'ArrowLeft' ? -1 : 1);
     else if (key === 'Enter' || key === 'F2') {
       const place = { event: this.selected.event, index: this.selected.from };
-      const el = this.elementOf(place);
-      const slot = (el?.classList.contains('is-c') ? el.firstElementChild : el)?.querySelector('.wr-slot');
+      const slot = headOf(this.elementOf(place))?.querySelector('.wr-slot');
       if (slot) this.slots.open(this._hit(slot));
     } else return false;
     return true;
@@ -1337,7 +1394,7 @@ export class BlockEditor {
     if (next === null || next >= actions.length) return;
     this.select({ event, from: next < 0 ? null : next });
     const el = this.elementOf({ event, index: next < 0 ? null : next });
-    if (el) this.show(el.classList.contains('is-c') ? el.firstElementChild : el);
+    if (el) this.show(headOf(el));
   }
 
   /** @private Left and right go from stack to stack. */
