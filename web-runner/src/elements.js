@@ -171,7 +171,9 @@ function updateSize(el, info, context) {
     style.height = '100%';
   } else if (auto.x || auto.y) {
     if (auto.x) {
-      style.width = auto.y ? 'fit-content' : 'max-content';
+      // Not fit-content: that also subtracts the position, so a centered text would wrap at half the width
+      style.width = 'max-content';
+      if (auto.y) style.maxWidth = '100%';
     } else {
       const u = isUDim(node.width) ? parseUDim(node.width) : { scale: 1, offset: 0 };
       const padded = context.type === 'absolute'

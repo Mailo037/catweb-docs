@@ -65,6 +65,36 @@ describe('Building a page', () => {
       await page.keys('Control+Shift+g');
       expect([...await numbers('box'), (await element('box')).visible]).toEqual(['{0, 110},{0, 70}', '{0, 180},{0, 40}', 'false']);
     });
+
+    works('1.4 a group in a list keeps its place, and so does what comes out of it', async () => {
+      const row = (sort, more) => frame('a', 'list', '{0, 40},{0, 40}', '{0, 600},{0, 100}', { children: [{ class: 'UIListLayout', globalid: 'l', direction: 'Horizontal', sort }, ...more] });
+      const across = async (...names) => { const all = []; for (const name of names) all.push(Math.round((await element(name)).box.x)); return all; };
+      await load([row('Name', ['ant', 'zebra'].map((name) => frame(name, name, undefined, '{0, 100},{1, 0}')))]);
+      const before = await across('ant', 'zebra');
+      await select('zebra');
+      await page.keys('Control+g');
+      expect(await inApp((app) => app.store.index.byAlias.get('zebra').map((node) => Math.round(app.stage.boxOf(window.CatWeb.keyOf(node)).x)))).toEqual([140, 140]);
+      await undo();
+      expect(await across('ant', 'zebra')).toEqual(before);
+      // Shown as two, one: they come out of the group the way they lie in it
+      await load([row(undefined, [frame('b', 'one', undefined, '{0, 100},{1, 0}', { order: '2' }), frame('c', 'two', undefined, '{0, 100},{1, 0}', { order: '1' })])]);
+      const places = await across('one', 'two');
+      await select('one', 'two');
+      await page.keys('Control+g');
+      expect(await across('one', 'two')).toEqual(places);
+      await page.keys('Control+Shift+g');
+      expect(await across('one', 'two')).toEqual(places);
+    });
+
+    works('1.5 a centered text that takes the size of its words stays on one line', async () => {
+      const text = { class: 'TextLabel', globalid: 't', alias: 'text', text: 'Welcome to this place', size: 'auto', position: '{0.5, 0},{0, 50}', anchor: '0.5, 0' };
+      await load([text]);
+      const before = (await element('text')).box;
+      await select('text');
+      await page.keys('Control+g');
+      const now = (await element('text')).box;
+      expect([near(now.x, before.x, 1), near(now.width, before.width, 1), near(now.height, before.height, 1)]).toEqual([true, true, true]);
+    });
   });
 
   describe('2. Moving and resizing', () => {

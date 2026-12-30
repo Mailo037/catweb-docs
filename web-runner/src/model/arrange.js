@@ -133,7 +133,8 @@ export function wrap(doc, index, keys, { boxes, whole, layout = null, name = 'gr
   const place = index.places.get(targets[0]);
   const around = placedBy(index, targets[0]);
   const first = index.node(targets[0]);
-  const frame = { class: 'Frame', globalid: newId(used), alias: name };
+  // In a list that sorts by name, another name would be another place
+  const frame = { class: 'Frame', globalid: newId(used), alias: around?.sort === 'Name' && first.alias ? first.alias : name };
   let children;
   if (targets.length === 1 && !layout && hasPlace(first)) children = [fillFrame(frame, first, boxes.get(targets[0]))];
   else {
@@ -205,7 +206,7 @@ function fillFrame(frame, node, box) {
   for (const { start, length } of AXES) {
     const own = size[start];
     // A size that follows the content can't come from the frame
-    outer[start] = own.hug ? { scale: 0, offset: Math.max(1, Math.round(box?.[length] ?? 100)), hug: false } : own;
+    outer[start] = own.hug ? { scale: 0, offset: Math.max(1, Math.ceil(box?.[length] ?? 100)), hug: false } : own;
     inner[start] = own.hug ? own : { scale: 1, offset: 0, hug: false };
   }
   frame.position = node.position ?? '{0, 0},{0, 0}';
@@ -266,7 +267,7 @@ export function unwrap(doc, index, key, boxes) {
   const layout = layoutOf(index, parent);
   if (layout && layout.sort !== 'Name') {
     // The numbers they had in the frame would mix them up with the others
-    const own = shownOrder(index, key).map(keyOf);
+    const own = (layoutOf(index, key) ? shownOrder(index, key) : inOrder(children, layout.class, boxes)).map(keyOf);
     const others = shownOrder(index, parent).map(keyOf);
     next = renumber(next, new DocumentIndex(next), others.includes(key) ? others.flatMap((other) => (other === key ? own : [other])) : [...others, ...own]);
   }
