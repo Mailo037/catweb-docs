@@ -34,6 +34,11 @@ const MODULE_FILES = [
   'app.js'
 ];
 
+/** `../ui/dom.js` imported by `studio/shell.js` -> `./ui/dom.js`, the name of the module in the bundle. */
+function resolveImport(fromFile, modulePath) {
+  return `./${path.posix.join(path.posix.dirname(fromFile), modulePath)}`;
+}
+
 function transformModule(fileName, code) {
   let transformed = code;
 
@@ -42,15 +47,16 @@ function transformModule(fileName, code) {
   transformed = transformed.replace(/import\s*\{([\s\S]*?)\}\s*from\s*['"](\.[^'"]+)['"];?/g, (match, imports, modulePath) => {
     // replace ' as ' with ': ' inside destructuring
     const cjsImports = imports.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2');
-    return `const {${cjsImports}} = require('${modulePath}');`;
+    return `const {${cjsImports}} = require('${resolveImport(fileName, modulePath)}');`;
   });
 
   // 2. Transform whole module imports:
   // e.g. import * as foo from './foo.js'; -> const foo = require('./foo.js');
-  transformed = transformed.replace(/import\s*\*\s*as\s+(\w+)\s+from\s*['"](\.[^'"]+)['"];?/g, 'const $1 = require(\'$2\');');
+  transformed = transformed.replace(/import\s*\*\s*as\s+(\w+)\s+from\s*['"](\.[^'"]+)['"];?/g,
+    (match, name, modulePath) => `const ${name} = require('${resolveImport(fileName, modulePath)}');`);
 
   // e.g. import './foo.js'; -> require('./foo.js');
-  transformed = transformed.replace(/import\s+['"](\.[^'"]+)['"];?/g, 'require(\'$1\');');
+  transformed = transformed.replace(/import\s+['"](\.[^'"]+)['"];?/g, (match, modulePath) => `require('${resolveImport(fileName, modulePath)}');`);
 
   // 3. Collect named function and class exports to attach to exports object
   const exportedIdentifiers = [];
