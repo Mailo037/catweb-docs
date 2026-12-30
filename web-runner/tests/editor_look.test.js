@@ -5,7 +5,7 @@
 
 import { describe, expect } from './harness.js';
 import {
-  page, useEditor, works, inApp, load, element, middle, tree, selected, code, menu, menuLabels, frame, layoutPage, set, log, loaded, pressed, scriptPage
+  page, useEditor, works, inApp, load, element, middle, tree, selected, code, undo, slot, menu, menuLabels, frame, layoutPage, set, log, loaded, pressed, scriptPage
 } from './editor_page.js';
 
 /* ---------------- sizes of the window ---------------- */
@@ -190,6 +190,26 @@ describe('The look', () => {
       expect(await names()).toEqual(before.filter((name) => name !== 'One'));
       await page.keys('Tab', 'Escape');
       expect(await page.until(() => !document.querySelector('.wr-dialog'))).toBe(true);
+    });
+
+    works('1.4 has the keys also after a click on its text, and a menu above it has them first', async () => {
+      const inside = () => page.run(() => document.querySelector('.wr-dialog').contains(document.activeElement));
+      await page.keys('?');
+      for (const key of ['Tab', 'Shift+Tab']) {
+        await page.click('.wr-dialog h3');
+        expect(await inside()).toBe(false);
+        await page.keys(key);
+        expect(await inside()).toBe(true);
+      }
+      await page.click('.wr-dialog h3');
+      await closeDialog();
+      await inApp((app, json) => { app.documents.open({ title: 'Kept', favicon: '1', background: '#000000', webcontent: json }, { edit: true, edited: true }); app.documents.keep(); }, layoutPage());
+      await start('Your sites');
+      await page.click('.wr-dialog .wr-row', 'Kept', { button: 'right' });
+      await page.keys('Escape');
+      await page.until(() => !document.querySelector('.wr-menu'));
+      expect(await inside()).toBe(true);
+      await closeDialog();
     });
   });
 
