@@ -154,6 +154,8 @@ ${modulesObject.join(',\n\n')}
     const assets = require('./assets.js');
     const elements = require('./elements.js');
     const runtime = require('./runtime.js');
+    const documents = require('./model/document.js');
+    const code = require('./scripting/code_sync.js');
     const app = require('./app.js');
 
     window.CatWeb = {
@@ -165,12 +167,15 @@ ${modulesObject.join(',\n\n')}
       assets,
       elements,
       runtime,
+      documents,
+      code,
       app,
       // Top-level shortcuts
       parseCatWebJson: parser.parseCatWebJson,
       validateCatWeb: validator.validateCatWeb,
       renderCatWebTree: elements.renderCatWebTree,
       CatWebRuntime: runtime.CatWebRuntime,
+      keyOf: documents.keyOf,
       CatWebRunnerApp: app.CatWebRunnerApp,
       PRELOADED_SAMPLES: app.PRELOADED_SAMPLES
     };

@@ -597,6 +597,8 @@ class TestRegistry {
       parent: this.currentSuite,
       tests: [],
       suites: [],
+      beforeAllHooks: [],
+      afterAllHooks: [],
       beforeEachHooks: [],
       afterEachHooks: []
     };
@@ -626,6 +628,16 @@ class TestRegistry {
     this.currentSuite.tests.push({ name, fn });
   }
 
+  /** Once before the first test of a suite, nested ones included. */
+  beforeAll(fn) {
+    this.currentSuite?.beforeAllHooks.push(fn);
+  }
+
+  /** Once after the last one, also when tests failed. */
+  afterAll(fn) {
+    this.currentSuite?.afterAllHooks.push(fn);
+  }
+
   beforeEach(fn) {
     if (this.currentSuite) {
       this.currentSuite.beforeEachHooks.push(fn);
@@ -638,7 +650,7 @@ class TestRegistry {
     }
   }
 
-  async runAll(onProgress = null) {
+  async runAll(onProgress = null, wanted = () => true) {
     const results = {
       total: 0,
       passed: 0,
@@ -659,7 +671,15 @@ class TestRegistry {
         suites: []
       };
 
+      let broken = null;
+      try {
+        for (const hook of suite.beforeAllHooks) await hook();
+      } catch (err) {
+        broken = err;
+      }
+
       for (const t of suite.tests) {
+        if (!wanted(t.name)) continue;
         results.total++;
         const testResult = {
           name: t.name,
@@ -671,6 +691,7 @@ class TestRegistry {
 
         const tStart = Date.now();
         try {
+          if (broken ?? suite.broken) throw broken ?? suite.broken;
           for (const hook of suite.beforeEachHooks) {
             await hook();
           }
@@ -692,9 +713,11 @@ class TestRegistry {
       }
 
       for (const childSuite of suite.suites) {
+        childSuite.broken = broken ?? suite.broken;
         const childRes = await runSuite(childSuite, fullSuitePath);
         suiteResult.suites.push(childRes);
       }
+      for (const hook of suite.afterAllHooks) await hook();
 
       return suiteResult;
     };
@@ -718,5 +741,7 @@ export const registry = new TestRegistry();
 export const describe = registry.describe.bind(registry);
 export const test = registry.test.bind(registry);
 export const it = test;
+export const beforeAll = registry.beforeAll.bind(registry);
+export const afterAll = registry.afterAll.bind(registry);
 export const beforeEach = registry.beforeEach.bind(registry);
 export const afterEach = registry.afterEach.bind(registry);

@@ -54,6 +54,9 @@ export class BlockPalette {
       }
       if (e.key === 'Escape') { this.search.value = ''; this._filter(); this.search.blur(); }
     });
+    // Keeps the browser from scrolling once a finger has lifted a block. It has to be there before the finger comes.
+    this.body.addEventListener('touchmove', (e) => { if (this._held) e.preventDefault(); }, { passive: false });
+    for (const type of ['touchend', 'touchcancel']) this.body.addEventListener(type, () => { this._held = false; });
     this.body.addEventListener('scroll', perFrame(() => this._mark()), { passive: true });
     this.render = perFrame(() => this._render());
   }
@@ -85,16 +88,12 @@ export class BlockPalette {
   /** @private A finger scrolls the list. Moving sideways takes the block, and so does holding it. */
   _touch(e, el, what) {
     const { clientX, clientY, pointerId } = e;
-    let held = false;
+    this._held = false;
     const hold = setTimeout(() => {
-      held = true;
+      this._held = true;
       el.classList.add('is-held');
       navigator.vibrate?.(8);
     }, HOLD);
-    // Only this keeps the browser from scrolling after a finger rested on the list
-    const still = (event) => { if (held) event.preventDefault(); };
-    el.addEventListener('touchmove', still, { passive: false });
-    el.addEventListener('touchend', () => el.removeEventListener('touchmove', still), { once: true });
     const stop = () => {
       clearTimeout(hold);
       el.classList.remove('is-held');
@@ -108,7 +107,7 @@ export class BlockPalette {
       const dy = event.clientY - clientY;
       if (Math.hypot(dx, dy) < 10) return;
       stop();
-      if (!held && Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      if (!this._held && Math.abs(dx) < Math.abs(dy) * 1.2) return;
       el.setPointerCapture?.(pointerId);
       this.studio.editors.blocks.carryNew(event, what, el);
       if (this.studio.app.classList.contains('has-drawer')) this.studio.toggleSidebar(false);

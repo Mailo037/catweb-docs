@@ -37,9 +37,12 @@ export function renumber(doc, index, keys) {
 
 const setProp = (node, key, value) => setProps([node], [keyOf(node)], { [key]: value })[0];
 
-/** Moves elements inside of a list to place number `position` (as shown, counted before the move). */
-export function reorder(doc, index, parentKey, moving, position) {
-  const shown = shownOrder(index, parentKey).map(keyOf);
+/**
+ * Moves elements inside of a list to place number `position` (as shown, counted before the move).
+ * @param {boolean} [arrived] - They have just come into the list and weren't counted
+ */
+export function reorder(doc, index, parentKey, moving, position, arrived = false) {
+  const shown = shownOrder(index, parentKey).map(keyOf).filter((key) => !arrived || !moving.includes(key));
   const before = shown.slice(0, position).filter((key) => !moving.includes(key));
   const after = shown.slice(position).filter((key) => !moving.includes(key));
   return renumber(doc, index, [...before, ...moving, ...after]);

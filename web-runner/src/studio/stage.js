@@ -681,7 +681,7 @@ export class Stage {
       }
     }
     doc = moveNodes(doc, new DocumentIndex(doc), keys, target.parentKey, undefined);
-    if (target.position !== undefined) doc = reorder(doc, new DocumentIndex(doc), target.parentKey, keys, target.position);
+    if (target.position !== undefined) doc = reorder(doc, new DocumentIndex(doc), target.parentKey, keys, target.position, true);
     store.commit(doc, { label: 'Move', merge, gesture: true });
     this.studio.selection.set(keys);
     void edit;
@@ -772,7 +772,7 @@ export class Stage {
     const [node] = nodes;
     if (target.position !== undefined && !isScript(node)) {
       let doc = insertNodes(store.doc, store.index, target.parentKey, undefined, nodes);
-      doc = reorder(doc, new DocumentIndex(doc), target.parentKey, nodes.map(keyOf), target.position);
+      doc = reorder(doc, new DocumentIndex(doc), target.parentKey, nodes.map(keyOf), target.position, true);
       store.commit(doc, { label: `Add ${nameOf(node)}` });
       selection.set(nodes.map(keyOf));
       return true;

@@ -526,6 +526,7 @@ const { PropertiesPanel } = require('./studio/properties.js');
 const { ScriptsPanel } = require('./studio/scripts_panel.js');
 const { Selection } = require('./studio/selection.js');
 const { Stage } = require('./studio/stage.js');
+const { restsIn } = require('./ui/fields.js');
 const { copyText, debounce, h, icon, isPhone, isTyping, perFrame, saveFile, storage, swapIcon, track } = require('./ui/dom.js');
 const { confirm, dialogOpen, toast } = require('./ui/dialog.js');
 const { closeMenus, openMenu } = require('./ui/menu.js');
@@ -1585,7 +1586,10 @@ class CatWebRunnerApp {
         return;
       }
     }
-    if (typing) return;
+    if (typing) {
+      if (!mod || !['z', 'y'].includes(key) || !restsIn(e.target)) return;
+      e.target.blur();
+    }
     // A page that listens for a key gets it
     if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) return;
     if (this.mode === 'blocks' && this.editors.blocks.onKey(e)) {
@@ -4607,9 +4611,12 @@ function renumber(doc, index, keys) {
 
 const setProp = (node, key, value) => setProps([node], [keyOf(node)], { [key]: value })[0];
 
-/** Moves elements inside of a list to place number `position` (as shown, counted before the move). */
-function reorder(doc, index, parentKey, moving, position) {
-  const shown = shownOrder(index, parentKey).map(keyOf);
+/**
+ * Moves elements inside of a list to place number `position` (as shown, counted before the move).
+ * @param {boolean} [arrived] - They have just come into the list and weren't counted
+ */
+function reorder(doc, index, parentKey, moving, position, arrived = false) {
+  const shown = shownOrder(index, parentKey).map(keyOf).filter((key) => !arrived || !moving.includes(key));
   const before = shown.slice(0, position).filter((key) => !moving.includes(key));
   const after = shown.slice(position).filter((key) => !moving.includes(key));
   return renumber(doc, index, [...before, ...moving, ...after]);
@@ -15742,6 +15749,9 @@ class BlockPalette {
       }
       if (e.key === 'Escape') { this.search.value = ''; this._filter(); this.search.blur(); }
     });
+    // Keeps the browser from scrolling once a finger has lifted a block. It has to be there before the finger comes.
+    this.body.addEventListener('touchmove', (e) => { if (this._held) e.preventDefault(); }, { passive: false });
+    for (const type of ['touchend', 'touchcancel']) this.body.addEventListener(type, () => { this._held = false; });
     this.body.addEventListener('scroll', perFrame(() => this._mark()), { passive: true });
     this.render = perFrame(() => this._render());
   }
@@ -15773,16 +15783,12 @@ class BlockPalette {
   /** @private A finger scrolls the list. Moving sideways takes the block, and so does holding it. */
   _touch(e, el, what) {
     const { clientX, clientY, pointerId } = e;
-    let held = false;
+    this._held = false;
     const hold = setTimeout(() => {
-      held = true;
+      this._held = true;
       el.classList.add('is-held');
       navigator.vibrate?.(8);
     }, HOLD);
-    // Only this keeps the browser from scrolling after a finger rested on the list
-    const still = (event) => { if (held) event.preventDefault(); };
-    el.addEventListener('touchmove', still, { passive: false });
-    el.addEventListener('touchend', () => el.removeEventListener('touchmove', still), { once: true });
     const stop = () => {
       clearTimeout(hold);
       el.classList.remove('is-held');
@@ -15796,7 +15802,7 @@ class BlockPalette {
       const dy = event.clientY - clientY;
       if (Math.hypot(dx, dy) < 10) return;
       stop();
-      if (!held && Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      if (!this._held && Math.abs(dx) < Math.abs(dy) * 1.2) return;
       el.setPointerCapture?.(pointerId);
       this.studio.editors.blocks.carryNew(event, what, el);
       if (this.studio.app.classList.contains('has-drawer')) this.studio.toggleSidebar(false);
@@ -16576,8 +16582,13 @@ class CodeEditor {
     const start = this.editor.lineStart(line);
     const end = this.editor.text.indexOf('\n', start);
     const whole = this.editor.text.slice(start, end < 0 ? undefined : end);
-    const space = /^ */.exec(whole)[0];
+    let space = /^ */.exec(whole)[0];
     const top = /^(when|def)\b/.test(text);
+    if (!space && !whole.trim()) {
+      // An empty line belongs to the event above it
+      const above = /(?:^|\n)( *)(\S[^\n]*)\s*$/.exec(this.editor.text.slice(0, start));
+      if (above) space = above[1] + (/:\s*$/.test(above[2]) ? '    ' : '');
+    }
     const body = top ? text : text.replace(/\n/g, `\n${space}`);
     const caret = body.indexOf('|');
     const clean = body.replace('|', '');
@@ -16592,7 +16603,7 @@ class CodeEditor {
       const to = end < 0 ? this.editor.text.length : end;
       const inner = /:\s*$/.test(whole) ? '    ' : '';
       this.editor.replace(to, to, `\n${space}${inner}${clean}`, caret < 0 ? undefined : to + 1 + space.length + inner.length + caret);
-    } else this.editor.replace(at, at, clean, caret < 0 ? undefined : at + caret);
+    } else this.editor.replace(start, start + whole.length, space + clean, caret < 0 ? undefined : start + space.length + caret);
   }
 }
 
@@ -19811,7 +19822,7 @@ class Stage {
       }
     }
     doc = moveNodes(doc, new DocumentIndex(doc), keys, target.parentKey, undefined);
-    if (target.position !== undefined) doc = reorder(doc, new DocumentIndex(doc), target.parentKey, keys, target.position);
+    if (target.position !== undefined) doc = reorder(doc, new DocumentIndex(doc), target.parentKey, keys, target.position, true);
     store.commit(doc, { label: 'Move', merge, gesture: true });
     this.studio.selection.set(keys);
     void edit;
@@ -19902,7 +19913,7 @@ class Stage {
     const [node] = nodes;
     if (target.position !== undefined && !isScript(node)) {
       let doc = insertNodes(store.doc, store.index, target.parentKey, undefined, nodes);
-      doc = reorder(doc, new DocumentIndex(doc), target.parentKey, nodes.map(keyOf), target.position);
+      doc = reorder(doc, new DocumentIndex(doc), target.parentKey, nodes.map(keyOf), target.position, true);
       store.commit(doc, { label: `Add ${nameOf(node)}` });
       selection.set(nodes.map(keyOf));
       return true;
@@ -21879,9 +21890,13 @@ function textField({ value, placeholder = '', label, onchange, ondone, mono = fa
       input.blur();
     }
   });
+  if (!lines) input._rests = () => input.value === before;
   set(value);
   return { el: input, input, set };
 }
+
+/** True when nothing new has been typed into a field, so that undo belongs to the document. */
+const restsIn = exports.restsIn = (el) => Boolean(el._rests?.());
 
 /* ============================================================
  * NUMBERS
@@ -21951,6 +21966,7 @@ function numberField({ value, label = '', name, step = 1, min = -Infinity, max =
       ondone?.();
     }
   };
+  input._rests = () => input.value.trim() === show(current);
   input.addEventListener('focus', () => input.select());
   input.addEventListener('blur', () => {
     take();
@@ -22228,6 +22244,7 @@ exports.anchorField = anchorField;
 exports.swatchField = swatchField;
 exports.iconToggle = iconToggle;
 exports.stopsField = stopsField;
+exports.restsIn = restsIn;
 
   },
 
@@ -24220,6 +24237,8 @@ exports.validateInput = validateInput;
     const assets = require('./assets.js');
     const elements = require('./elements.js');
     const runtime = require('./runtime.js');
+    const documents = require('./model/document.js');
+    const code = require('./scripting/code_sync.js');
     const app = require('./app.js');
 
     window.CatWeb = {
@@ -24231,12 +24250,15 @@ exports.validateInput = validateInput;
       assets,
       elements,
       runtime,
+      documents,
+      code,
       app,
       // Top-level shortcuts
       parseCatWebJson: parser.parseCatWebJson,
       validateCatWeb: validator.validateCatWeb,
       renderCatWebTree: elements.renderCatWebTree,
       CatWebRuntime: runtime.CatWebRuntime,
+      keyOf: documents.keyOf,
       CatWebRunnerApp: app.CatWebRunnerApp,
       PRELOADED_SAMPLES: app.PRELOADED_SAMPLES
     };

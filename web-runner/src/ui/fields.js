@@ -53,9 +53,13 @@ export function textField({ value, placeholder = '', label, onchange, ondone, mo
       input.blur();
     }
   });
+  if (!lines) input._rests = () => input.value === before;
   set(value);
   return { el: input, input, set };
 }
+
+/** True when nothing new has been typed into a field, so that undo belongs to the document. */
+export const restsIn = (el) => Boolean(el._rests?.());
 
 /* ============================================================
  * NUMBERS
@@ -125,6 +129,7 @@ export function numberField({ value, label = '', name, step = 1, min = -Infinity
       ondone?.();
     }
   };
+  input._rests = () => input.value.trim() === show(current);
   input.addEventListener('focus', () => input.select());
   input.addEventListener('blur', () => {
     take();

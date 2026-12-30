@@ -31,6 +31,7 @@ import { PropertiesPanel } from './studio/properties.js';
 import { ScriptsPanel } from './studio/scripts_panel.js';
 import { Selection } from './studio/selection.js';
 import { Stage } from './studio/stage.js';
+import { restsIn } from './ui/fields.js';
 import { copyText, debounce, h, icon, isPhone, isTyping, perFrame, saveFile, storage, swapIcon, track } from './ui/dom.js';
 import { confirm, dialogOpen, toast } from './ui/dialog.js';
 import { closeMenus, openMenu } from './ui/menu.js';
@@ -1089,7 +1090,10 @@ export class CatWebRunnerApp {
         return;
       }
     }
-    if (typing) return;
+    if (typing) {
+      if (!mod || !['z', 'y'].includes(key) || !restsIn(e.target)) return;
+      e.target.blur();
+    }
     // A page that listens for a key gets it
     if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) return;
     if (this.mode === 'blocks' && this.editors.blocks.onKey(e)) {

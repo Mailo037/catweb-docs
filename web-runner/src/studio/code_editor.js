@@ -153,8 +153,13 @@ export class CodeEditor {
     const start = this.editor.lineStart(line);
     const end = this.editor.text.indexOf('\n', start);
     const whole = this.editor.text.slice(start, end < 0 ? undefined : end);
-    const space = /^ */.exec(whole)[0];
+    let space = /^ */.exec(whole)[0];
     const top = /^(when|def)\b/.test(text);
+    if (!space && !whole.trim()) {
+      // An empty line belongs to the event above it
+      const above = /(?:^|\n)( *)(\S[^\n]*)\s*$/.exec(this.editor.text.slice(0, start));
+      if (above) space = above[1] + (/:\s*$/.test(above[2]) ? '    ' : '');
+    }
     const body = top ? text : text.replace(/\n/g, `\n${space}`);
     const caret = body.indexOf('|');
     const clean = body.replace('|', '');
@@ -169,7 +174,7 @@ export class CodeEditor {
       const to = end < 0 ? this.editor.text.length : end;
       const inner = /:\s*$/.test(whole) ? '    ' : '';
       this.editor.replace(to, to, `\n${space}${inner}${clean}`, caret < 0 ? undefined : to + 1 + space.length + inner.length + caret);
-    } else this.editor.replace(at, at, clean, caret < 0 ? undefined : at + caret);
+    } else this.editor.replace(start, start + whole.length, space + clean, caret < 0 ? undefined : start + space.length + caret);
   }
 }
 

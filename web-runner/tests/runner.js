@@ -6,6 +6,7 @@
  * Usage:
  *   node web-runner/tests/runner.js               all suites
  *   node web-runner/tests/runner.js code_lang     only the ones with this in their name
+ *   node web-runner/tests/runner.js editor 3.1    only the tests that start with this number
  */
 
 import { registry } from './harness.js';
@@ -34,7 +35,8 @@ const SUITES = [
   'script_engine',
   'rendering_and_objects',
   'scheduling_and_input',
-  'code_language'
+  'code_language',
+  'editor'
 ];
 
 async function main() {
@@ -44,7 +46,9 @@ async function main() {
 
   // Load test suites
   console.log(`${colors.dim}Loading test suites...${colors.reset}`);
-  const wanted = process.argv.slice(2);
+  const words = process.argv.slice(2);
+  const numbers = words.filter((word) => /^\d/.test(word));
+  const wanted = words.filter((word) => !numbers.includes(word));
   for (const name of SUITES) {
     if (!wanted.length || wanted.some((part) => name.includes(part))) await import(`./${name}.test.js`);
   }
@@ -61,7 +65,7 @@ async function main() {
   };
 
   process.stdout.write('Running tests: ');
-  const results = await registry.runAll(onProgress);
+  const results = await registry.runAll(onProgress, numbers.length ? (name) => numbers.some((number) => name.startsWith(`${number} `) || name.startsWith(`${number}.`)) : undefined);
   process.stdout.write('\n\n');
 
   // Print hierarchy
