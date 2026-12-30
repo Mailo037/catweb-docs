@@ -122,8 +122,11 @@ test('broken messages, batches and cancelled requests', async (t) => {
   write([{ jsonrpc: '2.0', id: 'a', method: 'ping' }, { jsonrpc: '2.0', method: 'notifications/initialized' }, { jsonrpc: '2.0', id: 'b', method: 'ping' }]);
   assert.deepEqual((await batch).map((response) => response.id), ['a', 'b']);
 
-  write({ jsonrpc: '2.0', id: 'gone', method: 'tools/call', params: { name: 'stats' } });
-  write({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'gone' } });
+  // Both in one piece, or the answer can be out before the cancelling arrives
+  write([
+    { jsonrpc: '2.0', id: 'gone', method: 'tools/call', params: { name: 'stats' } },
+    { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'gone' } }
+  ].map((message) => JSON.stringify(message)).join('\n'));
   await ask('tools/call', { name: 'stats' });
   assert.ok(!received.some((message) => message.id === 'gone'));
 });
