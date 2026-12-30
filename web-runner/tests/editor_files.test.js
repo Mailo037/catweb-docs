@@ -300,7 +300,7 @@ describe('Opening, keeping and pasting', () => {
       await inApp((app) => app.setMode('json'));
       expect(await jsonText()).toBe(broken);
       await page.click('.wr-editor-note button', 'Show the site');
-      expect([(await jsonText()).includes('"Mine!" own'), await page.run(() => document.querySelector('.wr-editor-note').hidden)]).toEqual([true, true]);
+      expect([(await jsonText()).includes('"Mine!" own'), await page.run(() => document.querySelector('.wr-editor-note').hidden), await inApp((app) => app.validationResult.errors.length)]).toEqual([true, true, 0]);
       // Repairing the file opens it, and the site takes its unfinished text along
       await inApp((app, text) => app.documents.openFile(new File([text], 'x.json')), broken);
       await typeJson('file" "', 'file", "');

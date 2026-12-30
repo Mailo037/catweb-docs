@@ -39,7 +39,9 @@ Blocks can't hold comments, empty lines or half a line. `code_source.js` keeps t
 
 **The page** runs on a copy of the document, since scripts change what they run on. `studio/page_view.js` knows which copy belongs to which node, and draws only what an edit has changed.
 
-**What the browser remembers** is in `localStorage`: the open site under one key, saved with every change, and one key for each of "Your sites". The texts of the code have a key of their own. Everything that opens another document goes through `studio/documents.js`, which first puts an edited one into that list. The open site is shared by all windows, so it is checked before it is overwritten. Nothing is deleted to make room: when the browser is full, the app asks.
+**What the browser remembers** is in `localStorage`: the open site under one key, saved with every change, and one key for each of "Your sites". The texts of the code have a key of their own. Everything that opens another document goes through `studio/documents.js`, which first puts an edited one into that list, together with JSON that isn't finished. All windows share these places, so they are checked before they are overwritten: every window knows which version it has, and when another one has kept a newer version, a changed copy becomes a site of its own and an unchanged one isn't written. Nothing is deleted to make room: when the browser is full, the app asks.
+
+Text in the JSON tab belongs to the open site, or it is a file with a mistake that isn't open yet. `studio/json_editor.js` keeps both apart, asks when the site has changed since the text was written, and treats a text with other elements as another site.
 
 ## The bundle
 

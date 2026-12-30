@@ -181,6 +181,8 @@ export class JsonEditor {
     this.forget();
     if (_own) this.restore(_own);
     else this.refresh();
+    // The problems were those of the file
+    this.studio.validate();
     this.studio.documents.save();
   }
 

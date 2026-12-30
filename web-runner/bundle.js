@@ -510,6 +510,7 @@ async function checkUrlPayload(app) {
   }
   if (app?.documents && !(await app.documents.mayLeave())) {
     removeUrlPayload();
+    window.__CATWEB_RESULT__ = refused('The person here wants to keep the site that is open.');
     return;
   }
   const result = await handleAiRenderRequest(payload, app, { format: 'png', fromUrl: true });
@@ -20322,6 +20323,8 @@ class JsonEditor {
     this.forget();
     if (_own) this.restore(_own);
     else this.refresh();
+    // The problems were those of the file
+    this.studio.validate();
     this.studio.documents.save();
   }
 

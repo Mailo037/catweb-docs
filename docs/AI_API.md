@@ -191,6 +191,8 @@ When dealing with large JSON documents (such as full site objects with complex v
 
 Upon loading, the page extracts `#data=`, decodes it, validates it with `validateCatWeb()`, renders it onto the 1920×1080 Roblox GUI canvas, and sets `window.__CATWEB_RESULT__`.
 
+A link that can't be read also sets a result, with `success: false` and the error code `NO_DOCUMENT`: the data is damaged, it isn't CatWeb JSON, or the file behind `?url=` doesn't load. The person who opened it sees a message and their own site.
+
 ---
 
 ## 5. URL Query Parameters Protocol (`?json=...` & `?url=...`)
