@@ -852,6 +852,15 @@ describe('The look', () => {
       await write('when loaded:', '    count = 0 +', '    count = 1 +', '');
       await page.until(() => document.querySelector('.wr-editor-status').textContent.startsWith('2'));
       expect(await says()).toBe(`2 problems, line 2: ${text}`);
+      // Suggestions come at the same place
+      const seen = () => page.run(() => [...document.querySelectorAll('.wr-code-note')].filter((el) => el.checkVisibility({ visibilityProperty: true })).length);
+      await write('when loaded:', '    page');
+      await inApp((app) => { const { editor } = app.editors.code; editor.select(editor.text.length); });
+      await page.type('.');
+      await page.until(() => document.querySelector('.wr-suggest') && document.querySelector('.wr-code-note'));
+      expect(await seen()).toBe(0);
+      await page.keys('Escape');
+      expect(await seen()).toBe(1);
       await write('');
     }));
   });

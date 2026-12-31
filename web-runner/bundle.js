@@ -26836,6 +26836,7 @@ class TextEditor {
     if (!this._list) {
       this._list = h('div.wr-menu.wr-suggest', { role: 'listbox' });
       document.body.append(this._list);
+      this.el.classList.add('is-suggesting');
     }
     this._list.replaceChildren(...found.items.slice(0, 60).map((item, i) => h('button.wr-menu-item', {
       role: 'option', tabindex: '-1', class: i === this._active ? 'is-active' : '',
@@ -26900,6 +26901,7 @@ class TextEditor {
   closeList() {
     this._list?.remove();
     this._list = null;
+    this.el.classList.remove('is-suggesting');
     this._found = null;
   }
 

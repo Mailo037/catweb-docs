@@ -355,6 +355,8 @@
 .wr-code-note.is-note-warning { background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--main-1); color: var(--warn); }
 /* Where somebody is writing it goes below the line, so that it covers nothing of it */
 .wr-code-line.is-current .wr-code-note { translate: 0 20px; }
+/* The suggestions are at the same place, and most of the time the mistake is gone with one of them */
+.is-suggesting .wr-code-line.is-current .wr-code-note { visibility: hidden; }
 /* Without room behind the lines it would cover the mistake. The line stays marked, and shows the note when somebody goes there */
 @container (max-width: 520px) { .wr-code-line:not(.is-current) .wr-code-note { display: none; } }
 .wr-code-lines .is-error, .wr-code-lines .is-warning { text-decoration: underline wavy var(--danger) 1px; text-underline-offset: 4px; }
