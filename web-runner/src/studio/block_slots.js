@@ -309,8 +309,10 @@ export class SlotEditor {
       this.editor.focus();
     } else if (e.key === 'Tab') {
       e.preventDefault();
+      const isGone = hit.p !== undefined && !this.input.value.trim();
       this.close();
-      this.editor.nextSlot(hit, e.shiftKey ? -1 : 1);
+      // The next parameter has moved to the place of one that was removed
+      this.editor.nextSlot(hit, e.shiftKey ? -1 : isGone ? 0 : 1);
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && /^-?\d+(\.\d+)?$/.test(this.input.value.trim())) {
       e.preventDefault();
       const digits = (/\.(\d+)$/.exec(this.input.value.trim())?.[1] ?? '').length;

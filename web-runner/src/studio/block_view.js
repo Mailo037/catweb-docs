@@ -7,7 +7,7 @@ import { nameOf } from '../model/document.js';
 import { findProperty } from '../properties.js';
 import { actionsOf, familyOf, MAX_ARGUMENTS, placedTree } from '../scripting/block_edit.js';
 import {
-  ACTION_BY_ID, categoryOf, COMMENT_ID, EVENT_BY_ID, FUNCTION_ID, isOptional, slotKind
+  ACTION_BY_ID, categoryOf, COMMENT_ID, countBlocks, EVENT_BY_ID, FUNCTION_ID, isOptional, slotKind
 } from '../scripting/blocks.js';
 import { paramsOf } from '../scripting/code_printer.js';
 import { h, icon } from '../ui/dom.js';
@@ -37,10 +37,11 @@ export function kindOf(block, part, context) {
 export function eventEl(event, context) {
   const actions = actionsOf(event);
   const folded = context.folded?.has(context.keyOf(event));
+  const count = countBlocks(actions);
   const list = h('div.wr-stack-list', { data: { from: 0 } }, folded ? null : placedTree(actions).map((node) => nodeEl(node, context)));
   const hat = h('div.wr-hat', { data: { cat: categoryOf(event, true) } }, parts(event, context, true),
     String(event.id) === FUNCTION_ID && paramsEl(event),
-    folded && h('button.wr-hat-count', { 'data-tip': 'Unfold', 'data-act': 'fold' }, `${actions.length} ${actions.length === 1 ? 'block' : 'blocks'}`));
+    folded && h('button.wr-hat-count', { 'data-tip': 'Unfold', 'data-act': 'fold' }, `${count} ${count === 1 ? 'block' : 'blocks'}`));
   if (folded) hat.classList.add('is-folded');
   return h('div.wr-stack', null, hat, list, h('span.wr-stack-grip', { 'data-tip': 'Width' }));
 }

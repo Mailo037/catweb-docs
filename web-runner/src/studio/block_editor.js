@@ -8,7 +8,7 @@ import {
   actionsOf, closed, copyBlocks, eventsOf, familyOf, insertAt, limitOf, listOf, makeBlocks, MAX_ARGUMENTS, neighborOf, placedTree, findNode, rangeOf, readBlocks, removeRange,
   replaceBlock, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
 } from '../scripting/block_edit.js';
-import { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, mapSlots, slotsOf } from '../scripting/blocks.js';
+import { ACTION_BY_ID, countBlocks, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, mapSlots, slotsOf } from '../scripting/blocks.js';
 import { paramsOf } from '../scripting/code_printer.js';
 import { functionNames } from '../scripting/code_sync.js';
 import { bareName, freeNumber, removeParam, renameFunction, renameParam } from '../scripting/variables.js';
@@ -120,6 +120,11 @@ export class BlockEditor {
     const all = scriptKey !== this.key || this._names.text !== this._drawnNames;
     if (!all && script === this._script) return;
     this.slots.close();
+    // A value that was still being typed has changed the script, and that has drawn it already
+    if (scriptKey !== null && store.index.node(scriptKey) !== script) {
+      this.refresh();
+      return;
+    }
     // A menu is for the blocks as they were
     if (!this.slots.colors) closeMenus();
     const kept = scriptKey === this.key ? this._selectedKeys() : null;
@@ -793,13 +798,13 @@ export class BlockEditor {
     const event = this.eventOf(key);
     if (from === null) {
       this._change(key, null, 'Delete an event');
-      this._tellDeleted(actionsOf(event).length + 1);
+      this._tellDeleted(countBlocks(actionsOf(event)) + 1);
       return;
     }
     const next = neighborOf(actionsOf(event), from, to);
     this._change(key, removeRange(event, from, to), to - from > 1 ? 'Delete blocks' : 'Delete a block');
     this.select({ event: key, from: next });
-    this._tellDeleted(to - from);
+    this._tellDeleted(countBlocks(actionsOf(event).slice(from, to)));
   }
 
   /** @private One or two blocks are easy to see, more could have gone by mistake. */
@@ -818,8 +823,9 @@ export class BlockEditor {
 
   /** @private */
   _toggleElse(key, node) {
-    if (!this._change(key, toggleElse(this.eventOf(key), node.index, this._ids()), node.otherwise ? 'Remove else' : 'Add else')) return;
-    if (node.otherwise) this._tellDeleted((node.endIndex ?? node.last) - node.elseIndex);
+    const event = this.eventOf(key);
+    if (!this._change(key, toggleElse(event, node.index, this._ids()), node.otherwise ? 'Remove else' : 'Add else')) return;
+    if (node.otherwise) this._tellDeleted(countBlocks(event.actions.slice(node.elseIndex, node.last)));
   }
 
   duplicate() {

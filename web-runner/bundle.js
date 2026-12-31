@@ -10792,6 +10792,8 @@ const isLoop = exports.isLoop = (block) => Boolean(ACTION_BY_ID.get(String(block
 const isCondition = exports.isCondition = (block) => opens(block) && !isLoop(block);
 const isEnd = exports.isEnd = (block) => String(block?.id) === END_ID;
 const isElse = exports.isElse = (block) => String(block?.id) === ELSE_ID;
+/** How many blocks people see: "end" and "else" are a part of the one they belong to. */
+const countBlocks = exports.countBlocks = (actions) => actions.filter((action) => !isEnd(action) && !isElse(action)).length;
 
 /** Category of an event or action; blocks nobody knows are shown with the console ones. */
 function categoryOf(block, isEvent = false) {
@@ -11009,6 +11011,7 @@ exports.isLoop = isLoop;
 exports.isCondition = isCondition;
 exports.isEnd = isEnd;
 exports.isElse = isElse;
+exports.countBlocks = countBlocks;
 exports.isOptional = isOptional;
 exports.NAME_KINDS = NAME_KINDS;
 exports.TWEEN_STYLES = TWEEN_STYLES;
@@ -16474,7 +16477,7 @@ const {
   actionsOf, closed, copyBlocks, eventsOf, familyOf, insertAt, limitOf, listOf, makeBlocks, MAX_ARGUMENTS, neighborOf, placedTree, findNode, rangeOf, readBlocks, removeRange,
   replaceBlock, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
 } = require('./scripting/block_edit.js');
-const { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, mapSlots, slotsOf } = require('./scripting/blocks.js');
+const { ACTION_BY_ID, countBlocks, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, mapSlots, slotsOf } = require('./scripting/blocks.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 const { functionNames } = require('./scripting/code_sync.js');
 const { bareName, freeNumber, removeParam, renameFunction, renameParam } = require('./scripting/variables.js');
@@ -16586,6 +16589,11 @@ class BlockEditor {
     const all = scriptKey !== this.key || this._names.text !== this._drawnNames;
     if (!all && script === this._script) return;
     this.slots.close();
+    // A value that was still being typed has changed the script, and that has drawn it already
+    if (scriptKey !== null && store.index.node(scriptKey) !== script) {
+      this.refresh();
+      return;
+    }
     // A menu is for the blocks as they were
     if (!this.slots.colors) closeMenus();
     const kept = scriptKey === this.key ? this._selectedKeys() : null;
@@ -17259,13 +17267,13 @@ class BlockEditor {
     const event = this.eventOf(key);
     if (from === null) {
       this._change(key, null, 'Delete an event');
-      this._tellDeleted(actionsOf(event).length + 1);
+      this._tellDeleted(countBlocks(actionsOf(event)) + 1);
       return;
     }
     const next = neighborOf(actionsOf(event), from, to);
     this._change(key, removeRange(event, from, to), to - from > 1 ? 'Delete blocks' : 'Delete a block');
     this.select({ event: key, from: next });
-    this._tellDeleted(to - from);
+    this._tellDeleted(countBlocks(actionsOf(event).slice(from, to)));
   }
 
   /** @private One or two blocks are easy to see, more could have gone by mistake. */
@@ -17284,8 +17292,9 @@ class BlockEditor {
 
   /** @private */
   _toggleElse(key, node) {
-    if (!this._change(key, toggleElse(this.eventOf(key), node.index, this._ids()), node.otherwise ? 'Remove else' : 'Add else')) return;
-    if (node.otherwise) this._tellDeleted((node.endIndex ?? node.last) - node.elseIndex);
+    const event = this.eventOf(key);
+    if (!this._change(key, toggleElse(event, node.index, this._ids()), node.otherwise ? 'Remove else' : 'Add else')) return;
+    if (node.otherwise) this._tellDeleted(countBlocks(event.actions.slice(node.elseIndex, node.last)));
   }
 
   duplicate() {
@@ -18484,8 +18493,10 @@ class SlotEditor {
       this.editor.focus();
     } else if (e.key === 'Tab') {
       e.preventDefault();
+      const isGone = hit.p !== undefined && !this.input.value.trim();
       this.close();
-      this.editor.nextSlot(hit, e.shiftKey ? -1 : 1);
+      // The next parameter has moved to the place of one that was removed
+      this.editor.nextSlot(hit, e.shiftKey ? -1 : isGone ? 0 : 1);
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && /^-?\d+(\.\d+)?$/.test(this.input.value.trim())) {
       e.preventDefault();
       const digits = (/\.(\d+)$/.exec(this.input.value.trim())?.[1] ?? '').length;
@@ -18613,7 +18624,7 @@ const { nameOf } = require('./model/document.js');
 const { findProperty } = require('./properties.js');
 const { actionsOf, familyOf, MAX_ARGUMENTS, placedTree } = require('./scripting/block_edit.js');
 const {
-  ACTION_BY_ID, categoryOf, COMMENT_ID, EVENT_BY_ID, FUNCTION_ID, isOptional, slotKind
+  ACTION_BY_ID, categoryOf, COMMENT_ID, countBlocks, EVENT_BY_ID, FUNCTION_ID, isOptional, slotKind
 } = require('./scripting/blocks.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 const { h, icon } = require('./ui/dom.js');
@@ -18643,10 +18654,11 @@ function kindOf(block, part, context) {
 function eventEl(event, context) {
   const actions = actionsOf(event);
   const folded = context.folded?.has(context.keyOf(event));
+  const count = countBlocks(actions);
   const list = h('div.wr-stack-list', { data: { from: 0 } }, folded ? null : placedTree(actions).map((node) => nodeEl(node, context)));
   const hat = h('div.wr-hat', { data: { cat: categoryOf(event, true) } }, parts(event, context, true),
     String(event.id) === FUNCTION_ID && paramsEl(event),
-    folded && h('button.wr-hat-count', { 'data-tip': 'Unfold', 'data-act': 'fold' }, `${actions.length} ${actions.length === 1 ? 'block' : 'blocks'}`));
+    folded && h('button.wr-hat-count', { 'data-tip': 'Unfold', 'data-act': 'fold' }, `${count} ${count === 1 ? 'block' : 'blocks'}`));
   if (folded) hat.classList.add('is-folded');
   return h('div.wr-stack', null, hat, list, h('span.wr-stack-grip', { 'data-tip': 'Width' }));
 }

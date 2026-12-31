@@ -268,6 +268,8 @@ export const isLoop = (block) => Boolean(ACTION_BY_ID.get(String(block?.id))?.lo
 export const isCondition = (block) => opens(block) && !isLoop(block);
 export const isEnd = (block) => String(block?.id) === END_ID;
 export const isElse = (block) => String(block?.id) === ELSE_ID;
+/** How many blocks people see: "end" and "else" are a part of the one they belong to. */
+export const countBlocks = (actions) => actions.filter((action) => !isEnd(action) && !isElse(action)).length;
 
 /** Category of an event or action; blocks nobody knows are shown with the console ones. */
 export function categoryOf(block, isEvent = false) {

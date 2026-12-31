@@ -95,7 +95,7 @@ describe('Blocks and the console', () => {
       const [x, y] = await page.where('.wr-hat', 'When go', { x: 0, y: 1 });
       await page.drag(await grab('Log a'), [x + 8, y]);
       expect(await values()).toBe('0: | 1: 0(b) 18(b 1) 25 0(a)');
-      expect(await page.run(() => document.querySelector('.wr-hat.is-selected').textContent)).toContain('4 blocks');
+      expect(await page.run(() => document.querySelector('.wr-hat.is-selected').textContent)).toContain('3 blocks');
       await page.drag(await page.where('.wr-palette-item', 'Wait', { x: 0.1 }), [x + 40, y - 10]);
       expect(await values()).toBe('0: | 1: 0(b) 18(b 1) 25 0(a) 3(1)');
     });
@@ -247,7 +247,7 @@ describe('Blocks and the console', () => {
       expect(await values()).toBe('0: 0(a) 18(b 1) 0(x) 0(y) 112 0(z) 25');
       expect(await page.run(() => document.querySelector('.wr-toast'))).toBe(null);
       await page.keys('Delete');
-      expect([await values(), await toast()]).toEqual(['0: 0(a)', 'Deleted 6 blocksUndo']);
+      expect([await values(), await toast()]).toEqual(['0: 0(a)', 'Deleted 4 blocksUndo']);
       await page.click('.wr-toast button', 'Undo');
       expect(await values()).toBe('0: 0(a) 18(b 1) 0(x) 0(y) 112 0(z) 25');
       // One press cuts once, or the clipboard would lose what was cut first
@@ -466,6 +466,14 @@ describe('Blocks and the console', () => {
       expect([await params(), await calls()]).toEqual(['unused,n', '10,3 10,3']);
       expect(await inApp((app) => app.store.canUndo)).toBe(false);
 
+      // Tab goes on with the parameter behind it
+      await open([define('e2', 'sub', [back], ['unused', 'n', 'last'])]);
+      await page.click('.wr-hat [data-p="0"]');
+      await page.keys('Control+a', 'Backspace', 'Tab', 'Control+a');
+      await page.type('m');
+      await page.keys('Enter');
+      expect(await inApp((app) => app.store.index.node(app.scriptKey).content[0].variable_overrides.map((param) => param.value).join(','))).toBe('m,last');
+
       // A name that the function uses for something else would mix up both
       await open([define('e1', 'none', []), define('e2', 'sq', [set('x1', 'l!x', '1'), back], ['n'], { x: '900' })]);
       await rename(0, 'x');
@@ -475,6 +483,22 @@ describe('Blocks and the console', () => {
       await rename(0, 'n');
       expect([await params(), await values()]).toEqual(['n', '6: | 6: 115({l!n})']);
       await quiet();
+    });
+
+    works('2.12 a value that is being typed stays when the script changes somewhere else', async () => {
+      await open([loaded('e1', [set('x1', 'a', '1'), log('x2', 'b')])]);
+      await page.click('.wr-block .wr-slot', '1');
+      await page.keys('Control+a');
+      await page.type('77');
+      await inApp((app) => {
+        const node = app.store.index.node(app.scriptKey);
+        const [event] = node.content;
+        const { keyOf, documents: { editNodes, patched } } = window.CatWeb;
+        app.store.commit(editNodes(app.store.doc, [keyOf(node)], (one) => patched(one, { content: [patched(event, { actions: event.actions.slice(0, 1) })] })));
+      });
+      const shown = () => page.run(() => [...document.querySelectorAll('.wr-blocks .wr-block')].map((el) => el.textContent.trim()).join(' | '));
+      const drawn = await shown();
+      expect([await values(), drawn.includes('77'), drawn.includes('Log')]).toEqual(['0: 11(a 77)', true, false]);
     });
   });
 
