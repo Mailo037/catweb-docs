@@ -3,16 +3,19 @@
 ## Overview
 
 This library provides confirmed, production-ready resources for CatWeb website creators and AI assistants:
-- **84 Verified UI Icons** (pre-uploaded Lucide icons with valid Roblox asset IDs)
+- **90 Preferred UI Icons** (white Material Symbols in high quality, the first choice for every page)
+- **84 Verified Lucide Icons** (thin line icons with valid Roblox asset IDs, the alternative)
 - **8 Verified UI Audio Assets** (one-shot clicks, chimes, buzzes, and swooshes)
 - **Reusable Interactive UI Patterns** (animated toggle switch, tab bar, modal, responsive header, glass panel)
 - **Anti-Filter String Decoder System** (character code mapping and drop-in decoder script to prevent `######` text tagging)
 
+Need an icon or sound that isn't here? The [**asset library**](../asset-library/README.md) lists 6,873 labelled icons (1,519 of them preferred) and 2,406 labelled UI sounds by ID ([browse it with previews](https://mailo037.github.io/catweb-docs/asset-library/)).
+
 ---
 
-## 1. Icon Library (84 Verified Lucide Icons)
+## 1. Icon Library (90 Preferred Icons, 84 Lucide Icons)
 
-All icons are 256×256px, pure white (`#ffffff`), 2px stroke, with rounded caps.
+**Use the preferred icons first.** They are pure white (`#ffffff`), sharp at every UI size and match each other. The Lucide icons are thinner line icons for pages that need that look. Pick one of the two sets per page and don't mix them.
 
 ### How to Use Icons
 Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tinting, and `background_transparency: "1"`.
@@ -21,7 +24,8 @@ Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tintin
 - **Card / feature badge:** `size: "{0,32},{0,32}"`
 - **Tint:** white on dark (`#ffffff`), dark on light (`#1a1a1a`), muted (`#888888`), or the page accent.
 - **Icon + text:** put both in a horizontal `UIListLayout`, each with `size: "auto"`.
-- **Never invent an icon ID.** If you need one that isn't listed, ask for the asset ID.
+- **Never invent an icon ID.** If you need one that isn't listed, look it up in the [asset library](../asset-library/README.md), and ask for the asset ID if it isn't there either.
+- **`image` is not the asset ID.** `image_id` is the decal, `image` is the picture inside it. Copy both from the table. If you only have an `image_id`, write `rbxthumb://type=Asset&id=<image_id>&w=420&h=420` into `image`, as CatWeb's own exports do.
 
 ```json
 {
@@ -30,15 +34,114 @@ Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tintin
   "alias": "search_icon",
   "size": "{0,20},{0,20}",
   "position": "{0,0},{0,0}",
-  "image_id": "76297972789266",
-  "image": "rbxassetid://76297972789266",
+  "image_id": "77505819126275",
+  "image": "rbxassetid://122573675988962",
   "image_color": "#9ca3af",
   "scale_type": "Fit",
   "background_transparency": "1"
 }
 ```
 
-### Verified Icon Directory
+### Preferred Icons
+
+| Name | `image_id` | `image` | Common Uses |
+|---|---|---|---|
+| `home` | `77267754233811` | `rbxassetid://107161927526146` | Home, dashboard, navbar |
+| `search` | `77505819126275` | `rbxassetid://122573675988962` | Search bar, lookup |
+| `menu` | `79255772679253` | `rbxassetid://133861962933866` | Mobile menu |
+| `x` | `96089977023576` | `rbxassetid://76491990024731` | Close, dismiss |
+| `user` | `140246647292328` | `rbxthumb://type=Asset&id=140246647292328&w=420&h=420` | Profile, account |
+| `users` | `109610668768803` | `rbxassetid://83629360001062` | Friends, team, members |
+| `user-plus` | `114124965776452` | `rbxthumb://type=Asset&id=114124965776452&w=420&h=420` | Sign up, invite, add friend |
+| `gear` | `134405362843996` | `rbxassetid://132952243561816` | Settings |
+| `bell` | `110813859893297` | `rbxassetid://108376802555749` | Notifications |
+| `mail` | `136288862076245` | `rbxassetid://98059765995885` | Contact, email |
+| `message-text` | `116182575062729` | `rbxassetid://126449591926013` | Chat, comments |
+| `send` | `137961733700981` | `rbxassetid://79859235777238` | Send message |
+| `phone` | `94814502815639` | `rbxassetid://118529369297059` | Call, contact |
+| `heart` | `85566723106626` | `rbxassetid://105291564639239` | Like, wishlist |
+| `star` | `114977965236166` | `rbxassetid://97216314189993` | Rating, favourite |
+| `bookmark` | `78628980762436` | `rbxassetid://90090926258384` | Save for later |
+| `share` | `110150261446620` | `rbxassetid://102368947906489` | Share |
+| `link` | `126892892365281` | `rbxassetid://75786737406833` | Copy link, URL |
+| `external-link` | `103735983210679` | `rbxassetid://86308989595310` | Opens another page |
+| `copy` | `108742513507248` | `rbxassetid://87588920601893` | Copy text |
+| `download` | `80339124484731` | `rbxassetid://123012623525091` | Download |
+| `upload` | `77145262552947` | `rbxassetid://104005486890762` | Upload |
+| `plus` | `120619574272967` | `rbxassetid://94122143082656` | Add, create |
+| `minus` | `127105430156452` | `rbxassetid://115689222477663` | Remove, less |
+| `check` | `112808388077811` | `rbxassetid://114592686614728` | Done, included |
+| `check-circle` | `136359820253042` | `rbxassetid://106855593386237` | Success |
+| `x-circle` | `106135440709399` | `rbxassetid://134785212085629` | Error, failed |
+| `alert-triangle` | `136188578550326` | `rbxassetid://104463236123312` | Warning |
+| `info-circle` | `133214048711476` | `rbxassetid://106847273191219` | Info, hint |
+| `question-circle` | `72469173099078` | `rbxassetid://128469685769989` | Help, FAQ |
+| `pencil` | `120303499896230` | `rbxassetid://113697900979967` | Edit, write |
+| `trash-can` | `134000466029585` | `rbxassetid://137246078911422` | Delete |
+| `eye` | `135898005858456` | `rbxassetid://133911389227055` | Show, views |
+| `lock` | `99239332563166` | `rbxassetid://126222221680611` | Private, locked |
+| `unlock` | `133460817992992` | `rbxthumb://type=Asset&id=133460817992992&w=420&h=420` | Unlocked |
+| `key` | `78098954524916` | `rbxassetid://120472277454745` | Password, access |
+| `login` | `97425828520998` | `rbxassetid://137972454230468` | Log in |
+| `logout` | `87919258995977` | `rbxassetid://87499278887479` | Log out |
+| `refresh` | `92643432242584` | `rbxassetid://118919019469211` | Reload |
+| `undo` | `138726916635846` | `rbxassetid://90410550367647` | Undo |
+| `filter` | `130091286186548` | `rbxassetid://76410356533457` | Filter a list |
+| `arrow-left` | `101385593254440` | `rbxassetid://74012981875411` | Back |
+| `arrow-right` | `77232814417592` | `rbxassetid://98966134143954` | Next, CTA suffix |
+| `arrow-up` | `83899038536812` | `rbxthumb://type=Asset&id=83899038536812&w=420&h=420` | Back to top |
+| `chevron-left` | `106736684731881` | `rbxassetid://116316038081416` | Previous |
+| `chevron-right` | `110369366014847` | `rbxassetid://137800873455939` | Next, open item |
+| `chevron-down` | `72464454138335` | `rbxassetid://134271374549103` | Dropdown |
+| `chevron-up` | `95113135392432` | `rbxassetid://125024459962092` | Collapse |
+| `more-horizontal` | `108217407384152` | `rbxthumb://type=Asset&id=108217407384152&w=420&h=420` | More options |
+| `grid-view` | `90877161857058` | `rbxassetid://134855699168308` | Grid layout |
+| `list` | `78553364215326` | `rbxthumb://type=Asset&id=78553364215326&w=420&h=420` | List layout |
+| `shopping-cart` | `73363753909122` | `rbxthumb://type=Asset&id=73363753909122&w=420&h=420` | Cart, checkout |
+| `shopping-bag` | `82540798339143` | `rbxthumb://type=Asset&id=82540798339143&w=420&h=420` | Shop |
+| `price-tag` | `124014986743291` | `rbxthumb://type=Asset&id=124014986743291&w=420&h=420` | Price, sale |
+| `credit-card` | `128152576949609` | `rbxassetid://136115048806079` | Payment |
+| `wallet` | `99367086865445` | `rbxassetid://102958845867829` | Balance |
+| `gift-card` | `121806224467152` | `rbxassetid://123331046963651` | Gift, bonus |
+| `ticket` | `95917166676792` | `rbxassetid://91829905503369` | Event, coupon |
+| `trophy` | `75409943362283` | `rbxassetid://111619666750400` | Leaderboard, win |
+| `medal` | `74489947812228` | `rbxthumb://type=Asset&id=74489947812228&w=420&h=420` | Award, rank |
+| `play` | `96618943241588` | `rbxassetid://138745967577280` | Play, start |
+| `pause` | `124281426674272` | `rbxassetid://108280805558912` | Pause |
+| `volume-high` | `121804454049120` | `rbxassetid://84895240374465` | Sound on |
+| `volume-off` | `113743731130375` | `rbxassetid://131152076952801` | Mute |
+| `music-note` | `121012679274732` | `rbxassetid://135154197447127` | Music |
+| `microphone` | `134844405326971` | `rbxassetid://103024617507153` | Voice, podcast |
+| `camera` | `79191773283312` | `rbxthumb://type=Asset&id=79191773283312&w=420&h=420` | Photo |
+| `image` | `76689869000450` | `rbxassetid://80756050981651` | Picture, gallery |
+| `palette` | `138032012459690` | `rbxassetid://88003022051687` | Theme, design |
+| `clapperboard` | `114077869688707` | `rbxthumb://type=Asset&id=114077869688707&w=420&h=420` | Video, film |
+| `file-text` | `137448628897896` | `rbxassetid://87242767706153` | Document, article |
+| `folder` | `104449283580911` | `rbxassetid://137882818389597` | Folder, category |
+| `calendar` | `135736049068217` | `rbxassetid://132555445115846` | Date, events |
+| `clock` | `111592904404918` | `rbxassetid://106876808365302` | Time, schedule |
+| `bar-chart` | `126232909328611` | `rbxassetid://81422973331991` | Statistics |
+| `map-pin` | `103207134999436` | `rbxassetid://124333970450899` | Location |
+| `globe` | `138987262346737` | `rbxassetid://101622691313973` | Language, website |
+| `sun` | `110897343168895` | `rbxthumb://type=Asset&id=110897343168895&w=420&h=420` | Light mode |
+| `crescent-moon` | `113935425136725` | `rbxassetid://84442069486927` | Dark mode |
+| `fire` | `85070228525293` | `rbxthumb://type=Asset&id=85070228525293&w=420&h=420` | Trending, hot |
+| `lightning-bolt` | `82920937350458` | `rbxassetid://81038890509428` | Fast, energy |
+| `sparkles` | `87098442168371` | `rbxassetid://92629709486503` | New, AI |
+| `shield-check` | `140222131134233` | `rbxassetid://93618804747319` | Safe, verified |
+| `code` | `125744104589329` | `rbxassetid://95239450039880` | Code, scripts |
+| `terminal` | `129620346864303` | `rbxassetid://98478749190503` | Console |
+| `robot` | `128904499029937` | `rbxassetid://129869670083940` | Bot, AI |
+| `puzzle-piece` | `113023100144121` | `rbxassetid://97456991407964` | Plugin, add-on |
+| `dpad` | `130504913814096` | `rbxassetid://136388899251336` | Games |
+| `dice-five` | `93284043531440` | `rbxassetid://102831115820268` | Random, luck |
+| `delivery-truck` | `73020109379181` | `rbxthumb://type=Asset&id=73020109379181&w=420&h=420` | Shipping |
+
+The [asset library](../asset-library/README.md) has 1,519 icons of this set, in the "Preferred" table at the top of every category file.
+
+### Lucide Icons (Alternative)
+
+All 256×256px, pure white, 2px stroke, with rounded caps. Their `image` value is in the asset library.
 
 | # | Name | Asset ID | Common Uses |
 |---|---|---|---|
@@ -147,7 +250,7 @@ Pre-uploaded Roblox audio assets for interface interactions.
 | 7 | `send` | `5485567028` | 0:00 | Message sent, prompt dispatched |
 | 8 | `transition` | `119137729729534` | 0:01 | Tab switch, view whoosh |
 
-Lengths of `0:00` mean the clip is under a second, not that it's empty. These are the only confirmed sound IDs; never invent others.
+Lengths of `0:00` mean the clip is under a second, not that it's empty. These are the only confirmed sounds. The [asset library](../asset-library/README.md#sounds) has 2,406 more, labelled from their titles; listen to one before you publish it. Never invent an ID.
 
 **Wiring:** `click` / `toggle` on `When <button> pressed` (`1`), `hover` on `When mouse enters` (`3`), `success` / `error` in the branches after `When <input> submitted` (`8`), `notification` on `When message received` (`9`), `send` on submit, `transition` before a `Redirect` (`4`) or view swap. For rapid-fire feedback (a click per keystroke), reuse one handle instead of spawning a new sound each time.
 
@@ -391,7 +494,7 @@ An overlay covering the whole viewport with a centered modal card, opened and cl
           "position": "{1,-20},{0,24}",
           "anchor": "1,0",
           "image_id": "97241930499310",
-          "image": "rbxassetid://97241930499310",
+          "image": "rbxassetid://91253377019435",
           "image_color": "#a1a1aa",
           "scale_type": "Fit",
           "auto_color": "true",
@@ -437,7 +540,7 @@ A logo, nav links, and a menu button that replaces the links below 700px and ope
      ]},
     {"class":"ImageButton","globalid":"mb","alias":"menubutton","visible":"false",
      "position":"{1,-24},{0.5,0}","anchor":"1,0.5","size":"{0,24},{0,24}",
-     "image":"rbxassetid://84352806499655","image_id":"84352806499655","image_color":"#f2f2f3",
+     "image":"rbxassetid://76687133399846","image_id":"84352806499655","image_color":"#f2f2f3",
      "scale_type":"Fit","auto_color":"true","background_transparency":"1","tooltip":"Menu"},
     {"class":"Frame","globalid":"mm","alias":"mobilemenu","visible":"false",
      "position":"{0,0},{1,0}","size":"auto_y","width":"{1,0}","background_color":"#09090a",

@@ -366,7 +366,7 @@ Image display:
   "size": "{0,24},{0,24}",
   "position": "{0,0},{0,0}",
   "image_id": "76297972789266",
-  "image": "rbxassetid://76297972789266",
+  "image": "rbxassetid://140159270887922",
   "image_color": "#ffffff",
   "scale_type": "Fit",
   "background_transparency": "1"
@@ -573,25 +573,43 @@ Example flat structure:
 
 ## 6. Curated Asset Quick Reference
 
-### High-Frequency Lucide Icons (Pure White, 256x256)
-| Icon Name | Asset ID | Usage |
-|---|---|---|
-| `house` | `128490289676597` | Home / Navbar |
-| `search` | `76297972789266` | Search bar |
-| `user-round` | `117017076630548` | User profile |
-| `settings` | `123045282429289` | Settings gear |
-| `mail` | `114078871101444` | Contact / Messages |
-| `star` | `73775766036081` | Ratings / Favorites |
-| `heart` | `81821025513215` | Likes |
-| `arrow-left` | `132053311021067` | Back button |
-| `arrow-right` | `86341424256591` | Forward / CTA suffix |
-| `plus` | `128762341789893` | Add / Create |
-| `x` | `97241930499310` | Close modal / Dismiss |
-| `bell` | `130734329855948` | Notifications |
-| `check` | `99802726511524` | Success checkmark |
-| `external-link` | `122444800533384` | Outbound link |
-| `copy` | `130977740797889` | Copy clipboard |
-| `lock` | `99601667182985` | Security / Locked |
+For anything not listed here, search [`asset-library/`](https://github.com/Mailo037/catweb-docs/tree/main/asset-library) (6,873 labelled icons, 2,406 UI sounds): open the category file, take an icon from its "Preferred" table if one fits, and copy `image_id` **and** `image` exactly (they are different). Never invent an ID.
+
+### High-Frequency Icons (Preferred Set, Pure White)
+Use these first. They match each other, and `image_color` tints them.
+
+| Icon Name | `image_id` | `image` | Usage |
+|---|---|---|---|
+| `home` | `77267754233811` | `rbxassetid://107161927526146` | Home, dashboard, navbar |
+| `search` | `77505819126275` | `rbxassetid://122573675988962` | Search bar, lookup |
+| `menu` | `79255772679253` | `rbxassetid://133861962933866` | Mobile menu |
+| `x` | `96089977023576` | `rbxassetid://76491990024731` | Close, dismiss |
+| `user` | `140246647292328` | `rbxthumb://type=Asset&id=140246647292328&w=420&h=420` | Profile, account |
+| `users` | `109610668768803` | `rbxassetid://83629360001062` | Friends, team, members |
+| `gear` | `134405362843996` | `rbxassetid://132952243561816` | Settings |
+| `bell` | `110813859893297` | `rbxassetid://108376802555749` | Notifications |
+| `mail` | `136288862076245` | `rbxassetid://98059765995885` | Contact, email |
+| `heart` | `85566723106626` | `rbxassetid://105291564639239` | Like, wishlist |
+| `star` | `114977965236166` | `rbxassetid://97216314189993` | Rating, favourite |
+| `external-link` | `103735983210679` | `rbxassetid://86308989595310` | Opens another page |
+| `copy` | `108742513507248` | `rbxassetid://87588920601893` | Copy text |
+| `plus` | `120619574272967` | `rbxassetid://94122143082656` | Add, create |
+| `check` | `112808388077811` | `rbxassetid://114592686614728` | Done, included |
+| `check-circle` | `136359820253042` | `rbxassetid://106855593386237` | Success |
+| `alert-triangle` | `136188578550326` | `rbxassetid://104463236123312` | Warning |
+| `info-circle` | `133214048711476` | `rbxassetid://106847273191219` | Info, hint |
+| `pencil` | `120303499896230` | `rbxassetid://113697900979967` | Edit, write |
+| `trash-can` | `134000466029585` | `rbxassetid://137246078911422` | Delete |
+| `lock` | `99239332563166` | `rbxassetid://126222221680611` | Private, locked |
+| `arrow-left` | `101385593254440` | `rbxassetid://74012981875411` | Back |
+| `arrow-right` | `77232814417592` | `rbxassetid://98966134143954` | Next, CTA suffix |
+| `chevron-down` | `72464454138335` | `rbxassetid://134271374549103` | Dropdown |
+| `shopping-cart` | `73363753909122` | `rbxthumb://type=Asset&id=73363753909122&w=420&h=420` | Cart, checkout |
+| `trophy` | `75409943362283` | `rbxassetid://111619666750400` | Leaderboard, win |
+| `play` | `96618943241588` | `rbxassetid://138745967577280` | Play, start |
+| `globe` | `138987262346737` | `rbxassetid://101622691313973` | Language, website |
+| `sun` | `110897343168895` | `rbxthumb://type=Asset&id=110897343168895&w=420&h=420` | Light mode |
+| `crescent-moon` | `113935425136725` | `rbxassetid://84442069486927` | Dark mode |
 
 ### UI Audio Asset IDs (Confirmed from Assets.md)
 | Sound Name | Asset ID | Usage |
