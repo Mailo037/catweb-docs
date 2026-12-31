@@ -17,8 +17,9 @@ For agents and people who change the app. To make CatWeb sites, read the [`AGENT
 6. **Only tokens and base components.** No colour, radius, font size or duration in a component. No second kind of button. If a value is missing, it belongs into `css/tokens.css` and into DESIGN.md.
 7. **Nothing pops.** Use `enter()`, `leave()` and `swapIcon()` from `ui/dom.js`.
 8. **Mouse, keyboard and finger.** Whatever has a right click works with a long press. Look at every change at the width of a phone.
-9. **Words:** English, sentence case, short. Say what happens, not how it works inside. No line that only repeats its title.
-10. **Never the browser's own dialogs**, selects or color pickers.
+9. **The website uses these files too.** The docs, the templates, the icons and the sounds are drawn with `css/tokens.css`, `css/base.css`, `css/studio.css` and the modules in `src/ui/`, see [`site/README.md`](../site/README.md#one-look). Renaming a class or a function there also means a change in `site/`.
+10. **Words:** English, sentence case, short. Say what happens, not how it works inside. No line that only repeats its title.
+11. **Never the browser's own dialogs**, selects or color pickers.
 
 ## Before you are done
 

@@ -2,6 +2,8 @@
 
 Every colour, radius, size and duration lives in [`css/tokens.css`](css/tokens.css). Change a value there and it changes everywhere, in the app and in its dark and light theme. Components in [`css/base.css`](css/base.css) and [`css/studio.css`](css/studio.css) only use tokens.
 
+The whole website has this look. The [docs, the templates, the icons and the sounds](../site/README.md#one-look) load the same three files and use the parts in `src/ui/`, so look at them too after a change here.
+
 ## Design language
 
 - **Feel:** a calm, compact workbench. The site and its blocks are the only colourful things on screen.
@@ -59,7 +61,7 @@ All text has a contrast of 4.5 at least on the surface it lies on, in both theme
 
 ### Type
 
-`--fs-xs` 11, `--fs-s` 12, `--fs` 13, `--fs-l` 15 px.
+`--fs-xs` 11, `--fs-s` 12, `--fs` 13, `--fs-l` 15 px. `--fs-h2` 19 and `--fs-h1` 26 px are only for headings of text that somebody reads from top to bottom, such as the docs.
 
 **Geist** because it was drawn for tools: it stays clear at 12 px, its numbers line up in columns, and Geist Mono beside it has the same shapes. Both come with the app in `fonts/` (SIL Open Font License), nothing is loaded from the web.
 
@@ -85,6 +87,7 @@ A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightn
 | Color picker | `src/ui/color_picker.js` | shows the colours the site uses already |
 | Tooltip | `data-tip`, `data-keys` | on every button that is only an icon. Text that ends in "…" tells the rest by itself |
 | Row | `.wr-row` | layers, scripts, menus: one height, one inset |
+| Tabs | `.wr-tabs` | buttons with `role="tab"`, or links with `aria-current` when every tab is a page of its own |
 
 ## Behaviour
 

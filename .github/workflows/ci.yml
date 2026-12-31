@@ -27,6 +27,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install dependencies
+        run: npm ci
+
       - name: Check bundle.js is up to date
         run: |
           npm run --silent build

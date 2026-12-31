@@ -187,11 +187,7 @@ describe('Opening, keeping and pasting', () => {
     });
 
     works('1.12 two windows with different sites that change in turns have one place each', async () => {
-      const retitle = async (title) => {
-        // What the other window has written needs a moment to get here
-        await page.run(() => new Promise((done) => setTimeout(done, 60)));
-        await inApp((app, name) => { app.store.commit({ ...app.store.doc, title: name }); app.documents.remember(); }, title);
-      };
+      const retitle = (title) => inApp((app, name) => { app.store.commit({ ...app.store.doc, title: name }); app.documents.remember(); }, title);
       await workOn(site('Apple', box('a')));
       await inApp((app) => { app.setMode('code'); });
       await inOtherWindow(async ({ here, there }) => {
@@ -744,7 +740,7 @@ describe('Opening, keeping and pasting', () => {
         await inApp((app) => app.store.commit({ ...app.store.doc, title: 'Changed' }));
         expect(await page.run(() => location.search)).toBe('');
         await page.until(() => window.__CATWEB_APP__.links.library);
-        expect(await inApp((app) => [app.links, app.appMenu().filter(Boolean).map((item) => item.label).includes('Template gallery')])).toEqual([{ docs: 'https://github.com/Mailo037/catweb-docs', library: 'library/' }, true]);
+        expect(await inApp((app) => [app.links, app.appMenu().filter(Boolean).map((item) => item.label).includes('Template gallery')])).toEqual([{ docs: 'https://github.com/Mailo037/catweb-docs', library: 'library/', 'asset-library': null }, true]);
       } finally {
         await visit();
         server.closeAllConnections?.();

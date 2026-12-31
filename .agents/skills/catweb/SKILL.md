@@ -4,7 +4,7 @@ description: >-
   Comprehensive guide, specification, and block reference for building 2D websites and visual block scripting in CatWeb (Roblox). Use whenever asked to create, edit, debug, convert, or script a CatWeb website or generate CatWeb JSON.
 ---
 
-# CatWeb Development Skill (Roblox v2.18.3.1)
+# CatWeb Development Skill (Roblox v2.19.0.0)
 
 CatWeb is a Roblox game where players create 2D websites using a custom JSON-based UI layout schema and a visual block-based scripting system. Sites exist within an in-game simulated web browser (`.rbx` domain).
 
@@ -48,7 +48,7 @@ Breaking any of these rules causes immediate import rejection (`[INVALIDATED]`) 
     > [!CAUTION]
     > Action ID **`48`** is `String length` (`Get length of <string> → <variable>`) in the **Strings** category (indicated by the **`TT`** font icon). **NEVER** use ID `48` for audio/sounds! Using `48` causes CatWeb to treat the audio action as a String block.
 16. **Function Calling Semantics:**
-    `Run function` (`87`), `Run function in background`, and `Run function protected` operate in **Strict Mode** in v2.18.3.0+, throwing an error if the function does not exist. (Legacy variants run in compatibility mode with a warning).
+    Use `Run function` (`132`), `Run function in background` (`133`) and `Run function protected` (`134`). They run in **Strict Mode** (v2.18.3.0+) and stop with an error if the function does not exist. The older `87`, `63` and `128` are deprecated: they run in compatibility mode and only warn.
 17. **Always Validate with the Semantic Validator Tool (MANDATORY):**
     Whenever creating, modifying, or delivering a CatWeb JSON site or component snippet, ALWAYS run:
     ```bash
@@ -150,7 +150,7 @@ CatWeb supports the following confirmed element classes:
 | **Visual Containers & Controls** | `Frame`, `ScrollingFrame`, `TextLabel`, `TextButton`, `TextBox`, `ImageLabel`, `ImageButton` |
 | **Interactive Button Subtypes** | `TextButton?link`, `ImageButton?link`, `TextButton?donation`, `ImageButton?donation`, `TextButton?transfer`, `ImageButton?transfer`, `TextButton?avataritem`, `ImageButton?avataritem` |
 | **Structure & Scripts** | `Folder`, `script` |
-| **Styling & Modifiers** | `UICorner`, `UIStroke`, `UIGradient`, `UIPadding`, `UIListLayout`, `UIGridLayout`, `UIAspectRatioConstraint`, `UISizeConstraint`, `UITextSizeConstraint`, `UIFlexItem` |
+| **Styling & Modifiers** | `UICorner`, `UIStroke`, `UIGradient`, `UIPadding`, `UIListLayout`, `UIGridLayout`, `UIAspectRatioConstraint`, `UISizeConstraint`, `UITextSizeConstraint`, `UIFlexItem`, `UIShadow` |
 
 ### Page Layout Architecture Patterns
 
@@ -566,7 +566,7 @@ Example flat structure:
 | `23` | Loops | Repeat forever | `["Repeat forever"]` |
 | `24` | Loops | Break | `["Break"]` |
 | `25` | Control | End (Closes If/Repeat) | `["end"]` |
-| `87` | Functions | Run Function | `["Run function", {"value":"10","t":"string","l":"function"}]` |
+| `132` | Functions | Run function | `["Run function", {"value":"10","t":"string","l":"function"}, {"value":[],"t":"tuple"}, "→", {"value":"1","t":"string","l":"variable?"}]` |
 | `115` | Functions | Return | `["Return", {"value":"0","t":"string","l":"any"}]` |
 
 ---

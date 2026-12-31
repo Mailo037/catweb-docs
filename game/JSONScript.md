@@ -1,11 +1,11 @@
-# CatWeb Script JSON Specification (v2.18.3.1)
+# CatWeb Script JSON Specification (v2.19.0.0)
 
 ## Overview
 
 This document specifies the exact JSON schema and execution rules for CatWeb's visual block-scripting system.
 Scripts in CatWeb are **not Lua or JavaScript** — they are represented entirely as JSON objects (`"class": "script"`) containing event triggers and sequential action blocks.
 
-- **Current Version:** v2.18.3.1 (with Unlimited Update rollouts)
+- **Current Version:** v2.19.0.0 (with Unlimited Update rollouts)
 - **Script Compilation:** Scripts are compiled at runtime for native execution speed without legacy interpreter throttling.
 - **Runtime Object Limit:** 2,000 objects (created dynamically by scripts).
 
@@ -198,7 +198,7 @@ Confusing these imports fine and then fails to publish:
 - **Comparisons (`18`–`21`, `125`, `126`):** Both operands are `{"t": "string", "l": "any"}`, even if comparing variables.
 - **`44`–`47` (AND / OR / NOR / XOR):** Both operands are `{"t": "string", "l": "variable"}`, even though they hold booleans.
 - **`127` (Get objects at position):** x and y are `{"t": "string"}` with `l` `x` / `y`, not `t: "number"`.
-- **`135` (Set mouse icon):** The id slot is `{"t": "id", "assetbrowser": "image", "l": "id?"}`.
+- **`135` (Set mouse icon):** The id slot is `{"t": "id", "assetbrowser": "image", "l": "id?"}`. The two blocks that came with it in v2.19.0.0, `Hide mouse cursor` and `Show mouse cursor`, have no known IDs yet, so don't generate them.
 - **`114` (Run math function):** No literal segment between the function name and the tuple, and the output is **required** (`l: "variable"`, no `?`).
 - **A slot holding a variable reference is usually *not* `l: "variable"`.** Copy each slot's `t`/`l` from §7 for that exact action `id`; never infer it from what the value looks like.
 

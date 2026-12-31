@@ -17,6 +17,8 @@ button { border: 0; padding: 0; background: none; cursor: pointer; user-select: 
 button:disabled { cursor: default; opacity: 0.4; }
 h1, h2, h3, p { margin: 0; font-weight: 400; }
 a { color: var(--accent); text-underline-offset: 3px; }
+/* A component can be a link too, on the pages of the website */
+:is(a[class*="wr-"], .wr-tabs a, .wr-card a) { text-decoration: none; }
 [hidden] { display: none !important; }
 
 :focus { outline: none; }

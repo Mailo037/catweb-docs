@@ -28,7 +28,12 @@ export function useEditor() {
 export async function inOtherWindow(work) {
   const first = page;
   const other = await browser.openWindow();
-  const swap = async (to) => { page = to; await to.send('Page.bringToFront'); };
+  const swap = async (to) => {
+    page = to;
+    await to.send('Page.bringToFront');
+    // What the window before has written needs a moment to get here, longer on a busy computer
+    await new Promise((done) => setTimeout(done, 150));
+  };
   await swap(other);
   try {
     await page.open(INDEX);

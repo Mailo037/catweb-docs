@@ -1,0 +1,240 @@
+/** Starts the MCP server as an app would and talks to it over stdin and stdout. */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { buildSite } from '../../site/build.js';
+
+const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../server.js');
+const MODERN = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
+
+let folder;
+let website;
+let address;
+
+before(async () => {
+  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'catweb-mcp-'));
+  buildSite(folder);
+  website = http.createServer((request, response) => {
+    const file = path.join(folder, decodeURIComponent(request.url));
+    if (!fs.existsSync(file)) return response.writeHead(404).end();
+    return response.end(fs.readFileSync(file));
+  });
+  await new Promise((resolve) => website.listen(0, resolve));
+  address = `http://localhost:${website.address().port}/`;
+});
+
+after(() => {
+  website.close();
+  website.closeAllConnections();
+  fs.rmSync(folder, { recursive: true, force: true });
+});
+
+/** Runs a server for one test. `ask` resolves with the response that has the same id. */
+function connect(t, site = address) {
+  const child = spawn(process.execPath, [SERVER], { env: { ...process.env, CATWEB_SITE_URL: site }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const waiting = new Map();
+  const received = [];
+  let rest = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk) => {
+    const lines = (rest + chunk).split('\n');
+    rest = lines.pop();
+    for (const line of lines) {
+      const message = JSON.parse(line); // anything that is not JSON breaks the app
+      received.push(message);
+      const first = Array.isArray(message) ? message[0] : message;
+      waiting.get(first.id)?.(message);
+    }
+  });
+  t.after(() => child.kill());
+  let id = 0;
+  const write = (message) => child.stdin.write(`${typeof message === 'string' ? message : JSON.stringify(message)}\n`);
+  const answerTo = (key) => new Promise((resolve) => { waiting.set(key, resolve); });
+  const ask = (method, params) => {
+    id += 1;
+    const response = answerTo(id);
+    write({ jsonrpc: '2.0', id, method, ...(params && { params }) });
+    return response;
+  };
+  const call = async (name, args) => {
+    const { result } = await ask('tools/call', { name, arguments: args });
+    return { ...result, text: result.content[0].text, data: () => JSON.parse(result.content[0].text) };
+  };
+  return { ask, call, write, answerTo, received, child };
+}
+
+test('older apps: initialize keeps the version of the app, or offers the newest', async (t) => {
+  const { ask, write } = connect(t);
+  const { result } = await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  assert.equal(result.protocolVersion, '2025-06-18');
+  assert.equal(result.serverInfo.name, 'catweb-mcp');
+  assert.deepEqual(result.capabilities, { tools: {} });
+  write({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  assert.equal((await ask('initialize', { protocolVersion: '1900-01-01' })).result.protocolVersion, '2025-11-25');
+  assert.deepEqual((await ask('ping')).result, {});
+  const { result: list } = await ask('tools/list');
+  assert.equal(list.resultType, undefined);
+  assert.deepEqual(list.tools.map((tool) => tool.name), ['search', 'get_doc', 'find_templates', 'get_template', 'list_tags', 'list_authors', 'stats']);
+  for (const tool of list.tools) {
+    assert.equal(tool.inputSchema.type, 'object');
+    assert.ok(tool.description && tool.title);
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(tool.run, undefined);
+  }
+});
+
+test('newer apps: server/discover and the version in every request', async (t) => {
+  const { ask } = connect(t);
+  const { result } = await ask('server/discover', { _meta: MODERN });
+  assert.equal(result.resultType, 'complete');
+  assert.deepEqual(result.supportedVersions, ['2026-07-28']);
+  assert.equal(result._meta['io.modelcontextprotocol/serverInfo'].name, 'catweb-mcp');
+  assert.equal(typeof result.ttlMs, 'number');
+  assert.equal(result.cacheScope, 'public');
+  const list = (await ask('tools/list', { _meta: MODERN })).result;
+  assert.equal(list.resultType, 'complete');
+  assert.equal(list.cacheScope, 'public');
+  const answer = (await ask('tools/call', { _meta: MODERN, name: 'stats', arguments: {} })).result;
+  assert.equal(answer.resultType, 'complete');
+  assert.equal(answer.isError, false);
+
+  const wrong = await ask('tools/list', { _meta: { ...MODERN, 'io.modelcontextprotocol/protocolVersion': '2099-01-01' } });
+  assert.equal(wrong.error.code, -32022);
+  assert.deepEqual(wrong.error.data, { supported: ['2026-07-28'], requested: '2099-01-01' });
+  const incomplete = await ask('tools/list', { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } });
+  assert.equal(incomplete.error.code, -32602);
+});
+
+test('broken messages, batches and cancelled requests', async (t) => {
+  const { ask, write, answerTo, received } = connect(t);
+  const broken = answerTo(null);
+  write('{ not json');
+  assert.equal((await broken).error.code, -32700);
+  assert.equal((await ask('resources/list')).error.code, -32601);
+  assert.equal((await ask('tools/call', { name: 'nope' })).error.code, -32602);
+  assert.match((await ask('tools/call', { name: 'get_doc', arguments: { name: 'a\u2028b' } })).result.content[0].text, /a\u2028b/);
+
+  const batch = answerTo('a');
+  write([{ jsonrpc: '2.0', id: 'a', method: 'ping' }, { jsonrpc: '2.0', method: 'notifications/initialized' }, { jsonrpc: '2.0', id: 'b', method: 'ping' }]);
+  assert.deepEqual((await batch).map((response) => response.id), ['a', 'b']);
+
+  // Both in one piece, or the answer can be out before the cancelling arrives
+  write([
+    { jsonrpc: '2.0', id: 'gone', method: 'tools/call', params: { name: 'stats' } },
+    { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'gone' } }
+  ].map((message) => JSON.stringify(message)).join('\n'));
+  await ask('tools/call', { name: 'stats' });
+  assert.ok(!received.some((message) => message.id === 'gone'));
+});
+
+test('search finds sections and templates', async (t) => {
+  const { call } = connect(t);
+  const first = async (query, kind) => (await call('search', { query, ...(kind && { kind }) })).data()[0];
+  assert.equal((await first('UIStroke stroke_type')).section, 'uistroke');
+  assert.equal((await first('cookies gamepass')).section, 'cookies');
+  assert.equal((await first('gif runner')).slug, 'gif-runner');
+  assert.equal((await first('caesar', 'templates')).slug, 'caesar-cipher');
+  assert.ok((await call('search', { query: 'button', kind: 'docs', limit: 3 })).data().every((item) => item.kind === 'doc'));
+  assert.equal((await call('search', { query: 'button', limit: 3 })).data().length, 3);
+  assert.deepEqual((await call('search', { query: 'qqqzzzxxx' })).data(), []);
+  assert.deepEqual((await call('search', { query: '???' })).data(), []);
+});
+
+test('questions in full sentences find the right section', async (t) => {
+  const { call } = connect(t);
+  const top = async (query) => (await call('search', { query, limit: 5 })).data().map((item) => item.section ?? item.slug);
+  assert.ok((await top('how do I add a gradient')).includes('uigradient'));
+  assert.ok((await top('how do I save data')).some((id) => id.includes('cookies')));
+  assert.ok((await top('how do I detect a key press')).some((id) => /events|event-types/.test(id)));
+  assert.ok((await top('how do I')).length); // nothing but fillers still searches for them
+});
+
+test('get_doc reads documents and sections', async (t) => {
+  const { call } = connect(t);
+  const source = fs.readFileSync(new URL('../../game/CatDocs.md', import.meta.url), 'utf8');
+  assert.equal((await call('get_doc', { name: 'catdocs.md' })).text, source);
+  const section = (await call('get_doc', { name: 'UIGPT', section: 'uistroke' })).text;
+  assert.match(section, /^### UIStroke/);
+  assert.match(section, /stroke_sizing_mode/);
+  assert.doesNotMatch(section, /### UIShadow/);
+  assert.match((await call('get_doc', { name: 'JSONScript', section: '§3.3' })).text, /^### 3\.3 /);
+  assert.match((await call('get_doc', { name: 'JSONScript', section: '§7' })).text, /^## 7\. [^]*### 7\.2 /);
+  assert.match((await call('get_doc', { name: 'UIGPT', section: 'Styling > `UIStroke`' })).text, /^### UIStroke/);
+  const parent = (await call('get_doc', { name: 'CatDocs', section: '#events' })).text;
+  assert.match(parent, /### Event Types/);
+  assert.match((await call('get_doc', { name: 'Changelog' })).text, /too long.*\n\n- Changelog/);
+
+  const unknown = await call('get_doc', { name: 'nope' });
+  assert.equal(unknown.isError, true);
+  assert.match(unknown.text, /CatDocs, UIGPT, JSONScript/);
+  assert.match((await call('get_doc', { name: 'UIGPT', section: 'stroke' })).text, /Did you mean: uistroke/);
+});
+
+test('templates can be filtered and fetched', async (t) => {
+  const { ask, call } = connect(t);
+  const jexx = (await call('find_templates', { author: 'jexx', limit: 2 })).data();
+  assert.equal(jexx.templates.length, 2);
+  assert.ok(jexx.found > 2);
+  assert.ok((await call('find_templates', { type: 'upload-code', limit: 100 })).data().templates.every((item) => item.upload_code));
+  assert.ok((await call('find_templates', { tag: 'UI', category: 'component' })).data().templates.every((item) => item.category === 'component'));
+
+  const { result } = await ask('tools/call', { name: 'get_template', arguments: { slug: 'caesar-cipher' } });
+  const file = fs.readFileSync(new URL('../../library/caesar-cipher/content.json', import.meta.url), 'utf8');
+  assert.equal(result.content[1].text, file);
+  assert.match(JSON.parse(result.content[0].text).credits, /dirt\.nation/);
+
+  const long = (await call('get_template', { slug: 'arthemys-vm-software' })).data();
+  assert.match(long.note, /full: true/);
+  const full = await ask('tools/call', { name: 'get_template', arguments: { slug: 'arthemys-vm-software', full: true } });
+  assert.ok(full.result.content[1].text.length > 100_000);
+  const code = (await call('get_template', { slug: 'animatorrbx' })).data();
+  assert.match(code.upload_code, /^\w{6}$/);
+  assert.equal((await call('get_template', { slug: '../../etc' })).isError, true);
+
+  const total = (await call('stats')).data();
+  assert.ok(total.templates >= 81);
+  assert.match(total.catweb_version, /^v2\./);
+  assert.ok((await call('list_authors')).data()['@dirt.nation'] >= 1);
+  assert.ok(Object.keys((await call('list_tags')).data()).length > 20);
+});
+
+test('wrong arguments are explained', async (t) => {
+  const { call } = connect(t);
+  assert.match((await call('search', {})).text, /needs "query"/);
+  assert.match((await call('search', { query: 'a', limit: 0 })).text, /1 to 100/);
+  assert.match((await call('search', { query: 'a', kind: 'x' })).text, /all, docs, templates/);
+  assert.match((await call('search', { q: 'a' })).text, /no argument "q"/);
+  assert.match((await call('search', { query: 5 })).text, /has to be a string/);
+  assert.equal((await call('find_templates', { tag: '', author: null })).isError, false);
+});
+
+test('without a connection the answer says so', async (t) => {
+  const { call } = connect(t, 'http://localhost:1/');
+  const answer = await call('stats');
+  assert.equal(answer.isError, true);
+  assert.match(answer.text, /Could not reach http:\/\/localhost:1\/mcp\/index\.json/);
+});
+
+test('many requests at once share one download', async (t) => {
+  let downloads = 0;
+  const count = (request) => { downloads += request.url === '/mcp/index.json'; };
+  website.on('request', count);
+  t.after(() => website.off('request', count));
+  const { call } = connect(t);
+  const answers = await Promise.all(Array.from({ length: 30 }, () => call('stats')));
+  assert.ok(answers.every((answer) => !answer.isError));
+  assert.equal(downloads, 1);
+});
+
+test('it ends when the app closes the connection', async (t) => {
+  const { ask, call, child } = connect(t);
+  await ask('ping');
+  await call('stats');
+  const ended = new Promise((resolve) => { child.on('exit', resolve); });
+  child.stdin.end();
+  assert.equal(await Promise.race([ended, new Promise((resolve) => { setTimeout(resolve, 3000, 'still running').unref(); })]), 0);
+});

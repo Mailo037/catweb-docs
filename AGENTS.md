@@ -10,6 +10,7 @@ This page is the short version. Read it first, then open the detailed docs only 
 
 | You need to… | Read |
 |---|---|
+| Start from a finished page, game or component | [`library/`](library/README.md): one folder per template with `info.md` and `content.json` |
 | Lay out UI (classes, sizes, padding, lists, grids) | [`game/UIGPT.md`](game/UIGPT.md) |
 | Make it look good, responsive, or fit the element budget | [`game/UIGPT.md`](game/UIGPT.md) §8, §11, §12 |
 | Write scripts (event/action IDs, exact slot shapes) | [`game/JSONScript.md`](game/JSONScript.md) §3.3 and §7 |

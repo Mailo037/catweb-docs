@@ -1,0 +1,9 @@
+[
+  {
+    "class": "Frame",
+    "globalid": "f1",
+    "alias": "container",
+    "size": "{1,0},{0,200}",
+    "background_color": "#1a1a1a"
+  }
+]
