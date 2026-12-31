@@ -215,8 +215,9 @@ class Page {
 
   /* ---------------- finger ---------------- */
 
-  touch(type, points) {
-    return this.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
+  /** Points are [x, y], or [x, y, id] when there are more fingers. "touchEnd" lifts the ones it gets, or all. */
+  touch(type, points = []) {
+    return this.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) });
   }
 
   async tap(target, text = null) {
@@ -240,15 +241,20 @@ class Page {
 
   /* ---------------- keyboard ---------------- */
 
-  _key(type, key, text) {
+  _key(type, key, text, autoRepeat = false) {
     const code = CODES[key] ?? (/^[a-z\d]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0);
     const name = /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key === ' ' ? 'Space' : key;
-    return this.send('Input.dispatchKeyEvent', { type, key, code: name, windowsVirtualKeyCode: code, modifiers: this.held, ...(text ? { text } : {}) });
+    return this.send('Input.dispatchKeyEvent', { type, key, code: name, windowsVirtualKeyCode: code, modifiers: this.held, autoRepeat, ...(text ? { text } : {}) });
   }
 
   async keyDown(key) {
     this.held |= MODIFIERS[key] ?? 0;
     await this._key('rawKeyDown', key);
+  }
+
+  /** What the system sends while a key is held. */
+  async repeat(key) {
+    await this._key('rawKeyDown', key, '', true);
   }
 
   async keyUp(key) {

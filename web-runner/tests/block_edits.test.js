@@ -11,7 +11,7 @@ import {
   ACTION_BY_ID, ACTIONS, CATEGORIES, categoryOf, EVENTS, fromTree, isCondition, isElse, isEnd, isLoop, labelOf, makeAction, makeEvent, mapSlots, opens, toTree
 } from '../src/scripting/blocks.js';
 import {
-  closed, copyBlocks, familyOf, insertAt, limitOf, makeBlocks, placedTree, rangeOf, readBlocks, removeRange, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
+  closed, copyBlocks, familyOf, insertAt, limitOf, makeBlocks, neighborOf, placedTree, rangeOf, readBlocks, removeRange, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
 } from '../src/scripting/block_edit.js';
 import { compileCode } from '../src/scripting/code_compiler.js';
 import { complete } from '../src/scripting/code_complete.js';
@@ -19,7 +19,7 @@ import { guide } from '../src/scripting/code_guide.js';
 import { highlight } from '../src/scripting/code_highlight.js';
 import { printEvent, valuesOf } from '../src/scripting/code_printer.js';
 import { scriptToCode, functionTable, SourceCache } from '../src/scripting/code_sync.js';
-import { bareName, freeNumber, namedVariables, numberVariables, renameFunction, renameParam, variablesOf } from '../src/scripting/variables.js';
+import { bareName, freeNumber, namedVariables, numberVariables, removeParam, renameFunction, renameParam, variablesOf } from '../src/scripting/variables.js';
 import { CatWebRuntime } from '../src/runtime.js';
 
 const page = () => [
@@ -203,6 +203,25 @@ describe('Blocks', () => {
       expect(mapSlots(block, (part) => part) === block).toBe(true);
       expect(block.text[2]).toBe('to (all) (10)');
     });
+
+    test('2.14 from one block to another is always a range of whole blocks', () => {
+      const { actions } = nested();
+      const between = (from, to) => rangeOf(actions, from, { to });
+      expect([between(2, 9), between(9, 2)]).toEqual([[1, 10], [1, 10]]);
+      expect([between(7, 0), between(2, 7), between(4, 2), between(4, 7)]).toEqual([[0, 9], [1, 9], [2, 6], [1, 9]]);
+      expect([between(4, 5), between(2, 2)]).toEqual([[3, 6], [2, 3]]);
+    });
+
+    test('2.15 knows which block comes next when others are gone', () => {
+      const { actions } = nested();
+      const next = (from, to) => neighborOf(actions, from, to);
+      // 0 a, 1 if (2 b, 3 repeat (4 wait, 5 end), 6 else, 7 b, 8 end), 9 c
+      expect([next(0, 1), next(1, 9), next(9, 10), next(0, 9), next(0, 10)]).toEqual([0, 1, 1, 0, null]);
+      expect([next(2, 3), next(3, 6), next(4, 5)]).toEqual([2, 2, 3]);
+      // The other part of the If, before the If itself
+      expect([next(2, 6), next(7, 8)]).toEqual([3, 3]);
+      expect(neighborOf(removeRange(nested(), 2, 6).actions, 3, 4)).toBe(1);
+    });
   });
 
   describe('3. Variables', () => {
@@ -337,9 +356,51 @@ describe('Blocks', () => {
       expect(JSON.stringify(next.actions)).toContain('{l!first} ');
       expect(JSON.stringify(next.actions).includes('l!a}')).toBe(false);
       // The function has a variable of this name: they would become one
-      const clash = renameParam(add, 0, 'sum');
-      expect([clash.variable_overrides[0].value, clash.actions === add.actions]).toEqual(['sum', true]);
-      expect(renameParam(add, 0, 'b').actions === add.actions).toBe(true);
+      expect([renameParam(add, 0, 'sum'), renameParam(add, 0, 'b')]).toEqual([null, null]);
+      // One that isn't used yet takes the name that the blocks have already
+      const late = event('return l!n', 'def twice(value1):');
+      const named = renameParam(late, 0, 'n');
+      expect([named.variable_overrides[0].value, named.actions === late.actions]).toEqual(['n', true]);
+    });
+
+    test('3.14 the calls of a function lose the value of a parameter that goes away', () => {
+      const define = (name, ...params) => ({ ...makeEvent('6', name, [name]), variable_overrides: params.map((value) => ({ value })), actions: [] });
+      const call = (name, ...values) => ({ ...event('a = 1'), actions: ['132', '63', '134'].map((id) => makeAction(id, id, [name, values])) });
+      const handed = (contents, one) => (contents.get(one) ?? one.content).flatMap((item) => item.actions).map((action) => action.text.find((part) => part.t === 'tuple').value.map((part) => part.value).join(' ')).join(' | ');
+      const sub = define('sub', 'a', 'b', 'c');
+      const home = script(sub, call('sub', '10', '3', '7'), call('other', '1', '2'));
+      const other = script(call('sub', '1', '2'), call('sub', '1'));
+      const next = removeParam([home, other], sub, 1);
+      expect([next.calls, next.lost]).toEqual([6, 0]);
+      expect(next.contents.get(home)[0].variable_overrides.map((param) => param.value)).toEqual(['a', 'c']);
+      expect([handed(next.contents, home), handed(next.contents, other)]).toEqual(['10 7 | 10 7 | 10 7 | 1 2 | 1 2 | 1 2', '1 | 1 | 1 | 1 | 1 | 1']);
+      expect(handed(new Map(), home)).toContain('10 3 7');
+      // A script with a function of the same name means its own, and a third one could mean both
+      const own = script(define('sub', 'x', 'y'), call('sub', '1', '2'));
+      const some = removeParam([home, own, other], sub, 0);
+      expect([some.calls, some.lost, some.contents.has(own), some.contents.has(other)]).toEqual([3, 6, false, false]);
+      const secret = define('o!sub', 'a');
+      const hidden = [script(secret, call('o!sub', '1')), script(call('o!sub', '1'))];
+      const kept = removeParam(hidden, secret, 0);
+      expect([kept.calls, kept.lost, kept.contents.has(hidden[1])]).toEqual([3, 0, false]);
+    });
+
+    test('3.15 no number is given twice, not even in another scope', () => {
+      const add = event('o!sum = a + v1\nl!b = l!2\nsum = o!sum\nreturn l!b', 'def add(a, v3):');
+      const { names, scripts } = numberVariables([script(add, event('a = 1\nlog("{sum} {a}")'))]);
+      const numbers = [...names.values()].map((name) => name.replace(/^[lo]!/, ''));
+      expect([...names.keys()].sort()).toEqual(['a', 'l!a', 'l!b', 'o!sum', 'sum']);
+      expect(new Set([...numbers, '1', '2', '3']).size).toBe(8);
+      // The game doesn't publish a function with a parameter {l!1} next to a variable {1}
+      const params = scripts[0].content[0].variable_overrides.map((param) => param.value);
+      const globals = [...variablesOf(scripts).keys()].filter((name) => /^\d+$/.test(name));
+      expect([params[1], params.some((name) => globals.includes(name))]).toEqual(['3', false]);
+    });
+
+    test('3.16 the copy with numbers does the same with variables that are not set yet', () => {
+      const early = compare(script(event('if open == 0:\n  log("closed")\nelse:\n  log("opened")\nif open < 1:\n  log("low")\nopen += 1\nlog(open)\nif not exists(o!name):\n  log("no name")\no!name = "a"')));
+      expect([early.names.size, early.before]).toEqual([2, early.after]);
+      expect(early.before).toEqual(['opened', '1', 'no name']);
     });
   });
 

@@ -694,7 +694,10 @@ export class CatWebRunnerApp {
 
   /** Runs one event right now, also when the page was stopped. */
   runEvent(event) {
+    // After an edit the page starts again a moment later, which would end the event. So that comes first
+    if (this._check.pending()) this.validate();
     if (!this.view.running) this.toggleRun(true);
+    else if (this._restartSoon.pending()) this._show({ run: true });
     this.dock.open('console');
     this.view.runEvent(event);
   }

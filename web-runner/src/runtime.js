@@ -476,15 +476,14 @@ export class CatWebRuntime {
       }
       const name = this._render(part, ctx);
       const value = name && !name.includes(',') ? this._get(name, ctx) : undefined;
-      if (value !== undefined) out += formatValue(value);
-      else out += /^\d+$/.test(name) ? '0' : `{${name}}`;
+      out += value === undefined ? `{${name}}` : formatValue(value);
     }
     return out;
   }
 
   /**
-   * Replaces {var} placeholders in a string, from the inside out. Unset numeric globals
-   * read as 0 (like getVariable); other unknown names stay as written.
+   * Replaces {var} placeholders in a string, from the inside out. Names that aren't set stay as
+   * written, numbers as well: a site and its copy with numbered variables do the same.
    * @param {string} text
    * @param {object} [ctx]
    */

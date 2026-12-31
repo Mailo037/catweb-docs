@@ -26,6 +26,8 @@ const values = () => inApp((app) => app.store.index.node(app.scriptKey).content.
   return action.id + (slots.length ? `(${slots.join(' ')})` : '');
 }).join(' ')}`.trim()).join(' | '));
 const ids = () => inApp((app) => app.store.index.node(app.scriptKey).content.flatMap((event) => event.actions.map((action) => action.globalid)));
+/** Places of the selected blocks: "1-5", or "event" */
+const chosen = () => inApp((app) => { const { selected } = app.editors.blocks; return selected && (selected.from === null ? 'event' : `${selected.from}-${selected.to}`); });
 const toast = () => page.until(() => document.querySelector('.wr-toast')?.textContent);
 const wait = (ms) => page.run((time) => new Promise((done) => setTimeout(done, time)), ms);
 /** Closes every message, so that the next one is the one that is read. */
@@ -158,6 +160,121 @@ describe('Blocks and the console', () => {
       await undo();
       await undo();
       expect(await inApp((app) => app.store.index.scripts.length)).toBe(0);
+    });
+
+    works('1.8 the selection stays on the same blocks, whatever changes the script', async () => {
+      const nested = () => [loaded('e1', [equal('x1', 'out'), equal('x2', 'in'), log('x3', 'a'), end('x4'), log('x5', 'b'), end('x6')])];
+      // An If that gets an else is still selected as a whole
+      for (const add of [() => page.click('.wr-palette-item', 'else'), async () => { await page.click(await block('If in'), null, { button: 'right' }); await menu('Add else'); }]) {
+        await open(nested());
+        await page.click(await block('If in'));
+        await add();
+        expect([await script(), await chosen()]).toEqual(['0: 18 18 0 112 25 0 25', '1-5']);
+        await page.keys('Delete');
+        expect(await values()).toBe('0: 18(out 1) 0(b) 25');
+      }
+      await open([loaded('e1', [equal('x1', 'a'), log('x2', 'b'), act('x3', 112, 'else'), log('x4', 'c'), end('x5'), log('x6', 'd')])]);
+      await page.click(await block('If'), null, { button: 'right' });
+      await menu('Remove else');
+      expect(await chosen()).toBe('0-3');
+
+      // Undo brings back other places, but no other selection
+      const flat = () => [loaded('e1', [log('x1', 'a'), log('x2', 'b'), equal('x3', 'c'), log('x4', 'in'), end('x5'), log('x6', 'z')]), pressed('e2', 'a3', [log('x7', 'other')])];
+      await open(flat());
+      await page.click(await block('Log b'));
+      await page.keys('Control+d', 'Control+z', 'Delete');
+      expect([await values(), await chosen()]).toEqual(['0: 0(a) 0(b) 18(c 1) 0(in) 25 0(z) | 1: 0(other)', null]);
+      await page.click(await block('Log b'));
+      await page.keys('Alt+ArrowUp', 'Control+z');
+      expect(await chosen()).toBe('1-2');
+      await page.click(await block('If'));
+      await page.keys('Alt+ArrowDown', 'Control+z');
+      expect(await chosen()).toBe('2-5');
+      const [x, y] = await block('Log other', { x: 0, y: 1 });
+      await page.drag(await grab('Log b'), [x, y + 8]);
+      expect([await values(), await chosen()]).toEqual(['0: 0(a) | 1: 0(other) 0(b) 18(c 1) 0(in) 25 0(z)', '1-6']);
+      await undo();
+      await page.keys('Delete');
+      expect(await values()).toBe('0: 0(a) | 1: 0(other)');
+
+      // The code, too
+      await undo();
+      await page.click(await block('If'));
+      await page.click('[data-mode="code"]');
+      await page.click('.wr-code');
+      await page.keys('Control+Home', 'End');
+      await page.type('\nlog("new")');
+      await page.click('[data-mode="blocks"]');
+      await page.frames();
+      expect([(await values()).split(' |')[0], await chosen()]).toEqual(['0: 0(new) 0(a) 0(b) 18(c 1) 0(in) 25 0(z)', '3-6']);
+      await quiet();
+    });
+
+    works('1.9 what comes out of a block is selected', async () => {
+      await open([loaded('e1', [log('x1', 'a'), equal('x2', 'b'), log('x3', 'c'), act('x4', 112, 'else'), log('x5', 'd'), end('x6'), log('x7', 'e'), log('x8', 'f')])]);
+      await page.click(await block('If'), null, { button: 'right' });
+      await menu('Take out what is inside');
+      expect([await values(), await chosen()]).toEqual(['0: 0(a) 0(c) 0(d) 0(e) 0(f)', '1-3']);
+      await page.keys('Delete');
+      expect(await values()).toBe('0: 0(a) 0(e) 0(f)');
+    });
+
+    works('1.10 Delete goes on with the next block and never takes the block around it', async () => {
+      const content = () => [loaded('e1', [log('x1', 'a'), equal('x2', 'b'), log('x3', 'x'), log('x4', 'y'), act('x5', 112, 'else'), log('x6', 'z'), end('x7'), log('x8', 'w')])];
+      await open(content());
+      await page.click(await block('Log x'));
+      const steps = [];
+      for (let i = 0; i < 4; i++) {
+        await page.keys('Delete');
+        steps.push(await values());
+      }
+      expect(steps).toEqual(['0: 0(a) 18(b 1) 0(y) 112 0(z) 25 0(w)', '0: 0(a) 18(b 1) 112 0(z) 25 0(w)', '0: 0(a) 18(b 1) 112 25 0(w)', '0: 0(a) 0(w)']);
+      // A block that is emptied first gets the next one
+      for (let i = 0; i < 2; i++) await undo();
+      await page.click(await block('Log z'));
+      await page.keys('Delete');
+      expect(await chosen()).toBe('1-4');
+      await page.click('.wr-palette-item', 'Wait');
+      expect(await values()).toBe('0: 0(a) 18(b 1) 3(1) 112 25 0(w)');
+
+      // A key that is held stops at a block with others in it, and at the event
+      await quiet();
+      await open(content());
+      await page.click(await block('Log w'));
+      await page.keyDown('Delete');
+      for (let i = 0; i < 4; i++) await page.repeat('Delete');
+      await page.keyUp('Delete');
+      expect(await values()).toBe('0: 0(a) 18(b 1) 0(x) 0(y) 112 0(z) 25');
+      expect(await page.run(() => document.querySelector('.wr-toast'))).toBe(null);
+      await page.keys('Delete');
+      expect([await values(), await toast()]).toEqual(['0: 0(a)', 'Deleted 6 blocksUndo']);
+      await page.click('.wr-toast button', 'Undo');
+      expect(await values()).toBe('0: 0(a) 18(b 1) 0(x) 0(y) 112 0(z) 25');
+      // One press cuts once, or the clipboard would lose what was cut first
+      await page.click(await block('Log x'));
+      await page.keyDown('Control');
+      await page.keyDown('x');
+      await page.repeat('x');
+      await page.keyUp('x');
+      await page.keyUp('Control');
+      expect([await values(), await inApp((app) => JSON.parse(app.editors.blocks.clipboard)[0].text[1].value)]).toEqual(['0: 0(a) 18(b 1) 0(y) 112 0(z) 25', 'x']);
+      await quiet();
+    });
+
+    works('1.11 Shift selects up to the block that was clicked, also out of an If', async () => {
+      await open([loaded('e1', [log('x1', 'a'), equal('x2', 'b'), log('x3', 'x'), log('x4', 'y'), end('x5'), log('x6', 'w'), log('x7', 'v')])]);
+      const extend = async (from, to) => {
+        await page.click(await block(from));
+        await page.keyDown('Shift');
+        await page.click(await block(to));
+        await page.keyUp('Shift');
+        return chosen();
+      };
+      expect(await extend('Log x', 'Log w')).toBe('1-6');
+      expect(await extend('Log w', 'Log x')).toBe('1-6');
+      expect(await extend('Log y', 'Log a')).toBe('0-5');
+      expect(await extend('Log x', 'Log y')).toBe('2-4');
+      expect(await extend('Log x', 'Log x')).toBe('2-3');
     });
   });
 
@@ -305,6 +422,60 @@ describe('Blocks and the console', () => {
       await page.click(await middle('go'));
       expect(await values()).toBe('0: 9(a3)');
     });
+
+    works('2.10 only looking at a text keeps its line breaks, and typing keeps the others', async () => {
+      const split = act('x2', 57, 'Split', text('{list}'), text('\r\n', { l: 'separator' }), '→', text('t', { l: 'table' }));
+      const all = () => inApp((app) => app.store.index.node(app.scriptKey).content[0].actions.flatMap((action) => action.text).filter((part) => part.value !== undefined).map((part) => part.value));
+      const old = ['list', 'one\r\ntwo\r\nthree\rfour', '{list}', '\r\n', 't'];
+      await open([loaded('e1', [set('x1', 'list', old[1]), split])]);
+      for (const leave of ['Escape', 'Enter', 'Tab']) {
+        await page.click('.wr-block .wr-slot', 'one');
+        await page.keys(leave, 'Escape');
+        expect([await all(), await inApp((app) => app.store.canUndo)]).toEqual([old, false]);
+      }
+      await page.click('.wr-block .wr-slot', 'one');
+      await page.keys('Tab', 'Tab', 'Tab', 'Escape');
+      expect([await all(), await inApp((app) => app.store.canUndo)]).toEqual([old, false]);
+      await page.click('.wr-block .wr-slot', 'one');
+      await inApp((app) => app.editors.blocks.slots.input.setSelectionRange(7, 7));
+      await page.type(' and');
+      await page.keys('Shift+Enter');
+      await page.type('more');
+      await page.keys('Enter');
+      expect((await all())[1]).toBe('one\r\ntwo and\r\nmore\r\nthree\rfour');
+      await undo();
+      expect(await all()).toEqual(old);
+    });
+
+    works('2.11 a parameter that goes away takes its values out of the calls', async () => {
+      const other = { class: 'script', globalid: 's2', alias: 'second', enabled: 'true', content: [loaded('f1', [call('y1', 'sub', '10', '3')])] };
+      const back = act('x2', 115, 'Return', text('{l!n}', { l: 'any' }));
+      const calls = () => inApp((app) => app.store.index.scripts.flatMap((node) => node.content.flatMap((event) => event.actions)).filter((item) => item.id === '132').map((item) => item.text[2].value.map((part) => part.value).join(',')).join(' '));
+      const params = () => inApp((app) => app.store.index.node(app.scriptKey).content[1].variable_overrides.map((param) => param.value).join(','));
+      const rename = async (p, name) => {
+        await quiet();
+        await page.click(`.wr-hat [data-p="${p}"]`);
+        await page.keys('Control+a', 'Backspace');
+        await page.type(name);
+        await page.keys('Enter');
+      };
+      await open([loaded('e1', [call('x1', 'sub', '10', '3')]), define('e2', 'sub', [back], ['unused', 'n'])], [other]);
+      await rename(0, '');
+      expect([await params(), await calls(), await toast()]).toEqual(['n', '3 3', 'Changed 2 calls of the function too']);
+      await undo();
+      expect([await params(), await calls()]).toEqual(['unused,n', '10,3 10,3']);
+      expect(await inApp((app) => app.store.canUndo)).toBe(false);
+
+      // A name that the function uses for something else would mix up both
+      await open([define('e1', 'none', []), define('e2', 'sq', [set('x1', 'l!x', '1'), back], ['n'], { x: '900' })]);
+      await rename(0, 'x');
+      expect([await params(), await toast(), await inApp((app) => app.store.canUndo)]).toEqual(['n', 'This function uses l!x already', false]);
+      // It is fine when only the new name is used
+      await open([define('e1', 'none', []), define('e2', 'sq', [back], ['value1'], { x: '900' })]);
+      await rename(0, 'n');
+      expect([await params(), await values()]).toEqual(['n', '6: | 6: 115({l!n})']);
+      await quiet();
+    });
   });
 
   describe('3. While the page runs', () => {
@@ -450,6 +621,22 @@ describe('Blocks and the console', () => {
       expect(await inApp((app) => app.editors.blocks.selected.from)).toBe(1);
       await inApp((app) => app.toggleRun(false));
     });
+
+    works('3.7 an event that is run right after an edit runs to its end', async () => {
+      const event = pressed('e2', 'a3', [log('x1', 'pressed'), act('x2', 3, 'Wait', { value: '0.6', t: 'number' }, 'seconds'), call('x3', 'o!f'), log('x4', 'later {o!n}')]);
+      await open([loaded('e1', [set('x5', 'o!n', '5'), log('x6', 'start')]), event, define('e3', 'o!f', [log('x7', 'in the function')], [], { x: '900' })]);
+      await inApp((app) => app.toggleRun(true));
+      await page.click(await slot('Log pressed', 'text'));
+      await page.keys('Control+a');
+      await page.type('new');
+      await page.keys('Enter');
+      const logs = () => inApp((app) => app.dock.entries.map((entry) => entry.message));
+      // The menu could be slower than the restart, so this doesn't take the way through it
+      await inApp((app) => { const { blocks } = app.editors; app.runEvent(blocks.script.content[1]); });
+      await page.until(() => window.__CATWEB_APP__.dock.entries.some((entry) => entry.message.startsWith('later')));
+      expect((await logs()).filter((message) => message !== 'start')).toEqual(['new', 'in the function', 'later 5']);
+      await inApp((app) => app.toggleRun(false));
+    });
   });
 
   describe('4. With a finger', () => {
@@ -475,6 +662,88 @@ describe('Blocks and the console', () => {
         await page.swipe(await block('Set'), [x + 6, y + 4]);
         expect(await values()).toBe('0: 0(a) 132(sum [5] ) | 1: 11(theme 0) 31(Background Color a3 {theme})');
       } finally {
+        await page.resize(1440, 900);
+      }
+    });
+
+    works('4.2 two fingers zoom wherever they are, and change nothing', async () => {
+      await page.resize(390, 844, { touch: true });
+      try {
+        const all = '0: 0(a) 0(b) 0(c) 0(d) 0(e) 0(f) 0(g) 0(h)';
+        await open([loaded('e1', [...'abcdefgh'].map((name) => log(`x${name}`, name)))]);
+        const view = () => inApp((app) => ({ ...app.editors.blocks.view }));
+        /** What would still lie around after a drag that didn't end. */
+        const left = () => page.run(() => document.querySelectorAll('.wr-blocks-ghost, .wr-insert-mark, .is-lifted, .is-moving, .is-panning, .has-bin').length);
+        const empty = [300, 700];
+        const head = await page.where('.wr-hat', 'When website', { x: 0.7 });
+        const b = await block('Log b');
+        const g = await block('Log g');
+        for (const [one, two, first] of [[b, g, false], [b, g, true], [b, empty, true], [head, g, true], [empty, b, false], [empty, [40, 720], false]]) {
+          await inApp((app) => { app.editors.blocks.select(null); app.editors.blocks.showAll(); });
+          const { scale } = await view();
+          let [x, y] = one;
+          await page.touch('touchStart', [[x, y, 1]]);
+          // The first finger may have taken something already
+          if (first) for (let i = 0; i < 3; i++) await page.touch('touchMove', [[x += 6, y += 6, 1]]);
+          if (first && one !== empty) expect(await left() > 0).toBe(true);
+          await page.touch('touchStart', [[x, y, 1], [...two, 2]]);
+          expect(await left()).toBe(0);
+          const apart = Math.hypot(two[0] - x, two[1] - y);
+          for (let i = 1; i <= 5; i++) await page.touch('touchMove', [[x + (x - two[0]) * i / 10, y + (y - two[1]) * i / 10, 1], [...two, 2]]);
+          await page.frames();
+          const zoomed = await view();
+          if (apart > 40) expect(Math.abs(zoomed.scale / scale - 1.5) < 0.05).toBe(true);
+          // The finger that stays moves the view from where it is
+          await page.touch('touchEnd', [[...two, 2]]);
+          const [ox, oy] = [x + (x - two[0]) / 2, y + (y - two[1]) / 2];
+          await page.touch('touchMove', [[ox + 30, oy + 20, 1]]);
+          await page.frames();
+          const moved = await view();
+          expect([moved.scale === zoomed.scale, Math.round(moved.x - zoomed.x), Math.round(moved.y - zoomed.y)]).toEqual([true, 30, 20]);
+          await page.touch('touchEnd');
+          await page.frames();
+          expect([await values(), await left(), await inApp((app) => app.store.canUndo)]).toEqual([all, 0, false]);
+          expect(await chosen()).toBe(null);
+        }
+
+        // One finger still moves the view and the blocks, and a drag that is taken away leaves nothing
+        await inApp((app) => app.editors.blocks.showAll());
+        const before = await view();
+        await page.swipe(empty, [empty[0] - 40, empty[1] - 60]);
+        const after = await view();
+        expect([after.x - before.x, after.y - before.y].map(Math.round)).toEqual([-40, -60]);
+        await inApp((app) => app.editors.blocks.showAll());
+        const [x, y] = await grab('Log b');
+        await page.touch('touchStart', [[x, y]]);
+        for (let i = 1; i <= 3; i++) await page.touch('touchMove', [[x + i * 10, y + i * 40]]);
+        expect(await left() > 0).toBe(true);
+        await page.touch('touchCancel');
+        await page.frames();
+        expect([await values(), await left(), await chosen()]).toEqual([all, 0, null]);
+        await page.swipe(await grab('Log h'), await grab('Log b'));
+        expect(await values()).toBe('0: 0(a) 0(h) 0(b) 0(c) 0(d) 0(e) 0(f) 0(g)');
+      } finally {
+        await page.touch('touchCancel').catch(() => {});
+        await page.resize(1440, 900);
+      }
+    });
+
+    works('4.3 a long press right after typing has the menu of its block', async () => {
+      await page.resize(390, 844, { touch: true });
+      try {
+        await open([loaded('e1', [log('x1', 'a'), log('x2', 'b')])]);
+        await page.tap('.wr-block .wr-slot.is-text', 'a');
+        await page.until(() => document.activeElement.matches('.wr-slot-input'));
+        await page.type('new');
+        const at = await block('Log b');
+        await page.touch('touchStart', [at]);
+        await page.until(() => document.querySelector('.wr-menu'));
+        await page.touch('touchEnd');
+        expect(await menuLabels()).toContain('Add a comment above');
+        expect([await values(), await chosen()]).toEqual(['0: 0(new) 0(b)', '1-2']);
+        await page.keys('Escape');
+      } finally {
+        await page.touch('touchCancel').catch(() => {});
         await page.resize(1440, 900);
       }
     });

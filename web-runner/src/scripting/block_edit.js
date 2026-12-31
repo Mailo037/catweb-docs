@@ -63,17 +63,39 @@ export function listOf(tree, index, holder = null) {
   return null;
 }
 
-/** What is dragged with a block: the block with what it holds, and everything below it in its list. */
-export function rangeOf(actions, index, { single = false, to = index } = {}) {
+/**
+ * What is dragged with a block: the block with what it holds, and everything below it in its list.
+ * With `single` only the block, with `to` all from one block to another. When these are in
+ * different lists, the If or loop that holds both is the smallest thing with whole blocks.
+ */
+export function rangeOf(actions, index, { single = false, to } = {}) {
   const tree = placedTree(actions);
-  const list = listOf(tree, index);
+  let list = listOf(tree, index);
   if (!list) return null;
   if (single) return [list.nodes[list.at].index, list.nodes[list.at].last];
-  if (to !== index) {
-    const other = list.nodes.findIndex((node) => to >= node.index && to < node.last);
-    if (other >= 0) return [list.nodes[Math.min(list.at, other)].index, list.nodes[Math.max(list.at, other)].last];
+  if (to === undefined) return [list.nodes[list.at].index, list.nodes.at(-1).last];
+  const find = () => list.nodes.findIndex((node) => to >= node.index && to < node.last);
+  let other = find();
+  while (other < 0 && list.holder) {
+    list = listOf(tree, list.holder.index);
+    other = find();
   }
-  return [list.nodes[list.at].index, list.nodes.at(-1).last];
+  if (other < 0) other = list.at;
+  return [list.nodes[Math.min(list.at, other)].index, list.nodes[Math.max(list.at, other)].last];
+}
+
+/**
+ * The place of the block to select after a range is gone, counted without the range: the next
+ * one of its list, or the one before. In an emptied If or loop it is a block of the other part,
+ * then the If or loop itself, and null in an emptied event.
+ */
+export function neighborOf(actions, from, to) {
+  const { nodes, holder } = listOf(placedTree(actions), from);
+  const left = nodes.filter((node) => node.index < from || node.index >= to);
+  const other = holder ? [...holder.body, ...(holder.body2 ?? [])].filter((node) => !nodes.includes(node)) : [];
+  const next = left.find((node) => node.index >= to) ?? left.at(-1) ?? (from < other[0]?.index ? other[0] : other.at(-1)) ?? holder;
+  if (!next) return null;
+  return next.index < from ? next.index : next.index - (to - from);
 }
 
 /** Closes what is still open, as the game does when a script ends. */

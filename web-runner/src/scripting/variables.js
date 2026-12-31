@@ -165,6 +165,9 @@ const withParams = (event, change) => patched(event, {
  *
  * A name that is put together while the script runs ("item{i}") can't be followed, so it
  * and everything it could mean keep their names.
+ *
+ * No number is used twice, not even in another scope: the game doesn't publish a function with
+ * a parameter {l!1} next to a variable {1}.
  * @param {object[]} scripts
  * @returns {{ scripts: object[], names: Map<string, string>, kept: boolean }} The new scripts
  *   (the old ones stay as they are), what became of every name, and whether names had to stay
@@ -207,22 +210,60 @@ export function numberVariables(scripts) {
  * ============================================================ */
 
 /**
- * Gives a parameter of a function another name, and with it the {l!name} inside of the
- * function. When the function has a variable with the new name already, two things would
- * become one, so only the parameter changes.
+ * Gives a parameter of a function another name, and with it the {l!name} inside of the function.
+ * @returns {object|null} Null when the function has a variable with the new name already, because
+ *   two things would become one
  */
 export function renameParam(event, p, name) {
   const next = withParams(event, (old, i) => (i === p ? name : old));
   const [old, wanted, ...others] = [paramsOf(event)[p], name, ...paramsOf(event).filter((_, i) => i !== p)].map(localName);
-  const inside = variablesOf([{ content: [{ ...event, variable_overrides: [] }] }]);
-  if (old === 'l!' || wanted === 'l!' || others.includes(old) || others.includes(wanted) || inside.has(wanted)) return next;
-  const names = new Map([[old, wanted]]);
-  return patched(next, { actions: actionsOf(event).map((action) => (isObject(action) ? renamedIn(action, names) : action)) });
+  const before = actionsOf(event);
+  const renamed = (from, to) => before.map((action) => (isObject(action) ? renamedIn(action, new Map([[from, to]])) : action));
+  const uses = (local) => renamed(local, `${local}_`).some((action, i) => action !== before[i]);
+  // When nothing in the function means this parameter, nothing has to follow it
+  if (old === 'l!' || old === wanted || others.includes(old) || !uses(old)) return next;
+  if (others.includes(wanted) || uses(wanted)) return null;
+  return patched(next, { actions: renamed(old, wanted) });
+}
+
+const functionName = (event) => String(slotsOf(event)[0]?.value ?? '');
+/** Does a script have another function with one of these names? */
+const hasOther = (script, definition, names) => eventsOf(script).some((event) => event !== definition && String(event?.id) === FUNCTION_ID && names.includes(functionName(event)));
+
+/**
+ * Changes a function and its calls. A script uses its own functions first and then those of the
+ * others, so with a second function of the same name it isn't sure which one a call means.
+ * @param {object[]} scripts
+ * @param {object} definition - The event of the function
+ * @param {string[]} names - Another function with one of these names makes calls unsure
+ * @param {(event: object) => object} change
+ * @param {(call: object, isSure: boolean, script: object) => object} changeCall
+ * @returns {Map<object, object[]>} The new events of every script that changes
+ */
+function editFunction(scripts, definition, names, change, changeCall) {
+  const home = scripts.find((script) => eventsOf(script).includes(definition));
+  // "o!" functions belong to their script
+  const isShared = !names.some((name) => /^o!/.test(name)) && !scripts.some((script) => hasOther(script, definition, names));
+  const old = functionName(definition);
+  const contents = new Map();
+  for (const script of scripts) {
+    const isSure = script === home ? !hasOther(home, definition, names) : isShared;
+    const visit = (block) => (slotsOf(block).some((slot) => slotKind(block, slot) === 'function' && String(slot.value ?? '') === old) ? changeCall(block, isSure, script) : block);
+    const before = eventsOf(script);
+    const after = before.map((event) => {
+      if (!isObject(event)) return event;
+      const next = event === definition ? change(event) : event;
+      const actions = actionsOf(event).map((action) => (isObject(action) ? visit(action) : action));
+      return actions.some((action, i) => action !== event.actions[i]) ? patched(next, { actions }) : next;
+    });
+    if (after.some((event, i) => event !== before[i])) contents.set(script, after);
+  }
+  return contents;
 }
 
 /**
- * Gives a function another name, also where it is called. A script uses its own functions
- * first and then those of the others, so a call only changes when it can't mean another one.
+ * Gives a function another name, also where it is called. A call only changes when it can't mean
+ * another function.
  * @param {object[]} scripts
  * @param {object} definition - The event of the function
  * @param {string} name
@@ -230,34 +271,42 @@ export function renameParam(event, p, name) {
  *   every script that changes, how many calls follow, and how many are left without a function
  */
 export function renameFunction(scripts, definition, name) {
-  const nameIn = (event) => String(slotsOf(event)[0]?.value ?? '');
-  const old = nameIn(definition);
+  const old = functionName(definition);
   if (name === old) return { contents: new Map(), calls: 0, lost: 0 };
-  const definitions = (script, wanted) => eventsOf(script).filter((event) => event !== definition && String(event?.id) === FUNCTION_ID && nameIn(event) === wanted).length;
-  const home = scripts.find((script) => eventsOf(script).includes(definition));
-  const isTaken = (script) => definitions(script, old) + definitions(script, name) > 0;
-  const isShared = !/^o!/.test(old) && !/^o!/.test(name) && !scripts.some(isTaken);
-  const isGone = !scripts.some((script) => definitions(script, old));
-  const contents = new Map();
+  const isGone = !scripts.some((script) => hasOther(script, definition, [old]));
+  const named = (block) => mapSlots(block, (slot) => (slotKind(block, slot) === 'function' && String(slot.value ?? '') === old ? { ...slot, value: name } : slot));
   let calls = 0;
   let lost = 0;
-  for (const script of scripts) {
-    const follows = Boolean(old && name) && (script === home ? !isTaken(home) : isShared);
-    const change = (block) => mapSlots(block, (slot) => {
-      if (slotKind(block, slot) !== 'function' || String(slot.value ?? '') !== old) return slot;
-      if (block === definition) return { ...slot, value: name };
-      if (follows) calls++;
-      else if (old && isGone) lost++;
-      return follows ? { ...slot, value: name } : slot;
-    });
-    const before = eventsOf(script);
-    const after = before.map((event) => {
-      if (!isObject(event)) return event;
-      const next = String(event.id) === FUNCTION_ID && event !== definition ? event : change(event);
-      const actions = actionsOf(event).map((action) => (isObject(action) ? change(action) : action));
-      return actions.some((action, i) => action !== event.actions[i]) ? patched(next, { actions }) : next;
-    });
-    if (after.some((event, i) => event !== before[i])) contents.set(script, after);
-  }
+  const contents = editFunction(scripts, definition, [old, name], named, (call, isSure) => {
+    if (isSure && old && name) {
+      calls++;
+      return named(call);
+    }
+    if (old && isGone) lost++;
+    return call;
+  });
+  return { contents, calls, lost };
+}
+
+/**
+ * Takes a parameter away from a function. The values of a call belong to the parameters by their
+ * place, so every call loses the value at this place.
+ * @returns {{ contents: Map<object, object[]>, calls: number, lost: number }} As above; `lost` are
+ *   the calls that may mean another function with this name and keep the value
+ */
+export function removeParam(scripts, definition, p) {
+  const name = functionName(definition);
+  let calls = 0;
+  let lost = 0;
+  const contents = editFunction(scripts, definition, [name], (event) => patched(event, { variable_overrides: event.variable_overrides.filter((_, i) => i !== p) }), (call, isSure, script) => {
+    const without = mapSlots(call, (slot) => (Array.isArray(slot.value) && slot.value.length > p ? { ...slot, value: slot.value.filter((_, i) => i !== p) } : slot));
+    if (without === call || !name) return call;
+    if (isSure) {
+      calls++;
+      return without;
+    }
+    if (eventsOf(script).includes(definition) || !(/^o!/.test(name) || hasOther(script, definition, [name]))) lost++;
+    return call;
+  });
   return { contents, calls, lost };
 }
