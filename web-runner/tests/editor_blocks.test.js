@@ -447,6 +447,35 @@ describe('Blocks and the console', () => {
       expect(await all()).toEqual(old);
     });
 
+    works('2.11 a parameter that goes away takes its values out of the calls', async () => {
+      const other = { class: 'script', globalid: 's2', alias: 'second', enabled: 'true', content: [loaded('f1', [call('y1', 'sub', '10', '3')])] };
+      const back = act('x2', 115, 'Return', text('{l!n}', { l: 'any' }));
+      const calls = () => inApp((app) => app.store.index.scripts.flatMap((node) => node.content.flatMap((event) => event.actions)).filter((item) => item.id === '132').map((item) => item.text[2].value.map((part) => part.value).join(',')).join(' '));
+      const params = () => inApp((app) => app.store.index.node(app.scriptKey).content[1].variable_overrides.map((param) => param.value).join(','));
+      const rename = async (p, name) => {
+        await quiet();
+        await page.click(`.wr-hat [data-p="${p}"]`);
+        await page.keys('Control+a', 'Backspace');
+        await page.type(name);
+        await page.keys('Enter');
+      };
+      await open([loaded('e1', [call('x1', 'sub', '10', '3')]), define('e2', 'sub', [back], ['unused', 'n'])], [other]);
+      await rename(0, '');
+      expect([await params(), await calls(), await toast()]).toEqual(['n', '3 3', 'Changed 2 calls of the function too']);
+      await undo();
+      expect([await params(), await calls()]).toEqual(['unused,n', '10,3 10,3']);
+      expect(await inApp((app) => app.store.canUndo)).toBe(false);
+
+      // A name that the function uses for something else would mix up both
+      await open([define('e1', 'none', []), define('e2', 'sq', [set('x1', 'l!x', '1'), back], ['n'], { x: '900' })]);
+      await rename(0, 'x');
+      expect([await params(), await toast(), await inApp((app) => app.store.canUndo)]).toEqual(['n', 'This function uses l!x already', false]);
+      // It is fine when only the new name is used
+      await open([define('e1', 'none', []), define('e2', 'sq', [back], ['value1'], { x: '900' })]);
+      await rename(0, 'n');
+      expect([await params(), await values()]).toEqual(['n', '6: | 6: 115({l!n})']);
+      await quiet();
+    });
   });
 
   describe('3. While the page runs', () => {

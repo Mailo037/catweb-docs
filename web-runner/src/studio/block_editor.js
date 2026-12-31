@@ -11,7 +11,7 @@ import {
 import { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, mapSlots, slotsOf } from '../scripting/blocks.js';
 import { paramsOf } from '../scripting/code_printer.js';
 import { functionNames } from '../scripting/code_sync.js';
-import { bareName, freeNumber, renameFunction, renameParam } from '../scripting/variables.js';
+import { bareName, freeNumber, removeParam, renameFunction, renameParam } from '../scripting/variables.js';
 import { copyText, h, icon, isTouch, perFrame, track, isPhone } from '../ui/dom.js';
 import { toast } from '../ui/dialog.js';
 import { closeMenus, contextMenu, openMenu } from '../ui/menu.js';
@@ -25,6 +25,7 @@ const WIDTH = 350;
 /** How far (in stage pixels) a block may be from a place to snap to it. */
 const REACH = { x: 90, y: 34 };
 
+const countOf = (n, what) => `${n} ${n === 1 ? what : `${what}s`}`;
 /** The part of a block with its own words, without what is inside of it. */
 const headOf = (el) => (el?.classList.contains('is-c') ? el.firstElementChild : el);
 
@@ -604,14 +605,23 @@ export class BlockEditor {
 
   /** @private The calls of a function follow its name, also in other scripts. */
   _renameFunction(event, name) {
-    const { store } = this.studio;
-    const { contents, calls, lost } = renameFunction(store.index.scripts, event, name);
+    const { contents, calls, lost } = renameFunction(this.studio.store.index.scripts, event, name);
+    this._commitScripts(contents, 'Rename a function');
+    if (calls) this._tellCalls(calls);
+    else if (lost) toast(`${countOf(lost, 'call')} of the function still ${lost === 1 ? 'has' : 'have'} the old name`, { kind: 'problem' });
+  }
+
+  /** @private A function and its calls change in one step. `contents` has the new events of every script. */
+  _commitScripts(contents, label) {
     if (!contents.size) return;
+    const { store } = this.studio;
     const next = new Map([...contents].map(([script, content]) => [keyOf(script), content]));
-    store.commit(editNodes(store.doc, [...next.keys()], (script) => patched(script, { content: next.get(keyOf(script)) })), { label: 'Rename a function' });
-    const count = (n) => `${n} ${n === 1 ? 'call' : 'calls'}`;
-    if (calls) toast(`Changed ${count(calls)} of the function too`);
-    else if (lost) toast(`${count(lost)} of the function still ${lost === 1 ? 'has' : 'have'} the old name`, { kind: 'problem' });
+    store.commit(editNodes(store.doc, [...next.keys()], (script) => patched(script, { content: next.get(keyOf(script)) })), { label });
+  }
+
+  /** @private */
+  _tellCalls(count) {
+    toast(`Changed ${countOf(count, 'call')} of the function too`);
   }
 
   /** Picks the function a block runs. One that doesn't exist yet is made. */
@@ -633,7 +643,7 @@ export class BlockEditor {
     if (this._commit(events, 'Pick a function') && isNew) toast(`Made the function ${name}`);
   }
 
-  /** Renames a parameter, or removes it with an empty name. */
+  /** Renames a parameter, or removes it with an empty name, and its values in the calls with it. */
   setParam(hit, text) {
     const event = this.at(hit)?.event;
     if (!event) return;
@@ -642,7 +652,17 @@ export class BlockEditor {
       toast(`This function has a parameter called ${name} already`, { kind: 'problem' });
       return;
     }
-    this._change(keyOf(event), name ? renameParam(event, hit.p, name) : patched(event, { variable_overrides: event.variable_overrides.filter((_, p) => p !== hit.p) }), name ? 'Rename a parameter' : 'Remove a parameter');
+    if (!name) {
+      const { contents, calls, lost } = removeParam(this.studio.store.index.scripts, event, hit.p);
+      this._commitScripts(contents, 'Remove a parameter');
+      if (lost) toast(`${countOf(lost, 'call')} of the function still ${lost === 1 ? 'has' : 'have'} a value for this parameter`, { kind: 'problem' });
+      else if (calls) this._tellCalls(calls);
+      return;
+    }
+    if (name === paramsOf(event)[hit.p]) return;
+    const next = renameParam(event, hit.p, name);
+    if (next) this._change(keyOf(event), next, 'Rename a parameter');
+    else toast(`This function uses l!${name} already`, { kind: 'problem' });
   }
 
   /** @private */

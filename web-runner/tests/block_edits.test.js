@@ -19,7 +19,7 @@ import { guide } from '../src/scripting/code_guide.js';
 import { highlight } from '../src/scripting/code_highlight.js';
 import { printEvent, valuesOf } from '../src/scripting/code_printer.js';
 import { scriptToCode, functionTable, SourceCache } from '../src/scripting/code_sync.js';
-import { bareName, freeNumber, namedVariables, numberVariables, renameFunction, renameParam, variablesOf } from '../src/scripting/variables.js';
+import { bareName, freeNumber, namedVariables, numberVariables, removeParam, renameFunction, renameParam, variablesOf } from '../src/scripting/variables.js';
 import { CatWebRuntime } from '../src/runtime.js';
 
 const page = () => [
@@ -356,9 +356,33 @@ describe('Blocks', () => {
       expect(JSON.stringify(next.actions)).toContain('{l!first} ');
       expect(JSON.stringify(next.actions).includes('l!a}')).toBe(false);
       // The function has a variable of this name: they would become one
-      const clash = renameParam(add, 0, 'sum');
-      expect([clash.variable_overrides[0].value, clash.actions === add.actions]).toEqual(['sum', true]);
-      expect(renameParam(add, 0, 'b').actions === add.actions).toBe(true);
+      expect([renameParam(add, 0, 'sum'), renameParam(add, 0, 'b')]).toEqual([null, null]);
+      // One that isn't used yet takes the name that the blocks have already
+      const late = event('return l!n', 'def twice(value1):');
+      const named = renameParam(late, 0, 'n');
+      expect([named.variable_overrides[0].value, named.actions === late.actions]).toEqual(['n', true]);
+    });
+
+    test('3.14 the calls of a function lose the value of a parameter that goes away', () => {
+      const define = (name, ...params) => ({ ...makeEvent('6', name, [name]), variable_overrides: params.map((value) => ({ value })), actions: [] });
+      const call = (name, ...values) => ({ ...event('a = 1'), actions: ['132', '63', '134'].map((id) => makeAction(id, id, [name, values])) });
+      const handed = (contents, one) => (contents.get(one) ?? one.content).flatMap((item) => item.actions).map((action) => action.text.find((part) => part.t === 'tuple').value.map((part) => part.value).join(' ')).join(' | ');
+      const sub = define('sub', 'a', 'b', 'c');
+      const home = script(sub, call('sub', '10', '3', '7'), call('other', '1', '2'));
+      const other = script(call('sub', '1', '2'), call('sub', '1'));
+      const next = removeParam([home, other], sub, 1);
+      expect([next.calls, next.lost]).toEqual([6, 0]);
+      expect(next.contents.get(home)[0].variable_overrides.map((param) => param.value)).toEqual(['a', 'c']);
+      expect([handed(next.contents, home), handed(next.contents, other)]).toEqual(['10 7 | 10 7 | 10 7 | 1 2 | 1 2 | 1 2', '1 | 1 | 1 | 1 | 1 | 1']);
+      expect(handed(new Map(), home)).toContain('10 3 7');
+      // A script with a function of the same name means its own, and a third one could mean both
+      const own = script(define('sub', 'x', 'y'), call('sub', '1', '2'));
+      const some = removeParam([home, own, other], sub, 0);
+      expect([some.calls, some.lost, some.contents.has(own), some.contents.has(other)]).toEqual([3, 6, false, false]);
+      const secret = define('o!sub', 'a');
+      const hidden = [script(secret, call('o!sub', '1')), script(call('o!sub', '1'))];
+      const kept = removeParam(hidden, secret, 0);
+      expect([kept.calls, kept.lost, kept.contents.has(hidden[1])]).toEqual([3, 0, false]);
     });
   });
 
