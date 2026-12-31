@@ -38,6 +38,7 @@ const SUITES = [
   'code_language',
   'document_model',
   'block_edits',
+  'game_look',
   'editor',
   'editor_blocks',
   'editor_build',

@@ -9,7 +9,7 @@
   'use strict';
 
   // Image export puts the engine stylesheet into the picture (api_protocol.js).
-  const CATWEB_ENGINE_CSS = ".cw-node {\n  position: absolute;\n  z-index: 1;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  box-sizing: border-box;\n  color: inherit;\n  display: block;\n  user-select: none;\n  -webkit-user-select: none;\n  pointer-events: none;\n}\n.cw-textbutton,\n.cw-imagebutton,\n.cw-textbox,\n.cw-scrollingframe,\n.cw-node.cw-listens,\n.cw-inspect-mode .cw-node {\n  pointer-events: auto;\n}\n.cw-scrollingframe {\n  overflow: hidden auto;\n  scrollbar-width: auto;\n  scrollbar-color: auto;\n  --cw-scrollbar-size: 12px;\n  --cw-scrollbar-color: rgba(0, 0, 0, 0.6);\n}\n.cw-scrollingframe::-webkit-scrollbar {\n  width: var(--cw-scrollbar-size);\n  height: var(--cw-scrollbar-size);\n}\n.cw-scrollingframe::-webkit-scrollbar-track,\n.cw-scrollingframe::-webkit-scrollbar-corner {\n  background: transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb {\n  background-color: var(--cw-scrollbar-color);\n  border-radius: 999px;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:hover,\n.cw-scrollingframe::-webkit-scrollbar-thumb:active {\n  background-color: var(--cw-scrollbar-color);\n}\n.cw-press-target {\n  touch-action: none;\n}\n.cw-scrollingframe.cw-press-target,\n.cw-scrollingframe .cw-press-target {\n  touch-action: auto;\n}\n@supports not selector(::-webkit-scrollbar) {\n  .cw-scrollingframe {\n    scrollbar-color: var(--cw-scrollbar-color) transparent;\n  }\n}\n.cw-scroll-canvas {\n  position: relative;\n  box-sizing: border-box;\n  min-width: 100%;\n  min-height: 100%;\n}\n.cw-text-element {\n  display: flex;\n  font-size: 14px;\n}\n.cw-text {\n  flex: none;\n  min-width: 0;\n  font-size: 0.82em;\n  line-height: 1.22;\n  white-space: pre;\n}\n.cw-text-align-x-left   { justify-content: flex-start; text-align: left; }\n.cw-text-align-x-center { justify-content: center;     text-align: center; }\n.cw-text-align-x-right  { justify-content: flex-end;   text-align: right; }\n.cw-text-align-y-top    { align-items: flex-start; }\n.cw-text-align-y-center { align-items: center; }\n.cw-text-align-y-bottom { align-items: flex-end; }\n.cw-text-wrap {\n  flex: 0 1 auto;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n[data-text-scaled] > .cw-text-wrap {\n  overflow-wrap: normal;\n}\n.cw-text-split {\n  word-break: break-all;\n}\n.cw-text-truncate {\n  flex: 0 1 auto;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.cw-text-clamp {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 1;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n.cw-text-float {\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 50%;\n  transform: translateY(-50%);\n}\n.cw-text-align-y-top > .cw-text-float {\n  top: 0;\n  transform: none;\n}\n.cw-text-align-y-bottom > .cw-text-float {\n  top: auto;\n  bottom: 0;\n  transform: none;\n}\n.cw-text-gradient {\n  -webkit-background-clip: text;\n  background-clip: text;\n  -webkit-text-fill-color: transparent;\n}\n.cw-text-input {\n  flex: 1 1 auto;\n  width: 100%;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: inherit;\n  font-family: inherit;\n  font-weight: inherit;\n  font-style: inherit;\n  text-align: inherit;\n  letter-spacing: inherit;\n  user-select: text;\n  -webkit-user-select: text;\n}\ntextarea.cw-text-input {\n  align-self: stretch;\n  height: 100%;\n  resize: none;\n  white-space: pre-wrap;\n}\n.cw-text-input::placeholder {\n  color: var(--cw-placeholder, #b2b2b2);\n  opacity: 1;\n}\n.cw-auto-color::before {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  background: #000000;\n  opacity: 0;\n  pointer-events: none;\n}\n.cw-auto-color:hover::before {\n  opacity: calc(var(--cw-press, 0.3) * 0.5);\n  border-radius: inherit; \n}\n.cw-auto-color:active::before {\n  opacity: var(--cw-press, 0.3);\n}\n.cw-imagebutton.cw-auto-color:hover > .cw-image {\n  filter: brightness(0.85);\n}\n.cw-imagebutton.cw-auto-color:active > .cw-image {\n  filter: brightness(0.7);\n}\n.cw-image {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  pointer-events: none;\n}\n.cw-image > svg {\n  display: block;\n  width: 100%;\n  height: 100%;\n}\n.cw-picture {\n  width: 100%;\n  height: 100%;\n  background: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);\n}\n.cw-image-tinted > .cw-picture {\n  background-color: currentColor;\n  background-blend-mode: multiply;\n  mask: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);\n}\n.cw-image-badge {\n  --cw-image-alpha: 1;\n  background: rgba(45, 45, 50, calc(0.5 * var(--cw-image-alpha)));\n}\n.cw-image-badge > svg {\n  opacity: calc(0.75 * var(--cw-image-alpha));\n}\n.cw-image-large > svg {\n  position: absolute;\n  top: 8px;\n  left: 8px;\n  width: 110px;\n  height: 110px;\n  opacity: calc(0.55 * var(--cw-image-alpha));\n}\n.cw-stroke-ring {\n  position: absolute;\n  pointer-events: none;\n  box-sizing: border-box;\n  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);\n  -webkit-mask-composite: xor;\n  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);\n}";
+  const CATWEB_ENGINE_CSS = ".cw-node {\n  position: absolute;\n  z-index: 0;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  box-sizing: border-box;\n  color: inherit;\n  display: block;\n  user-select: none;\n  -webkit-user-select: none;\n  pointer-events: none;\n}\n.cw-textbutton,\n.cw-imagebutton,\n.cw-textbox,\n.cw-scrollingframe,\n.cw-node.cw-listens,\n.cw-inspect-mode .cw-node {\n  pointer-events: auto;\n}\n.cw-clip-host {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n  pointer-events: none;\n}\n.cw-rotated:not(.cw-scrollingframe),\n.cw-rotated .cw-node:not(.cw-scrollingframe),\n.cw-rotated .cw-clip-host {\n  overflow: visible !important;\n}\n.cw-scrollingframe {\n  overflow: hidden auto;\n  scrollbar-width: auto;\n  scrollbar-color: auto;\n  --cw-scrollbar-size: 12px;\n  --cw-scrollbar-color: rgba(0, 0, 0, 0.5);\n}\n.cw-scrollingframe::-webkit-scrollbar {\n  width: var(--cw-scrollbar-size);\n  height: var(--cw-scrollbar-size);\n}\n.cw-scrollingframe::-webkit-scrollbar-track,\n.cw-scrollingframe::-webkit-scrollbar-corner {\n  background: transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb {\n  background-color: var(--cw-scrollbar-color);\n  background-clip: padding-box;\n  border: 0 solid transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:vertical {\n  min-height: calc(var(--cw-scrollbar-size) * 2);\n  border-width: calc(var(--cw-scrollbar-size) / 2) 0;\n  border-radius: calc(var(--cw-scrollbar-size) / 3) / calc(var(--cw-scrollbar-size) * 5 / 6);\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:horizontal {\n  min-width: calc(var(--cw-scrollbar-size) * 2);\n  border-width: 0 calc(var(--cw-scrollbar-size) / 2);\n  border-radius: calc(var(--cw-scrollbar-size) * 5 / 6) / calc(var(--cw-scrollbar-size) / 3);\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:hover,\n.cw-scrollingframe::-webkit-scrollbar-thumb:active {\n  background-color: var(--cw-scrollbar-color);\n}\n.cw-press-target {\n  touch-action: none;\n}\n.cw-scrollingframe.cw-press-target,\n.cw-scrollingframe .cw-press-target {\n  touch-action: auto;\n}\n@supports not selector(::-webkit-scrollbar) {\n  .cw-scrollingframe {\n    scrollbar-color: var(--cw-scrollbar-color) transparent;\n  }\n}\n.cw-scroll-canvas {\n  position: relative;\n  box-sizing: border-box;\n  min-width: 100%;\n  min-height: 100%;\n}\n.cw-text-element {\n  display: flex;\n  font-size: 14px;\n}\n.cw-text {\n  flex: none;\n  min-width: 0;\n  font-size: 0.82em;\n  line-height: 1.22;\n  white-space: pre;\n}\n.cw-text-align-x-left   { justify-content: flex-start; text-align: left; }\n.cw-text-align-x-center { justify-content: center;     text-align: center; }\n.cw-text-align-x-right  { justify-content: flex-end;   text-align: right; }\n.cw-text-align-y-top    { align-items: flex-start; }\n.cw-text-align-y-center { align-items: center; }\n.cw-text-align-y-bottom { align-items: flex-end; }\n.cw-text-wrap {\n  flex: 0 1 auto;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  max-height: max(1lh, round(down, 100% + var(--cw-line-gap, 0px) + 1px, 1lh));\n  overflow: clip;\n  overflow-clip-margin: 0.12em;\n}\n[data-text-scaled] > .cw-text-wrap {\n  overflow-wrap: normal;\n}\n.cw-text-truncate {\n  flex: 0 1 auto;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.cw-text-float {\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 50%;\n  transform: translateY(-50%);\n}\n.cw-text-align-y-top > .cw-text-float {\n  top: 0;\n  transform: none;\n}\n.cw-text-align-y-bottom > .cw-text-float {\n  top: auto;\n  bottom: 0;\n  transform: none;\n}\n.cw-text-gradient {\n  flex: 1 1 auto;\n  align-self: stretch;\n  width: 100%;\n  max-height: none;\n  -webkit-background-clip: text;\n  background-clip: text;\n  -webkit-text-fill-color: transparent;\n}\n.cw-text-align-y-center > .cw-text-gradient { align-content: center; }\n.cw-text-align-y-bottom > .cw-text-gradient { align-content: end; }\n.cw-text-input {\n  flex: 1 1 auto;\n  width: 100%;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: inherit;\n  font-family: inherit;\n  font-weight: inherit;\n  font-style: inherit;\n  text-align: inherit;\n  letter-spacing: inherit;\n  user-select: text;\n  -webkit-user-select: text;\n}\ntextarea.cw-text-input {\n  align-self: stretch;\n  height: 100%;\n  resize: none;\n  white-space: pre-wrap;\n}\n.cw-text-input::placeholder {\n  color: var(--cw-placeholder, #b2b2b2);\n  opacity: 1;\n}\n.cw-auto-color::before {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  background: #000000;\n  opacity: 0;\n  pointer-events: none;\n}\n.cw-auto-color:hover::before {\n  opacity: calc(var(--cw-press, 0.3) * 0.5);\n  border-radius: inherit; \n}\n.cw-auto-color:active::before {\n  opacity: var(--cw-press, 0.3);\n}\n.cw-imagebutton.cw-auto-color:hover > .cw-image {\n  filter: brightness(0.85);\n}\n.cw-imagebutton.cw-auto-color:active > .cw-image {\n  filter: brightness(0.7);\n}\n.cw-image {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  pointer-events: none;\n}\n.cw-image > svg {\n  display: block;\n  width: 100%;\n  height: 100%;\n}\n.cw-picture {\n  width: 100%;\n  height: 100%;\n  background: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);\n}\n.cw-image-tinted > .cw-picture {\n  background:\n    var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat),\n    var(--cw-picture-gradient, none),\n    currentColor;\n  background-blend-mode: multiply;\n  mask: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);\n}\n.cw-image-badge {\n  --cw-image-alpha: 1;\n  background: rgba(45, 45, 50, calc(0.5 * var(--cw-image-alpha)));\n}\n.cw-image-badge > svg {\n  opacity: calc(0.75 * var(--cw-image-alpha));\n}\n.cw-image-large > svg {\n  position: absolute;\n  top: 8px;\n  left: 8px;\n  width: 110px;\n  height: 110px;\n  opacity: calc(0.55 * var(--cw-image-alpha));\n}\n.cw-back {\n  position: absolute;\n  inset: 0;\n  z-index: -2147483648;\n  pointer-events: none;\n}\n.cw-back > * {\n  position: absolute;\n  box-sizing: border-box;\n}\n.cw-stroke-ring {\n  position: absolute;\n  pointer-events: none;\n  box-sizing: border-box;\n  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);\n  -webkit-mask-composite: xor;\n  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);\n}";
 
   const installedModules = {};
 
@@ -68,6 +68,8 @@ const VALID_VALUES = exports.VALID_VALUES = {
   alignment_vertical:   ['Top', 'Center', 'Bottom'],
   horizontal_flex:      ['None', 'Fill', 'SpaceAround', 'SpaceBetween', 'SpaceEvenly'],
   vertical_flex:        ['None', 'Fill', 'SpaceAround', 'SpaceBetween', 'SpaceEvenly'],
+  alignment_item_line:  ['Automatic', 'Start', 'Center', 'End', 'Stretch'],
+  flex_mode:            ['None', 'Grow', 'Shrink', 'Fill', 'Custom'],
   sort:                 ['LayoutOrder', 'Name'],
   product_type:         ['GamePass', 'Asset', 'Product']
 };
@@ -2709,10 +2711,10 @@ function anchorToCss(anchorInput, rotationInput = 0) {
  */
 function zIndexToCss(zIndex) {
   if (zIndex === undefined || zIndex === null || zIndex === '') {
-    return 1;
+    return 0;
   }
   const parsed = parseInt(zIndex, 10);
-  return isNaN(parsed) ? 1 : parsed;
+  return isNaN(parsed) ? 0 : parsed;
 }
 
 /**
@@ -3036,10 +3038,16 @@ const {
   applyBackgroundStyling,
   applyTextStyling,
   cornerNeedsSize,
+  cornerRadii,
+  gradientNeedsSize,
   gradientToCss,
   hexToRgba,
+  plainColor,
+  shadowNeedsLayer,
   shadowToCss,
-  strokeThickness,
+  shadowToLayer,
+  strokeNeedsRing,
+  strokeToRing,
   strokeToShadows
 } = require('./styling.js');
 const { resolveRobloxAsset } = require('./assets.js');
@@ -3050,6 +3058,7 @@ const {
   MAX_SCALED_TEXT_SIZE,
   TEXT_EM,
   cssFont,
+  cutAtWord,
   fitTextSize,
   fontWeightToCss,
   renderRichText,
@@ -3064,7 +3073,8 @@ exports.renderRichText = renderRichText;
  * What the renderer knows about each DOM element it created:
  *   node      CatWeb JSON node
  *   parentEl  element (or page container) it was rendered into
- *   host      inner canvas that holds the children of a ScrollingFrame with a UDim2 canvas
+ *   host      inner element that holds the children: the canvas of a ScrollingFrame with a UDim2
+ *             canvas, or what cuts them off in a frame with rounded corners
  *   textEl    <span> / <input> with the text
  *   mods      modifiers found in node.children
  */
@@ -3076,6 +3086,8 @@ const IMAGE_CLASSES = new Set(['ImageLabel', 'ImageButton']);
 const baseClassOf = (node) => String(node?.class ?? '').trim().split('?')[0];
 const isTrue = (v) => v === 'true' || v === true;
 const isFalse = (v) => v === 'false' || v === false;
+/** Everything that isn't a number makes the text fill its element. */
+const isScaled = (node) => node.font_size !== undefined && Number.isNaN(parseFloat(node.font_size));
 
 /**
  * JSON node behind a rendered element.
@@ -3177,7 +3189,7 @@ function updateSize(el, info, context) {
       style.width = 'max-content';
       if (auto.y) style.maxWidth = '100%';
     } else {
-      const u = isUDim(node.width) ? parseUDim(node.width) : { scale: 1, offset: 0 };
+      const u = isUDim(node.width) ? parseUDim(node.width) : { scale: 0, offset: 0 };
       const padded = context.type === 'absolute'
         ? insetByPadding({ scaleX: u.scale, offsetX: u.offset, scaleY: 0, offsetY: 0 }, context.parent?.mods.padding, false)
         : { scaleX: u.scale, offsetX: u.offset };
@@ -3186,11 +3198,11 @@ function updateSize(el, info, context) {
     if (auto.y) {
       style.height = auto.x ? 'fit-content' : 'auto';
     } else {
-      const u = isUDim(node.height) ? parseUDim(node.height) : null;
-      style.height = u ? formatUDimCss(u.scale, u.offset) : 'auto';
+      const u = parseUDim(node.height);
+      style.height = formatUDimCss(u.scale, u.offset);
     }
-  } else if (node.size) {
-    const raw = parseUDim2(node.size);
+  } else {
+    const raw = parseUDim2(node.size ?? '{0, 100},{0, 100}');
     const u = context.type === 'absolute' ? insetByPadding(raw, context.parent?.mods.padding, false) : raw;
     style.width = formatUDimCss(u.scaleX, u.offsetX);
     style.height = formatUDimCss(u.scaleY, u.offsetY);
@@ -3198,10 +3210,15 @@ function updateSize(el, info, context) {
 
   // A list that fills across its direction stretches every child on that axis.
   const list = context.type === 'flex' ? context.parent.mods.listLayout : null;
-  if (list && !mods.flexItem) {
-    const horizontal = list.direction === 'Horizontal';
-    if (!horizontal && list.horizontal_flex === 'Fill') style.width = '100%';
-    if (horizontal && list.vertical_flex === 'Fill') style.height = '100%';
+  if (list) {
+    const side = list.direction === 'Horizontal' ? 'height' : 'width';
+    const stretches = ['Automatic', 'Stretch'].includes(list.alignment_item_line ?? 'Automatic');
+    if (fillsAcross(list)) {
+      if (stretches) style[side] = '100%';
+    } else if (list.alignment_item_line === 'Stretch') {
+      style[side === 'height' ? 'minHeight' : 'minWidth'] = style[side];
+      style[side] = 'auto';
+    }
   }
 
   if (mods.aspectRatio && !auto.x && !auto.y && (node.size || cell)) {
@@ -3221,10 +3238,13 @@ function updateSize(el, info, context) {
   if (mods.sizeConstraint) setStyles(el, resolveSizeConstraintStyles(mods.sizeConstraint));
 }
 
+/** Does the list stretch its children across its direction? */
+const fillsAcross = (list) => (list.direction === 'Horizontal' ? list.vertical_flex : list.horizontal_flex) === 'Fill';
+
 /** Scripts compute layers like 450.2 or 3.8e+29; CSS only takes 32-bit integers. */
 function layerToCss(value) {
   const z = Math.trunc(Number(value)) + 0;
-  return String(Number.isNaN(z) ? 1 : Math.max(-2147483648, Math.min(2147483647, z)));
+  return String(Number.isNaN(z) ? 0 : Math.max(-2147483648, Math.min(2147483647, z)));
 }
 
 function updateGeometry(el, info) {
@@ -3286,8 +3306,35 @@ function updateGeometry(el, info) {
     }
   }
 
-  if (baseClassOf(node) !== 'ScrollingFrame') style.overflow = isTrue(node.canvas) ? 'hidden' : '';
+  el.classList[rotation ? 'add' : 'remove']('cw-rotated');
+  if (baseClassOf(node) !== 'ScrollingFrame') style.overflow = isTrue(node.canvas) && !info.host ? 'hidden' : '';
   updateDisplay(el, info);
+}
+
+/**
+ * CSS cuts content off at rounded corners, Roblox at the box around them. So the children of
+ * such a frame go into an element without corners.
+ */
+function updateClip(el, info) {
+  const { node, mods } = info;
+  const cls = baseClassOf(node);
+  if (cls === 'ScrollingFrame' || cls === 'Page' || TEXT_CLASSES.has(cls) || info.mock) return;
+  const auto = autoAxes(node.size);
+  const wanted = isTrue(node.canvas) && !auto.x && !auto.y && Boolean(mods.corner || mods.strokes.length || mods.shadows.length);
+  if (wanted === Boolean(info.host)) return;
+  const from = info.host || el;
+  const children = Array.from(from.children || []).filter((child) => elementInfo.has(child));
+  if (wanted) {
+    info.host = getActiveDocument({ document: el.ownerDocument }).createElement('div');
+    info.host.className = 'cw-clip-host';
+    for (const key of [...LAYOUT_STYLE_KEYS, 'padding', 'containerType']) if (el.style[key]) el.style[key] = '';
+    info.display = '';
+    el.appendChild(info.host);
+  } else {
+    info.host = null;
+  }
+  for (const child of children) (info.host || el).appendChild(child);
+  if (!wanted) el.removeChild(from);
 }
 
 function updateDisplay(el, info) {
@@ -3308,6 +3355,7 @@ function updateContainer(el, info) {
   const { node, mods } = info;
   const cls = baseClassOf(node);
   if (cls === 'ScrollingFrame') updateScrolling(el, info);
+  else updateClip(el, info);
 
   const host = info.host || el;
   const auto = autoAxes(node.size);
@@ -3347,6 +3395,51 @@ function updateContainer(el, info) {
   }
 
   updatePadding(el, info);
+  if (info.box && needsArranging(info)) arrangeList(info);
+}
+
+/** How many parts the free space of a list is split into */
+const SPREADS = { SpaceAround: (n) => n, SpaceEvenly: (n) => n + 1 };
+
+const spreadOf = (list) => SPREADS[list.direction === 'Horizontal' ? list.horizontal_flex : list.vertical_flex];
+/** Does the list line its elements up with each other instead of with itself? */
+const linesUp = (list) => (list.alignment_item_line ?? 'Automatic') !== 'Automatic' && !fillsAcross(list);
+
+/** Does this list need to know how large its elements turned out? */
+function needsArranging(info) {
+  const list = info?.mods.gridLayout ? null : info?.mods.listLayout;
+  return Boolean(list) && !info.mock && !isTrue(list.wrap_list) && Boolean(spreadOf(list) || linesUp(list));
+}
+
+/**
+ * What CSS has no word for: SpaceAround and SpaceEvenly don't go below the padding of the list,
+ * and alignment_item_line refers to a line as high as its highest element.
+ */
+function arrangeList(info) {
+  const list = info.mods.listLayout;
+  const host = info.host || info.el;
+  const across = list.direction === 'Horizontal';
+  const items = Array.from(host.children || []).map((child) => elementInfo.get(child))
+    .filter((child) => child && baseClassOf(child.node) !== 'Folder' && !isFalse(child.node.visible));
+  if (items.length === 0) return;
+  const pad = resolvePadding(info, info.box);
+  const space = across ? host.clientWidth - pad.left - pad.right : host.clientHeight - pad.top - pad.bottom;
+  const used = items.reduce((sum, { el }) => sum + (across ? el.offsetWidth : el.offsetHeight), 0);
+  const padding = parseUDim(list.padding ?? '0, 5');
+  const gap = padding.scale * space + padding.offset;
+
+  const parts = spreadOf(list)?.(items.length);
+  if (parts) {
+    const isTight = (space - used) / parts < gap;
+    host.style.gap = isTight ? `${gap}px` : '0px';
+    host.style.justifyContent = isTight ? 'center' : resolveListLayoutStyles(list)['justify-content'];
+  }
+  if (linesUp(list)) {
+    // Only with `wrap` a line is as high as its elements. It must not start a second one.
+    const fits = used + gap * (items.length - 1) <= space + 0.5 && !items.some((item) => item.mods.flexItem);
+    host.style.flexWrap = fits ? 'wrap' : '';
+    host.style.alignContent = fits ? resolveListLayoutStyles({ ...list, alignment_item_line: undefined })['align-items'] : '';
+  }
 }
 
 const PADDING_SIDES = { top: 'height', bottom: 'height', left: 'width', right: 'width' };
@@ -3418,7 +3511,8 @@ function updateScrolling(el, info) {
   const canvas = node.canvassize;
   if (canvas !== undefined) el.setAttribute('data-canvassize', canvas);
 
-  const fixed = isUDim2(canvas) ? parseUDim2(canvas) : null;
+  // Without a canvas there is nothing to scroll
+  const fixed = isUDim2(canvas) || canvas === undefined ? parseUDim2(canvas) : null;
   info.canvas = fixed;
   if (fixed) {
     if (!info.host) {
@@ -3446,8 +3540,8 @@ function updateScrolling(el, info) {
     style.setProperty('--cw-scrollbar-size', `${px}px`);
   }
   if (node.scrollbar_color !== undefined || node.scrollbar_transparency !== undefined) {
-    const alpha = 1 - (parseFloat(node.scrollbar_transparency) || 0);
-    const color = /^#?[0-9a-f]{3,8}$/i.test(node.scrollbar_color ?? '') ? node.scrollbar_color : '#000000';
+    const alpha = 1 - (parseFloat(node.scrollbar_transparency ?? 0.5) || 0);
+    const color = /^#?[0-9a-f]{3,8}$/i.test(node.scrollbar_color ?? '') ? plainColor(node.scrollbar_color) : '#000000';
     style.setProperty('--cw-scrollbar-color', hexToRgba(color, alpha));
   }
 }
@@ -3460,21 +3554,15 @@ function updatePaint(el, info) {
   const { node, mods } = info;
   const { style } = el;
   const cls = baseClassOf(node);
-  const isImage = IMAGE_CLASSES.has(cls);
   const isText = TEXT_CLASSES.has(cls);
-
-  // Real exports leave both background keys out on images that are see-through in the game.
-  const transparency = isImage && node.background_transparency === undefined && node.background_color === undefined
-    ? '1'
-    : node.background_transparency;
+  const transparency = node.background_transparency;
   const opaque = 1 - Math.max(0, Math.min(1, parseFloat(transparency) || 0));
 
-  applyBackgroundStyling(el, node.background_color, transparency);
+  const fill = { style: {} };
+  applyBackgroundStyling(fill, node.background_color, transparency);
   if (mods.gradient && opaque > 0) {
-    style.backgroundImage = gradientToCss(mods.gradient, node.background_color || '#ffffff', transparency);
-    style.backgroundColor = 'transparent';
-  } else if (style.backgroundImage) {
-    style.backgroundImage = '';
+    fill.style.backgroundImage = gradientToCss(mods.gradient, node.background_color || '#ffffff', transparency, info.box);
+    fill.style.backgroundColor = 'transparent';
   }
 
   const minSide = info.box ? Math.min(info.box.width, info.box.height) : 0;
@@ -3482,19 +3570,31 @@ function updatePaint(el, info) {
   else if (style.borderRadius) style.borderRadius = '';
   // Not `border-radius: inherit`: that would restyle every image whenever its element moves.
   if (info.imageEl && info.imageEl.style.borderRadius !== style.borderRadius) info.imageEl.style.borderRadius = style.borderRadius || '';
+  if (info.imageEl) paintImageGradient(info);
 
+  // A box-shadow is the cheapest border and shadow. What it can't draw gets elements of its own.
+  const radii = cornerRadii(mods.corner, minSide);
+  const strokes = mods.strokes.filter((stroke) => !(isText && stroke.stroke_mode === 'Contextual'));
+  const gradients = strokes.map((stroke) => extractModifiers(stroke).gradient);
+  const apart = mods.shadows.length > 0 && (opaque < 1 || mods.shadows.some(shadowNeedsLayer));
+  const ringed = apart || gradients.some(Boolean) || strokes.some((stroke) => strokeNeedsRing(stroke, radii, minSide));
   const shadows = [];
-  for (const stroke of mods.strokes) {
-    if (isText && stroke.stroke_mode === 'Contextual') continue;
-    const gradient = extractModifiers(stroke).gradient;
-    if (gradient) paintGradientStroke(el, info, stroke, gradient, minSide);
-    else shadows.push(...strokeToShadows(stroke, minSide));
-  }
-  if (info.strokeEl && !mods.strokes.some((s) => extractModifiers(s).gradient)) {
-    info.strokeEl.style.display = 'none';
-  }
-  for (const shadow of mods.shadows) shadows.push(shadowToCss(shadow));
+  const layers = [];
+  if (apart) layers.push(...mods.shadows.map((shadow) => ['cw-shadow', shadowToLayer(shadow, radii, minSide)]));
+  // In front of the shadow, not behind it
+  const isApartFill = apart && opaque > 0;
+  if (isApartFill) layers.push(['cw-fill', { inset: '0', 'border-radius': 'inherit', 'background-color': fill.style.backgroundColor, 'background-image': fill.style.backgroundImage ?? 'none' }]);
+  style.backgroundColor = isApartFill ? 'transparent' : fill.style.backgroundColor;
+  if (fill.style.backgroundImage && !isApartFill) style.backgroundImage = fill.style.backgroundImage;
+  else if (style.backgroundImage) style.backgroundImage = '';
+  strokes.forEach((stroke, i) => {
+    // The later one is in front
+    if (ringed) layers.push(ringLayer(info, stroke, gradients[i], radii, minSide));
+    else shadows.unshift(...strokeToShadows(stroke, minSide));
+  });
+  if (!apart) shadows.push(...mods.shadows.map((shadow) => shadowToCss(shadow, minSide)));
   style.boxShadow = shadows.join(', ');
+  paintBack(el, info, layers);
 
   if (cls === 'TextButton' || cls === 'ImageButton') {
     const active = !isFalse(node.auto_color);
@@ -3508,26 +3608,36 @@ function updatePaint(el, info) {
 /** A gradient at the root of the document colours the whole page. */
 function paintPage(el, info) {
   const { gradient } = info.mods;
-  el.style.backgroundImage = gradient ? gradientToCss(gradient, info.node.background_color || '#ffffff') : '';
+  el.style.backgroundImage = gradient ? gradientToCss(gradient, info.node.background_color || '#ffffff', 0, info.box) : '';
 }
 
-/** A border whose colour is a gradient: a ring-shaped overlay around the element. */
-function paintGradientStroke(el, info, stroke, gradient, minSide) {
-  if (!info.strokeEl) {
-    info.strokeEl = getActiveDocument({ document: el.ownerDocument }).createElement('div');
-    info.strokeEl.className = 'cw-stroke-ring';
-    el.appendChild(info.strokeEl);
+/** A border as an element of its own. With a gradient it is a ring cut out of a box. */
+function ringLayer(info, stroke, gradient, radii, minSide) {
+  const { thickness, out, color, css } = strokeToRing(stroke, radii, minSide);
+  if (!gradient) return ['cw-stroke', { ...css, border: `${thickness}px solid ${color}` }];
+  const box = info.box && { width: info.box.width + 2 * out, height: info.box.height + 2 * out };
+  return ['cw-stroke-ring', { ...css, padding: `${thickness}px`, 'background-image': gradientToCss(gradient, stroke.stroke_color || '#000000', stroke.stroke_transparency, box) }];
+}
+
+/** Draws what lies between the background of an element and its content. */
+function paintBack(el, info, layers) {
+  if (!info.backEl && layers.length === 0) return;
+  const doc = getActiveDocument({ document: el.ownerDocument });
+  if (!info.backEl) {
+    info.backEl = doc.createElement('div');
+    info.backEl.className = 'cw-back';
+    if (el.firstChild && el.insertBefore) el.insertBefore(info.backEl, el.firstChild);
+    else el.appendChild(info.backEl);
   }
-  const t = strokeThickness(stroke, minSide);
-  const inset = stroke.stroke_position === 'Inner' ? 0 : (stroke.stroke_position === 'Center' ? -t / 2 : -t);
-  const radius = el.style.borderRadius || '0px';
-  setStyles(info.strokeEl, {
-    display: '',
-    inset: `${inset}px`,
-    padding: `${t}px`,
-    'border-radius': /[ %]/.test(radius) ? radius : `calc(${radius} + ${-inset}px)`,
-    'background-image': gradientToCss(gradient, stroke.stroke_color || '#000000', stroke.stroke_transparency)
+  info.backEl.style.borderRadius = el.style.borderRadius || '';
+  const old = Array.from(info.backEl.children || []);
+  layers.forEach(([name, css], i) => {
+    const layer = old[i] ?? info.backEl.appendChild(doc.createElement('div'));
+    if (layer.className !== name) layer.className = name;
+    const text = Object.entries(css).map(([key, value]) => `${key}: ${value}`).join('; ');
+    if (layer.getAttribute('style') !== text) layer.setAttribute('style', text);
   });
+  for (const layer of old.slice(layers.length)) info.backEl.removeChild(layer);
 }
 
 function paintText(el, info) {
@@ -3544,7 +3654,7 @@ function paintText(el, info) {
   }
 
   if (mods.gradient && baseClassOf(node) !== 'TextBox') {
-    textEl.style.backgroundImage = gradientToCss(mods.gradient, node.font_color || DEFAULT_TEXT_COLOR, transparency);
+    textEl.style.backgroundImage = gradientToCss(mods.gradient, node.font_color || DEFAULT_TEXT_COLOR, transparency, info.box);
     textEl.classList.add('cw-text-gradient');
   } else if (textEl.style.backgroundImage) {
     textEl.style.backgroundImage = '';
@@ -3583,7 +3693,7 @@ function updateText(el, info) {
   const { node, mods } = info;
   const { style } = el;
   const cls = baseClassOf(node);
-  const text = String(node.text ?? '');
+  const text = String(node.text ?? (cls === 'TextBox' ? '' : 'Text'));
 
   if (info.mock) {
     // Hand-built element: its own text is the text.
@@ -3612,7 +3722,7 @@ function updateText(el, info) {
       el.setAttribute('placeholder', node.placeholder);
       textEl.setAttribute('placeholder', node.placeholder);
     }
-    if (node.placeholder_color) style.setProperty('--cw-placeholder', node.placeholder_color);
+    if (node.placeholder_color) style.setProperty('--cw-placeholder', plainColor(node.placeholder_color));
     for (const target of [el, textEl]) {
       if (isFalse(node.editable)) target.setAttribute('readonly', 'true');
       else target.removeAttribute('readonly');
@@ -3646,29 +3756,36 @@ function updateText(el, info) {
 
   for (const [axis, names] of [['x', ['left', 'center', 'right']], ['y', ['top', 'center', 'bottom']]]) {
     const wanted = String(node[`align_${axis}`]).toLowerCase();
-    const value = names.includes(wanted) ? wanted : 'center';
+    const value = names.includes(wanted) ? wanted : names[0];
     for (const name of names) if (name !== value) el.classList.remove(`cw-text-align-${axis}-${name}`);
     el.classList.add(`cw-text-align-${axis}-${value}`);
     if (axis === 'x') style.textAlign = value;
   }
 
   // Wrapping. Scaled text always wraps between words.
-  const scaled = node.font_size === 'scaled';
-  const truncated = node.truncate === 'AtEnd' && !scaled;
-  const wraps = isTrue(node.wrap) || scaled;
-  style.whiteSpace = truncated ? 'nowrap' : (isTrue(node.wrap) ? 'normal' : '');
+  // Wrapped text loses the lines that don't fit, only a single line gets its "…".
+  const scaled = isScaled(node);
+  const wraps = !isFalse(node.wrap) || scaled;
+  const truncated = !wraps && node.truncate !== 'None';
+  const floats = Boolean(mods.listLayout || mods.gridLayout);
+  style.whiteSpace = truncated ? 'nowrap' : (wraps ? 'normal' : '');
   style.textOverflow = truncated ? 'ellipsis' : '';
-  style.wordBreak = node.truncate === 'SplitWord' ? 'break-all' : (isTrue(node.wrap) ? 'break-word' : '');
+  style.wordBreak = wraps ? 'break-word' : '';
   if (cls !== 'TextBox') {
-    const clamp = truncated && isTrue(node.wrap);
-    textEl.className = ['cw-text', wraps && !truncated ? 'cw-text-wrap' : '', truncated ? 'cw-text-truncate' : '',
-      clamp ? 'cw-text-clamp' : '', node.truncate === 'SplitWord' ? 'cw-text-split' : '',
-      mods.listLayout || mods.gridLayout ? 'cw-text-float' : '',
+    textEl.className = ['cw-text', wraps ? 'cw-text-wrap' : '', truncated ? 'cw-text-truncate' : '', floats ? 'cw-text-float' : '',
       textEl.classList.contains('cw-text-gradient') ? 'cw-text-gradient' : ''].filter(Boolean).join(' ');
   }
+  info.cutsWords = truncated && node.truncate !== 'SplitWord' && cls !== 'TextBox' && !isTrue(node.rich);
 
-  const lineHeight = parseFloat(node.line_height);
-  textEl.style.lineHeight = lineHeight > 0 && lineHeight !== 1 ? String(Number((lineHeight / TEXT_EM).toFixed(3))) : '';
+  // line_height is the space from line to line. Unlike in CSS, none is added around the text.
+  const lineHeight = parseFloat(node.line_height) > 0 ? parseFloat(node.line_height) : 1;
+  const extra = Number(((lineHeight - 1) / TEXT_EM).toFixed(3)); // in em of the glyphs
+  textEl.style.lineHeight = lineHeight === 1 ? '' : String(Number((lineHeight / TEXT_EM).toFixed(3)));
+  if (cls !== 'TextBox') {
+    const centered = floats && el.classList.contains('cw-text-align-y-center');
+    textEl.style.margin = extra && !centered ? `${-extra / 2}em 0` : '';
+    textEl.style.setProperty('--cw-line-gap', `${extra}em`);
+  }
 
   // Size
   if (scaled) {
@@ -3700,16 +3817,18 @@ function fitText(el, info) {
   const contentWidth = box.width - pad.left - pad.right;
   const contentHeight = box.height - pad.top - pad.bottom;
 
-  if (node.font_size !== 'scaled') {
-    if (textEl.classList?.contains('cw-text-clamp')) {
-      const line = info.textSize * (parseFloat(node.line_height) || 1);
-      textEl.style.setProperty('-webkit-line-clamp', String(Math.max(1, Math.floor(contentHeight / line))));
+  if (!isScaled(node)) {
+    if (info.cutsWords && !textEl.children?.length) {
+      const text = String(node.text ?? 'Text');
+      const font = cssFont({ style: el.style.fontStyle, weight: el.style.fontWeight, family: el.style.fontFamily });
+      const shown = autoAxes(node.size).x ? text : cutAtWord(text, contentWidth, font, info.textSize);
+      if (textEl.textContent !== shown) textEl.textContent = shown;
     }
     return;
   }
 
   const isInput = baseClassOf(node) === 'TextBox';
-  let text = String(node.text ?? '');
+  let text = String(node.text ?? (isInput ? '' : 'Text'));
   if (isInput && !text) text = String(node.placeholder ?? '');
   // A single-line input can't wrap, so its spaces count as part of one long word.
   if (isInput && !isTrue(node.multiline)) text = text.replace(/\s/g, '\u00a0');
@@ -3771,6 +3890,10 @@ function pictureSize(node) {
   return `${formatUDimCss(size.scaleX, size.offsetX)} ${formatUDimCss(size.scaleY, size.offsetY)}`;
 }
 
+/** What an image without an ID shows in the game. */
+const NO_IMAGE = '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path fill="#f0f0f0" d="M0 0h100v100H0z"/>' +
+  '<g fill="none" stroke="#cfcfcf" stroke-width="2.5"><path d="M26 31h48v38H26z"/><ellipse cx="38" cy="43" rx="5" ry="4.5"/><path d="m32 63 12-12 9 9 10-13 11 14"/></g></svg>';
+
 function updateImage(el, info) {
   const { node } = info;
   const id = node.image_id || node.image;
@@ -3779,14 +3902,14 @@ function updateImage(el, info) {
   const picture = robloxImage(wanted, () => { if (el.isConnected && elementInfo.get(el) === info) updateImage(el, info); });
   el.setAttribute?.('data-asset-type', resolved.type);
   if (node.scale_type) el.setAttribute?.('data-scale-type', node.scale_type);
-  if (node.image_color) el.style.color = node.image_color;
+  if (node.image_color) el.style.color = plainColor(node.image_color);
 
   const alpha = 1 - Math.max(0, Math.min(1, parseFloat(node.image_transparency) || 0));
-  const kind = picture ? 'picture' : resolved.type === 'svg' ? 'icon' : 'badge';
-  // An image without an ID shows nothing in the game, so it shows nothing here either.
+  const isEmpty = !String(id ?? '').trim();
+  const kind = isEmpty ? 'empty' : picture ? 'picture' : resolved.type === 'svg' ? 'icon' : 'badge';
   // While the real one is on its way there is nothing either, so no placeholder flashes up.
   const drawn = picture ? `<div class="cw-picture" style="--cw-picture:url(${picture})"></div>` : picture === undefined ? '' : resolved.content;
-  const content = String(id ?? '').trim() && drawn ? drawn : '';
+  const content = isEmpty ? NO_IMAGE : drawn || '';
   // The placeholder takes its alpha as a variable, see catweb-engine.css.
   const fade = kind === 'badge' ? `--cw-image-alpha:${alpha}` : `opacity:${alpha}`;
 
@@ -3806,7 +3929,7 @@ function updateImage(el, info) {
   const { imageEl } = info;
   if (!imageEl) return;
   info.imageKind = kind;
-  const tinted = kind === 'picture' && node.image_color && !/^#?f{6}$/i.test(node.image_color);
+  const tinted = kind === 'picture' && (info.mods.gradient || (node.image_color && !/^#?f{6}$/i.test(node.image_color)));
   imageEl.className = `cw-image cw-image-${kind}${tinted ? ' cw-image-tinted' : ''}`;
   if (kind === 'picture') {
     imageEl.style.setProperty('--cw-picture-size', pictureSize(node));
@@ -3819,9 +3942,15 @@ function updateImage(el, info) {
   imageEl.style.opacity = kind === 'badge' ? '' : String(alpha);
   imageEl.style.setProperty('--cw-image-alpha', String(alpha));
   imageEl.style.display = alpha === 0 ? 'none' : '';
-  imageEl.style.maskImage = info.mods.gradient?.gradient_transparency
-    ? gradientToCss({ ...info.mods.gradient, gradient_color: undefined }, '#000000', 0)
-    : '';
+  paintImageGradient(info);
+}
+
+/** A gradient also lies on the image: its colours are multiplied, its transparency is a mask. */
+function paintImageGradient({ imageEl, imageKind, mods: { gradient }, box }) {
+  const mask = gradient?.gradient_transparency ? gradientToCss({ ...gradient, gradient_color: undefined }, '#000000', 0, box) : '';
+  if (imageEl.style.maskImage !== mask) imageEl.style.maskImage = mask;
+  if (imageKind !== 'picture') return;
+  imageEl.style.setProperty('--cw-picture-gradient', gradient ? gradientToCss({ ...gradient, gradient_transparency: undefined }, '#ffffff', 0, box) : 'none');
 }
 
 /** On large images the placeholder's label moves into the corner. */
@@ -3858,6 +3987,9 @@ function getResizeObserver() {
       updates.push([entry.target, info, box, parentBox]);
     }
     for (const [el, info, box, parentBox] of updates) applyBox(el, info, box, parentBox);
+    const lists = new Set();
+    for (const [, info] of updates) for (const list of [info, layoutContext(info).parent]) if (list?.box && needsArranging(list)) lists.add(list);
+    for (const list of lists) arrangeList(list);
   });
   return resizeObserver;
 }
@@ -3874,7 +4006,7 @@ function applyBox(el, info, box, parentBox) {
   if (paddingNeedsSize(info)) updatePadding(el, info);
   if (info.textEl) fitText(el, info);
   if (info.imageEl) updateImageSize(info);
-  if (info.needsPaintSize) updatePaint(el, info);
+  if (info.needsPaintSize) baseClassOf(info.node) === 'Page' ? paintPage(el, info) : updatePaint(el, info);
   if (info.canvas && info.host && parentBox) sizeCanvas(info, parentBox);
 }
 
@@ -3935,10 +4067,11 @@ function measureElement(el, page) {
 
 function observeSize(el, info) {
   const { node, mods } = info;
-  info.needsPaintSize = Boolean((mods.corner && cornerNeedsSize(mods.corner)) ||
-    mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize' || (extractModifiers(s).gradient && mods.corner)));
+  info.needsPaintSize = Boolean((mods.corner && cornerNeedsSize(mods.corner)) || gradientNeedsSize(mods.gradient) ||
+    mods.shadows.some((s) => parseUDim(s.blur_radius).scale) ||
+    mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize' || parseUDim(s.stroke_offset).scale || gradientNeedsSize(extractModifiers(s).gradient)));
   const needed = info.needsPaintSize || info.canvas || paddingNeedsSize(info) || info.imageKind === 'badge' ||
-    (info.textEl && (node.font_size === 'scaled' || (node.truncate === 'AtEnd' && isTrue(node.wrap))));
+    needsArranging(info) || needsArranging(layoutContext(info).parent) || (info.textEl && (isScaled(node) || info.cutsWords));
   if (!needed || info.observed) return;
   const observer = getResizeObserver();
   if (!observer) return;
@@ -3953,7 +4086,7 @@ function observeSize(el, info) {
 /** Which update passes a changed JSON key needs. */
 const KEY_PASSES = {
   position: 'geometry', size: 'geometry container', width: 'geometry container', height: 'geometry container',
-  anchor: 'geometry', rotation: 'geometry', order: 'geometry', visible: 'geometry', z_index: 'geometry', canvas: 'geometry',
+  anchor: 'geometry', rotation: 'geometry', order: 'geometry', visible: 'geometry', z_index: 'geometry', canvas: 'container geometry',
   background_color: 'paint', background_transparency: 'paint', auto_color: 'paint',
   font_color: 'paint', font_transparency: 'paint', text_transparency: 'paint',
   text: 'text', rich: 'text', font: 'text', font_size: 'text', font_weight: 'text', font_style: 'text',
@@ -4153,9 +4286,10 @@ function renderCatWebTree(catWebDoc, targetContainer, context = {}) {
   targetContainer.style.padding = '';
   // A stacking context of its own keeps negative layers in front of the page's background.
   targetContainer.style.isolation = 'isolate';
+  page.needsPaintSize = gradientNeedsSize(page.mods.gradient);
   updateContainer(targetContainer, page);
   if (!isSnippet && catWebDoc.background) {
-    targetContainer.style.backgroundColor = catWebDoc.background;
+    targetContainer.style.backgroundColor = plainColor(catWebDoc.background);
   }
   pageNode.background_color = isSnippet ? undefined : catWebDoc.background;
   paintPage(targetContainer, page);
@@ -4396,10 +4530,7 @@ function resolveListLayoutStyles(listLayout) {
   const flexDirection = isHorizontal ? 'row' : 'column';
 
   // Padding (UDim scale + offset) maps to CSS gap
-  let gap = '0px';
-  if (listLayout.padding) {
-    gap = udimToCss(listLayout.padding);
-  }
+  let gap = udimToCss(listLayout.padding ?? '0, 5');
 
   // Alignments
   // In Vertical: alignment_vertical is main axis, alignment_horizontal is cross axis
@@ -4429,12 +4560,16 @@ function resolveListLayoutStyles(listLayout) {
   // stretches them, which elements.js does through their width / height.
   const mainFlex = isHorizontal ? hFlex : vFlex;
   if (flexDistributions[mainFlex]) justifyContent = flexDistributions[mainFlex];
+  // These two only use the padding where there is less space than that, see arrangeList in elements.js
+  if ((mainFlex === 'SpaceAround' || mainFlex === 'SpaceEvenly') && listLayout.wrap_list !== 'true') gap = '0px';
+
+  const lineAlignments = { Start: 'flex-start', Center: 'center', End: 'flex-end', Stretch: 'stretch' };
 
   const styles = {
     display: 'flex',
     'flex-direction': flexDirection,
     'justify-content': justifyContent,
-    'align-items': alignItems,
+    'align-items': lineAlignments[listLayout.alignment_item_line] ?? alignItems,
     gap
   };
 
@@ -4580,21 +4715,7 @@ function resolveFlexItemStyles(flexItem, parentFills = false) {
       break;
   }
 
-  if (flexItem?.item_line_alignment) {
-    const alignMap = {
-      'Automatic': 'auto',
-      'Left': 'flex-start',
-      'Top': 'flex-start',
-      'Center': 'center',
-      'Right': 'flex-end',
-      'Bottom': 'flex-end',
-      'Stretch': 'stretch'
-    };
-    if (alignMap[flexItem.item_line_alignment]) {
-      styles['align-self'] = alignMap[flexItem.item_line_alignment];
-    }
-  }
-
+  // Its alignment_item_line can be set in the game, but does nothing there.
   return styles;
 }
 
@@ -5689,7 +5810,7 @@ const FIELDS = exports.FIELDS = {
   height: field('Height', 'udim', '0, 0'),
   anchor: field('Anchor', 'anchor', '0, 0'),
   rotation: field('Rotation', 'degrees', '0'),
-  z_index: field('Layer', 'number', '1', { step: 1, hint: 'Higher layers are in front' }),
+  z_index: field('Layer', 'number', '0', { step: 1, hint: 'Higher layers are in front' }),
   order: field('Order', 'number', '0', { step: 1, hint: 'Place in a list or grid' }),
   canvas: field('Clip content', 'boolean', 'false', { hint: 'Cut off what sticks out' }),
   visible: field('Visible', 'boolean', 'true'),
@@ -5700,20 +5821,19 @@ const FIELDS = exports.FIELDS = {
   auto_color: field('Darken on hover', 'boolean', 'true'),
 
   // Text
-  text: field('Text', 'lines', ''),
+  text: field('Text', 'lines', 'Text'),
   rich: field('Formatting', 'boolean', 'false', { hint: 'Read <b>, <i>, <u> and <font color="#4e9bff"> in the text' }),
   font: field('Font', 'font', 'SourceSans'),
   font_size: field('Size', 'textsize', '14'),
   font_weight: choice('Weight', VALID_VALUES.font_weight, 'Regular'),
   font_style: choice('Style', VALID_VALUES.font_style, 'Normal'),
-  font_color: field('Color', 'color', '#1b2a35', { alpha: 'font_transparency' }),
+  font_color: field('Color', 'color', '#000000', { alpha: 'font_transparency' }),
   font_transparency: field('Text transparency', 'percent', '0'),
-  align_x: choice('Align', VALID_VALUES.align_x, 'Center', { icons: ['align-left', 'align-center', 'align-right'] }),
-  align_y: choice('Align vertically', VALID_VALUES.align_y, 'Center', { icons: ['align-top', 'align-middle', 'align-bottom'] }),
+  align_x: choice('Align', VALID_VALUES.align_x, 'Left', { icons: ['align-left', 'align-center', 'align-right'] }),
+  align_y: choice('Align vertically', VALID_VALUES.align_y, 'Top', { icons: ['align-top', 'align-middle', 'align-bottom'] }),
   line_height: field('Line height', 'number', '1', { step: 0.1, min: 0 }),
-  wrap: field('Wrap lines', 'boolean', 'false'),
-  truncate: choice('Cut off', VALID_VALUES.truncate, 'None', { names: { AtEnd: 'With …', None: 'Never', SplitWord: 'Split words' } }),
-  max_visible_graphemes: field('Visible characters', 'number', '-1', { step: 1, min: -1, hint: '-1 shows all of them' }),
+  wrap: field('Wrap lines', 'boolean', 'true'),
+  truncate: choice('Cut off', VALID_VALUES.truncate, 'AtEnd', { names: { AtEnd: 'With …', None: 'Never', SplitWord: 'Split words' } }),
 
   // Text box
   placeholder: field('Placeholder', 'text', ''),
@@ -5731,10 +5851,10 @@ const FIELDS = exports.FIELDS = {
   slice_center: field('Slice', 'text', '', { hint: 'The part that stretches: left, top, right and bottom edge in pixels', placeholder: '128, 128, 128, 128', when: (node) => node.scale_type === 'Slice' }),
 
   // Scrolling
-  canvassize: field('Content size', 'canvas', '{0, 0},{2, 0}'),
+  canvassize: field('Content size', 'canvas', '{0, 0},{0, 0}'),
   scrollbar_thickness: field('Scrollbar', 'number', '12', { step: 1, min: 0, unit: 'px' }),
   scrollbar_color: field('Scrollbar color', 'color', '#000000', { alpha: 'scrollbar_transparency' }),
-  scrollbar_transparency: field('Scrollbar transparency', 'percent', '0'),
+  scrollbar_transparency: field('Scrollbar transparency', 'percent', '0.5'),
   scrollbar_top_image_id: field('Scrollbar top image', 'image', ''),
   scrollbar_mid_image_id: field('Scrollbar middle image', 'image', ''),
   scrollbar_bottom_image_id: field('Scrollbar bottom image', 'image', ''),
@@ -5745,7 +5865,8 @@ const FIELDS = exports.FIELDS = {
   product: field('Product ID', 'text', ''),
   product_type: choice('Product type', VALID_VALUES.product_type, 'Product', { names: { GamePass: 'Game pass', Asset: 'Asset', Product: 'Product' } }),
   thanks_href: field('After buying', 'url', '', { placeholder: 'mysite.rbx/thanks' }),
-  item_id: field('Item ID', 'text', ''),
+  robux_amount: field('Robux', 'number', '50', { step: 1, min: 1 }),
+  transfer_id: field('Identifier', 'text', '', { hint: 'Tells your scripts which donation it was' }),
 
   // Behaviour
   tooltip: field('Tooltip', 'text', ''),
@@ -5753,7 +5874,7 @@ const FIELDS = exports.FIELDS = {
   enabled: field('Enabled', 'boolean', 'true'),
 
   // Modifiers
-  radius: field('Radius', 'udim', '0, 8'),
+  radius: field('Radius', 'udim', '0.1, 0'),
   radius_top_left: field('Top left', 'udim', '', { optional: true }),
   radius_top_right: field('Top right', 'udim', '', { optional: true }),
   radius_bottom_left: field('Bottom left', 'udim', '', { optional: true }),
@@ -5764,12 +5885,13 @@ const FIELDS = exports.FIELDS = {
   stroke_mode: choice('Around', VALID_VALUES.stroke_mode, 'Border', { names: { Border: 'Box', Contextual: 'Text' } }),
   stroke_type: choice('Corners', VALID_VALUES.stroke_type, 'Round'),
   stroke_position: choice('Side', ['Outer', 'Center', 'Inner'], 'Outer'),
+  stroke_offset: field('Distance', 'udim', '0, 0', { hint: 'Leaves a gap between the element and its outline' }),
   stroke_sizing_mode: choice('Thickness in', ['FixedSize', 'ScaledSize'], 'FixedSize', { names: { FixedSize: 'Pixels', ScaledSize: 'Share of the size' } }),
   shadow_color: field('Color', 'color', '#000000', { alpha: 'shadow_transparency' }),
-  shadow_transparency: field('Transparency', 'percent', '0.5'),
-  shadow_offset: field('Offset', 'udim2', '{0, 0},{0, 4}'),
+  shadow_transparency: field('Transparency', 'percent', '0'),
+  shadow_offset: field('Offset', 'udim2', '{0, 0},{0, 0}'),
   shadow_spread: field('Spread', 'udim2', '{0, 0},{0, 0}'),
-  blur_radius: field('Blur', 'udim', '0, 12'),
+  blur_radius: field('Blur', 'udim', '0, 0'),
   gradient_color: field('Colors', 'gradient', '[[0,"ffffff"],[1,"ffffff"]]'),
   gradient_transparency: field('Fade', 'fade', '[[0,0],[1,0]]'),
   gradient_offset: field('Offset', 'vector2', '0, 0'),
@@ -5778,19 +5900,20 @@ const FIELDS = exports.FIELDS = {
   left: field('Left', 'udim', '0, 0'),
   right: field('Right', 'udim', '0, 0'),
   direction: choice('Direction', VALID_VALUES.direction, 'Vertical', { icons: ['arrow-down', 'arrow-right'] }),
-  padding: field('Gap', 'udim', '0, 0'),
+  padding: field('Gap', 'udim', '0, 5'),
   sort: choice('Sort by', VALID_VALUES.sort, 'LayoutOrder', { names: { LayoutOrder: 'Order', Name: 'Name' } }),
   alignment_horizontal: choice('Align', VALID_VALUES.alignment_horizontal, 'Left', { icons: ['align-left', 'align-center', 'align-right'] }),
   alignment_vertical: choice('Align vertically', VALID_VALUES.alignment_vertical, 'Top', { icons: ['align-top', 'align-middle', 'align-bottom'] }),
   horizontal_flex: choice('Spread sideways', VALID_VALUES.horizontal_flex, 'None', { names: flexNames() }),
   vertical_flex: choice('Spread up and down', VALID_VALUES.vertical_flex, 'None', { names: flexNames() }),
+  alignment_item_line: choice('Align in the line', VALID_VALUES.alignment_item_line, 'Automatic'),
   wrap_list: field('New line when full', 'boolean', 'false'),
   ratio: field('Width : height', 'number', '1', { step: 0.05, min: 0.01 }),
   min_size: field('At least', 'limits', '0, 0'),
   max_size: field('At most', 'limits', 'inf, inf'),
   min_text_size: field('At least', 'number', '1', { step: 1, min: 1 }),
   max_text_size: field('At most', 'number', '100', { step: 1, min: 1 }),
-  flex_mode: choice('Mode', ['None', 'Grow', 'Shrink', 'Fill', 'Custom'], 'None'),
+  flex_mode: choice('Mode', VALID_VALUES.flex_mode, 'None'),
   grow_ratio: field('Grow', 'number', '0', { step: 1, min: 0, when: (node) => node.flex_mode === 'Custom' }),
   shrink_ratio: field('Shrink', 'number', '0', { step: 1, min: 0, when: (node) => node.flex_mode === 'Custom' })
 };
@@ -5805,13 +5928,17 @@ const FIELD_VARIANTS = {
     size: field('Cell size', 'udim2', '{0, 100},{0, 100}'),
     padding: field('Gap', 'udim', '0, 5')
   },
+  TextBox: { text: field('Text', 'lines', '') },
+  'TextButton?avataritem': { product: field('Item ID', 'text', '') },
+  'ImageButton?avataritem': { product: field('Item ID', 'text', '') },
   UIGradient: { rotation: field('Angle', 'degrees', '0') },
+  UIStroke: { z_index: field('Layer', 'number', '0', { step: 1 }) },
   UIShadow: { z_index: field('Layer', 'number', '0', { step: 1 }) }
 };
 
 /** How a key is edited on an element. Unknown keys are plain text. */
 function fieldOf(node, key) {
-  return FIELD_VARIANTS[baseClass(node)]?.[key] ?? FIELDS[key] ?? field(key, 'text');
+  return FIELD_VARIANTS[node?.class]?.[key] ?? FIELD_VARIANTS[baseClass(node)]?.[key] ?? FIELDS[key] ?? field(key, 'text');
 }
 
 /** The value of a key, or what the game uses while it is missing. */
@@ -5826,7 +5953,7 @@ function valueOf(node, key) {
 
 const GEOMETRY = ['position', 'size', 'width', 'height', 'anchor', 'rotation', 'z_index', 'order', 'canvas'];
 const FILL = ['background_color', 'background_transparency'];
-const TEXT_KEYS = ['text', 'rich', 'font', 'font_size', 'font_weight', 'font_style', 'font_color', 'font_transparency', 'align_x', 'align_y', 'line_height', 'wrap', 'truncate', 'max_visible_graphemes'];
+const TEXT_KEYS = ['text', 'rich', 'font', 'font_size', 'font_weight', 'font_style', 'font_color', 'font_transparency', 'align_x', 'align_y', 'line_height', 'wrap', 'truncate'];
 const IMAGE_KEYS = ['image_id', 'image_color', 'image_transparency', 'scale_type', 'resample_mode', 'tile_size', 'slice_center'];
 const BEHAVIOUR = ['tooltip', 'mouse_icon'];
 
@@ -5836,6 +5963,8 @@ const TEXT = group('Text', TEXT_KEYS);
 const IMAGE = group('Image', IMAGE_KEYS);
 const LINK = group('Link', ['href', 'new_tab']);
 const PRODUCT = group('Product', ['product', 'product_type', 'thanks_href']);
+const TRANSFER = group('Donation', ['robux_amount', 'transfer_id']);
+const ITEM = group('Item', ['product']);
 const FILL_GROUP = group('Fill', FILL);
 const MORE = group('More', BEHAVIOUR);
 const BUTTON_MORE = group('More', ['auto_color', ...BEHAVIOUR]);
@@ -5850,9 +5979,9 @@ const CLASSES = exports.CLASSES = {
   TextLabel: { name: 'Text', icon: 'text', holds: true, groups: [LAYOUT, TEXT, FILL_GROUP, MORE] },
   TextButton: { name: 'Button', icon: 'button', holds: true, groups: [LAYOUT, TEXT, FILL_GROUP, BUTTON_MORE] },
   'TextButton?link': { name: 'Link', icon: 'link', holds: true, groups: [LINK, LAYOUT, TEXT, FILL_GROUP, BUTTON_MORE] },
-  'TextButton?transfer': { name: 'Donation button', icon: 'coin', holds: true, groups: [PRODUCT, LAYOUT, TEXT, FILL_GROUP, BUTTON_MORE] },
-  'TextButton?donation': { name: 'Donation button', icon: 'coin', holds: true, groups: [PRODUCT, LAYOUT, TEXT, FILL_GROUP, BUTTON_MORE] },
-  'TextButton?avataritem': { name: 'Item button', icon: 'shirt', holds: true, groups: [group('Item', ['item_id']), LAYOUT, TEXT, FILL_GROUP, BUTTON_MORE] },
+  'TextButton?transfer': { name: 'Donation button', icon: 'coin', holds: true, groups: [TRANSFER, LAYOUT, TEXT, FILL_GROUP, BUTTON_MORE] },
+  'TextButton?donation': { name: 'Old donation button', icon: 'coin', holds: true, groups: [PRODUCT, LAYOUT, TEXT, FILL_GROUP, BUTTON_MORE] },
+  'TextButton?avataritem': { name: 'Item button', icon: 'shirt', holds: true, groups: [ITEM, LAYOUT, TEXT, FILL_GROUP, BUTTON_MORE] },
   TextBox: {
     name: 'Text box', icon: 'textbox', holds: true,
     groups: [group('Input', ['placeholder', 'placeholder_color', 'editable', 'multiline']), LAYOUT, TEXT, FILL_GROUP, MORE]
@@ -5860,9 +5989,9 @@ const CLASSES = exports.CLASSES = {
   ImageLabel: { name: 'Image', icon: 'image', holds: true, groups: [IMAGE, LAYOUT, FILL_GROUP, MORE] },
   ImageButton: { name: 'Image button', icon: 'image-button', holds: true, groups: [IMAGE, LAYOUT, FILL_GROUP, BUTTON_MORE] },
   'ImageButton?link': { name: 'Image link', icon: 'link', holds: true, groups: [LINK, IMAGE, LAYOUT, FILL_GROUP, BUTTON_MORE] },
-  'ImageButton?transfer': { name: 'Image donation', icon: 'coin', holds: true, groups: [PRODUCT, IMAGE, LAYOUT, FILL_GROUP, BUTTON_MORE] },
-  'ImageButton?donation': { name: 'Image donation', icon: 'coin', holds: true, groups: [PRODUCT, IMAGE, LAYOUT, FILL_GROUP, BUTTON_MORE] },
-  'ImageButton?avataritem': { name: 'Image item', icon: 'shirt', holds: true, groups: [group('Item', ['item_id']), IMAGE, LAYOUT, FILL_GROUP, BUTTON_MORE] },
+  'ImageButton?transfer': { name: 'Image donation', icon: 'coin', holds: true, groups: [TRANSFER, IMAGE, LAYOUT, FILL_GROUP, BUTTON_MORE] },
+  'ImageButton?donation': { name: 'Old image donation', icon: 'coin', holds: true, groups: [PRODUCT, IMAGE, LAYOUT, FILL_GROUP, BUTTON_MORE] },
+  'ImageButton?avataritem': { name: 'Image item', icon: 'shirt', holds: true, groups: [ITEM, IMAGE, LAYOUT, FILL_GROUP, BUTTON_MORE] },
   Folder: { name: 'Folder', icon: 'folder', holds: true, groups: [] },
   script: { name: 'Script', icon: 'script', groups: [group('Script', ['enabled'])] }
 };
@@ -5872,7 +6001,7 @@ const MODIFIERS = exports.MODIFIERS = {
   UICorner: { name: 'Rounded corners', icon: 'corner', keys: ['radius', 'radius_top_left', 'radius_top_right', 'radius_bottom_left', 'radius_bottom_right'], make: { radius: '0, 12' } },
   UIStroke: {
     name: 'Outline', icon: 'stroke', many: true,
-    keys: ['stroke_color', 'stroke_transparency', 'stroke_thickness', 'stroke_mode', 'stroke_position', 'stroke_type', 'stroke_sizing_mode'],
+    keys: ['stroke_color', 'stroke_transparency', 'stroke_thickness', 'stroke_mode', 'stroke_position', 'stroke_type', 'stroke_offset', 'stroke_sizing_mode', 'z_index'],
     make: { stroke_color: '#3f3f46', stroke_thickness: '1', stroke_transparency: '0', stroke_mode: 'Border' }
   },
   UIShadow: {
@@ -5888,7 +6017,7 @@ const MODIFIERS = exports.MODIFIERS = {
   UIPadding: { name: 'Padding', icon: 'padding', keys: ['top', 'bottom', 'left', 'right'], make: { top: '0, 16', bottom: '0, 16', left: '0, 16', right: '0, 16' } },
   UIListLayout: {
     name: 'List', icon: 'list-layout', layout: true,
-    keys: ['direction', 'padding', 'alignment_horizontal', 'alignment_vertical', 'horizontal_flex', 'vertical_flex', 'wrap_list', 'sort'],
+    keys: ['direction', 'padding', 'alignment_horizontal', 'alignment_vertical', 'horizontal_flex', 'vertical_flex', 'wrap_list', 'alignment_item_line', 'sort'],
     make: { direction: 'Vertical', padding: '0, 8', sort: 'LayoutOrder', alignment_horizontal: 'Left', alignment_vertical: 'Top' }
   },
   UIGridLayout: {
@@ -5899,7 +6028,7 @@ const MODIFIERS = exports.MODIFIERS = {
   UIAspectRatioConstraint: { name: 'Aspect ratio', icon: 'ratio', keys: ['ratio'], make: { ratio: '1' } },
   UISizeConstraint: { name: 'Size limits', icon: 'limits', keys: ['min_size', 'max_size'], make: { min_size: '0, 0', max_size: 'inf, inf' } },
   UITextSizeConstraint: { name: 'Text size limits', icon: 'text-size', keys: ['min_text_size', 'max_text_size'], make: { min_text_size: '10', max_text_size: '32' } },
-  UIFlexItem: { name: 'Flex item', icon: 'flex', keys: ['flex_mode', 'grow_ratio', 'shrink_ratio'], make: { flex_mode: 'Fill' } }
+  UIFlexItem: { name: 'Flex item', icon: 'flex', keys: ['flex_mode', 'grow_ratio', 'shrink_ratio', 'alignment_item_line'], make: { flex_mode: 'Fill' } }
 };
 
 /** Keys of a site itself. */
@@ -6396,7 +6525,7 @@ function nodeAtPath(doc, path) {
 
 const FIXABLE = new Set([
   'RAW_NUMBER_SCALAR', 'RAW_BOOLEAN_SCALAR', 'FORBIDDEN_PROPERTY', 'INVALID_HEX_COLOR', 'DUPLICATE_GLOBALID', 'MISSING_GLOBALID', 'INVALID_ENUM_VALUE', 'INVALID_TRANSPARENCY', 'MISSING_ROOT_KEY', 'INVALID_GLOBALID', 'INVALID_GLOBALID_FORMAT',
-  'UNKNOWN_PROPERTY', 'INVALID_SEQUENCE'
+  'UNKNOWN_PROPERTY', 'INVALID_SEQUENCE', 'MISSING_GRID_PADDING'
 ]);
 
 /** People write these; CatWeb only knows hex colors. */
@@ -6437,6 +6566,7 @@ function repair(doc) {
       if (isNew && id && item.class) renamed.set(id, item.globalid);
     }
     seen.add(id).add(item.globalid);
+    if (item.class === 'UIGridLayout') item.padding ??= '0, 5';
     for (const key of Object.keys(item)) {
       if (item.class && !takesKey(item, key)) delete item[key];
       else if (key === 'gradient_color' || key === 'gradient_transparency') {
@@ -6627,8 +6757,8 @@ const PRELOADED_SAMPLES = exports.PRELOADED_SAMPLES = {
         { "class": "ImageLabel", "globalid": "av", "alias": "avatar", "size": "{0,80},{0,80}", "order": "1", "image_id": "117017076630548", "children": [{ "class": "UICorner", "globalid": "ac", "radius": "1,0" }] },
         { "class": "TextLabel", "globalid": "nm", "alias": "user_name", "size": "{1,0},{0,24}", "order": "2", "text": "Player One", "font": "GothamBold", "font_size": "18", "font_color": "#ffffff", "align_x": "Center", "background_transparency": "1" },
         { "class": "TextButton?link", "globalid": "lb", "alias": "profile_link", "size": "{1,0},{0,36}", "order": "3", "text": "View Profile", "href": "profile.rbx", "children": [{ "class": "UICorner", "globalid": "lc", "radius": "0,6" }] },
-        { "class": "TextButton?transfer", "globalid": "tb", "alias": "tip_btn", "size": "{1,0},{0,36}", "order": "4", "text": "Tip Player (10 R$)", "product": "12345678", "product_type": "Product", "children": [{ "class": "UICorner", "globalid": "tc", "radius": "0,6" }] },
-        { "class": "ImageButton?avataritem", "globalid": "ib", "alias": "item_btn", "size": "{0,36},{0,36}", "order": "5", "image_id": "73775766036081", "item_id": "12345678" }
+        { "class": "TextButton?transfer", "globalid": "tb", "alias": "tip_btn", "size": "{1,0},{0,36}", "order": "4", "text": "Tip Player (10 R$)", "robux_amount": "10", "transfer_id": "1", "children": [{ "class": "UICorner", "globalid": "tc", "radius": "0,6" }] },
+        { "class": "ImageButton?avataritem", "globalid": "ib", "alias": "item_btn", "size": "{0,36},{0,36}", "order": "5", "image_id": "73775766036081", "product": "12345678" }
       ]
     }
   ],
@@ -7657,12 +7787,12 @@ const ROWS = [
 
   // Geometry
   ['Position', VISUAL, 'position', 'udim2', '{0, 0},{0, 0}'],
-  ['Size', VISUAL, 'size', 'udim2', '{0, 0},{0, 0}'],
+  ['Size', VISUAL, 'size', 'udim2', '{0, 100},{0, 100}'],
   ['Width', VISUAL, 'width', 'udim', '0, 0'],
   ['Height', VISUAL, 'height', 'udim', '0, 0'],
   ['Anchor Point, Anchor', VISUAL, 'anchor', 'vector2', '0, 0'],
   ['Rotation', VISUAL, 'rotation', 'number', '0'],
-  ['Layer, Z Index', VISUAL, 'z_index', 'number', '1'],
+  ['Layer, Z Index', VISUAL, 'z_index', 'number', '0'],
   ['Order, Layout Order', VISUAL, 'order', 'number', '0'],
   ['Visible', VISUAL, 'visible', 'boolean', 'true'],
   ['Clips Descendants', VISUAL, 'canvas', 'boolean', 'false'],
@@ -7679,10 +7809,11 @@ const ROWS = [
   ['Automatic Color', ['TextButton', 'ImageButton'], 'auto_color', 'boolean', 'true'],
 
   // Text
-  ['Text', TEXT, 'text', 'string', ''],
+  ['Text', ['TextBox'], 'text', 'string', ''],
+  ['Text', TEXT, 'text', 'string', 'Text'],
   ['Content Text', TEXT, '@contentText'],
   ['Text Bounds', TEXT, '@textBounds'],
-  ['Text Color, Text Color3, Font Color', TEXT, 'font_color', 'color', '#1b2a35'],
+  ['Text Color, Text Color3, Font Color', TEXT, 'font_color', 'color', '#000000'],
   ['Text Transparency, Font Transparency', TEXT, 'font_transparency', 'number', '0'],
   ['Text Size, Font Size', TEXT, 'font_size', 'number', '14'],
   ['Font', TEXT, 'font', 'string', 'SourceSans'],
@@ -7691,10 +7822,10 @@ const ROWS = [
   ['Line Height', TEXT, 'line_height', 'number', '1'],
   ['Max Visible Graphemes', TEXT, 'max_visible_graphemes', 'number', '-1'],
   ['Rich', TEXT, 'rich', 'boolean', 'false'],
-  ['Wrap Text', TEXT, 'wrap', 'boolean', 'false'],
-  ['Truncate Text', TEXT, 'truncate', 'truncate', 'false'],
-  ['Horizontal Alignment', TEXT, 'align_x', 'string', 'Center'],
-  ['Vertical Alignment', TEXT, 'align_y', 'string', 'Center'],
+  ['Wrap Text', TEXT, 'wrap', 'boolean', 'true'],
+  ['Truncate Text', TEXT, 'truncate', 'truncate', 'AtEnd'],
+  ['Horizontal Alignment', TEXT, 'align_x', 'string', 'Left'],
+  ['Vertical Alignment', TEXT, 'align_y', 'string', 'Top'],
   ['Placeholder', ['TextBox'], 'placeholder', 'string', ''],
   ['Placeholder Color', ['TextBox'], 'placeholder_color', 'color', '#b2b2b2'],
   ['Editable', ['TextBox'], 'editable', 'boolean', 'true'],
@@ -7719,17 +7850,17 @@ const ROWS = [
   ['Icon', ['Page'], 'favicon', 'string', ''],
   ['Icon', VISUAL, 'icon', 'string', ''],
   ['Title', ['Page'], 'title', 'string', ''],
-  ['Identifier', ['TextButton', 'ImageButton'], 'identifier', 'string', ''],
-  ['Item ID', ['TextButton', 'ImageButton'], 'item_id', 'string', ''],
+  ['Identifier', ['TextButton', 'ImageButton'], 'transfer_id', 'string', '0'],
+  ['Item ID', ['TextButton', 'ImageButton'], 'product', 'string', '0'],
   ['Product Type', ['TextButton', 'ImageButton'], 'product_type', 'string', 'Product'],
   ['Robux Amount', ['TextButton', 'ImageButton'], 'robux_amount', 'number', '50'],
 
   // Scrolling
-  ['Canvas Size', ['ScrollingFrame'], 'canvassize', 'udim2', '{0, 0},{2, 0}'],
+  ['Canvas Size', ['ScrollingFrame'], 'canvassize', 'udim2', '{0, 0},{0, 0}'],
   ['Canvas Position', ['ScrollingFrame'], '@canvasPosition', 'vector2'],
 
   // Modifiers
-  ['Radius', ['UICorner'], 'radius', 'udim', '0, 8'],
+  ['Radius', ['UICorner'], 'radius', 'udim', '0.1, 0'],
   ['Outline Color', ['UIStroke'], 'stroke_color', 'color', '#000000'],
   ['Outline Thickness', ['UIStroke'], 'stroke_thickness', 'number', '1'],
   ['Outline Transparency', ['UIStroke'], 'stroke_transparency', 'number', '0'],
@@ -7748,7 +7879,7 @@ const ROWS = [
   ['Sort Order', LAYOUTS, 'sort', 'string', 'LayoutOrder'],
   ['Horizontal Alignment, List Horizontal Alignment', LAYOUTS, 'alignment_horizontal', 'string', 'Left'],
   ['Vertical Alignment, List Vertical Alignment', LAYOUTS, 'alignment_vertical', 'string', 'Top'],
-  ['List Padding', ['UIListLayout'], 'padding', 'udim', '0, 0'],
+  ['List Padding', ['UIListLayout'], 'padding', 'udim', '0, 5'],
   ['Wrap List', ['UIListLayout'], 'wrap_list', 'boolean', 'false'],
   ['List Horizontal Flex', ['UIListLayout'], 'horizontal_flex', 'string', 'None'],
   ['List Vertical Flex', ['UIListLayout'], 'vertical_flex', 'string', 'None'],
@@ -7762,7 +7893,7 @@ const ROWS = [
   ['Flex Mode', ['UIFlexItem'], 'flex_mode', 'string', 'None'],
   ['Grow Ratio', ['UIFlexItem'], 'grow_ratio', 'number', '0'],
   ['Shrink Ratio', ['UIFlexItem'], 'shrink_ratio', 'number', '0'],
-  ['Item Line Alignment', ['UIFlexItem'], 'item_line_alignment', 'string', 'Automatic']
+  ['Item Line Alignment', ['UIListLayout', 'UIFlexItem'], 'alignment_item_line', 'string', 'Automatic']
 ];
 
 const normalize = (name) => String(name ?? '').replace(/[\s_]+/g, '').toLowerCase();
@@ -7797,9 +7928,13 @@ function findProperty(name, node) {
   return { known: true, property: variants.find((v) => v.classes === null || v.classes.includes(cls)) || null };
 }
 
+/** Scripts can use these, but the import refuses an element that has them as a key. */
+const ONLY_SCRIPTS = new Set(['max_visible_graphemes', 'image_rect_offset', 'image_rect_size']);
+
 /** Is this the key of a property that scripts can use on this kind of element? */
 function hasPropertyKey(node, key) {
   const cls = baseClass(node);
+  if (ONLY_SCRIPTS.has(key) || (key === 'direction' && cls === 'UIGridLayout')) return false;
   return ROWS.some(([, classes, name]) => name === key && classes?.includes(cls));
 }
 
@@ -23015,7 +23150,7 @@ class PropertiesPanel {
       const read = () => this._common(nodes, (node) => valueOf(node, key));
       return this._bind(segmentedField({ value: read(), options: field.options, icons: field.icons, label: field.label, onchange: (value) => this._set(nodes, { [key]: value }, 'Align the text') }), read);
     };
-    const rest = ['font_weight', 'font_style', 'line_height', 'wrap', 'truncate', 'rich', 'max_visible_graphemes'];
+    const rest = ['font_weight', 'font_style', 'line_height', 'wrap', 'truncate', 'rich'];
     this._section('Text',
       has('text') && this._field(nodes, 'text'),
       ['font', 'font_size', 'font_color'].filter(has).map((key) => this._field(nodes, key)),
@@ -24659,7 +24794,7 @@ class Stage {
     const property = baseClass(node) === 'TextBox' && !node.text ? 'placeholder' : 'text';
     const look = getComputedStyle(el.querySelector('.cw-text, .cw-text-input') ?? el);
     const box = this._toStage(this.boxOf(key));
-    const alignX = String(node.align_x ?? 'Center').toLowerCase();
+    const alignX = String(node.align_x ?? 'Left').toLowerCase();
     const area = h('textarea.wr-text-edit', {
       spellcheck: 'false', 'aria-label': 'Text', value: node[property] ?? '',
       style: {
@@ -24671,7 +24806,7 @@ class Stage {
     const fit = () => {
       area.style.height = 'auto';
       area.style.height = `${area.scrollHeight}px`;
-      const align = node.align_y ?? 'Center';
+      const align = node.align_y ?? 'Top';
       const free = Math.max(0, box.height - area.scrollHeight);
       area.style.paddingTop = `${align === 'Top' ? 0 : align === 'Bottom' ? free : free / 2}px`;
     };
@@ -24811,6 +24946,19 @@ function hexToRgba(hex, alpha = 1) {
 }
 
 /**
+ * A colour the way CatWeb reads it: the # may be missing, and the transparency of #rrggbbaa
+ * doesn't count.
+ *
+ * @param {string|undefined} color
+ * @returns {string|undefined}
+ */
+function plainColor(color) {
+  const hex = /^\s*#?([0-9a-f]{3,8})\s*$/i.exec(color ?? '')?.[1];
+  if (!hex || hex.length === 5 || hex.length === 7) return color || undefined;
+  return `#${hex.length === 4 ? hex.slice(0, 3) : hex.length === 8 ? hex.slice(0, 6) : hex}`;
+}
+
+/**
  * Parses a ColorSequence string or array.
  * e.g. '[[0,"#3b82f6"],[1,"#1d4ed8"]]' or [[0, "#3b82f6"], [1, "#1d4ed8"]]
  *
@@ -24890,10 +25038,28 @@ function radiusToCss(value, minSide) {
   return `${Math.max(0, u.offset)}px`;
 }
 
+/** Radius of a UICorner, and of its single corners, that has none. */
+const DEFAULT_RADIUS = '0.1, 0';
+
+/**
+ * The four corner radii in pixels, clockwise from the top left. Without a UICorner all are 0.
+ *
+ * @param {object|null} cornerNode
+ * @param {number} minSide - Shorter side of the element in pixels
+ * @returns {number[]}
+ */
+function cornerRadii(cornerNode, minSide) {
+  return CORNER_KEYS.map((key) => {
+    if (!cornerNode) return 0;
+    const u = parseUDim(cornerNode[key] ?? cornerNode.radius ?? DEFAULT_RADIUS);
+    return Math.max(0, Math.min(minSide > 0 ? minSide / 2 : Infinity, u.scale * minSide + u.offset));
+  });
+}
+
 /** Does this corner's radius depend on the size of its parent (and so on layout)? */
 function cornerNeedsSize(cornerNode) {
   return CORNER_KEYS.concat('radius').some((key) => {
-    const { scale } = parseUDim(cornerNode?.[key]);
+    const { scale } = parseUDim(cornerNode?.[key] ?? (key === 'radius' ? DEFAULT_RADIUS : undefined));
     return scale > 0 && scale < 1;
   });
 }
@@ -24916,7 +25082,7 @@ const CORNER_KEYS = ['radius_top_left', 'radius_top_right', 'radius_bottom_right
  */
 function applyUICorner(domElement, cornerNode, minSide = 0) {
   if (!domElement || !cornerNode) return;
-  const base = cornerNode.radius ?? '0,8';
+  const base = cornerNode.radius ?? DEFAULT_RADIUS;
   const corners = CORNER_KEYS.map(key => radiusToCss(cornerNode[key] ?? base, minSide));
   domElement.style.borderRadius = corners.every(c => c === corners[0]) ? corners[0] : corners.join(' ');
 }
@@ -24939,7 +25105,7 @@ function strokeThickness(strokeNode, reference = 0) {
 
 function strokeColor(strokeNode) {
   const transparency = parseFloat(strokeNode.stroke_transparency) || 0;
-  const color = strokeNode.stroke_color || '#000000';
+  const color = plainColor(strokeNode.stroke_color) || '#000000';
   return transparency > 0 ? hexToRgba(color, 1 - transparency) : color;
 }
 
@@ -24960,19 +25126,100 @@ function strokeToShadows(strokeNode, minSide = 0) {
   return [`0 0 0 ${t}px ${color}`];
 }
 
+/** How far a stroke reaches out of the element, and how far its stroke_offset moves it. */
+function strokeReach(strokeNode, minSide) {
+  const t = strokeThickness(strokeNode, minSide);
+  const u = parseUDim(strokeNode.stroke_offset);
+  const gap = u.scale * minSide + u.offset;
+  return { t, gap, out: gap + (strokeNode.stroke_position === 'Inner' ? 0 : strokeNode.stroke_position === 'Center' ? t / 2 : t) };
+}
+
 /**
- * box-shadow layer for a UIShadow.
+ * Can a box-shadow draw this border? Not where it has a gap, or where its corners aren't those
+ * of the element: "Round" also rounds the outside of a square element.
  *
- * @param {object} shadowNode
- * @returns {string}
+ * @param {object} strokeNode
+ * @param {number[]} radii - See cornerRadii
+ * @param {number} minSide
  */
-function shadowToCss(shadowNode) {
+function strokeNeedsRing(strokeNode, radii, minSide) {
+  const { gap, out } = strokeReach(strokeNode, minSide);
+  if (gap !== 0) return true;
+  if (out <= 1) return false;
+  return radii.some((r) => r < out && (r > 0 || strokeNode.stroke_type !== 'Miter'));
+}
+
+/**
+ * The border as an element of its own around the box.
+ *
+ * @param {object} strokeNode
+ * @param {number[]} radii
+ * @param {number} minSide
+ * @returns {{ thickness: number, out: number, css: Record<string, string> }}
+ */
+function strokeToRing(strokeNode, radii, minSide) {
+  const { t, gap, out } = strokeReach(strokeNode, minSide);
+  const px = (n) => `${Number(n.toFixed(2))}px`;
+  const isSharp = (r) => r === 0 && (strokeNode.stroke_type === 'Miter' || strokeNode.stroke_type === 'Bevel');
+  const css = {
+    inset: px(-out),
+    'border-radius': radii.map((r) => px(isSharp(r) ? 0 : Math.max(0, r > 0 ? r + out : out - gap))).join(' ')
+  };
+  if (strokeNode.stroke_type === 'Bevel' && out > 0 && radii.every((r) => r === 0)) {
+    const [a, b] = [px(out), `calc(100% - ${px(out)})`];
+    css['clip-path'] = `polygon(${a} 0, ${b} 0, 100% ${a}, 100% ${b}, ${b} 100%, ${a} 100%, 0 ${b}, 0 ${a})`;
+  }
+  return { thickness: t, out, color: strokeColor(strokeNode), css };
+}
+
+/** Is a box-shadow not enough for this shadow? It can't grow by a different amount per side. */
+function shadowNeedsLayer(shadowNode) {
   const offset = parseUDim2(shadowNode.shadow_offset);
   const spread = parseUDim2(shadowNode.shadow_spread);
-  const blur = Math.max(0, parseUDim(shadowNode.blur_radius ?? '0,0').offset);
+  return Boolean(offset.scaleX || offset.scaleY || spread.scaleX || spread.scaleY || spread.offsetX !== spread.offsetY);
+}
+
+function shadowBlur(shadowNode, minSide) {
+  const u = parseUDim(shadowNode.blur_radius);
+  return Math.max(0, u.scale * minSide + u.offset);
+}
+
+/**
+ * CSS of an element that is the shadow. Also seen through the element itself, like in the game.
+ *
+ * @param {object} shadowNode
+ * @param {number[]} radii
+ * @param {number} minSide
+ * @returns {Record<string, string>}
+ */
+function shadowToLayer(shadowNode, radii, minSide) {
+  const offset = parseUDim2(shadowNode.shadow_offset);
+  const spread = parseUDim2(shadowNode.shadow_spread); // both sides together
+  const side = (sign, axis) => `calc(${(sign * offset[`scale${axis}`] - spread[`scale${axis}`] / 2) * 100}% + ${sign * offset[`offset${axis}`] - spread[`offset${axis}`] / 2}px)`;
+  const grown = Math.min(spread.offsetX, spread.offsetY) / 2;
+  const blur = shadowBlur(shadowNode, minSide);
+  return {
+    left: side(1, 'X'), right: side(-1, 'X'), top: side(1, 'Y'), bottom: side(-1, 'Y'),
+    'border-radius': radii.map((r) => `${r > 0 ? Math.max(0, r + grown) : 0}px`).join(' '),
+    'background-color': hexToRgba(plainColor(shadowNode.shadow_color) || '#000000', 1 - (parseFloat(shadowNode.shadow_transparency) || 0)),
+    ...(blur > 0 ? { filter: `blur(${blur / 2}px)` } : {})
+  };
+}
+
+/**
+ * box-shadow layer for a UIShadow. Its spread is what both sides grow together.
+ *
+ * @param {object} shadowNode
+ * @param {number} [minSide]
+ * @returns {string}
+ */
+function shadowToCss(shadowNode, minSide = 0) {
+  const offset = parseUDim2(shadowNode.shadow_offset);
+  const spread = parseUDim2(shadowNode.shadow_spread);
+  const blur = shadowBlur(shadowNode, minSide);
   const transparency = parseFloat(shadowNode.shadow_transparency) || 0;
-  const color = hexToRgba(shadowNode.shadow_color || '#000000', 1 - transparency);
-  return `${offset.offsetX}px ${offset.offsetY}px ${blur}px ${Math.max(spread.offsetX, spread.offsetY)}px ${color}`;
+  const color = hexToRgba(plainColor(shadowNode.shadow_color) || '#000000', 1 - transparency);
+  return `${offset.offsetX}px ${offset.offsetY}px ${blur}px ${Math.max(spread.offsetX, spread.offsetY) / 2}px ${color}`;
 }
 
 /**
@@ -25014,18 +25261,32 @@ function sampleSequence(stops, p, side, mix) {
   return mix(before[1], after[1], (p - before[0]) / (after[0] - before[0]));
 }
 
+const toLinear = (v) => (v <= 10.31475 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+const fromLinear = (v) => (v <= 0.0031308 ? v * 3294.6 : (1.055 * v ** (1 / 2.4) - 0.055) * 255);
+
+/** Is this gradient's length different from that of CSS? It is, unless it runs along a side. */
+function gradientNeedsSize(gradientNode) {
+  return Boolean(gradientNode) && (parseFloat(gradientNode.rotation) || 0) % 90 !== 0;
+}
+
+/** Steps between two colours, close to each other at the ends, where light changes fastest. */
+const GRADIENT_STEPS = [0, 1 / 64, 1 / 32, 1 / 16, 1 / 8, 1 / 4, 3 / 8, 1 / 2, 5 / 8, 3 / 4, 7 / 8, 15 / 16, 31 / 32, 63 / 64];
+
 /**
  * CSS linear-gradient for a UIGradient. Roblox multiplies the gradient with the colour it
- * covers and combines both transparencies, so those are inputs here.
+ * covers and combines both transparencies, so those are inputs here. It mixes colours by their
+ * light, which is brighter in the middle than what CSS does, and a turned gradient ends where
+ * its line leaves the element, not in the corners.
  *
  * Roblox gradient rotation 0° runs left to right; CSS calls that 90°.
  *
  * @param {object} gradientNode - UIGradient element node
  * @param {string} [baseColor="#ffffff"] - Colour under the gradient
  * @param {number|string} [baseTransparency=0]
+ * @param {{ width: number, height: number }|null} [box] - Size of the element in pixels
  * @returns {string}
  */
-function gradientToCss(gradientNode, baseColor = '#ffffff', baseTransparency = 0) {
+function gradientToCss(gradientNode, baseColor = '#ffffff', baseTransparency = 0, box = null) {
   const clean = (stops) => stops
     .filter(s => Array.isArray(s) && Number.isFinite(Number(s[0])))
     .map(s => [Math.max(0, Math.min(1, Number(s[0]))), s[1]])
@@ -25038,21 +25299,33 @@ function gradientToCss(gradientNode, baseColor = '#ffffff', baseTransparency = 0
   const base = toRgb(baseColor || '#ffffff');
   const baseAlpha = 1 - Math.max(0, Math.min(1, parseFloat(baseTransparency) || 0));
   const mixNumber = (a, b, t) => a + (b - a) * t;
-  const mixColor = (a, b, t) => a.map((v, i) => mixNumber(v, b[i], t));
+  const mixColor = (a, b, t) => a.map((v, i) => (v === b[i] ? v : fromLinear(mixNumber(toLinear(v), toLinear(b[i]), t))));
 
   const degrees = parseFloat(gradientNode?.rotation) || 0;
   const cssAngle = Number(((((degrees + 90) % 360) + 360) % 360).toFixed(2));
   const [ox, oy] = String(gradientNode?.gradient_offset ?? '0,0').split(',').map(v => parseFloat(v) || 0);
   const rad = degrees * Math.PI / 180;
-  const shift = (ox * Math.cos(rad) + (oy || 0) * Math.sin(rad)) * 100;
+  const [cos, sin] = [Math.cos(rad), Math.sin(rad)].map(v => (Math.abs(v) < 1e-9 ? 0 : v));
+  const { width: w, height: h } = box?.width > 0 && box.height > 0 ? box : { width: 1, height: 1 };
+  const cssLength = Math.abs(w * cos) + Math.abs(h * sin);
+  const length = Math.min(cos ? w / Math.abs(cos) : Infinity, sin ? h / Math.abs(sin) : Infinity) / cssLength;
+  const shift = (ox * w * cos + (oy || 0) * h * sin) / cssLength;
+  const place = (p) => Number(((0.5 + (p - 0.5) * length + shift) * 100).toFixed(2));
 
-  const positions = [...new Set([0, 1, ...colors.map(s => s[0]), ...alphas.map(s => s[0])])].sort((a, b) => a - b);
+  const marks = [...new Set([0, 1, ...colors.map(s => s[0]), ...alphas.map(s => s[0])])].sort((a, b) => a - b);
+  const positions = marks.flatMap((p, i) => {
+    const next = marks[i + 1];
+    if (next === undefined) return [p];
+    const [from, to] = [sampleSequence(colors, p, 'right', mixColor), sampleSequence(colors, next, 'left', mixColor)];
+    if (from.every((v, c) => Math.abs(v - to[c]) < 2)) return [p];
+    return GRADIENT_STEPS.map((step) => p + (next - p) * step);
+  });
   const stops = [];
   for (const p of positions) {
     for (const side of ['left', 'right']) {
       const rgb = sampleSequence(colors, p, side, mixColor).map((v, i) => v * base[i] / 255);
       const alpha = (1 - sampleSequence(alphas, p, side, mixNumber)) * baseAlpha;
-      const stop = `${hexToRgba(toHex(rgb), alpha)} ${Number((p * 100 + shift).toFixed(2))}%`;
+      const stop = `${hexToRgba(toHex(rgb), alpha)} ${place(p)}%`;
       if (stops[stops.length - 1] !== stop) stops.push(stop);
     }
   }
@@ -25084,6 +25357,7 @@ function applyUIGradient(domElement, gradientNode, baseColor, baseTransparency) 
  */
 function applyBackgroundStyling(domElement, bgColor, bgTrans) {
   if (!domElement || !domElement.style) return;
+  bgColor = plainColor(bgColor);
 
   if (bgTrans !== undefined && bgTrans !== null && bgTrans !== '') {
     const trans = Math.max(0, Math.min(1, parseFloat(bgTrans) || 0));
@@ -25111,6 +25385,7 @@ function applyBackgroundStyling(domElement, bgColor, bgTrans) {
  */
 function applyTextStyling(domElement, fontColor, fontTrans) {
   if (!domElement || !domElement.style) return;
+  fontColor = plainColor(fontColor);
 
   if (fontTrans !== undefined && fontTrans !== null && fontTrans !== '') {
     const trans = Math.max(0, Math.min(1, parseFloat(fontTrans) || 0));
@@ -25156,14 +25431,21 @@ function applyUIPadding(domElement, paddingNode) {
 
 /* Module Exports */
 exports.hexToRgba = hexToRgba;
+exports.plainColor = plainColor;
 exports.parseColorSequence = parseColorSequence;
 exports.parseNumberSequence = parseNumberSequence;
+exports.cornerRadii = cornerRadii;
 exports.cornerNeedsSize = cornerNeedsSize;
 exports.applyUICorner = applyUICorner;
 exports.strokeThickness = strokeThickness;
 exports.strokeToShadows = strokeToShadows;
+exports.strokeNeedsRing = strokeNeedsRing;
+exports.strokeToRing = strokeToRing;
+exports.shadowNeedsLayer = shadowNeedsLayer;
+exports.shadowToLayer = shadowToLayer;
 exports.shadowToCss = shadowToCss;
 exports.applyUIStroke = applyUIStroke;
+exports.gradientNeedsSize = gradientNeedsSize;
 exports.gradientToCss = gradientToCss;
 exports.applyUIGradient = applyUIGradient;
 exports.applyBackgroundStyling = applyBackgroundStyling;
@@ -25196,8 +25478,8 @@ const MAX_SCALED_TEXT_SIZE = exports.MAX_SCALED_TEXT_SIZE = 100;
 /** TextSize used when an element has no font_size. */
 const DEFAULT_TEXT_SIZE = exports.DEFAULT_TEXT_SIZE = 14;
 
-/** Roblox's default TextColor3, used when an export leaves font_color out. */
-const DEFAULT_TEXT_COLOR = exports.DEFAULT_TEXT_COLOR = '#1b2a35';
+/** What CatWeb draws text with when font_color is left out. */
+const DEFAULT_TEXT_COLOR = exports.DEFAULT_TEXT_COLOR = '#000000';
 
 const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const SERIF = 'Georgia, "Times New Roman", serif';
@@ -25581,6 +25863,29 @@ function splitWords(pieces, space) {
 }
 
 /**
+ * Text of one line, cut the way CatWeb does it without `wrap`: after a whole word, with "…".
+ *
+ * @param {string} text
+ * @param {number} width - Pixels there are
+ * @param {string} font - CSS font, see cssFont
+ * @param {number} size - Text size (line height in px)
+ * @returns {string}
+ */
+function cutAtWord(text, width, font, size) {
+  const fits = (part) => measureEm(part, font) * size * TEXT_EM <= width + 0.5;
+  return text.split('\n').map((line) => {
+    if (fits(line)) return line;
+    const ends = [...line.matchAll(/\S+/g)].map((word) => word.index + word[0].length);
+    const end = ends.reverse().find((at) => fits(`${line.slice(0, at)}…`));
+    if (end) return `${line.slice(0, end)}…`;
+    // Not even the first word fits
+    const letters = [...line.trimStart()];
+    while (letters.length > 1 && !fits(`${letters.join('')}…`)) letters.pop();
+    return `${letters.join('')}…`;
+  }).join('\n');
+}
+
+/**
  * Largest whole text size (line height in px) at which `text` fits width × height,
  * wrapping between words like Roblox's TextScaled.
  *
@@ -25619,13 +25924,14 @@ function fitTextSize(text, width, height, options = {}) {
           x = next;
         }
       }
-      if (lines * size * lineHeight > height + 0.5) return false;
+      // The space of line_height is between the lines, not above the first or below the last
+      if (((lines - 1) * lineHeight + 1) * size > height + 0.5) return false;
     }
     return true;
   };
 
   let low = min;
-  let high = Math.max(min, Math.min(max, Math.floor(height / lineHeight)));
+  let high = Math.max(min, Math.min(max, Math.floor(height)));
   let best = min;
   while (low <= high) {
     const mid = (low + high) >> 1;
@@ -25646,6 +25952,7 @@ exports.renderRichText = renderRichText;
 exports.richTextPieces = richTextPieces;
 exports.cssFont = cssFont;
 exports.stripRichText = stripRichText;
+exports.cutAtWord = cutAtWord;
 exports.fitTextSize = fitTextSize;
 exports.TEXT_EM = TEXT_EM;
 exports.MAX_SCALED_TEXT_SIZE = MAX_SCALED_TEXT_SIZE;
@@ -28513,6 +28820,8 @@ const FORBIDDEN_PROPERTY_MAP = exports.FORBIDDEN_PROPERTY_MAP = {
 };
 
 const UDIM2_REGEX = exports.UDIM2_REGEX = /^\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}\s*,\s*\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}$/;
+/** Sizes that follow the content instead of being a UDim2. */
+const AUTO_SIZES = new Set(['auto', 'auto_x', 'auto_y', 'auto_xy']);
 const UDIM_REGEX = exports.UDIM_REGEX = /^(-?[\d.]+)\s*,\s*(-?[\d.]+)$/;
 const HEX_COLOR_REGEX = exports.HEX_COLOR_REGEX = /^#[0-9a-fA-F]{3,8}$/;
 // New IDs should be 2-3 printable characters. Exports of the game also contain single and
@@ -28832,7 +29141,7 @@ function validateCatWeb(input, options = {}) {
       // 3. Coordinate validation
       if (typeof val === 'string') {
         if (key === 'position' || (key === 'size' && elClass !== 'UIGridLayout')) {
-          if (val !== 'auto' && val !== 'auto_x' && val !== 'auto_y' && !UDIM2_REGEX.test(val)) {
+          if (!(key === 'size' && AUTO_SIZES.has(val)) && !UDIM2_REGEX.test(val)) {
             errors.push({
               path: propPath,
               code: 'INVALID_UDIM2',
@@ -28933,6 +29242,27 @@ function validateCatWeb(input, options = {}) {
           }
         }
       }
+    }
+
+    if (elClass === 'UIGridLayout' && element.padding === undefined) {
+      errors.push({
+        path: `${currentPath}.padding`,
+        code: 'MISSING_GRID_PADDING',
+        message: 'A UIGridLayout without "padding" crashes the whole page in the game (WEBRENDERER_CRASH).',
+        suggestion: 'Add "padding": "0, 5", or "0, 0" for no gap.',
+        globalid: element.globalid
+      });
+    }
+
+    const missingSide = { auto_y: 'width', auto_x: 'height' }[element.size];
+    if (missingSide && element[missingSide] === undefined) {
+      warnings.push({
+        path: `${currentPath}.size`,
+        code: 'MISSING_AUTO_SIDE',
+        message: `With "size": "${element.size}" and no "${missingSide}", the ${missingSide} is 0 in the game.`,
+        suggestion: `Add "${missingSide}": "1, 0" to fill the parent.`,
+        globalid: element.globalid
+      });
     }
 
     // Special class: Script

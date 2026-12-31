@@ -38,7 +38,7 @@ describe('Pictures of Roblox', () => {
       await page.until(() => document.querySelectorAll('.cw-image-picture').length === 3 && document.querySelector('.cw-image-badge'));
       expect(await kinds()).toEqual(['cw-image-picture', 'cw-image-badge', 'cw-image-picture cw-image-tinted', 'cw-image-picture']);
       expect(await page.run(() => [...document.querySelectorAll('.cw-picture')].map((el) => { const look = getComputedStyle(el); return [look.backgroundSize, look.backgroundBlendMode]; })))
-        .toEqual([['100% 100%', 'normal'], ['contain', 'multiply'], ['20px 50%', 'normal']]);
+        .toEqual([['100% 100%', 'normal'], ['contain, auto, auto', 'multiply'], ['20px 50%', 'normal']]);
       // Everything only once, however often it is drawn
       expect(new Set(asked).size).toBe(asked.length);
       // They are part of a picture of the page

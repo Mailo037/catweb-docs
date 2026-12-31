@@ -232,21 +232,21 @@ Properties supported across visual elements:
 | `globalid` | string | 2–3 printable ASCII chars (`"bt"`, `"~O"`) | Required | Unique across the whole file; scripts reference elements by it |
 | `alias` | string | Lowercase string | Optional | Human-readable editor label |
 | `position` | string | UDim2 `"{xS,xO},{yS,yO}"` | `"{0,0},{0,0}"` | Element position |
-| `size` | string | UDim2 / `"auto"` / `"auto_x"` / `"auto_y"` | Required | Element size |
+| `size` | string | UDim2 / `"auto"` / `"auto_x"` / `"auto_y"` | `"{0,100},{0,100}"` | Element size. With `auto_y` give a `width`, with `auto_x` a `height`: without it that side is 0 |
 | `width` | string | UDim `"scale,offset"` | None | Used alongside `auto_y` |
 | `height` | string | UDim `"scale,offset"` | None | Used alongside `auto_x` |
 | `anchor` | string | `"x,y"` (0 to 1) | `"0,0"` | `"0.5,0.5"` = center |
-| `background_color` | string | Hex code `"#rrggbb"` | `"#ffffff"` | Keep leading `#` |
+| `background_color` | string | Hex code `"#rrggbb"` | `"#ffffff"` | Keep leading `#`. The last two digits of `#rrggbbaa` are ignored, use the transparency |
 | `background_transparency` | string | `"0"` (opaque) to `"1"` (invisible) | `"0"` | Decimal string |
 | `visible` | string | `"true"` / `"false"` | `"true"` | Controls visibility |
 | `rotation` | string | Degrees string (`"0"`–`"360"`) | `"0"` | Rotation angle |
-| `z_index` | string | Integer string | `"1"` | Higher renders on top |
+| `z_index` | string | Integer string | `"0"` | Higher renders on top, at the same value the later element |
 | `order` | string | Integer string | None | Layout order for UIListLayout |
 | `tooltip` | string | Text string | None | Displayed on hover |
 | `children` | array | Array of child element objects | `[]` | Nested children |
-| `attributes` | array | `[{"name":{"value":"1"},"value":{"value":"499"}}]` | None | Custom data scripts read and write (§5.2) |
+| `attributes` | array | `[{"name":{"value":"1"},"value":{"value":"499"}}]` | None | Custom data scripts read and write (§5.3) |
 | `mouse_icon` | string | Bare asset ID | None | Cursor while hovering, desktop only |
-| `canvas` | string | `"true"` / `"false"` | None | Cuts children off at the element's edge (most likely what the editor calls Clips Descendants). Worked out from real exports, where it sits on `Frame` and `TextBox`; CatWeb doesn't document it |
+| `canvas` | string | `"true"` / `"false"` | None | Cuts children off at the element's edge. The cut is a rectangle: rounded corners don't round it, and inside of a rotated element nothing is cut off |
 
 ### 5.1 Unknown Keys Fail the Import
 
@@ -256,7 +256,18 @@ Any key not listed for that class (a typo, an invented key, or a key from anothe
 - Text keys (`font`, `wrap`, `align_x` …) don't belong on a `Frame`, and modifiers take no `position`, `size` or `anchor`.
 - `layout_order`, `cell_size` and `anchor_point` are the most common cases (§1).
 
-### 5.2 Attributes
+### 5.2 What the Game Does Without a Key
+
+Measured in the game in December 2026. Leaving out a key is fine as long as this is what you want:
+
+- **Background:** opaque white, also on images. Write `"background_transparency": "1"` on every image and label that should have none.
+- **Text:** the word `Text` (a `TextBox` stays empty), black, size `14`, left, top, wrapped.
+- **Cutting off:** wrapped text drops the lines that don't fit, without "…". With `"wrap": "false"`, `AtEnd` ends after a whole word with "…", `SplitWord` after a letter, and `None` runs out of the element.
+- **Modifiers:** `radius` is `"0.1,0"` (a tenth of the shorter side), the gap of a `UIListLayout` is 5 px.
+- **`ScrollingFrame`:** without `canvassize` it doesn't scroll.
+- **`UIGridLayout`:** without `padding` the whole page crashes (`WEBRENDERER_CRASH`).
+
+### 5.3 Attributes
 
 Any element can carry name/value pairs that scripts read and write with Set / Get attribute (`138` / `139`, see [JSONScript.md](JSONScript.md) §7.7). Use them for state, IDs or per-card settings so one handler can serve many elements:
 
@@ -401,7 +412,7 @@ Hyperlink button opening a `.rbx` URL.
 `href` is a CatWeb path (`"mysite.rbx/docs"`), optionally with a query string (`"mysite.rbx/docs?view=intro"`, read with action `67`). Use a plain `TextButton` + `Redirect to` (`4`) only when the destination depends on runtime logic.
 
 ### TextButton?transfer (Donation)
-Button prompting a Roblox purchase (game pass, asset or developer product).
+Button that lets a visitor give Robux to the owner of the site.
 ```json
 {
   "class": "TextButton?transfer",
@@ -414,20 +425,16 @@ Button prompting a Roblox purchase (game pass, asset or developer product).
   "font_size": "14",
   "font_color": "#ffffff",
   "background_color": "#16a34a",
-  "product": "123456789",
-  "product_type": "Product",
-  "thanks_href": "mysite.rbx/thanks"
+  "robux_amount": "50",
+  "transfer_id": "1"
 }
 ```
-- The class is `TextButton?transfer`, **never** `TextButton?donation` (the default label says "Donation", but that's its `text`).
-- `product_type`: `"GamePass"` / `"Asset"` / `"Product"`. `thanks_href` is optional.
+- The class is `TextButton?transfer`, **never** `TextButton?donation`: that is the old button for passes and products, which the game no longer sells.
+- `robux_amount` is `"50"` when left out. `transfer_id` is your own name for the purchase, "Identifier" in the editor.
 - Completion fires `When donation completed...` (`15`), which carries no object, so one handler can't tell which button fired.
 
-> [!NOTE]
-> Earlier versions of this page showed `robux_amount` / `transfer_id`. Those keys aren't in the current SiteGPT key list for this class; prefer `product` / `product_type` and test any other key in the game before relying on it.
-
 ### TextButton?avataritem
-Button prompting an in-experience purchase of a Roblox avatar item (accessory, clothing, etc.). It takes the `TextButton` keys.
+Button prompting an in-experience purchase of a Roblox avatar item (accessory, clothing, etc.). It takes the `TextButton` keys and `product`, the ID of the item ("Item ID" in the editor).
 ```json
 {
   "class": "TextButton?avataritem",
@@ -439,7 +446,8 @@ Button prompting an in-experience purchase of a Roblox avatar item (accessory, c
   "font": "GothamBold",
   "font_size": "14",
   "font_color": "#ffffff",
-  "background_color": "#7c3aed"
+  "background_color": "#7c3aed",
+  "product": "123456789"
 }
 ```
 Completion fires `When <avataritem> bought...` (`7`), which **does** carry the button as its object, so one handler can serve several buttons.
@@ -606,7 +614,8 @@ Optional keys, all seen in real exports:
 | Key | Values | Notes |
 |---|---|---|
 | `stroke_type` | `"Round"` / `"Miter"` / `"Bevel"` | Shape of the corners |
-| `stroke_position` | `"Inner"`, `"Center"`, `"Outer"` | Side of the edge the line is drawn on. Only `"Inner"` has been seen in an export |
+| `stroke_position` | `"Inner"`, `"Center"`, `"Outer"` | Side of the edge the line is drawn on, `"Outer"` when left out |
+| `stroke_offset` | UDim, e.g. `"0,4"` | Space between the edge and the line |
 | `stroke_sizing_mode` | `"FixedSize"` / `"ScaledSize"` | With `"ScaledSize"`, `stroke_thickness` is a share of the element, e.g. `"0.05"`, instead of pixels |
 
 ### UIShadow
@@ -623,7 +632,7 @@ Drop shadow under the parent. Good for anything that floats (modals, dropdowns, 
   "z_index": "0"
 }
 ```
-`shadow_offset` and `shadow_spread` are UDim2, `blur_radius` is a UDim. Use pixel offsets. The validator accepts `UIShadow` (and checks `shadow_color` / `shadow_transparency`), and the Web Runner draws it.
+`shadow_offset` and `shadow_spread` are UDim2, `blur_radius` is a UDim. The spread is what both sides grow together: `"{0,20},{0,20}"` adds 10 px on each side. A see-through parent shows the shadow behind it. The validator accepts `UIShadow` (and checks `shadow_color` / `shadow_transparency`), and the Web Runner draws it.
 
 ### UIGradient
 Applies color and transparency gradients across the parent.
@@ -679,14 +688,16 @@ Lays out children in a row or column with spacing and flex controls.
 | `horizontal_flex` | `"None"`, `"Fill"`, `"SpaceAround"`, `"SpaceBetween"`, `"SpaceEvenly"` | Flex distribution along horizontal axis |
 | `vertical_flex` | `"None"`, `"Fill"`, `"SpaceAround"`, `"SpaceBetween"`, `"SpaceEvenly"` | Flex distribution along vertical axis |
 | `wrap_list` | `"true"`, `"false"` | Wraps overflowing horizontal children to a new line (ideal for chips/tags) |
+| `alignment_item_line` | `"Automatic"`, `"Start"`, `"Center"`, `"End"`, `"Stretch"` | Lines children of different heights up with the tallest one. "Item Line Alignment" in the editor |
 
-`padding` is the gap **between** children, not inner padding (that's `UIPadding`). Use `horizontal_flex` on a horizontal layout and `vertical_flex` on a vertical one: `"Fill"` stretches children into the leftover space, `"SpaceBetween"` / `"SpaceAround"` / `"SpaceEvenly"` spread fixed-size children (nav bars, pricing tiers).
+`padding` is the gap **between** children, not inner padding (that's `UIPadding`). Use `horizontal_flex` on a horizontal layout and `vertical_flex` on a vertical one: `"Fill"` stretches children into the leftover space, `"SpaceBetween"` / `"SpaceAround"` / `"SpaceEvenly"` spread fixed-size children (nav bars, pricing tiers). `"SpaceAround"` and `"SpaceEvenly"` never go below `padding`.
 
 ### UIFlexItem
-Opts one child out of its parent `UIListLayout`'s flex distribution. It has no keys of its own and only means something inside a `UIListLayout`.
+Changes how one child takes part in its parent `UIListLayout`'s flex distribution, and only means something there. Without keys it opts the child out.
 ```json
-{"class": "UIFlexItem", "globalid": "fx"}
+{"class": "UIFlexItem", "globalid": "fx", "flex_mode": "Fill"}
 ```
+`flex_mode` is `"None"`, `"Fill"`, `"Grow"`, `"Shrink"` or `"Custom"`, the last one with `grow_ratio` and `shrink_ratio`.
 
 ### UIGridLayout
 Arranges children in a grid.
@@ -702,7 +713,7 @@ Arranges children in a grid.
 }
 ```
 > [!IMPORTANT]
-> The cell size JSON key is `"size"`, **not** `"cell_size"`.
+> The cell size JSON key is `"size"`, **not** `"cell_size"`. Always write `padding`: without it the page crashes in the game. `direction` is refused on a grid.
 
 Cells are uniform, so a grid suits card galleries; for rows of different heights use a `UIListLayout`.
 

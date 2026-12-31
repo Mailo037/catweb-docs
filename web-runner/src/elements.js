@@ -37,10 +37,16 @@ import {
   applyBackgroundStyling,
   applyTextStyling,
   cornerNeedsSize,
+  cornerRadii,
+  gradientNeedsSize,
   gradientToCss,
   hexToRgba,
+  plainColor,
+  shadowNeedsLayer,
   shadowToCss,
-  strokeThickness,
+  shadowToLayer,
+  strokeNeedsRing,
+  strokeToRing,
   strokeToShadows
 } from './styling.js';
 import { resolveRobloxAsset } from './assets.js';
@@ -51,6 +57,7 @@ import {
   MAX_SCALED_TEXT_SIZE,
   TEXT_EM,
   cssFont,
+  cutAtWord,
   fitTextSize,
   fontWeightToCss,
   renderRichText,
@@ -64,7 +71,8 @@ export { getActiveDocument, renderRichText };
  * What the renderer knows about each DOM element it created:
  *   node      CatWeb JSON node
  *   parentEl  element (or page container) it was rendered into
- *   host      inner canvas that holds the children of a ScrollingFrame with a UDim2 canvas
+ *   host      inner element that holds the children: the canvas of a ScrollingFrame with a UDim2
+ *             canvas, or what cuts them off in a frame with rounded corners
  *   textEl    <span> / <input> with the text
  *   mods      modifiers found in node.children
  */
@@ -76,6 +84,8 @@ const IMAGE_CLASSES = new Set(['ImageLabel', 'ImageButton']);
 const baseClassOf = (node) => String(node?.class ?? '').trim().split('?')[0];
 const isTrue = (v) => v === 'true' || v === true;
 const isFalse = (v) => v === 'false' || v === false;
+/** Everything that isn't a number makes the text fill its element. */
+const isScaled = (node) => node.font_size !== undefined && Number.isNaN(parseFloat(node.font_size));
 
 /**
  * JSON node behind a rendered element.
@@ -177,7 +187,7 @@ function updateSize(el, info, context) {
       style.width = 'max-content';
       if (auto.y) style.maxWidth = '100%';
     } else {
-      const u = isUDim(node.width) ? parseUDim(node.width) : { scale: 1, offset: 0 };
+      const u = isUDim(node.width) ? parseUDim(node.width) : { scale: 0, offset: 0 };
       const padded = context.type === 'absolute'
         ? insetByPadding({ scaleX: u.scale, offsetX: u.offset, scaleY: 0, offsetY: 0 }, context.parent?.mods.padding, false)
         : { scaleX: u.scale, offsetX: u.offset };
@@ -186,11 +196,11 @@ function updateSize(el, info, context) {
     if (auto.y) {
       style.height = auto.x ? 'fit-content' : 'auto';
     } else {
-      const u = isUDim(node.height) ? parseUDim(node.height) : null;
-      style.height = u ? formatUDimCss(u.scale, u.offset) : 'auto';
+      const u = parseUDim(node.height);
+      style.height = formatUDimCss(u.scale, u.offset);
     }
-  } else if (node.size) {
-    const raw = parseUDim2(node.size);
+  } else {
+    const raw = parseUDim2(node.size ?? '{0, 100},{0, 100}');
     const u = context.type === 'absolute' ? insetByPadding(raw, context.parent?.mods.padding, false) : raw;
     style.width = formatUDimCss(u.scaleX, u.offsetX);
     style.height = formatUDimCss(u.scaleY, u.offsetY);
@@ -198,10 +208,15 @@ function updateSize(el, info, context) {
 
   // A list that fills across its direction stretches every child on that axis.
   const list = context.type === 'flex' ? context.parent.mods.listLayout : null;
-  if (list && !mods.flexItem) {
-    const horizontal = list.direction === 'Horizontal';
-    if (!horizontal && list.horizontal_flex === 'Fill') style.width = '100%';
-    if (horizontal && list.vertical_flex === 'Fill') style.height = '100%';
+  if (list) {
+    const side = list.direction === 'Horizontal' ? 'height' : 'width';
+    const stretches = ['Automatic', 'Stretch'].includes(list.alignment_item_line ?? 'Automatic');
+    if (fillsAcross(list)) {
+      if (stretches) style[side] = '100%';
+    } else if (list.alignment_item_line === 'Stretch') {
+      style[side === 'height' ? 'minHeight' : 'minWidth'] = style[side];
+      style[side] = 'auto';
+    }
   }
 
   if (mods.aspectRatio && !auto.x && !auto.y && (node.size || cell)) {
@@ -221,10 +236,13 @@ function updateSize(el, info, context) {
   if (mods.sizeConstraint) setStyles(el, resolveSizeConstraintStyles(mods.sizeConstraint));
 }
 
+/** Does the list stretch its children across its direction? */
+const fillsAcross = (list) => (list.direction === 'Horizontal' ? list.vertical_flex : list.horizontal_flex) === 'Fill';
+
 /** Scripts compute layers like 450.2 or 3.8e+29; CSS only takes 32-bit integers. */
 function layerToCss(value) {
   const z = Math.trunc(Number(value)) + 0;
-  return String(Number.isNaN(z) ? 1 : Math.max(-2147483648, Math.min(2147483647, z)));
+  return String(Number.isNaN(z) ? 0 : Math.max(-2147483648, Math.min(2147483647, z)));
 }
 
 function updateGeometry(el, info) {
@@ -286,8 +304,35 @@ function updateGeometry(el, info) {
     }
   }
 
-  if (baseClassOf(node) !== 'ScrollingFrame') style.overflow = isTrue(node.canvas) ? 'hidden' : '';
+  el.classList[rotation ? 'add' : 'remove']('cw-rotated');
+  if (baseClassOf(node) !== 'ScrollingFrame') style.overflow = isTrue(node.canvas) && !info.host ? 'hidden' : '';
   updateDisplay(el, info);
+}
+
+/**
+ * CSS cuts content off at rounded corners, Roblox at the box around them. So the children of
+ * such a frame go into an element without corners.
+ */
+function updateClip(el, info) {
+  const { node, mods } = info;
+  const cls = baseClassOf(node);
+  if (cls === 'ScrollingFrame' || cls === 'Page' || TEXT_CLASSES.has(cls) || info.mock) return;
+  const auto = autoAxes(node.size);
+  const wanted = isTrue(node.canvas) && !auto.x && !auto.y && Boolean(mods.corner || mods.strokes.length || mods.shadows.length);
+  if (wanted === Boolean(info.host)) return;
+  const from = info.host || el;
+  const children = Array.from(from.children || []).filter((child) => elementInfo.has(child));
+  if (wanted) {
+    info.host = getActiveDocument({ document: el.ownerDocument }).createElement('div');
+    info.host.className = 'cw-clip-host';
+    for (const key of [...LAYOUT_STYLE_KEYS, 'padding', 'containerType']) if (el.style[key]) el.style[key] = '';
+    info.display = '';
+    el.appendChild(info.host);
+  } else {
+    info.host = null;
+  }
+  for (const child of children) (info.host || el).appendChild(child);
+  if (!wanted) el.removeChild(from);
 }
 
 function updateDisplay(el, info) {
@@ -308,6 +353,7 @@ function updateContainer(el, info) {
   const { node, mods } = info;
   const cls = baseClassOf(node);
   if (cls === 'ScrollingFrame') updateScrolling(el, info);
+  else updateClip(el, info);
 
   const host = info.host || el;
   const auto = autoAxes(node.size);
@@ -347,6 +393,51 @@ function updateContainer(el, info) {
   }
 
   updatePadding(el, info);
+  if (info.box && needsArranging(info)) arrangeList(info);
+}
+
+/** How many parts the free space of a list is split into */
+const SPREADS = { SpaceAround: (n) => n, SpaceEvenly: (n) => n + 1 };
+
+const spreadOf = (list) => SPREADS[list.direction === 'Horizontal' ? list.horizontal_flex : list.vertical_flex];
+/** Does the list line its elements up with each other instead of with itself? */
+const linesUp = (list) => (list.alignment_item_line ?? 'Automatic') !== 'Automatic' && !fillsAcross(list);
+
+/** Does this list need to know how large its elements turned out? */
+function needsArranging(info) {
+  const list = info?.mods.gridLayout ? null : info?.mods.listLayout;
+  return Boolean(list) && !info.mock && !isTrue(list.wrap_list) && Boolean(spreadOf(list) || linesUp(list));
+}
+
+/**
+ * What CSS has no word for: SpaceAround and SpaceEvenly don't go below the padding of the list,
+ * and alignment_item_line refers to a line as high as its highest element.
+ */
+function arrangeList(info) {
+  const list = info.mods.listLayout;
+  const host = info.host || info.el;
+  const across = list.direction === 'Horizontal';
+  const items = Array.from(host.children || []).map((child) => elementInfo.get(child))
+    .filter((child) => child && baseClassOf(child.node) !== 'Folder' && !isFalse(child.node.visible));
+  if (items.length === 0) return;
+  const pad = resolvePadding(info, info.box);
+  const space = across ? host.clientWidth - pad.left - pad.right : host.clientHeight - pad.top - pad.bottom;
+  const used = items.reduce((sum, { el }) => sum + (across ? el.offsetWidth : el.offsetHeight), 0);
+  const padding = parseUDim(list.padding ?? '0, 5');
+  const gap = padding.scale * space + padding.offset;
+
+  const parts = spreadOf(list)?.(items.length);
+  if (parts) {
+    const isTight = (space - used) / parts < gap;
+    host.style.gap = isTight ? `${gap}px` : '0px';
+    host.style.justifyContent = isTight ? 'center' : resolveListLayoutStyles(list)['justify-content'];
+  }
+  if (linesUp(list)) {
+    // Only with `wrap` a line is as high as its elements. It must not start a second one.
+    const fits = used + gap * (items.length - 1) <= space + 0.5 && !items.some((item) => item.mods.flexItem);
+    host.style.flexWrap = fits ? 'wrap' : '';
+    host.style.alignContent = fits ? resolveListLayoutStyles({ ...list, alignment_item_line: undefined })['align-items'] : '';
+  }
 }
 
 const PADDING_SIDES = { top: 'height', bottom: 'height', left: 'width', right: 'width' };
@@ -418,7 +509,8 @@ function updateScrolling(el, info) {
   const canvas = node.canvassize;
   if (canvas !== undefined) el.setAttribute('data-canvassize', canvas);
 
-  const fixed = isUDim2(canvas) ? parseUDim2(canvas) : null;
+  // Without a canvas there is nothing to scroll
+  const fixed = isUDim2(canvas) || canvas === undefined ? parseUDim2(canvas) : null;
   info.canvas = fixed;
   if (fixed) {
     if (!info.host) {
@@ -446,8 +538,8 @@ function updateScrolling(el, info) {
     style.setProperty('--cw-scrollbar-size', `${px}px`);
   }
   if (node.scrollbar_color !== undefined || node.scrollbar_transparency !== undefined) {
-    const alpha = 1 - (parseFloat(node.scrollbar_transparency) || 0);
-    const color = /^#?[0-9a-f]{3,8}$/i.test(node.scrollbar_color ?? '') ? node.scrollbar_color : '#000000';
+    const alpha = 1 - (parseFloat(node.scrollbar_transparency ?? 0.5) || 0);
+    const color = /^#?[0-9a-f]{3,8}$/i.test(node.scrollbar_color ?? '') ? plainColor(node.scrollbar_color) : '#000000';
     style.setProperty('--cw-scrollbar-color', hexToRgba(color, alpha));
   }
 }
@@ -460,21 +552,15 @@ function updatePaint(el, info) {
   const { node, mods } = info;
   const { style } = el;
   const cls = baseClassOf(node);
-  const isImage = IMAGE_CLASSES.has(cls);
   const isText = TEXT_CLASSES.has(cls);
-
-  // Real exports leave both background keys out on images that are see-through in the game.
-  const transparency = isImage && node.background_transparency === undefined && node.background_color === undefined
-    ? '1'
-    : node.background_transparency;
+  const transparency = node.background_transparency;
   const opaque = 1 - Math.max(0, Math.min(1, parseFloat(transparency) || 0));
 
-  applyBackgroundStyling(el, node.background_color, transparency);
+  const fill = { style: {} };
+  applyBackgroundStyling(fill, node.background_color, transparency);
   if (mods.gradient && opaque > 0) {
-    style.backgroundImage = gradientToCss(mods.gradient, node.background_color || '#ffffff', transparency);
-    style.backgroundColor = 'transparent';
-  } else if (style.backgroundImage) {
-    style.backgroundImage = '';
+    fill.style.backgroundImage = gradientToCss(mods.gradient, node.background_color || '#ffffff', transparency, info.box);
+    fill.style.backgroundColor = 'transparent';
   }
 
   const minSide = info.box ? Math.min(info.box.width, info.box.height) : 0;
@@ -482,19 +568,31 @@ function updatePaint(el, info) {
   else if (style.borderRadius) style.borderRadius = '';
   // Not `border-radius: inherit`: that would restyle every image whenever its element moves.
   if (info.imageEl && info.imageEl.style.borderRadius !== style.borderRadius) info.imageEl.style.borderRadius = style.borderRadius || '';
+  if (info.imageEl) paintImageGradient(info);
 
+  // A box-shadow is the cheapest border and shadow. What it can't draw gets elements of its own.
+  const radii = cornerRadii(mods.corner, minSide);
+  const strokes = mods.strokes.filter((stroke) => !(isText && stroke.stroke_mode === 'Contextual'));
+  const gradients = strokes.map((stroke) => extractModifiers(stroke).gradient);
+  const apart = mods.shadows.length > 0 && (opaque < 1 || mods.shadows.some(shadowNeedsLayer));
+  const ringed = apart || gradients.some(Boolean) || strokes.some((stroke) => strokeNeedsRing(stroke, radii, minSide));
   const shadows = [];
-  for (const stroke of mods.strokes) {
-    if (isText && stroke.stroke_mode === 'Contextual') continue;
-    const gradient = extractModifiers(stroke).gradient;
-    if (gradient) paintGradientStroke(el, info, stroke, gradient, minSide);
-    else shadows.push(...strokeToShadows(stroke, minSide));
-  }
-  if (info.strokeEl && !mods.strokes.some((s) => extractModifiers(s).gradient)) {
-    info.strokeEl.style.display = 'none';
-  }
-  for (const shadow of mods.shadows) shadows.push(shadowToCss(shadow));
+  const layers = [];
+  if (apart) layers.push(...mods.shadows.map((shadow) => ['cw-shadow', shadowToLayer(shadow, radii, minSide)]));
+  // In front of the shadow, not behind it
+  const isApartFill = apart && opaque > 0;
+  if (isApartFill) layers.push(['cw-fill', { inset: '0', 'border-radius': 'inherit', 'background-color': fill.style.backgroundColor, 'background-image': fill.style.backgroundImage ?? 'none' }]);
+  style.backgroundColor = isApartFill ? 'transparent' : fill.style.backgroundColor;
+  if (fill.style.backgroundImage && !isApartFill) style.backgroundImage = fill.style.backgroundImage;
+  else if (style.backgroundImage) style.backgroundImage = '';
+  strokes.forEach((stroke, i) => {
+    // The later one is in front
+    if (ringed) layers.push(ringLayer(info, stroke, gradients[i], radii, minSide));
+    else shadows.unshift(...strokeToShadows(stroke, minSide));
+  });
+  if (!apart) shadows.push(...mods.shadows.map((shadow) => shadowToCss(shadow, minSide)));
   style.boxShadow = shadows.join(', ');
+  paintBack(el, info, layers);
 
   if (cls === 'TextButton' || cls === 'ImageButton') {
     const active = !isFalse(node.auto_color);
@@ -508,26 +606,36 @@ function updatePaint(el, info) {
 /** A gradient at the root of the document colours the whole page. */
 function paintPage(el, info) {
   const { gradient } = info.mods;
-  el.style.backgroundImage = gradient ? gradientToCss(gradient, info.node.background_color || '#ffffff') : '';
+  el.style.backgroundImage = gradient ? gradientToCss(gradient, info.node.background_color || '#ffffff', 0, info.box) : '';
 }
 
-/** A border whose colour is a gradient: a ring-shaped overlay around the element. */
-function paintGradientStroke(el, info, stroke, gradient, minSide) {
-  if (!info.strokeEl) {
-    info.strokeEl = getActiveDocument({ document: el.ownerDocument }).createElement('div');
-    info.strokeEl.className = 'cw-stroke-ring';
-    el.appendChild(info.strokeEl);
+/** A border as an element of its own. With a gradient it is a ring cut out of a box. */
+function ringLayer(info, stroke, gradient, radii, minSide) {
+  const { thickness, out, color, css } = strokeToRing(stroke, radii, minSide);
+  if (!gradient) return ['cw-stroke', { ...css, border: `${thickness}px solid ${color}` }];
+  const box = info.box && { width: info.box.width + 2 * out, height: info.box.height + 2 * out };
+  return ['cw-stroke-ring', { ...css, padding: `${thickness}px`, 'background-image': gradientToCss(gradient, stroke.stroke_color || '#000000', stroke.stroke_transparency, box) }];
+}
+
+/** Draws what lies between the background of an element and its content. */
+function paintBack(el, info, layers) {
+  if (!info.backEl && layers.length === 0) return;
+  const doc = getActiveDocument({ document: el.ownerDocument });
+  if (!info.backEl) {
+    info.backEl = doc.createElement('div');
+    info.backEl.className = 'cw-back';
+    if (el.firstChild && el.insertBefore) el.insertBefore(info.backEl, el.firstChild);
+    else el.appendChild(info.backEl);
   }
-  const t = strokeThickness(stroke, minSide);
-  const inset = stroke.stroke_position === 'Inner' ? 0 : (stroke.stroke_position === 'Center' ? -t / 2 : -t);
-  const radius = el.style.borderRadius || '0px';
-  setStyles(info.strokeEl, {
-    display: '',
-    inset: `${inset}px`,
-    padding: `${t}px`,
-    'border-radius': /[ %]/.test(radius) ? radius : `calc(${radius} + ${-inset}px)`,
-    'background-image': gradientToCss(gradient, stroke.stroke_color || '#000000', stroke.stroke_transparency)
+  info.backEl.style.borderRadius = el.style.borderRadius || '';
+  const old = Array.from(info.backEl.children || []);
+  layers.forEach(([name, css], i) => {
+    const layer = old[i] ?? info.backEl.appendChild(doc.createElement('div'));
+    if (layer.className !== name) layer.className = name;
+    const text = Object.entries(css).map(([key, value]) => `${key}: ${value}`).join('; ');
+    if (layer.getAttribute('style') !== text) layer.setAttribute('style', text);
   });
+  for (const layer of old.slice(layers.length)) info.backEl.removeChild(layer);
 }
 
 function paintText(el, info) {
@@ -544,7 +652,7 @@ function paintText(el, info) {
   }
 
   if (mods.gradient && baseClassOf(node) !== 'TextBox') {
-    textEl.style.backgroundImage = gradientToCss(mods.gradient, node.font_color || DEFAULT_TEXT_COLOR, transparency);
+    textEl.style.backgroundImage = gradientToCss(mods.gradient, node.font_color || DEFAULT_TEXT_COLOR, transparency, info.box);
     textEl.classList.add('cw-text-gradient');
   } else if (textEl.style.backgroundImage) {
     textEl.style.backgroundImage = '';
@@ -583,7 +691,7 @@ function updateText(el, info) {
   const { node, mods } = info;
   const { style } = el;
   const cls = baseClassOf(node);
-  const text = String(node.text ?? '');
+  const text = String(node.text ?? (cls === 'TextBox' ? '' : 'Text'));
 
   if (info.mock) {
     // Hand-built element: its own text is the text.
@@ -612,7 +720,7 @@ function updateText(el, info) {
       el.setAttribute('placeholder', node.placeholder);
       textEl.setAttribute('placeholder', node.placeholder);
     }
-    if (node.placeholder_color) style.setProperty('--cw-placeholder', node.placeholder_color);
+    if (node.placeholder_color) style.setProperty('--cw-placeholder', plainColor(node.placeholder_color));
     for (const target of [el, textEl]) {
       if (isFalse(node.editable)) target.setAttribute('readonly', 'true');
       else target.removeAttribute('readonly');
@@ -646,29 +754,36 @@ function updateText(el, info) {
 
   for (const [axis, names] of [['x', ['left', 'center', 'right']], ['y', ['top', 'center', 'bottom']]]) {
     const wanted = String(node[`align_${axis}`]).toLowerCase();
-    const value = names.includes(wanted) ? wanted : 'center';
+    const value = names.includes(wanted) ? wanted : names[0];
     for (const name of names) if (name !== value) el.classList.remove(`cw-text-align-${axis}-${name}`);
     el.classList.add(`cw-text-align-${axis}-${value}`);
     if (axis === 'x') style.textAlign = value;
   }
 
   // Wrapping. Scaled text always wraps between words.
-  const scaled = node.font_size === 'scaled';
-  const truncated = node.truncate === 'AtEnd' && !scaled;
-  const wraps = isTrue(node.wrap) || scaled;
-  style.whiteSpace = truncated ? 'nowrap' : (isTrue(node.wrap) ? 'normal' : '');
+  // Wrapped text loses the lines that don't fit, only a single line gets its "…".
+  const scaled = isScaled(node);
+  const wraps = !isFalse(node.wrap) || scaled;
+  const truncated = !wraps && node.truncate !== 'None';
+  const floats = Boolean(mods.listLayout || mods.gridLayout);
+  style.whiteSpace = truncated ? 'nowrap' : (wraps ? 'normal' : '');
   style.textOverflow = truncated ? 'ellipsis' : '';
-  style.wordBreak = node.truncate === 'SplitWord' ? 'break-all' : (isTrue(node.wrap) ? 'break-word' : '');
+  style.wordBreak = wraps ? 'break-word' : '';
   if (cls !== 'TextBox') {
-    const clamp = truncated && isTrue(node.wrap);
-    textEl.className = ['cw-text', wraps && !truncated ? 'cw-text-wrap' : '', truncated ? 'cw-text-truncate' : '',
-      clamp ? 'cw-text-clamp' : '', node.truncate === 'SplitWord' ? 'cw-text-split' : '',
-      mods.listLayout || mods.gridLayout ? 'cw-text-float' : '',
+    textEl.className = ['cw-text', wraps ? 'cw-text-wrap' : '', truncated ? 'cw-text-truncate' : '', floats ? 'cw-text-float' : '',
       textEl.classList.contains('cw-text-gradient') ? 'cw-text-gradient' : ''].filter(Boolean).join(' ');
   }
+  info.cutsWords = truncated && node.truncate !== 'SplitWord' && cls !== 'TextBox' && !isTrue(node.rich);
 
-  const lineHeight = parseFloat(node.line_height);
-  textEl.style.lineHeight = lineHeight > 0 && lineHeight !== 1 ? String(Number((lineHeight / TEXT_EM).toFixed(3))) : '';
+  // line_height is the space from line to line. Unlike in CSS, none is added around the text.
+  const lineHeight = parseFloat(node.line_height) > 0 ? parseFloat(node.line_height) : 1;
+  const extra = Number(((lineHeight - 1) / TEXT_EM).toFixed(3)); // in em of the glyphs
+  textEl.style.lineHeight = lineHeight === 1 ? '' : String(Number((lineHeight / TEXT_EM).toFixed(3)));
+  if (cls !== 'TextBox') {
+    const centered = floats && el.classList.contains('cw-text-align-y-center');
+    textEl.style.margin = extra && !centered ? `${-extra / 2}em 0` : '';
+    textEl.style.setProperty('--cw-line-gap', `${extra}em`);
+  }
 
   // Size
   if (scaled) {
@@ -700,16 +815,18 @@ function fitText(el, info) {
   const contentWidth = box.width - pad.left - pad.right;
   const contentHeight = box.height - pad.top - pad.bottom;
 
-  if (node.font_size !== 'scaled') {
-    if (textEl.classList?.contains('cw-text-clamp')) {
-      const line = info.textSize * (parseFloat(node.line_height) || 1);
-      textEl.style.setProperty('-webkit-line-clamp', String(Math.max(1, Math.floor(contentHeight / line))));
+  if (!isScaled(node)) {
+    if (info.cutsWords && !textEl.children?.length) {
+      const text = String(node.text ?? 'Text');
+      const font = cssFont({ style: el.style.fontStyle, weight: el.style.fontWeight, family: el.style.fontFamily });
+      const shown = autoAxes(node.size).x ? text : cutAtWord(text, contentWidth, font, info.textSize);
+      if (textEl.textContent !== shown) textEl.textContent = shown;
     }
     return;
   }
 
   const isInput = baseClassOf(node) === 'TextBox';
-  let text = String(node.text ?? '');
+  let text = String(node.text ?? (isInput ? '' : 'Text'));
   if (isInput && !text) text = String(node.placeholder ?? '');
   // A single-line input can't wrap, so its spaces count as part of one long word.
   if (isInput && !isTrue(node.multiline)) text = text.replace(/\s/g, '\u00a0');
@@ -771,6 +888,10 @@ function pictureSize(node) {
   return `${formatUDimCss(size.scaleX, size.offsetX)} ${formatUDimCss(size.scaleY, size.offsetY)}`;
 }
 
+/** What an image without an ID shows in the game. */
+const NO_IMAGE = '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path fill="#f0f0f0" d="M0 0h100v100H0z"/>' +
+  '<g fill="none" stroke="#cfcfcf" stroke-width="2.5"><path d="M26 31h48v38H26z"/><ellipse cx="38" cy="43" rx="5" ry="4.5"/><path d="m32 63 12-12 9 9 10-13 11 14"/></g></svg>';
+
 function updateImage(el, info) {
   const { node } = info;
   const id = node.image_id || node.image;
@@ -779,14 +900,14 @@ function updateImage(el, info) {
   const picture = robloxImage(wanted, () => { if (el.isConnected && elementInfo.get(el) === info) updateImage(el, info); });
   el.setAttribute?.('data-asset-type', resolved.type);
   if (node.scale_type) el.setAttribute?.('data-scale-type', node.scale_type);
-  if (node.image_color) el.style.color = node.image_color;
+  if (node.image_color) el.style.color = plainColor(node.image_color);
 
   const alpha = 1 - Math.max(0, Math.min(1, parseFloat(node.image_transparency) || 0));
-  const kind = picture ? 'picture' : resolved.type === 'svg' ? 'icon' : 'badge';
-  // An image without an ID shows nothing in the game, so it shows nothing here either.
+  const isEmpty = !String(id ?? '').trim();
+  const kind = isEmpty ? 'empty' : picture ? 'picture' : resolved.type === 'svg' ? 'icon' : 'badge';
   // While the real one is on its way there is nothing either, so no placeholder flashes up.
   const drawn = picture ? `<div class="cw-picture" style="--cw-picture:url(${picture})"></div>` : picture === undefined ? '' : resolved.content;
-  const content = String(id ?? '').trim() && drawn ? drawn : '';
+  const content = isEmpty ? NO_IMAGE : drawn || '';
   // The placeholder takes its alpha as a variable, see catweb-engine.css.
   const fade = kind === 'badge' ? `--cw-image-alpha:${alpha}` : `opacity:${alpha}`;
 
@@ -806,7 +927,7 @@ function updateImage(el, info) {
   const { imageEl } = info;
   if (!imageEl) return;
   info.imageKind = kind;
-  const tinted = kind === 'picture' && node.image_color && !/^#?f{6}$/i.test(node.image_color);
+  const tinted = kind === 'picture' && (info.mods.gradient || (node.image_color && !/^#?f{6}$/i.test(node.image_color)));
   imageEl.className = `cw-image cw-image-${kind}${tinted ? ' cw-image-tinted' : ''}`;
   if (kind === 'picture') {
     imageEl.style.setProperty('--cw-picture-size', pictureSize(node));
@@ -819,9 +940,15 @@ function updateImage(el, info) {
   imageEl.style.opacity = kind === 'badge' ? '' : String(alpha);
   imageEl.style.setProperty('--cw-image-alpha', String(alpha));
   imageEl.style.display = alpha === 0 ? 'none' : '';
-  imageEl.style.maskImage = info.mods.gradient?.gradient_transparency
-    ? gradientToCss({ ...info.mods.gradient, gradient_color: undefined }, '#000000', 0)
-    : '';
+  paintImageGradient(info);
+}
+
+/** A gradient also lies on the image: its colours are multiplied, its transparency is a mask. */
+function paintImageGradient({ imageEl, imageKind, mods: { gradient }, box }) {
+  const mask = gradient?.gradient_transparency ? gradientToCss({ ...gradient, gradient_color: undefined }, '#000000', 0, box) : '';
+  if (imageEl.style.maskImage !== mask) imageEl.style.maskImage = mask;
+  if (imageKind !== 'picture') return;
+  imageEl.style.setProperty('--cw-picture-gradient', gradient ? gradientToCss({ ...gradient, gradient_transparency: undefined }, '#ffffff', 0, box) : 'none');
 }
 
 /** On large images the placeholder's label moves into the corner. */
@@ -858,6 +985,9 @@ function getResizeObserver() {
       updates.push([entry.target, info, box, parentBox]);
     }
     for (const [el, info, box, parentBox] of updates) applyBox(el, info, box, parentBox);
+    const lists = new Set();
+    for (const [, info] of updates) for (const list of [info, layoutContext(info).parent]) if (list?.box && needsArranging(list)) lists.add(list);
+    for (const list of lists) arrangeList(list);
   });
   return resizeObserver;
 }
@@ -874,7 +1004,7 @@ function applyBox(el, info, box, parentBox) {
   if (paddingNeedsSize(info)) updatePadding(el, info);
   if (info.textEl) fitText(el, info);
   if (info.imageEl) updateImageSize(info);
-  if (info.needsPaintSize) updatePaint(el, info);
+  if (info.needsPaintSize) baseClassOf(info.node) === 'Page' ? paintPage(el, info) : updatePaint(el, info);
   if (info.canvas && info.host && parentBox) sizeCanvas(info, parentBox);
 }
 
@@ -935,10 +1065,11 @@ export function measureElement(el, page) {
 
 function observeSize(el, info) {
   const { node, mods } = info;
-  info.needsPaintSize = Boolean((mods.corner && cornerNeedsSize(mods.corner)) ||
-    mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize' || (extractModifiers(s).gradient && mods.corner)));
+  info.needsPaintSize = Boolean((mods.corner && cornerNeedsSize(mods.corner)) || gradientNeedsSize(mods.gradient) ||
+    mods.shadows.some((s) => parseUDim(s.blur_radius).scale) ||
+    mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize' || parseUDim(s.stroke_offset).scale || gradientNeedsSize(extractModifiers(s).gradient)));
   const needed = info.needsPaintSize || info.canvas || paddingNeedsSize(info) || info.imageKind === 'badge' ||
-    (info.textEl && (node.font_size === 'scaled' || (node.truncate === 'AtEnd' && isTrue(node.wrap))));
+    needsArranging(info) || needsArranging(layoutContext(info).parent) || (info.textEl && (isScaled(node) || info.cutsWords));
   if (!needed || info.observed) return;
   const observer = getResizeObserver();
   if (!observer) return;
@@ -953,7 +1084,7 @@ function observeSize(el, info) {
 /** Which update passes a changed JSON key needs. */
 const KEY_PASSES = {
   position: 'geometry', size: 'geometry container', width: 'geometry container', height: 'geometry container',
-  anchor: 'geometry', rotation: 'geometry', order: 'geometry', visible: 'geometry', z_index: 'geometry', canvas: 'geometry',
+  anchor: 'geometry', rotation: 'geometry', order: 'geometry', visible: 'geometry', z_index: 'geometry', canvas: 'container geometry',
   background_color: 'paint', background_transparency: 'paint', auto_color: 'paint',
   font_color: 'paint', font_transparency: 'paint', text_transparency: 'paint',
   text: 'text', rich: 'text', font: 'text', font_size: 'text', font_weight: 'text', font_style: 'text',
@@ -1153,9 +1284,10 @@ export function renderCatWebTree(catWebDoc, targetContainer, context = {}) {
   targetContainer.style.padding = '';
   // A stacking context of its own keeps negative layers in front of the page's background.
   targetContainer.style.isolation = 'isolate';
+  page.needsPaintSize = gradientNeedsSize(page.mods.gradient);
   updateContainer(targetContainer, page);
   if (!isSnippet && catWebDoc.background) {
-    targetContainer.style.backgroundColor = catWebDoc.background;
+    targetContainer.style.backgroundColor = plainColor(catWebDoc.background);
   }
   pageNode.background_color = isSnippet ? undefined : catWebDoc.background;
   paintPage(targetContainer, page);

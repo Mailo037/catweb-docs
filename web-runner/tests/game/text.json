@@ -1,0 +1,513 @@
+{
+ "webcontent": [
+  {
+   "class": "TextLabel",
+   "globalid": "aa",
+   "position": "{0, 10},{0, 8}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Hxg default"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ab",
+   "position": "{0, 268},{0, 8}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Hxg 48",
+   "font_size": "48"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ac",
+   "position": "{0, 526},{0, 8}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Hxg 24 center",
+   "font_size": "24",
+   "align_x": "Center",
+   "align_y": "Center"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ad",
+   "position": "{0, 784},{0, 8}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Right Bottom",
+   "font_size": "24",
+   "align_x": "Right",
+   "align_y": "Bottom"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ae",
+   "position": "{0, 1042},{0, 8}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank",
+   "font_size": "20"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "af",
+   "position": "{0, 1300},{0, 8}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank",
+   "font_size": "20",
+   "wrap": "true"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ag",
+   "position": "{0, 10},{0, 104}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank",
+   "font_size": "20",
+   "wrap": "false"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ah",
+   "position": "{0, 268},{0, 104}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank",
+   "font_size": "20",
+   "wrap": "false",
+   "truncate": "AtEnd"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ai",
+   "position": "{0, 526},{0, 104}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank The quick brown fox jumps over the lazy dog near the river bank",
+   "font_size": "24",
+   "wrap": "true",
+   "truncate": "AtEnd"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aj",
+   "position": "{0, 784},{0, 104}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank The quick brown fox jumps over the lazy dog near the river bank",
+   "font_size": "24",
+   "wrap": "true",
+   "truncate": "None"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ak",
+   "position": "{0, 1042},{0, 104}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank The quick brown fox jumps over the lazy dog near the river bank",
+   "font_size": "24",
+   "wrap": "true",
+   "truncate": "SplitWord"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "al",
+   "position": "{0, 1300},{0, 104}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank",
+   "font_size": "20",
+   "wrap": "true",
+   "line_height": "1.5"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "am",
+   "position": "{0, 10},{0, 200}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Scaled",
+   "font_size": "scaled"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "an",
+   "position": "{0, 268},{0, 200}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank",
+   "font_size": "scaled"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ao",
+   "position": "{0, 526},{0, 200}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Scaled",
+   "font_size": "scaled",
+   "align_x": "Center",
+   "align_y": "Center"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ap",
+   "position": "{0, 784},{0, 200}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank",
+   "font_size": "scaled",
+   "align_x": "Center",
+   "align_y": "Center",
+   "wrap": "false"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ar",
+   "position": "{0, 1042},{0, 200}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Max 30",
+   "font_size": "scaled",
+   "align_x": "Center",
+   "align_y": "Center",
+   "children": [
+    {
+     "class": "UITextSizeConstraint",
+     "globalid": "aq",
+     "max_text_size": "30"
+    }
+   ]
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "as",
+   "position": "{0, 1300},{0, 200}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Long word Donaudampfschifffahrt",
+   "font_size": "scaled",
+   "align_x": "Center"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "at",
+   "position": "{0, 10},{0, 296}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Gotham Bold 32",
+   "font": "GothamBold",
+   "font_size": "32"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "au",
+   "position": "{0, 268},{0, 296}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "BuilderSans 32",
+   "font": "BuilderSans",
+   "font_size": "32"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "av",
+   "position": "{0, 526},{0, 296}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "BuilderSansBold 28",
+   "font": "BuilderSansBold",
+   "font_size": "28"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aw",
+   "position": "{0, 784},{0, 296}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Bold weight 32",
+   "font_weight": "Bold",
+   "font_size": "32"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ax",
+   "position": "{0, 1042},{0, 296}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Italic 32",
+   "font_style": "Italic",
+   "font_size": "32"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ay",
+   "position": "{0, 1300},{0, 296}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Montserrat 32",
+   "font": "Montserrat",
+   "font_size": "32"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "az",
+   "position": "{0, 10},{0, 392}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "<b>Bold</b> <i>it</i> <u>un</u> <s>st</s> <font color=\"#ff0000\">red</font>",
+   "rich": "true",
+   "font_size": "28"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aA",
+   "position": "{0, 268},{0, 392}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "<font size=\"40\">Big</font> small <br/>line two",
+   "rich": "true",
+   "font_size": "20"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aB",
+   "position": "{0, 526},{0, 392}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "&lt;b&gt; &amp; <b>x</b>",
+   "rich": "false",
+   "font_size": "24"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aD",
+   "position": "{0, 784},{0, 392}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Contextual",
+   "font_size": "48",
+   "font_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIStroke",
+     "globalid": "aC",
+     "stroke_mode": "Contextual",
+     "stroke_thickness": "3",
+     "stroke_color": "#ff0000"
+    }
+   ]
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aF",
+   "position": "{0, 1042},{0, 392}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#333333",
+   "text": "Gradient",
+   "font_size": "48",
+   "font_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aE",
+     "gradient_color": "[[0,\"ff0000\"],[1,\"0000ff\"]]"
+    }
+   ]
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aG",
+   "position": "{0, 1300},{0, 392}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Half",
+   "font_size": "60",
+   "font_transparency": "0.5"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aI",
+   "position": "{0, 10},{0, 488}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Padding",
+   "font_size": "24",
+   "children": [
+    {
+     "class": "UIPadding",
+     "globalid": "aH",
+     "left": "0, 20",
+     "top": "0, 20"
+    }
+   ]
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aJ",
+   "position": "{0, 268},{0, 488}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "1234567890 fixed",
+   "font": "Code",
+   "font_size": "24"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aK",
+   "position": "{0, 526},{0, 488}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Roboto Mono 24",
+   "font": "RobotoMono",
+   "font_size": "24"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aL",
+   "position": "{0, 784},{0, 488}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Fredoka One 32",
+   "font": "FredokaOne",
+   "font_size": "32"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aM",
+   "position": "{0, 1042},{0, 488}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Arial 32",
+   "font": "Arial",
+   "font_size": "32"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aN",
+   "position": "{0, 1300},{0, 488}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Ubuntu 32",
+   "font": "Ubuntu",
+   "font_size": "32"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aO",
+   "position": "{0, 10},{0, 584}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Inter 32",
+   "font": "12187365364",
+   "font_size": "32"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aP",
+   "position": "{0, 268},{0, 584}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Poppins 32",
+   "font": "11702779409",
+   "font_size": "32"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aQ",
+   "position": "{0, 526},{0, 584}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Size 14 The quick brown",
+   "font_size": "14"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aR",
+   "position": "{0, 784},{0, 584}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Size 18 The quick brown",
+   "font_size": "18",
+   "font": "GothamMedium"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aS",
+   "position": "{0, 1042},{0, 584}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "a\nb\nc",
+   "font_size": "20"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aT",
+   "position": "{0, 1300},{0, 584}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Graph",
+   "font_size": "40"
+  },
+  {
+   "class": "TextBox",
+   "globalid": "aU",
+   "position": "{0, 10},{0, 680}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "placeholder": "Placeholder here",
+   "font_size": "24"
+  },
+  {
+   "class": "TextBox",
+   "globalid": "aV",
+   "position": "{0, 268},{0, 680}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "typed",
+   "font_size": "24",
+   "align_x": "Center",
+   "align_y": "Center"
+  },
+  {
+   "class": "TextBox",
+   "globalid": "aW",
+   "position": "{0, 526},{0, 680}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "placeholder": "Color missing",
+   "font_size": "24",
+   "align_y": "Center"
+  },
+  {
+   "class": "TextButton",
+   "globalid": "aX",
+   "position": "{0, 784},{0, 680}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Button 24",
+   "font_size": "24"
+  },
+  {
+   "class": "TextButton?link",
+   "globalid": "aY",
+   "position": "{0, 1042},{0, 680}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "text": "Link 24",
+   "font_size": "24"
+  },
+  {
+   "class": "TextButton",
+   "globalid": "aZ",
+   "position": "{0, 1300},{0, 680}",
+   "size": "{0, 240},{0, 80}",
+   "background_color": "#ffffff",
+   "font_size": "24"
+  }
+ ],
+ "background": "#dddddd"
+}

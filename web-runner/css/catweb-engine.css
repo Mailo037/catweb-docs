@@ -13,7 +13,7 @@
    (Roblox ZIndexBehavior.Sibling). */
 .cw-node {
   position: absolute;
-  z-index: 1;
+  z-index: 0;
   margin: 0;
   padding: 0;
   border: none;
@@ -36,6 +36,22 @@
   pointer-events: auto;
 }
 
+/* A frame with rounded corners cuts its content off at its box, not at the corners. */
+.cw-clip-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+/* Roblox can't cut off anything that is turned */
+.cw-rotated:not(.cw-scrollingframe),
+.cw-rotated .cw-node:not(.cw-scrollingframe),
+.cw-rotated .cw-clip-host {
+  overflow: visible !important;
+}
+
 /* ============================================================
  * 2. SCROLLING FRAMES
  * ============================================================ */
@@ -46,7 +62,7 @@
   scrollbar-width: auto;
   scrollbar-color: auto;
   --cw-scrollbar-size: 12px;
-  --cw-scrollbar-color: rgba(0, 0, 0, 0.6);
+  --cw-scrollbar-color: rgba(0, 0, 0, 0.5);
 }
 
 .cw-scrollingframe::-webkit-scrollbar {
@@ -61,7 +77,21 @@
 
 .cw-scrollingframe::-webkit-scrollbar-thumb {
   background-color: var(--cw-scrollbar-color);
-  border-radius: 999px;
+  background-clip: padding-box;
+  border: 0 solid transparent;
+}
+
+/* Half a thickness of space at both ends */
+.cw-scrollingframe::-webkit-scrollbar-thumb:vertical {
+  min-height: calc(var(--cw-scrollbar-size) * 2);
+  border-width: calc(var(--cw-scrollbar-size) / 2) 0;
+  border-radius: calc(var(--cw-scrollbar-size) / 3) / calc(var(--cw-scrollbar-size) * 5 / 6);
+}
+
+.cw-scrollingframe::-webkit-scrollbar-thumb:horizontal {
+  min-width: calc(var(--cw-scrollbar-size) * 2);
+  border-width: 0 calc(var(--cw-scrollbar-size) / 2);
+  border-radius: calc(var(--cw-scrollbar-size) * 5 / 6) / calc(var(--cw-scrollbar-size) / 3);
 }
 
 /* The app has its own colours for these */
@@ -126,6 +156,10 @@
   width: 100%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  /* Lines that don't fit are left out as a whole. The first one always shows. */
+  max-height: max(1lh, round(down, 100% + var(--cw-line-gap, 0px) + 1px, 1lh));
+  overflow: clip;
+  overflow-clip-margin: 0.12em;
 }
 
 /* Scaled text is sized so that whole words fit */
@@ -133,24 +167,11 @@
   overflow-wrap: normal;
 }
 
-.cw-text-split {
-  word-break: break-all;
-}
-
 .cw-text-truncate {
   flex: 0 1 auto;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.cw-text-clamp {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  width: 100%;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 /* Text of an element whose children are laid out by a list or grid */
@@ -173,11 +194,19 @@
   transform: none;
 }
 
+/* The gradient spans the whole element, so its text does as well */
 .cw-text-gradient {
+  flex: 1 1 auto;
+  align-self: stretch;
+  width: 100%;
+  max-height: none;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+
+.cw-text-align-y-center > .cw-text-gradient { align-content: center; }
+.cw-text-align-y-bottom > .cw-text-gradient { align-content: end; }
 
 .cw-text-input {
   flex: 1 1 auto;
@@ -268,7 +297,10 @@ textarea.cw-text-input {
 }
 
 .cw-image-tinted > .cw-picture {
-  background-color: currentColor;
+  background:
+    var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat),
+    var(--cw-picture-gradient, none),
+    currentColor;
   background-blend-mode: multiply;
   mask: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);
 }
@@ -298,6 +330,19 @@ textarea.cw-text-input {
 /* ============================================================
  * 6. STROKES
  * ============================================================ */
+
+/* Shadows and outlines that a box-shadow can't draw, in front of the element's background */
+.cw-back {
+  position: absolute;
+  inset: 0;
+  z-index: -2147483648;
+  pointer-events: none;
+}
+
+.cw-back > * {
+  position: absolute;
+  box-sizing: border-box;
+}
 
 /* UIStroke with a UIGradient: a ring cut out of a gradient box */
 .cw-stroke-ring {

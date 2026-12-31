@@ -275,10 +275,10 @@ export function anchorToCss(anchorInput, rotationInput = 0) {
  */
 export function zIndexToCss(zIndex) {
   if (zIndex === undefined || zIndex === null || zIndex === '') {
-    return 1;
+    return 0;
   }
   const parsed = parseInt(zIndex, 10);
-  return isNaN(parsed) ? 1 : parsed;
+  return isNaN(parsed) ? 0 : parsed;
 }
 
 /**

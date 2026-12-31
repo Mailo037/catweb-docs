@@ -113,6 +113,8 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 | `INVALID_SCRIPT_PROPERTY` | Property name isn't a script name | Use the Title Case name (`"Text Color"`) |
 | `WRONG_WAIT_BLOCK_ID` | Wait written with a loop ID | Wait is action `3` |
 | `INVALID_HEX_COLOR` | Colour without `#` or malformed | `"#rrggbb"` |
+| `MISSING_GRID_PADDING` | `UIGridLayout` without `padding`, which crashes the page in the game | Add `"padding": "0,5"` |
+| `MISSING_AUTO_SIDE` (warning) | `auto_y` without `width`, or `auto_x` without `height`: that side is 0 | Add `"width": "1,0"` |
 | `POTENTIAL_MODERATION_VARIABLE` (warning) | Word-named variable | Rename to a number |
 
 ---

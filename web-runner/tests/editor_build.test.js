@@ -81,7 +81,7 @@ describe('Building a page', () => {
       const before = await across('ant', 'zebra');
       await select('zebra');
       await page.keys('Control+g');
-      expect(await inApp((app) => app.store.index.byAlias.get('zebra').map((node) => Math.round(app.stage.boxOf(window.CatWeb.keyOf(node)).x)))).toEqual([140, 140]);
+      expect(await inApp((app) => app.store.index.byAlias.get('zebra').map((node) => Math.round(app.stage.boxOf(window.CatWeb.keyOf(node)).x)))).toEqual([145, 145]);
       await undo();
       expect(await across('ant', 'zebra')).toEqual(before);
       // Shown as two, one: they come out of the group the way they lie in it
@@ -304,7 +304,7 @@ describe('Building a page', () => {
       await load([{ class: 'UIListLayout', globalid: 'l' }, ...['s1', 's2', 's3'].map((id) => frame(id, id, undefined, '{0, 900},{0, 250}'))]);
       const [x, y] = await middle('s2');
       await page.drag(await middle('s1'), [x, y + 40], { hold: ['Alt'] });
-      expect([await tree(), (await places('s1', 's2', 's3')).map((place) => place.split(/[, ]/)[1])]).toEqual(['s1 s2 s3', ['375', '125', '625']]);
+      expect([await tree(), (await places('s1', 's2', 's3')).map((place) => place.split(/[, ]/)[1])]).toEqual(['s1 s2 s3', ['380', '125', '635']]);
     });
 
     works('2.7 a list with several lines takes elements in every line', async () => {

@@ -21,8 +21,8 @@ export const MAX_SCALED_TEXT_SIZE = 100;
 /** TextSize used when an element has no font_size. */
 export const DEFAULT_TEXT_SIZE = 14;
 
-/** Roblox's default TextColor3, used when an export leaves font_color out. */
-export const DEFAULT_TEXT_COLOR = '#1b2a35';
+/** What CatWeb draws text with when font_color is left out. */
+export const DEFAULT_TEXT_COLOR = '#000000';
 
 const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const SERIF = 'Georgia, "Times New Roman", serif';
@@ -406,6 +406,29 @@ function splitWords(pieces, space) {
 }
 
 /**
+ * Text of one line, cut the way CatWeb does it without `wrap`: after a whole word, with "…".
+ *
+ * @param {string} text
+ * @param {number} width - Pixels there are
+ * @param {string} font - CSS font, see cssFont
+ * @param {number} size - Text size (line height in px)
+ * @returns {string}
+ */
+export function cutAtWord(text, width, font, size) {
+  const fits = (part) => measureEm(part, font) * size * TEXT_EM <= width + 0.5;
+  return text.split('\n').map((line) => {
+    if (fits(line)) return line;
+    const ends = [...line.matchAll(/\S+/g)].map((word) => word.index + word[0].length);
+    const end = ends.reverse().find((at) => fits(`${line.slice(0, at)}…`));
+    if (end) return `${line.slice(0, end)}…`;
+    // Not even the first word fits
+    const letters = [...line.trimStart()];
+    while (letters.length > 1 && !fits(`${letters.join('')}…`)) letters.pop();
+    return `${letters.join('')}…`;
+  }).join('\n');
+}
+
+/**
  * Largest whole text size (line height in px) at which `text` fits width × height,
  * wrapping between words like Roblox's TextScaled.
  *
@@ -444,13 +467,14 @@ export function fitTextSize(text, width, height, options = {}) {
           x = next;
         }
       }
-      if (lines * size * lineHeight > height + 0.5) return false;
+      // The space of line_height is between the lines, not above the first or below the last
+      if (((lines - 1) * lineHeight + 1) * size > height + 0.5) return false;
     }
     return true;
   };
 
   let low = min;
-  let high = Math.max(min, Math.min(max, Math.floor(height / lineHeight)));
+  let high = Math.max(min, Math.min(max, Math.floor(height)));
   let best = min;
   while (low <= high) {
     const mid = (low + high) >> 1;

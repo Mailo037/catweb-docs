@@ -430,7 +430,7 @@ describe('Input and messages', () => {
 describe('Rendering: values from scripts', () => {
   test('layers are whole numbers in the range of CSS', () => {
     const { find } = open(['450.7', '1e20', 'abc', '-0.4', '-3'].map((z_index, i) => ({ class: 'Frame', globalid: `f${i}`, z_index })));
-    expect([0, 1, 2, 3, 4].map((i) => find(`f${i}`).style.zIndex)).toEqual(['450', '2147483647', '1', '0', '-3']);
+    expect([0, 1, 2, 3, 4].map((i) => find(`f${i}`).style.zIndex)).toEqual(['450', '2147483647', '0', '0', '-3']);
   });
 
   test('a size below zero is zero, not the size from before', async () => {

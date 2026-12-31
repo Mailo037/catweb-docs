@@ -1051,7 +1051,7 @@ export class Stage {
     const property = baseClass(node) === 'TextBox' && !node.text ? 'placeholder' : 'text';
     const look = getComputedStyle(el.querySelector('.cw-text, .cw-text-input') ?? el);
     const box = this._toStage(this.boxOf(key));
-    const alignX = String(node.align_x ?? 'Center').toLowerCase();
+    const alignX = String(node.align_x ?? 'Left').toLowerCase();
     const area = h('textarea.wr-text-edit', {
       spellcheck: 'false', 'aria-label': 'Text', value: node[property] ?? '',
       style: {
@@ -1063,7 +1063,7 @@ export class Stage {
     const fit = () => {
       area.style.height = 'auto';
       area.style.height = `${area.scrollHeight}px`;
-      const align = node.align_y ?? 'Center';
+      const align = node.align_y ?? 'Top';
       const free = Math.max(0, box.height - area.scrollHeight);
       area.style.paddingTop = `${align === 'Top' ? 0 : align === 'Bottom' ? free : free / 2}px`;
     };

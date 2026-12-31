@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>A page as the engine draws it</title>
+<link rel="stylesheet" href="../../css/catweb-engine.css">
+<style>html, body { margin: 0 } #page { position: relative; width: 1558px; height: 871px; overflow: hidden }</style>
+<div id="page"></div>
+<script type="module">
+  import { renderCatWebTree } from '../../src/elements.js';
+  window.draw = (doc) => {
+    const page = document.getElementById('page');
+    page.replaceChildren();
+    renderCatWebTree(doc, page);
+  };
+</script>

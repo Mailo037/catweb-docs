@@ -457,7 +457,7 @@ describe('Opening, keeping and pasting', () => {
         expect([title, await openName(), await inApp((app) => document.querySelector('.wr-top').textContent.includes(app.store.doc.title.slice(0, 20)))]).toEqual([title, title, true]);
       }
       await load(site('Odd', odd[0]));
-      expect(await page.run(() => { const el = document.querySelector('.cw-text-align-x-center.cw-text-align-y-center'); return el && getComputedStyle(el).textAlign; })).toBe('center');
+      expect(await page.run(() => { const el = document.querySelector('.cw-text-align-x-left.cw-text-align-y-top'); return el && getComputedStyle(el).textAlign; })).toBe('left');
     });
 
     works('2.15 whatever isn’t a block in a script stops neither view, and is not counted', async () => {

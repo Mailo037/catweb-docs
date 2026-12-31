@@ -35,7 +35,7 @@ export function nodeAtPath(doc, path) {
 
 const FIXABLE = new Set([
   'RAW_NUMBER_SCALAR', 'RAW_BOOLEAN_SCALAR', 'FORBIDDEN_PROPERTY', 'INVALID_HEX_COLOR', 'DUPLICATE_GLOBALID', 'MISSING_GLOBALID', 'INVALID_ENUM_VALUE', 'INVALID_TRANSPARENCY', 'MISSING_ROOT_KEY', 'INVALID_GLOBALID', 'INVALID_GLOBALID_FORMAT',
-  'UNKNOWN_PROPERTY', 'INVALID_SEQUENCE'
+  'UNKNOWN_PROPERTY', 'INVALID_SEQUENCE', 'MISSING_GRID_PADDING'
 ]);
 
 /** People write these; CatWeb only knows hex colors. */
@@ -76,6 +76,7 @@ export function repair(doc) {
       if (isNew && id && item.class) renamed.set(id, item.globalid);
     }
     seen.add(id).add(item.globalid);
+    if (item.class === 'UIGridLayout') item.padding ??= '0, 5';
     for (const key of Object.keys(item)) {
       if (item.class && !takesKey(item, key)) delete item[key];
       else if (key === 'gradient_color' || key === 'gradient_transparency') {

@@ -283,7 +283,7 @@ const textEl = renderElement({
   font_size: "18",
   font_weight: "Bold",
   align_x: "Center",
-  wrap: "true",
+  wrap: "false",
   truncate: "AtEnd"
 });
 assertEqual(textEl.textContent, 'CatWeb Rocks!', 'TextLabel text content rendered');

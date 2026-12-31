@@ -69,6 +69,8 @@ node web-runner/tests/runner.js editor        # suites with this in their name
 node web-runner/tests/runner.js editor 3.1    # only the tests with this number
 ```
 
+`game_look` draws the pages of [`tests/game`](tests/game/README.md) and compares them with pictures of the game. If you change how something looks and it fails, the game looks different from your change.
+
 The suites that start with `editor` use the app like a person does: they click, drag, type and swipe in a real browser without a window. `tests/editor_page.js` has what they share, and `tests/browser.js` finds an installed one. Set `CHROME_PATH` if yours is somewhere else.
 
 `docs/CODE.md` is tested too: every example in it has to compile.

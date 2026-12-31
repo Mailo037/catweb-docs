@@ -175,6 +175,8 @@ const FORBIDDEN_PROPERTY_MAP = {
 };
 
 const UDIM2_REGEX = /^\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}\s*,\s*\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}$/;
+/** Sizes that follow the content instead of being a UDim2. */
+const AUTO_SIZES = new Set(['auto', 'auto_x', 'auto_y', 'auto_xy']);
 const UDIM_REGEX = /^(-?[\d.]+)\s*,\s*(-?[\d.]+)$/;
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{3,8}$/;
 // New IDs should be 2-3 printable characters. Exports of the game also contain single and
@@ -452,7 +454,7 @@ export function validateCatWeb(input, options = {}) {
       // 3. Coordinate validation
       if (typeof val === 'string') {
         if (key === 'position' || (key === 'size' && elClass !== 'UIGridLayout')) {
-          if (val !== 'auto' && val !== 'auto_x' && val !== 'auto_y' && !UDIM2_REGEX.test(val)) {
+          if (!(key === 'size' && AUTO_SIZES.has(val)) && !UDIM2_REGEX.test(val)) {
             errors.push({
               path: propPath,
               code: 'INVALID_UDIM2',
@@ -531,6 +533,25 @@ export function validateCatWeb(input, options = {}) {
           }
         }
       }
+    }
+
+    if (elClass === 'UIGridLayout' && element.padding === undefined) {
+      errors.push({
+        path: `${currentPath}.padding`,
+        code: 'MISSING_GRID_PADDING',
+        message: 'A UIGridLayout without "padding" crashes the whole page in the game (WEBRENDERER_CRASH).',
+        suggestion: 'Add "padding": "0, 5", or "0, 0" for no gap.'
+      });
+    }
+
+    const missingSide = { auto_y: 'width', auto_x: 'height' }[element.size];
+    if (missingSide && element[missingSide] === undefined) {
+      warnings.push({
+        path: `${currentPath}.size`,
+        code: 'MISSING_AUTO_SIDE',
+        message: `With "size": "${element.size}" and no "${missingSide}", the ${missingSide} is 0 in the game.`,
+        suggestion: `Add "${missingSide}": "1, 0" to fill the parent.`
+      });
     }
 
     // Special class: Script

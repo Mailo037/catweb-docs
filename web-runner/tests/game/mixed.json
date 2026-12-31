@@ -1,0 +1,760 @@
+{
+ "webcontent": [
+  {
+   "class": "ImageLabel",
+   "globalid": "aa",
+   "position": "{0, 20},{0, 20}",
+   "size": "{0, 180},{0, 110}",
+   "image_id": "77267754233811"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ab",
+   "position": "{0, 235},{0, 20}",
+   "size": "{0, 180},{0, 110}",
+   "image_id": "77267754233811",
+   "background_color": "#ffcc00"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ac",
+   "position": "{0, 450},{0, 20}",
+   "size": "{0, 180},{0, 110}",
+   "image_id": "77267754233811",
+   "background_transparency": "0"
+  },
+  {
+   "class": "ImageButton",
+   "globalid": "ad",
+   "position": "{0, 665},{0, 20}",
+   "size": "{0, 180},{0, 110}",
+   "image_id": "77267754233811"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ae",
+   "position": "{0, 880},{0, 20}",
+   "size": "{0, 180},{0, 110}"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "af",
+   "position": "{0, 1095},{0, 20}",
+   "size": "{0, 180},{0, 110}",
+   "background_transparency": "1"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ag",
+   "position": "{0, 1310},{0, 20}",
+   "size": "{0, 180},{0, 110}",
+   "image_id": "77267754233811",
+   "image_color": "#ff0000",
+   "scale_type": "Fit",
+   "background_transparency": "1"
+  },
+  {
+   "class": "Frame",
+   "globalid": "am",
+   "position": "{0, 20},{0, 160}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "ah",
+     "padding": "0, 5",
+     "direction": "Horizontal"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aj",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000",
+     "children": [
+      {
+       "class": "UIFlexItem",
+       "globalid": "ai",
+       "flex_mode": "Grow"
+      }
+     ]
+    },
+    {
+     "class": "Frame",
+     "globalid": "ak",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00"
+    },
+    {
+     "class": "Frame",
+     "globalid": "al",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "at",
+   "position": "{0, 235},{0, 160}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "an",
+     "padding": "0, 5",
+     "direction": "Horizontal"
+    },
+    {
+     "class": "Frame",
+     "globalid": "ap",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000",
+     "children": [
+      {
+       "class": "UIFlexItem",
+       "globalid": "ao",
+       "flex_mode": "Fill"
+      }
+     ]
+    },
+    {
+     "class": "Frame",
+     "globalid": "ar",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00",
+     "children": [
+      {
+       "class": "UIFlexItem",
+       "globalid": "aq",
+       "flex_mode": "Fill"
+      }
+     ]
+    },
+    {
+     "class": "Frame",
+     "globalid": "as",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aA",
+   "position": "{0, 450},{0, 160}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "au",
+     "padding": "0, 5",
+     "direction": "Horizontal"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aw",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000",
+     "children": [
+      {
+       "class": "UIFlexItem",
+       "globalid": "av",
+       "flex_mode": "Custom",
+       "grow_ratio": "1"
+      }
+     ]
+    },
+    {
+     "class": "Frame",
+     "globalid": "ay",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00",
+     "children": [
+      {
+       "class": "UIFlexItem",
+       "globalid": "ax",
+       "flex_mode": "Custom",
+       "grow_ratio": "3"
+      }
+     ]
+    },
+    {
+     "class": "Frame",
+     "globalid": "az",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aI",
+   "position": "{0, 665},{0, 160}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "aB",
+     "padding": "0, 5",
+     "direction": "Horizontal"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aD",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000",
+     "children": [
+      {
+       "class": "UIFlexItem",
+       "globalid": "aC",
+       "alignment_item_line": "Center"
+      }
+     ]
+    },
+    {
+     "class": "Frame",
+     "globalid": "aF",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00",
+     "children": [
+      {
+       "class": "UIFlexItem",
+       "globalid": "aE",
+       "alignment_item_line": "End"
+      }
+     ]
+    },
+    {
+     "class": "Frame",
+     "globalid": "aH",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff",
+     "children": [
+      {
+       "class": "UIFlexItem",
+       "globalid": "aG",
+       "alignment_item_line": "Stretch"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aN",
+   "position": "{0, 880},{0, 160}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "aJ",
+     "padding": "0, 5",
+     "direction": "Horizontal",
+     "alignment_item_line": "Center"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aK",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aL",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aM",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aS",
+   "position": "{0, 1095},{0, 160}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "aO",
+     "padding": "0, 5",
+     "direction": "Horizontal",
+     "alignment_item_line": "Stretch"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aP",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aQ",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aR",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aY",
+   "position": "{0, 1310},{0, 160}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "aT",
+     "padding": "0, 5",
+     "direction": "Horizontal",
+     "horizontal_flex": "Fill"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aV",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000",
+     "children": [
+      {
+       "class": "UIFlexItem",
+       "globalid": "aU",
+       "flex_mode": "None"
+      }
+     ]
+    },
+    {
+     "class": "Frame",
+     "globalid": "aW",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00"
+    },
+    {
+     "class": "Frame",
+     "globalid": "aX",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "a3",
+   "position": "{0, 20},{0, 300}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "aZ",
+     "padding": "0, 5",
+     "direction": "Horizontal"
+    },
+    {
+     "class": "Frame",
+     "globalid": "a1",
+     "size": "{0, 150},{0, 30}",
+     "background_color": "#ff0000",
+     "children": [
+      {
+       "class": "UIFlexItem",
+       "globalid": "a0",
+       "flex_mode": "Shrink"
+      }
+     ]
+    },
+    {
+     "class": "Frame",
+     "globalid": "a2",
+     "size": "{0, 100},{0, 30}",
+     "background_color": "#00aa00"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "a7",
+   "position": "{0, 235},{0, 300}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "a4",
+     "padding": "0, 5",
+     "direction": "Horizontal"
+    },
+    {
+     "class": "Frame",
+     "globalid": "a5",
+     "size": "{0, 150},{0, 30}",
+     "background_color": "#ff0000"
+    },
+    {
+     "class": "Frame",
+     "globalid": "a6",
+     "size": "{0, 100},{0, 30}",
+     "background_color": "#00aa00"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "bc",
+   "position": "{0, 450},{0, 300}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "a8",
+     "padding": "0, 5",
+     "direction": "Horizontal",
+     "alignment_vertical": "Center",
+     "alignment_item_line": "Start"
+    },
+    {
+     "class": "Frame",
+     "globalid": "a9",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000"
+    },
+    {
+     "class": "Frame",
+     "globalid": "ba",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00"
+    },
+    {
+     "class": "Frame",
+     "globalid": "bb",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "bh",
+   "position": "{0, 665},{0, 300}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "bd",
+     "padding": "0, 40",
+     "direction": "Horizontal",
+     "horizontal_flex": "SpaceAround"
+    },
+    {
+     "class": "Frame",
+     "globalid": "be",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000"
+    },
+    {
+     "class": "Frame",
+     "globalid": "bf",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00"
+    },
+    {
+     "class": "Frame",
+     "globalid": "bg",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "bm",
+   "position": "{0, 880},{0, 300}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "bi",
+     "padding": "0, 5",
+     "direction": "Vertical",
+     "horizontal_flex": "Fill"
+    },
+    {
+     "class": "Frame",
+     "globalid": "bj",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000"
+    },
+    {
+     "class": "Frame",
+     "globalid": "bk",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00"
+    },
+    {
+     "class": "Frame",
+     "globalid": "bl",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "br",
+   "position": "{0, 1095},{0, 300}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "bn",
+     "padding": "0, 5",
+     "direction": "Horizontal",
+     "horizontal_flex": "Fill"
+    },
+    {
+     "class": "Frame",
+     "globalid": "bo",
+     "size": "{0, 30},{0, 30}",
+     "background_color": "#ff0000"
+    },
+    {
+     "class": "Frame",
+     "globalid": "bp",
+     "size": "{0, 40},{0, 20}",
+     "background_color": "#00aa00"
+    },
+    {
+     "class": "Frame",
+     "globalid": "bq",
+     "size": "{0, 20},{0, 50}",
+     "background_color": "#0000ff"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "bw",
+   "position": "{0, 1310},{0, 300}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "bs",
+     "padding": "0, 5"
+    },
+    {
+     "class": "TextLabel",
+     "globalid": "bt",
+     "size": "auto_xy",
+     "text": "A",
+     "font_size": "20"
+    },
+    {
+     "class": "TextLabel",
+     "globalid": "bv",
+     "size": "auto_xy",
+     "text": "Second",
+     "font_size": "20",
+     "background_color": "#ffcc00",
+     "children": [
+      {
+       "class": "UIPadding",
+       "globalid": "bu",
+       "left": "0, 10",
+       "right": "0, 10",
+       "top": "0, 4",
+       "bottom": "0, 4"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bz",
+   "position": "{0, 20},{0, 440}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "text": "Center in list",
+   "font_size": "20",
+   "align_x": "Center",
+   "align_y": "Center",
+   "children": [
+    {
+     "class": "UIListLayout",
+     "globalid": "bx",
+     "padding": "0, 5"
+    },
+    {
+     "class": "Frame",
+     "globalid": "by",
+     "size": "{0, 30},{0, 20}",
+     "background_color": "#ff0000"
+    }
+   ]
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bA",
+   "position": "{0, 235},{0, 440}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "text": "lh 1.5 mid\nline 2",
+   "font_size": "20",
+   "line_height": "1.5",
+   "align_y": "Center"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bB",
+   "position": "{0, 450},{0, 440}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "text": "lh 1.5 bot\nline 2",
+   "font_size": "20",
+   "line_height": "1.5",
+   "align_y": "Bottom"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bC",
+   "position": "{0, 665},{0, 440}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "text": "lh .8 top\nline 2",
+   "font_size": "20",
+   "line_height": "0.8"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bD",
+   "position": "{0, 880},{0, 440}",
+   "size": "auto_xy",
+   "text": "auto lh\nline 2",
+   "font_size": "20",
+   "line_height": "1.5",
+   "background_color": "#ffcc00"
+  },
+  {
+   "class": "Frame",
+   "globalid": "bF",
+   "position": "{0, 1095},{0, 440}",
+   "size": "auto_y",
+   "background_color": "#ffffff",
+   "width": "0, 100",
+   "children": [
+    {
+     "class": "Frame",
+     "globalid": "bE",
+     "size": "{0, 50},{0, 40}",
+     "background_color": "#ff0000"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "bH",
+   "position": "{0, 1310},{0, 440}",
+   "size": "auto_y",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "Frame",
+     "globalid": "bG",
+     "size": "{0, 50},{0, 40}",
+     "background_color": "#ff0000"
+    }
+   ]
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bI",
+   "position": "{0, 20},{0, 580}",
+   "size": "auto_y",
+   "background_color": "#ffffff",
+   "text": "No width",
+   "font_size": "20"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bJ",
+   "position": "{0, 235},{0, 580}",
+   "size": "auto_x",
+   "background_color": "#ffffff",
+   "text": "No height",
+   "font_size": "20"
+  },
+  {
+   "class": "Frame",
+   "globalid": "bK",
+   "position": "{0, 450},{0, 580}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ff000080"
+  },
+  {
+   "class": "Frame",
+   "globalid": "bL",
+   "position": "{0, 665},{0, 580}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "00ff00"
+  },
+  {
+   "class": "TextBox",
+   "globalid": "bM",
+   "position": "{0, 880},{0, 580}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "font_size": "20"
+  },
+  {
+   "class": "TextBox",
+   "globalid": "bN",
+   "position": "{0, 1095},{0, 580}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "font_size": "scaled",
+   "placeholder": "Scaled",
+   "text": ""
+  },
+  {
+   "class": "TextBox",
+   "globalid": "bO",
+   "position": "{0, 1310},{0, 580}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "font_size": "20",
+   "multiline": "true",
+   "text": "one two three four five six seven eight"
+  },
+  {
+   "class": "TextBox",
+   "globalid": "bP",
+   "position": "{0, 20},{0, 720}",
+   "size": "{0, 180},{0, 110}",
+   "background_color": "#ffffff",
+   "font_size": "20",
+   "text": "one two three four five six seven eight"
+  }
+ ],
+ "background": "#dddddd"
+}

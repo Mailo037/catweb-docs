@@ -1,0 +1,651 @@
+{
+ "webcontent": [
+  {
+   "class": "ImageLabel",
+   "globalid": "aa",
+   "position": "{0, 20},{0, 20}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ab",
+   "position": "{0, 213},{0, 20}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468",
+   "background_color": "#ffcc00"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ac",
+   "position": "{0, 406},{0, 20}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468",
+   "background_transparency": "1"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ad",
+   "position": "{0, 599},{0, 20}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468",
+   "background_transparency": "1",
+   "scale_type": "Fit"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ae",
+   "position": "{0, 792},{0, 20}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468",
+   "background_transparency": "1",
+   "scale_type": "Crop"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "af",
+   "position": "{0, 985},{0, 20}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468",
+   "background_transparency": "1",
+   "scale_type": "Tile",
+   "tile_size": "{0, 40},{0, 40}"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ag",
+   "position": "{0, 1178},{0, 20}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468",
+   "background_transparency": "1",
+   "image_color": "#ff0000",
+   "image_transparency": "0.5"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ai",
+   "position": "{0, 1371},{0, 20}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468",
+   "background_transparency": "0",
+   "background_color": "#ffcc00",
+   "children": [
+    {
+     "class": "UICorner",
+     "globalid": "ah",
+     "radius": "0, 30"
+    }
+   ]
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "aj",
+   "position": "{0, 20},{0, 140}",
+   "size": "{0, 150},{0, 80}"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "ak",
+   "position": "{0, 213},{0, 140}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468",
+   "scale_type": "Slice",
+   "background_transparency": "1"
+  },
+  {
+   "class": "ImageLabel",
+   "globalid": "am",
+   "position": "{0, 406},{0, 140}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468",
+   "scale_type": "Fit",
+   "background_transparency": "1",
+   "image_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "al",
+     "gradient_color": "[[0,\"ff0000\"],[1,\"0000ff\"]]"
+    }
+   ]
+  },
+  {
+   "class": "ImageButton",
+   "globalid": "an",
+   "position": "{0, 599},{0, 140}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "16944769468"
+  },
+  {
+   "class": "ImageButton",
+   "globalid": "ao",
+   "position": "{0, 792},{0, 140}",
+   "size": "{0, 150},{0, 80}",
+   "image_id": "107783162934966",
+   "background_transparency": "1"
+  },
+  {
+   "class": "Frame",
+   "globalid": "aq",
+   "position": "{0, 985},{0, 140}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#4e9bff",
+   "children": [
+    {
+     "class": "UIShadow",
+     "globalid": "ap",
+     "shadow_color": "#000000",
+     "shadow_transparency": "0",
+     "shadow_offset": "{0.1, 0},{0.1, 0}"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "as",
+   "position": "{0, 1178},{0, 140}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#4e9bff",
+   "children": [
+    {
+     "class": "UIShadow",
+     "globalid": "ar",
+     "shadow_color": "#000000",
+     "shadow_transparency": "0",
+     "shadow_spread": "{0.2, 0},{0.2, 0}"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "au",
+   "position": "{0, 1371},{0, 140}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#4e9bff",
+   "children": [
+    {
+     "class": "UIShadow",
+     "globalid": "at",
+     "shadow_color": "#000000",
+     "shadow_transparency": "0",
+     "blur_radius": "0.5, 0"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aw",
+   "position": "{0, 20},{0, 260}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "av",
+     "gradient_color": "[[0,\"ff0000\"],[0.1,\"ff0000\"],[0.101,\"ffffff\"],[0.899,\"ffffff\"],[0.9,\"0000ff\"],[1,\"0000ff\"]]",
+     "rotation": "0"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "ay",
+   "position": "{0, 213},{0, 260}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "ax",
+     "gradient_color": "[[0,\"ff0000\"],[0.1,\"ff0000\"],[0.101,\"ffffff\"],[0.899,\"ffffff\"],[0.9,\"0000ff\"],[1,\"0000ff\"]]",
+     "rotation": "30"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aA",
+   "position": "{0, 406},{0, 260}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "az",
+     "gradient_color": "[[0,\"ff0000\"],[0.1,\"ff0000\"],[0.101,\"ffffff\"],[0.899,\"ffffff\"],[0.9,\"0000ff\"],[1,\"0000ff\"]]",
+     "rotation": "45"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aC",
+   "position": "{0, 599},{0, 260}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aB",
+     "gradient_color": "[[0,\"ff0000\"],[0.1,\"ff0000\"],[0.101,\"ffffff\"],[0.899,\"ffffff\"],[0.9,\"0000ff\"],[1,\"0000ff\"]]",
+     "rotation": "60"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aE",
+   "position": "{0, 792},{0, 260}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aD",
+     "gradient_color": "[[0,\"ff0000\"],[0.1,\"ff0000\"],[0.101,\"ffffff\"],[0.899,\"ffffff\"],[0.9,\"0000ff\"],[1,\"0000ff\"]]",
+     "rotation": "90"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aG",
+   "position": "{0, 985},{0, 260}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aF",
+     "gradient_color": "[[0,\"ff0000\"],[0.1,\"ff0000\"],[0.101,\"ffffff\"],[0.899,\"ffffff\"],[0.9,\"0000ff\"],[1,\"0000ff\"]]",
+     "rotation": "135"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aI",
+   "position": "{0, 1178},{0, 260}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aH",
+     "gradient_color": "[[0,\"ff0000\"],[0.1,\"ff0000\"],[0.101,\"ffffff\"],[0.899,\"ffffff\"],[0.9,\"0000ff\"],[1,\"0000ff\"]]",
+     "rotation": "-30"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aK",
+   "position": "{0, 1371},{0, 260}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aJ",
+     "gradient_color": "[[0,\"ff0000\"],[0.1,\"ff0000\"],[0.101,\"ffffff\"],[0.899,\"ffffff\"],[0.9,\"0000ff\"],[1,\"0000ff\"]]",
+     "rotation": "200"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aM",
+   "position": "{0, 20},{0, 380}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aL",
+     "gradient_color": "[[0,\"ffffff\"],[0.499,\"ffffff\"],[0.5,\"000000\"],[1,\"000000\"]]",
+     "rotation": "45",
+     "gradient_offset": "0.2, 0.2"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aO",
+   "position": "{0, 213},{0, 380}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aN",
+     "gradient_color": "[[0,\"ffffff\"],[0.499,\"ffffff\"],[0.5,\"000000\"],[1,\"000000\"]]",
+     "rotation": "90",
+     "gradient_offset": "0.2, 0.2"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aQ",
+   "position": "{0, 406},{0, 380}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aP",
+     "gradient_color": "[[0,\"ffffff\"],[0.499,\"ffffff\"],[0.5,\"000000\"],[1,\"000000\"]]",
+     "rotation": "0",
+     "gradient_offset": "0.2, 0.2"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aS",
+   "position": "{0, 599},{0, 380}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aR",
+     "gradient_color": "[[0,\"000000\"],[1,\"ffffff\"]]"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aU",
+   "position": "{0, 792},{0, 380}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aT",
+     "gradient_transparency": "[[0,0],[1,1]]"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "aW",
+   "position": "{0, 985},{0, 380}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#808080",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aV",
+     "gradient_color": "[[0,\"808080\"],[1,\"808080\"]]"
+    }
+   ]
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "aY",
+   "position": "{0, 1178},{0, 380}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#4e9bff",
+   "text": "Grad",
+   "font_size": "60",
+   "font_color": "#ffffff",
+   "align_x": "Center",
+   "background_transparency": "1",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aX",
+     "gradient_color": "[[0,\"ff0000\"],[0.1,\"ff0000\"],[0.101,\"ffffff\"],[0.899,\"ffffff\"],[0.9,\"0000ff\"],[1,\"0000ff\"]]",
+     "rotation": "0"
+    }
+   ]
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "a0",
+   "position": "{0, 1371},{0, 380}",
+   "size": "{0, 150},{0, 80}",
+   "text": "Grad",
+   "font_size": "60",
+   "font_color": "#ffffff",
+   "align_x": "Center",
+   "align_y": "Center",
+   "background_transparency": "1",
+   "children": [
+    {
+     "class": "UIGradient",
+     "globalid": "aZ",
+     "gradient_color": "[[0,\"ffffff\"],[0.499,\"ffffff\"],[0.5,\"000000\"],[1,\"000000\"]]",
+     "rotation": "0"
+    }
+   ]
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "a1",
+   "position": "{0, 20},{0, 500}",
+   "size": "{0, 150},{0, 80}",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank again",
+   "font_size": "24",
+   "wrap": "true",
+   "truncate": "AtEnd",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "a2",
+   "position": "{0, 213},{0, 500}",
+   "size": "{0, 150},{0, 80}",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank again",
+   "font_size": "24",
+   "wrap": "true",
+   "truncate": "None",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "a3",
+   "position": "{0, 406},{0, 500}",
+   "size": "{0, 150},{0, 80}",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank again",
+   "font_size": "24",
+   "wrap": "true",
+   "truncate": "SplitWord",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "a4",
+   "position": "{0, 599},{0, 500}",
+   "size": "{0, 150},{0, 80}",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank again",
+   "font_size": "24",
+   "wrap": "false",
+   "truncate": "AtEnd",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "a5",
+   "position": "{0, 792},{0, 500}",
+   "size": "{0, 150},{0, 80}",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank again",
+   "font_size": "24",
+   "wrap": "false",
+   "truncate": "None",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "a6",
+   "position": "{0, 985},{0, 500}",
+   "size": "{0, 150},{0, 80}",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank again",
+   "font_size": "24",
+   "wrap": "false",
+   "truncate": "SplitWord",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "a7",
+   "position": "{0, 1178},{0, 500}",
+   "size": "{0, 150},{0, 80}",
+   "text": "Donaudampfschifffahrtsgesellschaft",
+   "font_size": "24",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "a8",
+   "position": "{0, 1371},{0, 500}",
+   "size": "{0, 150},{0, 80}",
+   "text": "The quick brown fox jumps over the lazy dog near the river bank again",
+   "font_size": "24",
+   "align_y": "Center",
+   "align_x": "Center",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "a9",
+   "position": "{0, 20},{0, 620}",
+   "size": "{0, 150},{0, 80}",
+   "text": "gÄ|",
+   "font_size": "70",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "ba",
+   "position": "{0, 213},{0, 620}",
+   "size": "{0, 150},{0, 80}",
+   "text": "gÄ|",
+   "font_size": "70",
+   "line_height": "1.5",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bb",
+   "position": "{0, 406},{0, 620}",
+   "size": "{0, 150},{0, 80}",
+   "text": "gÄ|",
+   "font": "Montserrat",
+   "font_size": "70",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bc",
+   "position": "{0, 599},{0, 620}",
+   "size": "{0, 150},{0, 80}",
+   "text": "gÄ|",
+   "font": "BuilderSans",
+   "font_size": "70",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bd",
+   "position": "{0, 792},{0, 620}",
+   "size": "{0, 150},{0, 80}",
+   "text": "gÄ|",
+   "font": "RobotoMono",
+   "font_size": "70",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "be",
+   "position": "{0, 985},{0, 620}",
+   "size": "{0, 150},{0, 80}",
+   "text": "gÄ|",
+   "font": "Arial",
+   "font_size": "70",
+   "background_color": "#ffffff"
+  },
+  {
+   "class": "TextLabel",
+   "globalid": "bg",
+   "position": "{0, 1178},{0, 620}",
+   "size": "{0, 150},{0, 80}",
+   "text": "gÄ|",
+   "font_size": "70",
+   "background_transparency": "1",
+   "children": [
+    {
+     "class": "UIStroke",
+     "globalid": "bf",
+     "stroke_thickness": "4",
+     "stroke_color": "#ff0000"
+    }
+   ]
+  },
+  {
+   "class": "Frame",
+   "globalid": "bj",
+   "position": "{0, 1371},{0, 620}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#4e9bff",
+   "children": [
+    {
+     "class": "UIStroke",
+     "globalid": "bh",
+     "stroke_thickness": "8",
+     "stroke_color": "#ff0000",
+     "stroke_offset": "0, 10"
+    },
+    {
+     "class": "UICorner",
+     "globalid": "bi",
+     "radius": "0, 20"
+    }
+   ]
+  },
+  {
+   "class": "ScrollingFrame",
+   "globalid": "bk",
+   "position": "{0, 20},{0, 740}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "canvassize": "{0, 0},{0, 200}",
+   "scrollbar_thickness": "40"
+  },
+  {
+   "class": "ScrollingFrame",
+   "globalid": "bl",
+   "position": "{0, 213},{0, 740}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "canvassize": "{0, 0},{0, 60}"
+  },
+  {
+   "class": "ScrollingFrame",
+   "globalid": "bm",
+   "position": "{0, 406},{0, 740}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#ffffff",
+   "canvassize": "{0, 0},{2, 0}"
+  },
+  {
+   "class": "Frame",
+   "globalid": "bo",
+   "position": "{0, 599},{0, 740}",
+   "size": "{0, 150},{0, 80}",
+   "background_color": "#4e9bff",
+   "children": [
+    {
+     "class": "UIStroke",
+     "globalid": "bn",
+     "stroke_thickness": "8",
+     "stroke_color": "#ff0000",
+     "stroke_offset": "0.1, 0"
+    }
+   ]
+  }
+ ],
+ "background": "#dddddd"
+}

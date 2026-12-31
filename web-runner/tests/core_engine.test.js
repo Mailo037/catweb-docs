@@ -213,7 +213,7 @@ assertEqual(aTopLeft.transform, 'none', 'Top-left anchor without rotation has tr
 
 // Stacking / z-index
 assertEqual(zIndexToCss('10'), 10, 'zIndexToCss("10") -> 10');
-assertEqual(zIndexToCss(''), 1, 'zIndexToCss("") -> 1 default');
+assertEqual(zIndexToCss(''), 0, 'zIndexToCss("") -> 0, like the game');
 
 // Exact pixel bounds calculation
 const pb = computePixelBounds('{0.5, 0},{0.5, 0}', '{0.5, 0},{0.5, 0}', { width: 1000, height: 600 }, '0.5, 0.5');

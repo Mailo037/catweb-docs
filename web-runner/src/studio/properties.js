@@ -570,7 +570,7 @@ export class PropertiesPanel {
       const read = () => this._common(nodes, (node) => valueOf(node, key));
       return this._bind(segmentedField({ value: read(), options: field.options, icons: field.icons, label: field.label, onchange: (value) => this._set(nodes, { [key]: value }, 'Align the text') }), read);
     };
-    const rest = ['font_weight', 'font_style', 'line_height', 'wrap', 'truncate', 'rich', 'max_visible_graphemes'];
+    const rest = ['font_weight', 'font_style', 'line_height', 'wrap', 'truncate', 'rich'];
     this._section('Text',
       has('text') && this._field(nodes, 'text'),
       ['font', 'font_size', 'font_color'].filter(has).map((key) => this._field(nodes, key)),

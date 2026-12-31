@@ -42,6 +42,19 @@ export function hexToRgba(hex, alpha = 1) {
 }
 
 /**
+ * A colour the way CatWeb reads it: the # may be missing, and the transparency of #rrggbbaa
+ * doesn't count.
+ *
+ * @param {string|undefined} color
+ * @returns {string|undefined}
+ */
+export function plainColor(color) {
+  const hex = /^\s*#?([0-9a-f]{3,8})\s*$/i.exec(color ?? '')?.[1];
+  if (!hex || hex.length === 5 || hex.length === 7) return color || undefined;
+  return `#${hex.length === 4 ? hex.slice(0, 3) : hex.length === 8 ? hex.slice(0, 6) : hex}`;
+}
+
+/**
  * Parses a ColorSequence string or array.
  * e.g. '[[0,"#3b82f6"],[1,"#1d4ed8"]]' or [[0, "#3b82f6"], [1, "#1d4ed8"]]
  *
@@ -121,10 +134,28 @@ function radiusToCss(value, minSide) {
   return `${Math.max(0, u.offset)}px`;
 }
 
+/** Radius of a UICorner, and of its single corners, that has none. */
+const DEFAULT_RADIUS = '0.1, 0';
+
+/**
+ * The four corner radii in pixels, clockwise from the top left. Without a UICorner all are 0.
+ *
+ * @param {object|null} cornerNode
+ * @param {number} minSide - Shorter side of the element in pixels
+ * @returns {number[]}
+ */
+export function cornerRadii(cornerNode, minSide) {
+  return CORNER_KEYS.map((key) => {
+    if (!cornerNode) return 0;
+    const u = parseUDim(cornerNode[key] ?? cornerNode.radius ?? DEFAULT_RADIUS);
+    return Math.max(0, Math.min(minSide > 0 ? minSide / 2 : Infinity, u.scale * minSide + u.offset));
+  });
+}
+
 /** Does this corner's radius depend on the size of its parent (and so on layout)? */
 export function cornerNeedsSize(cornerNode) {
   return CORNER_KEYS.concat('radius').some((key) => {
-    const { scale } = parseUDim(cornerNode?.[key]);
+    const { scale } = parseUDim(cornerNode?.[key] ?? (key === 'radius' ? DEFAULT_RADIUS : undefined));
     return scale > 0 && scale < 1;
   });
 }
@@ -147,7 +178,7 @@ const CORNER_KEYS = ['radius_top_left', 'radius_top_right', 'radius_bottom_right
  */
 export function applyUICorner(domElement, cornerNode, minSide = 0) {
   if (!domElement || !cornerNode) return;
-  const base = cornerNode.radius ?? '0,8';
+  const base = cornerNode.radius ?? DEFAULT_RADIUS;
   const corners = CORNER_KEYS.map(key => radiusToCss(cornerNode[key] ?? base, minSide));
   domElement.style.borderRadius = corners.every(c => c === corners[0]) ? corners[0] : corners.join(' ');
 }
@@ -170,7 +201,7 @@ export function strokeThickness(strokeNode, reference = 0) {
 
 function strokeColor(strokeNode) {
   const transparency = parseFloat(strokeNode.stroke_transparency) || 0;
-  const color = strokeNode.stroke_color || '#000000';
+  const color = plainColor(strokeNode.stroke_color) || '#000000';
   return transparency > 0 ? hexToRgba(color, 1 - transparency) : color;
 }
 
@@ -191,19 +222,100 @@ export function strokeToShadows(strokeNode, minSide = 0) {
   return [`0 0 0 ${t}px ${color}`];
 }
 
+/** How far a stroke reaches out of the element, and how far its stroke_offset moves it. */
+function strokeReach(strokeNode, minSide) {
+  const t = strokeThickness(strokeNode, minSide);
+  const u = parseUDim(strokeNode.stroke_offset);
+  const gap = u.scale * minSide + u.offset;
+  return { t, gap, out: gap + (strokeNode.stroke_position === 'Inner' ? 0 : strokeNode.stroke_position === 'Center' ? t / 2 : t) };
+}
+
 /**
- * box-shadow layer for a UIShadow.
+ * Can a box-shadow draw this border? Not where it has a gap, or where its corners aren't those
+ * of the element: "Round" also rounds the outside of a square element.
  *
- * @param {object} shadowNode
- * @returns {string}
+ * @param {object} strokeNode
+ * @param {number[]} radii - See cornerRadii
+ * @param {number} minSide
  */
-export function shadowToCss(shadowNode) {
+export function strokeNeedsRing(strokeNode, radii, minSide) {
+  const { gap, out } = strokeReach(strokeNode, minSide);
+  if (gap !== 0) return true;
+  if (out <= 1) return false;
+  return radii.some((r) => r < out && (r > 0 || strokeNode.stroke_type !== 'Miter'));
+}
+
+/**
+ * The border as an element of its own around the box.
+ *
+ * @param {object} strokeNode
+ * @param {number[]} radii
+ * @param {number} minSide
+ * @returns {{ thickness: number, out: number, css: Record<string, string> }}
+ */
+export function strokeToRing(strokeNode, radii, minSide) {
+  const { t, gap, out } = strokeReach(strokeNode, minSide);
+  const px = (n) => `${Number(n.toFixed(2))}px`;
+  const isSharp = (r) => r === 0 && (strokeNode.stroke_type === 'Miter' || strokeNode.stroke_type === 'Bevel');
+  const css = {
+    inset: px(-out),
+    'border-radius': radii.map((r) => px(isSharp(r) ? 0 : Math.max(0, r > 0 ? r + out : out - gap))).join(' ')
+  };
+  if (strokeNode.stroke_type === 'Bevel' && out > 0 && radii.every((r) => r === 0)) {
+    const [a, b] = [px(out), `calc(100% - ${px(out)})`];
+    css['clip-path'] = `polygon(${a} 0, ${b} 0, 100% ${a}, 100% ${b}, ${b} 100%, ${a} 100%, 0 ${b}, 0 ${a})`;
+  }
+  return { thickness: t, out, color: strokeColor(strokeNode), css };
+}
+
+/** Is a box-shadow not enough for this shadow? It can't grow by a different amount per side. */
+export function shadowNeedsLayer(shadowNode) {
   const offset = parseUDim2(shadowNode.shadow_offset);
   const spread = parseUDim2(shadowNode.shadow_spread);
-  const blur = Math.max(0, parseUDim(shadowNode.blur_radius ?? '0,0').offset);
+  return Boolean(offset.scaleX || offset.scaleY || spread.scaleX || spread.scaleY || spread.offsetX !== spread.offsetY);
+}
+
+function shadowBlur(shadowNode, minSide) {
+  const u = parseUDim(shadowNode.blur_radius);
+  return Math.max(0, u.scale * minSide + u.offset);
+}
+
+/**
+ * CSS of an element that is the shadow. Also seen through the element itself, like in the game.
+ *
+ * @param {object} shadowNode
+ * @param {number[]} radii
+ * @param {number} minSide
+ * @returns {Record<string, string>}
+ */
+export function shadowToLayer(shadowNode, radii, minSide) {
+  const offset = parseUDim2(shadowNode.shadow_offset);
+  const spread = parseUDim2(shadowNode.shadow_spread); // both sides together
+  const side = (sign, axis) => `calc(${(sign * offset[`scale${axis}`] - spread[`scale${axis}`] / 2) * 100}% + ${sign * offset[`offset${axis}`] - spread[`offset${axis}`] / 2}px)`;
+  const grown = Math.min(spread.offsetX, spread.offsetY) / 2;
+  const blur = shadowBlur(shadowNode, minSide);
+  return {
+    left: side(1, 'X'), right: side(-1, 'X'), top: side(1, 'Y'), bottom: side(-1, 'Y'),
+    'border-radius': radii.map((r) => `${r > 0 ? Math.max(0, r + grown) : 0}px`).join(' '),
+    'background-color': hexToRgba(plainColor(shadowNode.shadow_color) || '#000000', 1 - (parseFloat(shadowNode.shadow_transparency) || 0)),
+    ...(blur > 0 ? { filter: `blur(${blur / 2}px)` } : {})
+  };
+}
+
+/**
+ * box-shadow layer for a UIShadow. Its spread is what both sides grow together.
+ *
+ * @param {object} shadowNode
+ * @param {number} [minSide]
+ * @returns {string}
+ */
+export function shadowToCss(shadowNode, minSide = 0) {
+  const offset = parseUDim2(shadowNode.shadow_offset);
+  const spread = parseUDim2(shadowNode.shadow_spread);
+  const blur = shadowBlur(shadowNode, minSide);
   const transparency = parseFloat(shadowNode.shadow_transparency) || 0;
-  const color = hexToRgba(shadowNode.shadow_color || '#000000', 1 - transparency);
-  return `${offset.offsetX}px ${offset.offsetY}px ${blur}px ${Math.max(spread.offsetX, spread.offsetY)}px ${color}`;
+  const color = hexToRgba(plainColor(shadowNode.shadow_color) || '#000000', 1 - transparency);
+  return `${offset.offsetX}px ${offset.offsetY}px ${blur}px ${Math.max(spread.offsetX, spread.offsetY) / 2}px ${color}`;
 }
 
 /**
@@ -245,18 +357,32 @@ function sampleSequence(stops, p, side, mix) {
   return mix(before[1], after[1], (p - before[0]) / (after[0] - before[0]));
 }
 
+const toLinear = (v) => (v <= 10.31475 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+const fromLinear = (v) => (v <= 0.0031308 ? v * 3294.6 : (1.055 * v ** (1 / 2.4) - 0.055) * 255);
+
+/** Is this gradient's length different from that of CSS? It is, unless it runs along a side. */
+export function gradientNeedsSize(gradientNode) {
+  return Boolean(gradientNode) && (parseFloat(gradientNode.rotation) || 0) % 90 !== 0;
+}
+
+/** Steps between two colours, close to each other at the ends, where light changes fastest. */
+const GRADIENT_STEPS = [0, 1 / 64, 1 / 32, 1 / 16, 1 / 8, 1 / 4, 3 / 8, 1 / 2, 5 / 8, 3 / 4, 7 / 8, 15 / 16, 31 / 32, 63 / 64];
+
 /**
  * CSS linear-gradient for a UIGradient. Roblox multiplies the gradient with the colour it
- * covers and combines both transparencies, so those are inputs here.
+ * covers and combines both transparencies, so those are inputs here. It mixes colours by their
+ * light, which is brighter in the middle than what CSS does, and a turned gradient ends where
+ * its line leaves the element, not in the corners.
  *
  * Roblox gradient rotation 0° runs left to right; CSS calls that 90°.
  *
  * @param {object} gradientNode - UIGradient element node
  * @param {string} [baseColor="#ffffff"] - Colour under the gradient
  * @param {number|string} [baseTransparency=0]
+ * @param {{ width: number, height: number }|null} [box] - Size of the element in pixels
  * @returns {string}
  */
-export function gradientToCss(gradientNode, baseColor = '#ffffff', baseTransparency = 0) {
+export function gradientToCss(gradientNode, baseColor = '#ffffff', baseTransparency = 0, box = null) {
   const clean = (stops) => stops
     .filter(s => Array.isArray(s) && Number.isFinite(Number(s[0])))
     .map(s => [Math.max(0, Math.min(1, Number(s[0]))), s[1]])
@@ -269,21 +395,33 @@ export function gradientToCss(gradientNode, baseColor = '#ffffff', baseTranspare
   const base = toRgb(baseColor || '#ffffff');
   const baseAlpha = 1 - Math.max(0, Math.min(1, parseFloat(baseTransparency) || 0));
   const mixNumber = (a, b, t) => a + (b - a) * t;
-  const mixColor = (a, b, t) => a.map((v, i) => mixNumber(v, b[i], t));
+  const mixColor = (a, b, t) => a.map((v, i) => (v === b[i] ? v : fromLinear(mixNumber(toLinear(v), toLinear(b[i]), t))));
 
   const degrees = parseFloat(gradientNode?.rotation) || 0;
   const cssAngle = Number(((((degrees + 90) % 360) + 360) % 360).toFixed(2));
   const [ox, oy] = String(gradientNode?.gradient_offset ?? '0,0').split(',').map(v => parseFloat(v) || 0);
   const rad = degrees * Math.PI / 180;
-  const shift = (ox * Math.cos(rad) + (oy || 0) * Math.sin(rad)) * 100;
+  const [cos, sin] = [Math.cos(rad), Math.sin(rad)].map(v => (Math.abs(v) < 1e-9 ? 0 : v));
+  const { width: w, height: h } = box?.width > 0 && box.height > 0 ? box : { width: 1, height: 1 };
+  const cssLength = Math.abs(w * cos) + Math.abs(h * sin);
+  const length = Math.min(cos ? w / Math.abs(cos) : Infinity, sin ? h / Math.abs(sin) : Infinity) / cssLength;
+  const shift = (ox * w * cos + (oy || 0) * h * sin) / cssLength;
+  const place = (p) => Number(((0.5 + (p - 0.5) * length + shift) * 100).toFixed(2));
 
-  const positions = [...new Set([0, 1, ...colors.map(s => s[0]), ...alphas.map(s => s[0])])].sort((a, b) => a - b);
+  const marks = [...new Set([0, 1, ...colors.map(s => s[0]), ...alphas.map(s => s[0])])].sort((a, b) => a - b);
+  const positions = marks.flatMap((p, i) => {
+    const next = marks[i + 1];
+    if (next === undefined) return [p];
+    const [from, to] = [sampleSequence(colors, p, 'right', mixColor), sampleSequence(colors, next, 'left', mixColor)];
+    if (from.every((v, c) => Math.abs(v - to[c]) < 2)) return [p];
+    return GRADIENT_STEPS.map((step) => p + (next - p) * step);
+  });
   const stops = [];
   for (const p of positions) {
     for (const side of ['left', 'right']) {
       const rgb = sampleSequence(colors, p, side, mixColor).map((v, i) => v * base[i] / 255);
       const alpha = (1 - sampleSequence(alphas, p, side, mixNumber)) * baseAlpha;
-      const stop = `${hexToRgba(toHex(rgb), alpha)} ${Number((p * 100 + shift).toFixed(2))}%`;
+      const stop = `${hexToRgba(toHex(rgb), alpha)} ${place(p)}%`;
       if (stops[stops.length - 1] !== stop) stops.push(stop);
     }
   }
@@ -315,6 +453,7 @@ export function applyUIGradient(domElement, gradientNode, baseColor, baseTranspa
  */
 export function applyBackgroundStyling(domElement, bgColor, bgTrans) {
   if (!domElement || !domElement.style) return;
+  bgColor = plainColor(bgColor);
 
   if (bgTrans !== undefined && bgTrans !== null && bgTrans !== '') {
     const trans = Math.max(0, Math.min(1, parseFloat(bgTrans) || 0));
@@ -342,6 +481,7 @@ export function applyBackgroundStyling(domElement, bgColor, bgTrans) {
  */
 export function applyTextStyling(domElement, fontColor, fontTrans) {
   if (!domElement || !domElement.style) return;
+  fontColor = plainColor(fontColor);
 
   if (fontTrans !== undefined && fontTrans !== null && fontTrans !== '') {
     const trans = Math.max(0, Math.min(1, parseFloat(fontTrans) || 0));

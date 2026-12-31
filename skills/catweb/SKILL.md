@@ -432,7 +432,7 @@ Non-visual organizational container:
      "vertical_flex": "None"
    }
    ```
-5. **`UIGridLayout`:** Grid layout. Note: cell size key is `"size"`!
+5. **`UIGridLayout`:** Grid layout. Note: cell size key is `"size"`! `padding` is required, without it the page crashes in the game.
    ```json
    {
      "class": "UIGridLayout",

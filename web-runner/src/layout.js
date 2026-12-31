@@ -177,10 +177,7 @@ export function resolveListLayoutStyles(listLayout) {
   const flexDirection = isHorizontal ? 'row' : 'column';
 
   // Padding (UDim scale + offset) maps to CSS gap
-  let gap = '0px';
-  if (listLayout.padding) {
-    gap = udimToCss(listLayout.padding);
-  }
+  let gap = udimToCss(listLayout.padding ?? '0, 5');
 
   // Alignments
   // In Vertical: alignment_vertical is main axis, alignment_horizontal is cross axis
@@ -210,12 +207,16 @@ export function resolveListLayoutStyles(listLayout) {
   // stretches them, which elements.js does through their width / height.
   const mainFlex = isHorizontal ? hFlex : vFlex;
   if (flexDistributions[mainFlex]) justifyContent = flexDistributions[mainFlex];
+  // These two only use the padding where there is less space than that, see arrangeList in elements.js
+  if ((mainFlex === 'SpaceAround' || mainFlex === 'SpaceEvenly') && listLayout.wrap_list !== 'true') gap = '0px';
+
+  const lineAlignments = { Start: 'flex-start', Center: 'center', End: 'flex-end', Stretch: 'stretch' };
 
   const styles = {
     display: 'flex',
     'flex-direction': flexDirection,
     'justify-content': justifyContent,
-    'align-items': alignItems,
+    'align-items': lineAlignments[listLayout.alignment_item_line] ?? alignItems,
     gap
   };
 
@@ -361,21 +362,7 @@ export function resolveFlexItemStyles(flexItem, parentFills = false) {
       break;
   }
 
-  if (flexItem?.item_line_alignment) {
-    const alignMap = {
-      'Automatic': 'auto',
-      'Left': 'flex-start',
-      'Top': 'flex-start',
-      'Center': 'center',
-      'Right': 'flex-end',
-      'Bottom': 'flex-end',
-      'Stretch': 'stretch'
-    };
-    if (alignMap[flexItem.item_line_alignment]) {
-      styles['align-self'] = alignMap[flexItem.item_line_alignment];
-    }
-  }
-
+  // Its alignment_item_line can be set in the game, but does nothing there.
   return styles;
 }
 

@@ -30,6 +30,8 @@ export const VALID_VALUES = {
   alignment_vertical:   ['Top', 'Center', 'Bottom'],
   horizontal_flex:      ['None', 'Fill', 'SpaceAround', 'SpaceBetween', 'SpaceEvenly'],
   vertical_flex:        ['None', 'Fill', 'SpaceAround', 'SpaceBetween', 'SpaceEvenly'],
+  alignment_item_line:  ['Automatic', 'Start', 'Center', 'End', 'Stretch'],
+  flex_mode:            ['None', 'Grow', 'Shrink', 'Fill', 'Custom'],
   sort:                 ['LayoutOrder', 'Name'],
   product_type:         ['GamePass', 'Asset', 'Product']
 };
