@@ -55,6 +55,8 @@ export class Documents {
     this.remembered = true;
     /** The address of the page holds the document */
     this.fromLink = false;
+    /** The browser has no room for the open site, and somebody has heard that */
+    this.isFull = false;
     this.save = debounce(() => this.remember(), SAVE_DELAY);
   }
 
@@ -230,6 +232,20 @@ export class Documents {
     this.studio.sources.moveTo(this.id);
   }
 
+  /**
+   * Another window has written code for this site. It keeps the site, and this one goes on as a
+   * site of its own. False when there is no room for both.
+   */
+  splitUp() {
+    const { id } = this;
+    const last = this.last.newest();
+    // Nobody finds the code of the other window again without its site
+    if (keptAt(id) === null && !(last?.id === id && last.json && keepSite({ id, name: last.name, json: last.json, draft: last.draft }))) return false;
+    this._becomeTwo();
+    this.changed();
+    return true;
+  }
+
   /** @private What another window has saved in the meantime moves to "Your sites". False when there is no room for it. */
   _meetOther() {
     const other = this.last.other();
@@ -253,18 +269,19 @@ export class Documents {
     const draft = editors.json.draft ?? undefined;
     if (!this.sampleKey || draft) {
       try {
-        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, known: this.known, draft };
+        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, known: this.known, draft, code: this.studio.sources.stamp };
       } catch {
         return; // Not serialisable: nothing to remember
       }
     }
-    if (!this.last.write(entry) && !(draft && this.last.write({ ...entry, draft: undefined })) && !this.sampleKey) this._warn();
+    if (this.last.write(entry) || (draft && this.last.write({ ...entry, draft: undefined }))) this.isFull = false;
+    else if (!this.sampleKey) this._warn();
   }
 
   /** @private */
   _warn() {
-    if (this._warned) return;
-    this._warned = true;
+    if (this.isFull) return;
+    this.isFull = true;
     toast('This browser has no room to remember the site. Save it as a file.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
   }
 

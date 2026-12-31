@@ -16,14 +16,19 @@ import { compileCode } from './code_compiler.js';
 import { parseCode } from './code_parser.js';
 import { align, patchSource, says } from './code_patch.js';
 import { actionKey, actionsOf, eventKey, paramsOf, printEvent } from './code_printer.js';
-import { SourceCache, cutEvents, followNames, hashOf, namesIn, sourceOf } from './code_source.js';
+import { SourceCache, cutEvents, followNames, hashOf, idOf, mostAlike, namesIn, notesApart, sourceOf } from './code_source.js';
 import { eventsOf, newId, patched } from '../model/document.js';
 
 export { SourceCache };
 
-const COLUMN_GAP = 40;
 /** Between two events */
 const GAP = '\n\n';
+/** Width and height of the canvas in the game */
+const CANVAS = 9992;
+/** How much of it an event takes, with some space around it. Its height is a guess. */
+const WIDTH = 350;
+const COLUMN = 390;
+const heightOf = (blocks) => 100 + 40 * blocks;
 
 /** Names of the functions in some scripts. */
 export function functionNames(scripts) {
@@ -63,9 +68,10 @@ export function functionTable(scripts) {
  */
 export function scriptToCode(script, options) {
   const events = eventsOf(script);
-  const keys = options.cache?.keysOf(script, events, options.index);
-  const base = events.map((event, i) => sourceOf(textOf(event, options.cache?.find(keys[i], event), options), event));
-  return { text: base.length ? `${base.map((entry) => entry.text).join(GAP)}\n` : '', base };
+  const { texts, above, below } = options.cache?.textsOf(script, events, options.index) ?? { texts: [] };
+  const base = events.map((event, i) => sourceOf(textOf(event, texts[i], options), event));
+  const pieces = [above, ...base.map((entry) => entry.text), below].filter(Boolean);
+  return { text: pieces.length ? `${pieces.join(GAP)}\n` : '', base };
 }
 
 /** An event as code, with everything from `source` that still fits. */
@@ -109,8 +115,8 @@ export function updateCode(text, base, script, options) {
   const undecided = [];
   const conflicts = [];
 
-  base.forEach((entry, i) => {
-    const piece = pieces[entryOf.indexOf(i)];
+  base.map((_, i) => pieces[entryOf.indexOf(i)]).forEach((piece, i) => {
+    const entry = base[i];
     const event = eventOf.get(entry) ?? null;
     const merged = mergeTexts(entry, piece?.text ?? null, event, options);
     if (!merged) {
@@ -120,8 +126,8 @@ export function updateCode(text, base, script, options) {
     if (event) entries.set(event, merged ? merged.entry : entry);
     if (!merged || merged.text === (piece?.text ?? null)) return;
     if (!piece) insertPiece(pieces, merged.text, event, events);
-    else if (merged.text === null) pieces.splice(pieces.indexOf(piece), 1);
-    else Object.assign(piece, { text: merged.text, tail: '' });
+    else Object.assign(piece, { text: merged.text ?? Object.values(notesApart(piece.text)).filter(Boolean).join(GAP), tail: '' });
+    if (piece && !piece.text) pieces.splice(pieces.indexOf(piece), 1);
   });
   if (entries.size < events.length) {
     // New on both sides
@@ -133,10 +139,10 @@ export function updateCode(text, base, script, options) {
       entries.set(twin, sourceOf(piece.text, twin));
     }
   }
-  const keys = options.cache?.keysOf(script, events, options.index);
+  const texts = entries.size < events.length ? options.cache?.textsOf(script, events, options.index).texts : null;
   events.forEach((event, i) => {
     if (entries.has(event)) return;
-    const added = textOf(event, options.cache?.find(keys[i], event), options);
+    const added = textOf(event, texts?.[i], options);
     entries.set(event, sourceOf(added, event));
     insertPiece(pieces, added, event, events);
   });
@@ -173,9 +179,42 @@ function mergeTexts(entry, text, event, options) {
   return null;
 }
 
+/**
+ * The places of all events, also of those that a mistake above them has swallowed: a text
+ * without closing quotes goes on up to the end, and a "when" that is indented belongs to the
+ * event above. Where that is so, every line that looks like the start of an event is one.
+ */
+function partsOf(text) {
+  const { parts, errors } = parseCode(text);
+  return parts.flatMap((part, i) => {
+    const end = parts[i + 1]?.from ?? text.length;
+    if (!errors.some((error) => error.from >= part.from && error.from < end)) return [part];
+    const found = [{ ...part }];
+    // Where the event above ends, the comments above the next one are not part of it
+    let last = lineEnd(text, part.from);
+    for (let from = last + 1; from < end; from = lineEnd(text, from) + 1) {
+      const line = text.slice(from, lineEnd(text, from));
+      const start = /^(?:(?:when|def)\b|([ \t]+)(?:when|def)\b.*:)/.exec(line);
+      if (start) {
+        // Notes that were indented together with the "when" below them
+        const notes = start[1] ? new RegExp(`(?:\\n${start[1]}#[^\\n]*)+$`).exec(text.slice(found.at(-1).from, from - 1)) : null;
+        found.at(-1).to = notes ? Math.min(last, found.at(-1).from + notes.index) : last;
+        found.push({ from, to: Math.max(part.to, from + line.length) });
+      }
+      if (!/^\s*$|^#/.test(line)) last = from + line.trimEnd().length;
+    }
+    return found;
+  });
+}
+
+function lineEnd(text, pos) {
+  const end = text.indexOf('\n', pos);
+  return end < 0 ? text.length : end;
+}
+
 /** The events of a text with what is between them. Together they are the whole text again. */
 function piecesOf(text) {
-  const cuts = cutEvents(text, parseCode(text).parts);
+  const cuts = cutEvents(text, partsOf(text));
   // Nothing but comments
   if (!cuts.length && text.trim()) cuts.push({ from: 0, to: text.trimEnd().length, text: text.trimEnd() });
   const pieces = cuts.map((cut, i) => {
@@ -217,10 +256,18 @@ function eventsBehind(base, events) {
       free.delete(event);
     }
   };
-  const sameId = (entry, event) => entry.id !== '' && entry.id === String(event?.globalid);
+  const sameId = (entry, event) => entry.id !== '' && entry.id === idOf(event);
   join((entry, event) => sameId(entry, event) && entry.hash === hashOf(event));
   join(sameId);
   join((entry, event) => entry.hash === hashOf(event));
+  // Many exported events have no ID or share one: they go by what is in them, or by their place
+  const loose = () => base.filter((entry) => !found.has(entry) && (!entry.id || base.some((other) => other !== entry && other.id === entry.id)));
+  for (const [entry, event] of mostAlike(loose(), [...free])) {
+    found.set(entry, event);
+    free.delete(event);
+  }
+  const [entries, others] = [loose(), [...free].filter((event) => !idOf(event))];
+  if (entries.length === others.length) entries.forEach((entry, i) => found.set(entry, others[i]));
   return found;
 }
 
@@ -247,12 +294,11 @@ export function codeToScript(text, script, options) {
   const base = cutEvents(text, parts).map((cut, i) => sourceOf(cut.text, merged[i]));
 
   if (options.cache) {
-    const keys = options.cache.keysOf(result, merged, options.index);
-    base.forEach((entry, i) => {
+    options.cache.keep(result, merged, options.index, base.map((entry, i) => {
       const old = options.base?.find((other) => other.text === entry.text && other.hash === entry.hash);
       entry.plain = old?.plain ?? entry.text === printEvent(merged[i], options);
-      options.cache.keep(keys[i], merged[i], entry.plain ? null : { ...entry, names: namesIn(entry.text, options.index) });
-    });
+      return entry.plain ? null : { ...entry, names: namesIn(entry.text, options.index) };
+    }));
   }
   return { script: result, errors, warnings, places: placesOf(events, merged), base };
 }
@@ -267,7 +313,7 @@ export function mergeEvents(before, after, used) {
       const fresh = {
         ...event,
         globalid: newId(used),
-        ...freePlace(placed),
+        ...freePlace(placed, event.actions.length),
         actions: event.actions.map((action) => ({ ...action, globalid: newId(used) }))
       };
       placed.push(fresh);
@@ -364,11 +410,34 @@ export function mergeActions(before, after, used) {
   return out;
 }
 
-/** Room for a new event, to the right of the others. */
-export function freePlace(events) {
-  const placed = events.filter((event) => Number.isFinite(Number(event?.x)) && Number.isFinite(Number(event?.y)));
-  if (!placed.length) return { x: '4900', y: '4900', width: '350' };
-  const right = Math.max(...placed.map((event) => Number(event.x) + (Number(event.width) || 350)));
-  const top = Math.min(...placed.map((event) => Number(event.y)));
-  return { x: String(Math.round(Math.min(9600, right + COLUMN_GAP))), y: String(Math.round(top)), width: '350' };
+/**
+ * Room for a new event: to the right of the others, or somewhere else once the canvas ends
+ * there. Events that start together run from the middle of the canvas outwards, so a new one
+ * goes farther out than all others if it can.
+ * @param {object[]} events - The events that are there
+ * @param {number} [blocks] - How many the new one has
+ */
+export function freePlace(events, blocks = 0) {
+  const at = (x, y) => ({ x: String(Math.round(x)), y: String(Math.round(y)), width: String(WIDTH) });
+  const taken = events.map((event) => ({ x: Number(event?.x), y: Number(event?.y), width: Number(event?.width) || WIDTH, height: heightOf(actionsOf(event).length) }))
+    .filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y));
+  if (!taken.length) return at(4900, 4900);
+  const right = Math.max(...taken.map((event) => event.x + event.width)) + COLUMN - WIDTH;
+  const top = Math.min(...taken.map((event) => event.y));
+  if (right + WIDTH <= CANVAS) return at(right, top);
+
+  const height = heightOf(blocks);
+  const farOut = ({ x, y }) => Math.hypot(x - 5000, y - 5000);
+  const farthest = Math.max(...taken.map(farOut));
+  let best = null;
+  // In the same columns and rows as the first event, which is at 4900,4900
+  for (let x = 4900 % COLUMN; x + WIDTH <= CANVAS; x += COLUMN) {
+    for (let y = 0; y + heightOf(0) <= CANVAS; y += 100) {
+      if (taken.some((event) => x < event.x + event.width && event.x < x + WIDTH && y < event.y + event.height && event.y < y + height)) continue;
+      const place = { x, y, far: farOut({ x, y }) };
+      place.isOutside = place.far > farthest;
+      if (!best || (place.isOutside ? !best.isOutside || place.far < best.far : !best.isOutside && place.far > best.far)) best = place;
+    }
+  }
+  return best ? at(best.x, best.y) : at(CANVAS - WIDTH, top);
 }

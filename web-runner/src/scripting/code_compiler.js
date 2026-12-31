@@ -75,6 +75,8 @@ class Compiler {
     /** Values that stand in two places of a line, and what they were worked out to */
     this.shared = new Map();
     this.kinds = new Map();
+    /** Variables that can hold an empty text, so comparing them with `none` makes sense */
+    this.blank = new Set();
     this.actions = [];
     this.lines = new Map();
     this.at = { from: 0, to: 0 };
@@ -123,13 +125,19 @@ class Compiler {
   }
 
   /**
-   * Notes what the script puts into its variables: text, numbers or tables. The game has no
-   * types, so this is only good enough for hints.
+   * Notes what the script puts into its variables: text, numbers or tables. 'typed' is the text
+   * of an element, which may be a number somebody typed. The game has no types, so this is only
+   * good enough for hints.
    */
   survey(events) {
     const visit = (nodes) => {
       for (const node of nodes) {
-        if (node.type === 'assign' && node.targets.length === 1 && node.values.length === 1) this.note(node.targets[0], kindOf(node.values[0]));
+        if (node.type === 'assign' && node.targets.length === 1 && node.values.length === 1) {
+          const [target] = node.targets;
+          const [value] = node.values;
+          this.note(target, kindOf(value) ?? (this.isElementText(value) ? 'typed' : null));
+          if (this.canBeBlank(value)) this.blank.add(this.kindKey(target));
+        }
         if (node.type === 'change' && !isText(node.value)) this.note(node.target, node.op === '+=' ? null : 'number');
         if (node.type === 'expression' && ['append', 'insert'].includes(node.value.callee?.name)) this.note(node.value.callee.object, 'table');
         if (node.body) visit(node.body);
@@ -157,10 +165,22 @@ class Compiler {
     return name.startsWith('l!') ? `${this.current.from} ${name}` : name;
   }
 
-  /** True when a variable gets nothing but this kind of value. */
-  holds(node, kind) {
+  /** True when a variable gets nothing but these kinds of values. */
+  holds(node, ...wanted) {
     const kinds = this.kinds.get(this.kindKey(node));
-    return kinds?.size === 1 && kinds.has(kind);
+    return Boolean(kinds) && [...kinds].every((kind) => wanted.includes(kind));
+  }
+
+  /** page.name.text and page.name.get_text() */
+  isElementText(node) {
+    if (node.type === 'call') return node.callee.type === 'attribute' && node.callee.name === 'get_text';
+    return node.type === 'attribute' && !this.isElement(node) && propertyFromCode(node.name) === 'Text';
+  }
+
+  /** Values that are an empty text now and then. A cookie or an entry is missing instead. */
+  canBeBlank(node) {
+    if (node.type === 'choice') return this.canBeBlank(node.value) || this.canBeBlank(node.otherwise);
+    return node.type === 'none' || node.value === '' || isOwnCall(node) || isText(node) || this.isElementText(node);
   }
 
   definition(node) {
@@ -597,7 +617,10 @@ class Compiler {
         this.emit('124', [node.args[0]?.type === 'string' ? node.args[0].value : '']);
         return false;
       }
-      if (name === 'len' && node.args[0]?.type === 'string') return this.command(COMMANDS.get('length'), node, [out]);
+      if (name === 'len' && this.isLengthOfText(node)) return this.command(COMMANDS.get('length'), node, [out]);
+      if (name === 'length' && node.args.length === 1 && (kindOf(node.args[0]) === 'table' || this.holds(node.args[0], 'table'))) {
+        this.warn(`length counts the characters of a text. The entries of a table are len(${node.args[0].name ?? '…'})`, node);
+      }
       if (COMMANDS.has(name)) return this.command(COMMANDS.get(name), node, [out]);
       if (CHECKS.has(name)) {
         if (out === null) throw this.error(`${name}(…) is a condition. Use it behind "if"`, node);
@@ -637,6 +660,18 @@ class Compiler {
       throw this.error(`There is no function called ${callee.name}.${suggest(callee.name, [...METHODS.keys(), ...METHOD_CHECKS.keys()])}`, { from: callee.nameFrom, to: callee.to });
     }
     throw this.error('This cannot be called', callee);
+  }
+
+  /**
+   * The game has one block that counts characters and another one for entries. `len` is the first
+   * one where the value surely is a text. A variable can hold anything, so it only gets a hint.
+   */
+  isLengthOfText({ args: [value] }) {
+    if (!value) return false;
+    if (value.type === 'string' || isText(value) || this.isElementText(value)) return true;
+    if (this.holds(value, 'text', 'typed')) this.warn(`len counts the entries of a table. The length of a text is length(${value.name})`, value);
+    else if (!CAN_BE_TABLE.has(value.type) || this.isElement(value)) throw this.error('len counts the entries of a table, and length(…) the characters of a text', value);
+    return false;
   }
 
   /** Runs a function somebody defined. `clear` empties the variable for the result first. */
@@ -953,7 +988,11 @@ class Compiler {
         if (result !== target) this.emit('11', [target, `{${result}}`]);
         return;
       }
-      case 'compare': case 'gate': case 'not':
+      case 'gate':
+        if (isTest(node)) this.truth(target, node);
+        else this.either(target, node);
+        return;
+      case 'compare': case 'not':
         this.truth(target, node);
         return;
       case 'list': {
@@ -975,6 +1014,46 @@ class Compiler {
       default:
         throw this.error('This is not a value', node);
     }
+  }
+
+  /**
+   * `a or b` and `a and b` as a value: one of the two, as in `name = cookies["name"] or "Guest"`.
+   * A variable that doesn't exist would be copied as the text "{a}", which counts as true. So
+   * variables are looked at before they are copied, and what is left without a value is false.
+   */
+  either(target, node) {
+    const { op, left, right } = node;
+    const isSame = op === 'or' && this.isVariable(left) && this.variableName(left) === target;
+    const result = !isSame && this.mentions(node, target) ? this.temp() : target;
+    /** Puts in the second value; the result is not true before */
+    const second = () => {
+      const guarded = this.isVariable(right);
+      if (guarded) this.condition(right);
+      this.begin(result, right);
+      if (guarded) this.emit('25');
+    };
+    if (op === 'and') {
+      this.emit('11', [result, 'false']);
+      if (this.isGate(node)) {
+        this.condition(node);
+        this.begin(result, right);
+      } else {
+        this.condition(left);
+        second();
+      }
+    } else if (!isSame && (this.isVariable(left) || isTest(left))) {
+      if (this.isVariable(right)) this.emit('11', [result, 'false']);
+      this.condition(left);
+      this.begin(result, isTest(left) ? { ...left, type: 'bool', value: 'true' } : left);
+      this.emit('112');
+      second();
+    } else {
+      if (!isSame) this.begin(result, left);
+      this.emit('46', [result, result]);
+      second();
+    }
+    this.emit('25');
+    if (result !== target) this.emit('11', [target, `{${result}}`]);
   }
 
   listItem(table, item) {
@@ -1011,7 +1090,8 @@ class Compiler {
   /** Nobody can tell two variables with text from two with numbers, so the block adds them. */
   warnAboutTexts(left, right, place) {
     // Adding a number is meant: `text += 0` turns a text into one
-    if ([left, right].some((node) => kindOf(node) === 'number') || ![left, right].some((node) => this.holds(node, 'text'))) return;
+    const isText = (node) => this.holds(node, 'text', 'typed') && !this.holds(node, 'typed');
+    if ([left, right].some((node) => kindOf(node) === 'number') || ![left, right].some(isText)) return;
     const [a, b] = [left, right].map((node) => (node.type === 'name' ? node.name : '…'));
     this.warn(`"+" adds numbers here. Texts are put together like this: "{${a}}{${b}}"`, place);
   }
@@ -1151,7 +1231,10 @@ class Compiler {
         const part = this.value(node.left);
         return [this.value(node.right), part];
       });
-      return turned(COMPARE_IDS[node.op], () => [this.value(node.left), this.value(node.right)]);
+      return turned(COMPARE_IDS[node.op], () => {
+        this.warnAboutNone(node);
+        return [this.value(node.left), this.value(node.right)];
+      });
     }
     if (node.type === 'gate') {
       if (!this.isGate(node)) return null;
@@ -1183,6 +1266,16 @@ class Compiler {
     if (probe) return { id: '44', values: [] };
     const temp = this.helper(node);
     return { id: opposite ? '46' : '44', values: [temp, temp] };
+  }
+
+  /** What was never set is not an empty text in the game. */
+  warnAboutNone({ op, left, right }) {
+    if (!['==', '!='].includes(op) || (left.type === 'none') === (right.type === 'none')) return;
+    const value = left.type === 'none' ? right : left;
+    const isEntry = value.type === 'index' && !this.isElement(value);
+    if (!isEntry && (!this.isVariable(value) || this.blank.has(this.kindKey(value)))) return;
+    const name = value.name ?? (value.object?.name && value.key.type === 'string' ? `${value.object.name}["${value.key.value}"]` : '…');
+    this.warn(`none is an empty text here. To see whether there is a value, write ${op === '==' ? 'not ' : ''}exists(${name})`, value);
   }
 
   mouseButton(node) {
@@ -1223,7 +1316,7 @@ class Compiler {
 
   tableName(node) {
     if (node.type === 'raw-name') return node.name;
-    if (['name', 'index', 'call', 'list', 'table'].includes(node.type) && !this.isElement(node)) return this.readable(node);
+    if (CAN_BE_TABLE.has(node.type) && !this.isElement(node)) return this.readable(node);
     throw this.error('Expected the name of a table', node);
   }
 
@@ -1323,6 +1416,16 @@ const isStr = (node) => node.type === 'call' && node.callee.type === 'name' && n
 
 /** A call of a function that somebody defined. */
 const isOwnCall = (node) => node.type === 'call' && node.callee.type === 'name' && (node.callee.name === 'call' || !BUILT_IN.has(node.callee.name));
+
+/** What can stand where a table belongs. */
+const CAN_BE_TABLE = new Set(['raw-name', 'name', 'index', 'call', 'list', 'table', 'choice', 'gate']);
+
+/** Something that is only true or false, whatever stands in it. */
+function isTest(node) {
+  if (node.type === 'gate') return !['and', 'or'].includes(node.op) || (isTest(node.left) && isTest(node.right));
+  if (node.type === 'call') return CHECKS.has(node.callee.name) || (node.callee.type === 'attribute' && METHOD_CHECKS.has(node.callee.name));
+  return ['compare', 'not', 'bool'].includes(node.type);
+}
 
 /** The command a call stands for, also when it is written in another way. */
 const commandOf = (node) => (node.type === 'call' && node.callee.type === 'name' ? COMMAND_ALIASES[node.callee.name] ?? node.callee.name : null);

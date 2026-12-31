@@ -21,6 +21,7 @@ import { BlockEditor } from './studio/block_editor.js';
 import { BlockPalette } from './studio/block_palette.js';
 import { CodeEditor } from './studio/code_editor.js';
 import { CodeReference } from './studio/code_reference.js';
+import { codeStorage } from './studio/code_storage.js';
 import { copyShareLink, exportPicture, openAutomation, openShortcuts, openStart } from './studio/dialogs.js';
 import { Dock } from './studio/dock.js';
 import { Documents } from './studio/documents.js';
@@ -42,9 +43,8 @@ import { validateCatWeb } from './validator.js';
 
 export { PRELOADED_SAMPLES };
 
-/** localStorage keys: the window, and how people wrote their code. */
+/** localStorage key of the window. */
 const WINDOW = 'catweb-runner:window';
-const SOURCES = 'catweb-runner:code';
 
 const MODES = { page: 'Page', blocks: 'Blocks', code: 'Code', json: 'JSON' };
 const MODE_ICONS = { page: 'page', blocks: 'blocks', code: 'code', json: 'json' };
@@ -68,10 +68,7 @@ export class CatWebRunnerApp {
     this.selection = new Selection();
     this.edit = new Editing(this);
     this.documents = new Documents(this);
-    this.sources = new SourceCache({
-      load: () => JSON.parse(storage.get(SOURCES) ?? '{}'),
-      save: (entries) => storage.set(SOURCES, JSON.stringify(entries))
-    });
+    this.sources = new SourceCache(codeStorage(this));
     this.mode = 'page';
     /** The panel that is open in each mode. */
     this._panelOf = { page: 'layers', blocks: 'insert', code: 'insert', json: 'layers' };

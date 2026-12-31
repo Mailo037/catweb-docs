@@ -89,7 +89,10 @@ when loaded:
     text = replace(text, "area", "size")
     words = split(text, " ")
     loud = upper("hello")
+    letters = length(loud)
 ```
+
+`length(text)` counts the characters of a text, and `len(list)` the entries of a table. The game has a block for each. Where it is clear that something is a text, as in `len("hello")` or `len(page.name.text)`, `len` counts characters too. A variable could hold either one, so there you have to pick the right one.
 
 Only names and entries fit between the braces: `"{score}"`, `"{prices.apple}"`, `"{list.{i}}"`. For anything else, put the result into a variable first.
 
@@ -137,6 +140,16 @@ when loaded:
 ```
 
 `or` stops at the first side that is true, and `and` at the first one that isn't. So `if vip == true or buy():` only runs `buy` when it has to.
+
+Where a value belongs, `a or b` is `a` if there is something in it, and `b` if not. That is the short way to write a default. `a and b` is `b` if there is something in `a`, and otherwise `false`. A variable that doesn't exist, an empty text, `0` and `false` count as nothing.
+
+```python
+when loaded:
+    name = cookies["name"] or "Guest"
+    page.hello.text = "Hi " + (nickname or name)
+```
+
+`none` is an empty text. `name == none` is true after `name = none` or when a text box is empty, but not for a variable, an entry or a cookie that was never set. For those there is `exists(name)`.
 
 ## Loops
 
@@ -264,6 +277,7 @@ Most lines are exactly one block. What the game has no block for is made of seve
 | `elif` | An If inside of the else |
 | `a and b` | One If inside of the other, or the block for AND when both sides are variables |
 | `a or b` | An If for each side that notes in a variable whether it is true, and one more for what follows |
+| `x = a or b` | Set `x` to `a`, an If that looks whether something is in it, and Set `x` to `b` |
 | `1 < f() < 10` | The middle is worked out once and goes into a variable |
 | `log(f() + 1)` | Set the variable for the result to nothing, Run function, and then the line itself |
 | `while a < b:` | Repeat forever with an If and a Break |
@@ -273,10 +287,12 @@ The game allows 90 events in a script and 360 blocks in an event. The editor tel
 
 ## When both sides change
 
-When blocks change, only the lines they belong to are written again. The rest of your code keeps its comments, formulas and empty lines. When an element gets another name, the code follows. An element that was deleted stays in the code with its ID, as in `page["k3"]`.
+When blocks change, only the lines they belong to are written again. The rest of your code keeps its comments, formulas and empty lines. When you delete an event in the blocks, the comment right above it goes too. Comments that an empty line keeps apart from it stay, such as a title or an event you have switched off. When an element gets another name, the code follows. An element that was deleted stays in the code with its ID, as in `page["k3"]`.
 
-While the code has a mistake, the blocks stay as they were, and the editor says what is wrong and in which line. What you have typed is kept in this browser until it can be read, also when you open another script or reload the page.
+While the code has a mistake, the blocks stay as they were, and the editor says what is wrong and in which line. What you have typed is kept in this browser until it can be read, also when you open another script or reload the page. If the browser has no room left for it, the editor says so.
 
-You can go on with the blocks meanwhile. Changes in other events come into your code. Only when you have changed the same event on both sides does the editor ask: **Keep the code** or **Use the blocks**.
+You can go on with the blocks meanwhile. Changes in other events come into your code. Only when you have changed the same event on both sides does the editor ask: **Keep the code** or **Use the blocks**. The answer is only about that event, even when its mistake reaches further, such as a text without closing quotes.
+
+When the same site is open in two windows and you write in both, the second one goes on as a site of its own. The other version is in **Your sites**, with its comments and everything unfinished.
 
 `Ctrl+Z` in the code takes back what was typed, also after a look at the blocks or another script. When nothing typed is left, it goes on with the other changes of the site.

@@ -565,6 +565,7 @@ const { BlockEditor } = require('./studio/block_editor.js');
 const { BlockPalette } = require('./studio/block_palette.js');
 const { CodeEditor } = require('./studio/code_editor.js');
 const { CodeReference } = require('./studio/code_reference.js');
+const { codeStorage } = require('./studio/code_storage.js');
 const { copyShareLink, exportPicture, openAutomation, openShortcuts, openStart } = require('./studio/dialogs.js');
 const { Dock } = require('./studio/dock.js');
 const { Documents } = require('./studio/documents.js');
@@ -586,9 +587,8 @@ const { validateCatWeb } = require('./validator.js');
 
 exports.PRELOADED_SAMPLES = PRELOADED_SAMPLES;
 
-/** localStorage keys: the window, and how people wrote their code. */
+/** localStorage key of the window. */
 const WINDOW = 'catweb-runner:window';
-const SOURCES = 'catweb-runner:code';
 
 const MODES = { page: 'Page', blocks: 'Blocks', code: 'Code', json: 'JSON' };
 const MODE_ICONS = { page: 'page', blocks: 'blocks', code: 'code', json: 'json' };
@@ -612,10 +612,7 @@ class CatWebRunnerApp {
     this.selection = new Selection();
     this.edit = new Editing(this);
     this.documents = new Documents(this);
-    this.sources = new SourceCache({
-      load: () => JSON.parse(storage.get(SOURCES) ?? '{}'),
-      save: (entries) => storage.set(SOURCES, JSON.stringify(entries))
-    });
+    this.sources = new SourceCache(codeStorage(this));
     this.mode = 'page';
     /** The panel that is open in each mode. */
     this._panelOf = { page: 'layers', blocks: 'insert', code: 'insert', json: 'layers' };
@@ -5964,6 +5961,8 @@ const INDEX = 'catweb-runner:sites';
 const ENTRY = 'catweb-runner:site:';
 const DRAFT = 'catweb-runner:draft:';
 const LAST = 'catweb-runner:last-document';
+/** Comments and unfinished code of a site, see studio/code_storage.js */
+const CODE = exports.CODE = 'catweb-runner:code:';
 
 let counter = 0;
 const newSiteId = exports.newSiteId = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -6000,16 +5999,19 @@ function readDraft(id) {
   }
 }
 
+/** Has somebody written something for this site that is not in the document? */
+const hasTexts = (id) => readDraft(id) !== null || /"text":/.test(storage.get(CODE + id) ?? '');
+
 const put = (key, text) => (text === null ? (storage.remove(key), true) : storage.set(key, text));
 
 /**
- * Keeps a site. One with the same ID is replaced.
+ * Keeps a site. One with the same ID is replaced, and so is one that is just the same.
  * @returns {boolean} False when the browser has no room; everything else is as before then
  */
 function keepSite({ id = newSiteId(), name, json, draft = null, time = Date.now() }) {
   const before = [readSite(id), storage.get(DRAFT + id)];
   const list = listSites();
-  const twin = list.find((entry) => entry.id !== id && readSite(entry.id) === json && readDraft(entry.id) === null);
+  const twin = list.find((entry) => entry.id !== id && readSite(entry.id) === json && !hasTexts(entry.id));
   if (!put(DRAFT + id, draft && JSON.stringify(draft)) || !put(ENTRY + id, json)
     || !saveIndex([{ id, name, time, size: json.length }, ...list.filter((entry) => entry.id !== id && entry !== twin)])) {
     put(ENTRY + id, before[0]);
@@ -6049,7 +6051,7 @@ class LastDocument {
     this.seen = null;
   }
 
-  /** @returns {{ id?: string, json?: string, sampleKey?: string, edited?: boolean, edit?: boolean, draft?: object, known?: number|null }|null} */
+  /** @returns {{ id?: string, json?: string, sampleKey?: string, edited?: boolean, edit?: boolean, draft?: object, known?: number|null, code?: string }|null} */
   read() {
     this.seen = storage.get(LAST);
     return this.seen === null ? null : JSON.parse(this.seen);
@@ -6063,6 +6065,15 @@ class LastDocument {
       const entry = JSON.parse(there);
       // Before `edited` was saved, every document with a text of its own could have been edited
       return typeof entry?.json === 'string' && entry.edited !== false ? entry : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** What the next visit would open: from another window or from this one. */
+  newest() {
+    try {
+      return this.other() ?? JSON.parse(this.seen);
     } catch {
       return null;
     }
@@ -6109,6 +6120,7 @@ exports.keepSite = keepSite;
 exports.isTaken = isTaken;
 exports.removeSite = removeSite;
 exports.LastDocument = LastDocument;
+exports.CODE = CODE;
 exports.newSiteId = newSiteId;
 exports.listSites = listSites;
 exports.readSite = readSite;
@@ -11258,6 +11270,8 @@ class Compiler {
     /** Values that stand in two places of a line, and what they were worked out to */
     this.shared = new Map();
     this.kinds = new Map();
+    /** Variables that can hold an empty text, so comparing them with `none` makes sense */
+    this.blank = new Set();
     this.actions = [];
     this.lines = new Map();
     this.at = { from: 0, to: 0 };
@@ -11306,13 +11320,19 @@ class Compiler {
   }
 
   /**
-   * Notes what the script puts into its variables: text, numbers or tables. The game has no
-   * types, so this is only good enough for hints.
+   * Notes what the script puts into its variables: text, numbers or tables. 'typed' is the text
+   * of an element, which may be a number somebody typed. The game has no types, so this is only
+   * good enough for hints.
    */
   survey(events) {
     const visit = (nodes) => {
       for (const node of nodes) {
-        if (node.type === 'assign' && node.targets.length === 1 && node.values.length === 1) this.note(node.targets[0], kindOf(node.values[0]));
+        if (node.type === 'assign' && node.targets.length === 1 && node.values.length === 1) {
+          const [target] = node.targets;
+          const [value] = node.values;
+          this.note(target, kindOf(value) ?? (this.isElementText(value) ? 'typed' : null));
+          if (this.canBeBlank(value)) this.blank.add(this.kindKey(target));
+        }
         if (node.type === 'change' && !isText(node.value)) this.note(node.target, node.op === '+=' ? null : 'number');
         if (node.type === 'expression' && ['append', 'insert'].includes(node.value.callee?.name)) this.note(node.value.callee.object, 'table');
         if (node.body) visit(node.body);
@@ -11340,10 +11360,22 @@ class Compiler {
     return name.startsWith('l!') ? `${this.current.from} ${name}` : name;
   }
 
-  /** True when a variable gets nothing but this kind of value. */
-  holds(node, kind) {
+  /** True when a variable gets nothing but these kinds of values. */
+  holds(node, ...wanted) {
     const kinds = this.kinds.get(this.kindKey(node));
-    return kinds?.size === 1 && kinds.has(kind);
+    return Boolean(kinds) && [...kinds].every((kind) => wanted.includes(kind));
+  }
+
+  /** page.name.text and page.name.get_text() */
+  isElementText(node) {
+    if (node.type === 'call') return node.callee.type === 'attribute' && node.callee.name === 'get_text';
+    return node.type === 'attribute' && !this.isElement(node) && propertyFromCode(node.name) === 'Text';
+  }
+
+  /** Values that are an empty text now and then. A cookie or an entry is missing instead. */
+  canBeBlank(node) {
+    if (node.type === 'choice') return this.canBeBlank(node.value) || this.canBeBlank(node.otherwise);
+    return node.type === 'none' || node.value === '' || isOwnCall(node) || isText(node) || this.isElementText(node);
   }
 
   definition(node) {
@@ -11780,7 +11812,10 @@ class Compiler {
         this.emit('124', [node.args[0]?.type === 'string' ? node.args[0].value : '']);
         return false;
       }
-      if (name === 'len' && node.args[0]?.type === 'string') return this.command(COMMANDS.get('length'), node, [out]);
+      if (name === 'len' && this.isLengthOfText(node)) return this.command(COMMANDS.get('length'), node, [out]);
+      if (name === 'length' && node.args.length === 1 && (kindOf(node.args[0]) === 'table' || this.holds(node.args[0], 'table'))) {
+        this.warn(`length counts the characters of a text. The entries of a table are len(${node.args[0].name ?? '…'})`, node);
+      }
       if (COMMANDS.has(name)) return this.command(COMMANDS.get(name), node, [out]);
       if (CHECKS.has(name)) {
         if (out === null) throw this.error(`${name}(…) is a condition. Use it behind "if"`, node);
@@ -11820,6 +11855,18 @@ class Compiler {
       throw this.error(`There is no function called ${callee.name}.${suggest(callee.name, [...METHODS.keys(), ...METHOD_CHECKS.keys()])}`, { from: callee.nameFrom, to: callee.to });
     }
     throw this.error('This cannot be called', callee);
+  }
+
+  /**
+   * The game has one block that counts characters and another one for entries. `len` is the first
+   * one where the value surely is a text. A variable can hold anything, so it only gets a hint.
+   */
+  isLengthOfText({ args: [value] }) {
+    if (!value) return false;
+    if (value.type === 'string' || isText(value) || this.isElementText(value)) return true;
+    if (this.holds(value, 'text', 'typed')) this.warn(`len counts the entries of a table. The length of a text is length(${value.name})`, value);
+    else if (!CAN_BE_TABLE.has(value.type) || this.isElement(value)) throw this.error('len counts the entries of a table, and length(…) the characters of a text', value);
+    return false;
   }
 
   /** Runs a function somebody defined. `clear` empties the variable for the result first. */
@@ -12136,7 +12183,11 @@ class Compiler {
         if (result !== target) this.emit('11', [target, `{${result}}`]);
         return;
       }
-      case 'compare': case 'gate': case 'not':
+      case 'gate':
+        if (isTest(node)) this.truth(target, node);
+        else this.either(target, node);
+        return;
+      case 'compare': case 'not':
         this.truth(target, node);
         return;
       case 'list': {
@@ -12158,6 +12209,46 @@ class Compiler {
       default:
         throw this.error('This is not a value', node);
     }
+  }
+
+  /**
+   * `a or b` and `a and b` as a value: one of the two, as in `name = cookies["name"] or "Guest"`.
+   * A variable that doesn't exist would be copied as the text "{a}", which counts as true. So
+   * variables are looked at before they are copied, and what is left without a value is false.
+   */
+  either(target, node) {
+    const { op, left, right } = node;
+    const isSame = op === 'or' && this.isVariable(left) && this.variableName(left) === target;
+    const result = !isSame && this.mentions(node, target) ? this.temp() : target;
+    /** Puts in the second value; the result is not true before */
+    const second = () => {
+      const guarded = this.isVariable(right);
+      if (guarded) this.condition(right);
+      this.begin(result, right);
+      if (guarded) this.emit('25');
+    };
+    if (op === 'and') {
+      this.emit('11', [result, 'false']);
+      if (this.isGate(node)) {
+        this.condition(node);
+        this.begin(result, right);
+      } else {
+        this.condition(left);
+        second();
+      }
+    } else if (!isSame && (this.isVariable(left) || isTest(left))) {
+      if (this.isVariable(right)) this.emit('11', [result, 'false']);
+      this.condition(left);
+      this.begin(result, isTest(left) ? { ...left, type: 'bool', value: 'true' } : left);
+      this.emit('112');
+      second();
+    } else {
+      if (!isSame) this.begin(result, left);
+      this.emit('46', [result, result]);
+      second();
+    }
+    this.emit('25');
+    if (result !== target) this.emit('11', [target, `{${result}}`]);
   }
 
   listItem(table, item) {
@@ -12194,7 +12285,8 @@ class Compiler {
   /** Nobody can tell two variables with text from two with numbers, so the block adds them. */
   warnAboutTexts(left, right, place) {
     // Adding a number is meant: `text += 0` turns a text into one
-    if ([left, right].some((node) => kindOf(node) === 'number') || ![left, right].some((node) => this.holds(node, 'text'))) return;
+    const isText = (node) => this.holds(node, 'text', 'typed') && !this.holds(node, 'typed');
+    if ([left, right].some((node) => kindOf(node) === 'number') || ![left, right].some(isText)) return;
     const [a, b] = [left, right].map((node) => (node.type === 'name' ? node.name : '…'));
     this.warn(`"+" adds numbers here. Texts are put together like this: "{${a}}{${b}}"`, place);
   }
@@ -12334,7 +12426,10 @@ class Compiler {
         const part = this.value(node.left);
         return [this.value(node.right), part];
       });
-      return turned(COMPARE_IDS[node.op], () => [this.value(node.left), this.value(node.right)]);
+      return turned(COMPARE_IDS[node.op], () => {
+        this.warnAboutNone(node);
+        return [this.value(node.left), this.value(node.right)];
+      });
     }
     if (node.type === 'gate') {
       if (!this.isGate(node)) return null;
@@ -12366,6 +12461,16 @@ class Compiler {
     if (probe) return { id: '44', values: [] };
     const temp = this.helper(node);
     return { id: opposite ? '46' : '44', values: [temp, temp] };
+  }
+
+  /** What was never set is not an empty text in the game. */
+  warnAboutNone({ op, left, right }) {
+    if (!['==', '!='].includes(op) || (left.type === 'none') === (right.type === 'none')) return;
+    const value = left.type === 'none' ? right : left;
+    const isEntry = value.type === 'index' && !this.isElement(value);
+    if (!isEntry && (!this.isVariable(value) || this.blank.has(this.kindKey(value)))) return;
+    const name = value.name ?? (value.object?.name && value.key.type === 'string' ? `${value.object.name}["${value.key.value}"]` : '…');
+    this.warn(`none is an empty text here. To see whether there is a value, write ${op === '==' ? 'not ' : ''}exists(${name})`, value);
   }
 
   mouseButton(node) {
@@ -12406,7 +12511,7 @@ class Compiler {
 
   tableName(node) {
     if (node.type === 'raw-name') return node.name;
-    if (['name', 'index', 'call', 'list', 'table'].includes(node.type) && !this.isElement(node)) return this.readable(node);
+    if (CAN_BE_TABLE.has(node.type) && !this.isElement(node)) return this.readable(node);
     throw this.error('Expected the name of a table', node);
   }
 
@@ -12506,6 +12611,16 @@ const isStr = (node) => node.type === 'call' && node.callee.type === 'name' && n
 
 /** A call of a function that somebody defined. */
 const isOwnCall = (node) => node.type === 'call' && node.callee.type === 'name' && (node.callee.name === 'call' || !BUILT_IN.has(node.callee.name));
+
+/** What can stand where a table belongs. */
+const CAN_BE_TABLE = new Set(['raw-name', 'name', 'index', 'call', 'list', 'table', 'choice', 'gate']);
+
+/** Something that is only true or false, whatever stands in it. */
+function isTest(node) {
+  if (node.type === 'gate') return !['and', 'or'].includes(node.op) || (isTest(node.left) && isTest(node.right));
+  if (node.type === 'call') return CHECKS.has(node.callee.name) || (node.callee.type === 'attribute' && METHOD_CHECKS.has(node.callee.name));
+  return ['compare', 'not', 'bool'].includes(node.type);
+}
 
 /** The command a call stands for, also when it is written in another way. */
 const commandOf = (node) => (node.type === 'call' && node.callee.type === 'name' ? COMMAND_ALIASES[node.callee.name] ?? node.callee.name : null);
@@ -12811,7 +12926,7 @@ function complete(text, pos, { index, functions = new Map(), variables = [], pro
     { label: 'cookies["…"]', name: 'cookies', insert: 'cookies["|"]', kind: 'root', detail: 'Values that are kept for the next visit' },
     { label: 'math', name: 'math', insert: 'math.', kind: 'root', detail: 'sin, sqrt, abs, max …' }
   ];
-  const words = isStart ? [] : ['true', 'false', 'none', 'and', 'or', 'not', 'in'].map((name) => ({ label: name, name, insert: name, kind: 'keyword', detail: '' }));
+  const words = isStart ? [] : ['true', 'false', 'none', 'and', 'or', 'not', 'in'].map((name) => ({ label: name, name, insert: name, kind: 'keyword', detail: name === 'none' ? 'An empty text' : '' }));
   const commands = COMMAND_ITEMS.filter((item) => (isStart ? true : COMMANDS.get(item.name).outs.length || COMMANDS.get(item.name).inPlace !== undefined));
   // One letter can always be the name of a new variable
   return result([...(isStart ? SNIPPETS.line.map(snippet) : CHECK_ITEMS), ...variableItems(), ...functionItems, ...roots, ...commands, ...words], from, word, 2);
@@ -13782,8 +13897,11 @@ class Parser {
   }
 
   skipBlock() {
-    while (this.is('comment')) this.next();
-    if (!this.is('indent')) return;
+    let ahead = this.pos;
+    while (this.tokens[ahead].type === 'comment') ahead++;
+    // Comments with nothing indented below them belong to what follows
+    if (this.tokens[ahead].type !== 'indent') return;
+    this.pos = ahead;
     let depth = 0;
     do {
       const token = this.next();
@@ -15125,18 +15243,51 @@ const { ElementNames } = require('./scripting/code_names.js');
 const { tokenize } = require('./scripting/code_parser.js');
 const { actionKey, actionsOf, eventKey } = require('./scripting/code_printer.js');
 
-const MAX_SOURCES = 400;
-const MAX_PLAIN = 2000;
-const MAX_DRAFTS = 40;
+/** Between the ID of a script and the ID of an event. No ID can have it inside. */
+const MARK = '\t';
 
-/** The text of an event and the blocks it stands for. */
-const sourceOf = exports.sourceOf = (text, event) => ({ text, id: idOf(event), hash: hashOf(event), ids: actionsOf(event).map(idOf) });
+/** The text of an event and the blocks it stands for. `head` is its first line alone. */
+const sourceOf = exports.sourceOf = (text, event) => ({ text, id: idOf(event), hash: hashOf(event), head: headOf(event), ids: actionsOf(event).map(markOf) });
 
-const idOf = (block) => String(block?.globalid ?? '');
+const idOf = exports.idOf = (block) => String(block?.globalid ?? '');
+/** What tells an action from others: its ID, or what it does when it has none. */
+const markOf = (action) => idOf(action) || MARK + hash(actionKey(action));
+const headOf = (event) => hash(eventKey(event));
 
 /** Equal for two events that do the same. */
-function hashOf(event) {
-  const text = [eventKey(event), ...actionsOf(event).map(actionKey)].join('\n');
+const hashOf = exports.hashOf = (event) => hash([eventKey(event), ...actionsOf(event).map(actionKey)].join('\n'));
+
+/**
+ * Finds the texts of events where the ID of the event doesn't tell: the most alike ones belong
+ * together. Actions with the same ID say more than the first line, and that says more than
+ * actions that only do the same.
+ * @param {object[]} sources - See sourceOf()
+ * @param {object[]} events
+ * @returns {Map<object, object>} Source -> event
+ */
+function mostAlike(sources, events) {
+  const pairs = [];
+  for (const event of events) {
+    const [head, marks] = [headOf(event), actionsOf(event).map(markOf)];
+    for (const source of sources) {
+      const shared = marks.filter((mark) => source.ids.includes(mark));
+      const sameIds = shared.some((mark) => !mark.startsWith(MARK));
+      const alike = shared.length / Math.max(1, marks.length, source.ids.length);
+      const sameHead = source.head === head;
+      if (sameIds || (source.id === idOf(event) && (sameHead || alike >= 0.5))) pairs.push({ source, event, score: alike + (sameHead ? 1 : 0) + (sameIds ? 2 : 0) });
+    }
+  }
+  const found = new Map();
+  const taken = new Set();
+  for (const { source, event } of pairs.sort((a, b) => b.score - a.score)) {
+    if (found.has(source) || taken.has(event)) continue;
+    found.set(source, event);
+    taken.add(event);
+  }
+  return found;
+}
+
+function hash(text) {
   // cyrb53, short and good enough to tell a few hundred events apart
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
@@ -15171,6 +15322,28 @@ function noteBehind(text, pos) {
   const end = text.indexOf('\n', pos);
   const rest = text.slice(pos, end < 0 ? undefined : end).trimEnd();
   return /^\s*(#.*)?$/.test(rest) ? rest : '';
+}
+
+/**
+ * The comments in the text of an event that stay when the event goes. One right above it goes
+ * along. Others are apart from it, such as the title of a script or code that is switched off.
+ * @param {string} text - One of the pieces of cutEvents()
+ * @returns {{ above: string, below: string }}
+ */
+function notesApart(text) {
+  const lines = text.split('\n');
+  const isNote = (line) => /^\s*(#|$)/.test(line);
+  const indent = (line) => line.length - line.trimStart().length;
+  const part = (from, to) => lines.slice(from, to).join('\n').replace(/^(?:\s*\n)+/, '').trimEnd();
+  let from = lines.findIndex((line) => !isNote(line));
+  if (from < 0) return { above: part(0), below: '' };
+  // Comments on the way out of the event are further left than its lines
+  const first = lines.slice(from + 1).find((line) => line.trim()) ?? '';
+  const inner = indent(first) || 1;
+  let to = lines.length;
+  while (to > from + 1 && isNote(lines[to - 1]) && !(lines[to - 1].trim() && indent(lines[to - 1]) >= inner)) to--;
+  while (from && lines[from - 1].trim()) from--;
+  return { above: part(0, from), below: part(to) };
 }
 
 /* ============================================================
@@ -15247,115 +15420,198 @@ function followNames(text, names, index) {
  * WHAT IS KEPT
  * ============================================================ */
 
-const KINDS = ['sources', 'plain', 'drafts'];
-
-/** The key of an entry of a Map or a Set. */
-const placeOf = (entry) => (Array.isArray(entry) ? entry[0] : entry);
-
 /**
- * Keeps the texts of events and unfinished scripts. A text is found by the IDs of its site,
- * script and event, or by what the event does: so it comes along with a copy.
+ * Keeps the texts of events and unfinished scripts of the open site. They are found by the IDs
+ * of the script and the event. An event that was copied has other ones, so it gets the text of
+ * an equal one of this site. A site that comes back from a file has another ID but the same ones
+ * inside, so it finds its texts too.
  */
 class SourceCache {
-  /** @param {{ load?: () => object, save?: (saved: object) => void }} [storage] */
+  /**
+   * Every site has an entry of its own.
+   * @param {object} [storage]
+   * @param {(site: string) => string|null} [storage.load]
+   * @param {(site: string, saved: string|null) => boolean} [storage.save] - False when there is no room
+   * @param {(site: string) => string[]} [storage.others] - The entries of all other sites, the newest first
+   * @param {() => void} [storage.split] - Another window has written the texts of this site. This
+   *   window has to go on under another ID, see moveTo(), or its texts are not saved
+   */
   constructor(storage = {}) {
     this.storage = storage;
-    /** ID of the open site. Copies of a site have the same IDs for everything else. */
     this.site = '';
+  }
+
+  /** ID of the open site. Its texts are read when it is set, because other windows write too. */
+  get site() {
+    return this._site;
+  }
+
+  set site(site) {
+    this._site = site;
     this.sources = new Map();
     /** Events that look the way they are printed: they have no use for the text of an equal one */
     this.plain = new Set();
     this.drafts = new Map();
+    /** See beginAlone() */
+    this.alone = false;
+    /** Changes with every text. The saved site has it too, so that other windows see the change. */
+    this.stamp = undefined;
+    /** Are there new texts since the last save()? */
+    this.hasNews = false;
+    this._changed = false;
+    this._others = null;
+    /** What this window last read or wrote */
+    this._seen = this._load();
     try {
-      this._read(storage.load?.() ?? {});
+      const saved = JSON.parse(this._seen) ?? {};
+      // The text of a deleted event is only needed as long as "Undo" can bring the event back
+      this.sources = new Map((saved.sources ?? []).filter(([, source]) => !source.gone));
+      this.plain = new Set(saved.plain ?? []);
+      this.drafts = new Map(saved.drafts ?? []);
+      this.alone = Boolean(saved.alone);
+      this.stamp = saved.stamp;
     } catch {
       // Not what this class has written: start with nothing
     }
   }
 
   /** @private */
-  _read(saved) {
-    for (const [key, source] of saved.sources ?? []) this.sources.set(key, source);
-    for (const key of saved.plain ?? []) this.plain.add(key);
-    for (const [key, draft] of saved.drafts ?? []) this.drafts.set(key, draft);
+  _load() {
+    return this.storage.load?.(this._site) ?? null;
   }
 
-  /** Writes everything down, if there is anything new. */
+  /** Writes everything down, if there is anything new. False when that isn't possible. */
   save() {
-    if (!this._changed) return;
+    if (!this._changed) return true;
+    const there = this._load();
+    if (there !== null && there !== this._seen) {
+      this.storage.split?.();
+      return !this._changed;
+    }
+    const isEmpty = !this.sources.size && !this.plain.size && !this.drafts.size && !this.alone;
+    const text = isEmpty ? null : JSON.stringify({
+      time: Date.now(), stamp: this.stamp, alone: this.alone || undefined, sources: [...this.sources], plain: [...this.plain], drafts: [...this.drafts]
+    });
+    if (this.storage.save?.(this._site, text) === false) return false;
+    this._seen = text;
     this._changed = false;
-    this._meetOthers();
-    trim(this.sources, MAX_SOURCES);
-    trim(this.plain, MAX_PLAIN);
-    trim(this.drafts, MAX_DRAFTS);
-    this.storage.save?.({ sources: [...this.sources], plain: [...this.plain], drafts: [...this.drafts] });
+    this.hasNews = false;
+    return true;
   }
 
-  /** @private Other windows write here as well. What is about other sites is theirs. */
-  _meetOthers() {
-    const saved = new SourceCache({ load: this.storage.load });
-    if (KINDS.every((kind) => !saved[kind].size)) return;
-    const isOwn = (entry) => placeOf(entry).startsWith(`${this.site}/`);
-    for (const kind of KINDS) {
-      const all = [...[...saved[kind]].filter((entry) => !isOwn(entry)), ...[...this[kind]].filter(isOwn)];
-      this[kind] = kind === 'plain' ? new Set(all) : new Map(all);
-    }
+  /** The site is new although others have the same IDs, so nothing that was written for them belongs here. */
+  beginAlone() {
+    this.alone = true;
+    this._changed = true;
   }
 
-  /** The open site goes on under another ID and takes its texts along. */
+  /** The open site goes on under another ID and takes its texts along. What is there under the old one stays. */
   moveTo(site) {
-    const from = `${this.site}/`;
-    for (const kind of KINDS) {
-      for (const entry of [...this[kind]]) {
-        const place = placeOf(entry);
-        if (!place.startsWith(from)) continue;
-        const next = `${site}/${place.slice(from.length)}`;
-        if (kind === 'plain') this.plain.add(next);
-        else this[kind].set(next, entry[1]);
-      }
-    }
-    this.site = site;
+    this._site = site;
+    this._seen = this._load();
     this._changed = true;
     this.save();
   }
 
-  /** Where the texts of these events are kept; null without an ID, or when it is there twice. */
-  keysOf(script, events, index) {
-    const id = ownId(script, index);
-    const ids = events.map(idOf);
-    return ids.map((event) => (id && event && ids.indexOf(event) === ids.lastIndexOf(event) ? `${this.site}/${id}/${event}` : null));
-  }
-
-  /** @returns {{text: string, hash: string, ids: string[], names: Array}|null} */
-  find(key, event) {
-    const hash = hashOf(event);
-    const own = this.sources.get(key);
-    if (own) {
-      // Something else can have got these IDs since then
-      const ids = actionsOf(event).map(idOf);
-      return own.hash === hash || !ids.length || !own.ids.length || own.ids.some((id) => id && ids.includes(id)) ? own : null;
-    }
-    if (this.plain.has(key)) return null;
-    return this.sources.get(`#${hash}`) ?? [...this.sources.values()].find((source) => source.hash === hash) ?? null;
-  }
-
-  /** `source` is null when the event looks the way it would be printed anyway. */
-  keep(key, event, source) {
-    const place = key ?? `#${hashOf(event)}`;
-    if (!source) {
-      if (this.sources.delete(place)) this._changed = true;
-      if (key && !this.plain.has(key)) {
-        this.plain.add(key);
-        this._changed = true;
-      }
-      return;
-    }
-    const old = this.sources.get(place);
-    if (old && old.text === source.text && old.hash === source.hash && String(old.ids) === String(source.ids)) return;
-    this.plain.delete(key);
-    this.sources.delete(place);
-    this.sources.set(place, source);
+  /** @private */
+  _news() {
     this._changed = true;
+    this.hasNews = true;
+    this.stamp = Math.random().toString(36).slice(2);
+  }
+
+  /** Where the texts of these events are kept. Without an ID of its own, an event is found by what it does. */
+  keysOf(script, events, index) {
+    const ids = events.map(idOf);
+    const own = placeOf(script, index) + MARK;
+    const seen = new Map();
+    return events.map((event, i) => {
+      if (ids[i] && ids.indexOf(ids[i]) === ids.lastIndexOf(ids[i])) return own + ids[i];
+      const does = hashOf(event);
+      seen.set(does, (seen.get(does) ?? 0) + 1);
+      return `${own}${MARK}${does}${MARK}${seen.get(does)}`;
+    });
+  }
+
+  /**
+   * What was written for the events of a script.
+   * @returns {{ texts: Array<{text: string, hash: string, ids: string[], names: Array}|null>, above: string, below: string }}
+   *   `above` and `below` are comments that belonged to events somebody has deleted in the blocks
+   */
+  textsOf(script, events, index) {
+    const keys = this.keysOf(script, events, index);
+    const left = this._textsIn(script, index).filter(([key, source]) => !source.gone && !keys.includes(key));
+    // Events without an ID that have changed in the blocks
+    const isLoose = (key) => key.includes(MARK + MARK);
+    const changed = events.filter((_, i) => isLoose(keys[i]) && !this.sources.has(keys[i]) && !this.plain.has(keys[i]));
+    const found = mostAlike(left.filter(([key]) => isLoose(key)).map(([, source]) => source), changed);
+    const textOf = new Map([...found].map(([source, event]) => [event, source]));
+    const texts = events.map((event, i) => textOf.get(event) ?? this._find(keys[i], event));
+    const notes = left.map(([, source]) => source).filter((source) => !texts.includes(source)).map((source) => notesApart(source.text));
+    const all = (side) => notes.map((note) => note[side]).filter(Boolean).join('\n\n');
+    return { texts, above: all('above'), below: all('below') };
+  }
+
+  /** @private The kept texts of one script, as [key, source]. */
+  _textsIn(script, index) {
+    const own = placeOf(script, index) + MARK;
+    return [...this.sources].filter(([key]) => key.startsWith(own));
+  }
+
+  /** @private */
+  _find(key, event) {
+    const does = hashOf(event);
+    const own = this.sources.get(key);
+    // Something else can have got these IDs since then
+    if (own) return own.hash === does || !event.actions?.length || !own.ids.length || event.actions.some((action) => own.ids.includes(markOf(action))) ? own : null;
+    if (this.plain.has(key)) return null;
+    const equal = [...this.sources.values()].filter((source) => source.hash === does);
+    return equal.find((source) => !source.gone) ?? equal[0] ?? this._findElsewhere(key, event, does);
+  }
+
+  /** @private Only where every ID is the same. Small events that do the same are in many sites. */
+  _findElsewhere(key, event, does) {
+    if (this.alone || !idOf(event)) return null;
+    this._others ??= (this.storage.others?.(this._site) ?? []).flatMap((saved) => {
+      try {
+        return JSON.parse(saved).sources ?? [];
+      } catch {
+        return [];
+      }
+    });
+    const ids = String(actionsOf(event).map(markOf));
+    return this._others.find(([place, source]) => place === key && source.hash === does && String(source.ids) === ids)?.[1] ?? null;
+  }
+
+  /**
+   * The code has become the blocks of a script.
+   * @param {Array<object|null>} sources - One for every event, null when it looks the way it would be printed
+   */
+  keep(script, events, index, sources) {
+    const keys = this.keysOf(script, events, index);
+    keys.forEach((key, i) => {
+      const source = sources[i];
+      const old = this.sources.get(key);
+      if (source) {
+        if (old && !old.gone && old.text === source.text && old.hash === source.hash && String(old.ids) === String(source.ids)) return;
+        this.plain.delete(key);
+        this.sources.set(key, source);
+        this._news();
+      } else {
+        if (this.sources.delete(key)) this._news();
+        if (!this.plain.has(key)) this._changed = true;
+        this.plain.add(key);
+      }
+    });
+    // What is no longer in the code
+    for (const [key, source] of this._textsIn(script, index)) {
+      if (keys.includes(key) || source.gone) continue;
+      if (key.includes(MARK + MARK)) this.sources.delete(key);
+      else this.sources.set(key, { ...source, gone: true });
+      this._news();
+    }
+    const own = placeOf(script, index) + MARK;
+    for (const key of this.plain) if (key.startsWith(own) && !keys.includes(key)) this.plain.delete(key);
   }
 
   /**
@@ -15364,45 +15620,38 @@ class SourceCache {
    *   `base` are the events it was written from, `count` is the number of mistakes
    */
   draft(script, index) {
-    return this.drafts.get(this._draftKey(script, index)) ?? null;
+    return this.drafts.get(placeOf(script, index)) ?? null;
   }
 
   keepDraft(script, index, draft) {
-    const key = this._draftKey(script, index);
-    if (this.drafts.delete(key) || draft) this._changed = true;
+    const key = placeOf(script, index);
+    if (JSON.stringify(this.drafts.get(key)) === JSON.stringify(draft ?? undefined)) return;
     if (draft) this.drafts.set(key, draft);
-  }
-
-  /** @private */
-  _draftKey(script, index) {
-    return `${this.site}/${ownId(script, index) ?? `~${index.scripts.findIndex((other) => keyOf(other) === keyOf(script))}`}`;
+    else this.drafts.delete(key);
+    this._news();
   }
 }
 
-/** The ID of a script, null when it has none or when another node has the same one. */
-function ownId(script, index) {
+/** What stands for a script: its ID, or its number when it has none or shares it with another node. */
+function placeOf(script, index) {
   const id = idOf(script);
   const holder = index?.byId.get(id);
-  return id && (!holder || keyOf(holder) === keyOf(script)) ? id : null;
-}
-
-/** Drops the oldest entries of a Map or Set. */
-function trim(entries, most) {
-  for (const key of entries.keys()) {
-    if (entries.size <= most) return;
-    entries.delete(key);
-  }
+  if (id && (!holder || keyOf(holder) === keyOf(script))) return id;
+  return `${MARK}${index.scripts.findIndex((other) => keyOf(other) === keyOf(script))}`;
 }
 
 /* Module Exports */
-exports.hashOf = hashOf;
+exports.mostAlike = mostAlike;
 exports.cutEvents = cutEvents;
 exports.noteBehind = noteBehind;
+exports.notesApart = notesApart;
 exports.namesIn = namesIn;
 exports.movedNames = movedNames;
 exports.followNames = followNames;
 exports.SourceCache = SourceCache;
 exports.sourceOf = sourceOf;
+exports.idOf = idOf;
+exports.hashOf = hashOf;
 
   },
 
@@ -15425,14 +15674,19 @@ const { compileCode } = require('./scripting/code_compiler.js');
 const { parseCode } = require('./scripting/code_parser.js');
 const { align, patchSource, says } = require('./scripting/code_patch.js');
 const { actionKey, actionsOf, eventKey, paramsOf, printEvent } = require('./scripting/code_printer.js');
-const { SourceCache, cutEvents, followNames, hashOf, namesIn, sourceOf } = require('./scripting/code_source.js');
+const { SourceCache, cutEvents, followNames, hashOf, idOf, mostAlike, namesIn, notesApart, sourceOf } = require('./scripting/code_source.js');
 const { eventsOf, newId, patched } = require('./model/document.js');
 
 exports.SourceCache = SourceCache;
 
-const COLUMN_GAP = 40;
 /** Between two events */
 const GAP = '\n\n';
+/** Width and height of the canvas in the game */
+const CANVAS = 9992;
+/** How much of it an event takes, with some space around it. Its height is a guess. */
+const WIDTH = 350;
+const COLUMN = 390;
+const heightOf = (blocks) => 100 + 40 * blocks;
 
 /** Names of the functions in some scripts. */
 function functionNames(scripts) {
@@ -15472,9 +15726,10 @@ function functionTable(scripts) {
  */
 function scriptToCode(script, options) {
   const events = eventsOf(script);
-  const keys = options.cache?.keysOf(script, events, options.index);
-  const base = events.map((event, i) => sourceOf(textOf(event, options.cache?.find(keys[i], event), options), event));
-  return { text: base.length ? `${base.map((entry) => entry.text).join(GAP)}\n` : '', base };
+  const { texts, above, below } = options.cache?.textsOf(script, events, options.index) ?? { texts: [] };
+  const base = events.map((event, i) => sourceOf(textOf(event, texts[i], options), event));
+  const pieces = [above, ...base.map((entry) => entry.text), below].filter(Boolean);
+  return { text: pieces.length ? `${pieces.join(GAP)}\n` : '', base };
 }
 
 /** An event as code, with everything from `source` that still fits. */
@@ -15518,8 +15773,8 @@ function updateCode(text, base, script, options) {
   const undecided = [];
   const conflicts = [];
 
-  base.forEach((entry, i) => {
-    const piece = pieces[entryOf.indexOf(i)];
+  base.map((_, i) => pieces[entryOf.indexOf(i)]).forEach((piece, i) => {
+    const entry = base[i];
     const event = eventOf.get(entry) ?? null;
     const merged = mergeTexts(entry, piece?.text ?? null, event, options);
     if (!merged) {
@@ -15529,8 +15784,8 @@ function updateCode(text, base, script, options) {
     if (event) entries.set(event, merged ? merged.entry : entry);
     if (!merged || merged.text === (piece?.text ?? null)) return;
     if (!piece) insertPiece(pieces, merged.text, event, events);
-    else if (merged.text === null) pieces.splice(pieces.indexOf(piece), 1);
-    else Object.assign(piece, { text: merged.text, tail: '' });
+    else Object.assign(piece, { text: merged.text ?? Object.values(notesApart(piece.text)).filter(Boolean).join(GAP), tail: '' });
+    if (piece && !piece.text) pieces.splice(pieces.indexOf(piece), 1);
   });
   if (entries.size < events.length) {
     // New on both sides
@@ -15542,10 +15797,10 @@ function updateCode(text, base, script, options) {
       entries.set(twin, sourceOf(piece.text, twin));
     }
   }
-  const keys = options.cache?.keysOf(script, events, options.index);
+  const texts = entries.size < events.length ? options.cache?.textsOf(script, events, options.index).texts : null;
   events.forEach((event, i) => {
     if (entries.has(event)) return;
-    const added = textOf(event, options.cache?.find(keys[i], event), options);
+    const added = textOf(event, texts?.[i], options);
     entries.set(event, sourceOf(added, event));
     insertPiece(pieces, added, event, events);
   });
@@ -15582,9 +15837,42 @@ function mergeTexts(entry, text, event, options) {
   return null;
 }
 
+/**
+ * The places of all events, also of those that a mistake above them has swallowed: a text
+ * without closing quotes goes on up to the end, and a "when" that is indented belongs to the
+ * event above. Where that is so, every line that looks like the start of an event is one.
+ */
+function partsOf(text) {
+  const { parts, errors } = parseCode(text);
+  return parts.flatMap((part, i) => {
+    const end = parts[i + 1]?.from ?? text.length;
+    if (!errors.some((error) => error.from >= part.from && error.from < end)) return [part];
+    const found = [{ ...part }];
+    // Where the event above ends, the comments above the next one are not part of it
+    let last = lineEnd(text, part.from);
+    for (let from = last + 1; from < end; from = lineEnd(text, from) + 1) {
+      const line = text.slice(from, lineEnd(text, from));
+      const start = /^(?:(?:when|def)\b|([ \t]+)(?:when|def)\b.*:)/.exec(line);
+      if (start) {
+        // Notes that were indented together with the "when" below them
+        const notes = start[1] ? new RegExp(`(?:\\n${start[1]}#[^\\n]*)+$`).exec(text.slice(found.at(-1).from, from - 1)) : null;
+        found.at(-1).to = notes ? Math.min(last, found.at(-1).from + notes.index) : last;
+        found.push({ from, to: Math.max(part.to, from + line.length) });
+      }
+      if (!/^\s*$|^#/.test(line)) last = from + line.trimEnd().length;
+    }
+    return found;
+  });
+}
+
+function lineEnd(text, pos) {
+  const end = text.indexOf('\n', pos);
+  return end < 0 ? text.length : end;
+}
+
 /** The events of a text with what is between them. Together they are the whole text again. */
 function piecesOf(text) {
-  const cuts = cutEvents(text, parseCode(text).parts);
+  const cuts = cutEvents(text, partsOf(text));
   // Nothing but comments
   if (!cuts.length && text.trim()) cuts.push({ from: 0, to: text.trimEnd().length, text: text.trimEnd() });
   const pieces = cuts.map((cut, i) => {
@@ -15626,10 +15914,18 @@ function eventsBehind(base, events) {
       free.delete(event);
     }
   };
-  const sameId = (entry, event) => entry.id !== '' && entry.id === String(event?.globalid);
+  const sameId = (entry, event) => entry.id !== '' && entry.id === idOf(event);
   join((entry, event) => sameId(entry, event) && entry.hash === hashOf(event));
   join(sameId);
   join((entry, event) => entry.hash === hashOf(event));
+  // Many exported events have no ID or share one: they go by what is in them, or by their place
+  const loose = () => base.filter((entry) => !found.has(entry) && (!entry.id || base.some((other) => other !== entry && other.id === entry.id)));
+  for (const [entry, event] of mostAlike(loose(), [...free])) {
+    found.set(entry, event);
+    free.delete(event);
+  }
+  const [entries, others] = [loose(), [...free].filter((event) => !idOf(event))];
+  if (entries.length === others.length) entries.forEach((entry, i) => found.set(entry, others[i]));
   return found;
 }
 
@@ -15656,12 +15952,11 @@ function codeToScript(text, script, options) {
   const base = cutEvents(text, parts).map((cut, i) => sourceOf(cut.text, merged[i]));
 
   if (options.cache) {
-    const keys = options.cache.keysOf(result, merged, options.index);
-    base.forEach((entry, i) => {
+    options.cache.keep(result, merged, options.index, base.map((entry, i) => {
       const old = options.base?.find((other) => other.text === entry.text && other.hash === entry.hash);
       entry.plain = old?.plain ?? entry.text === printEvent(merged[i], options);
-      options.cache.keep(keys[i], merged[i], entry.plain ? null : { ...entry, names: namesIn(entry.text, options.index) });
-    });
+      return entry.plain ? null : { ...entry, names: namesIn(entry.text, options.index) };
+    }));
   }
   return { script: result, errors, warnings, places: placesOf(events, merged), base };
 }
@@ -15676,7 +15971,7 @@ function mergeEvents(before, after, used) {
       const fresh = {
         ...event,
         globalid: newId(used),
-        ...freePlace(placed),
+        ...freePlace(placed, event.actions.length),
         actions: event.actions.map((action) => ({ ...action, globalid: newId(used) }))
       };
       placed.push(fresh);
@@ -15773,13 +16068,36 @@ function mergeActions(before, after, used) {
   return out;
 }
 
-/** Room for a new event, to the right of the others. */
-function freePlace(events) {
-  const placed = events.filter((event) => Number.isFinite(Number(event?.x)) && Number.isFinite(Number(event?.y)));
-  if (!placed.length) return { x: '4900', y: '4900', width: '350' };
-  const right = Math.max(...placed.map((event) => Number(event.x) + (Number(event.width) || 350)));
-  const top = Math.min(...placed.map((event) => Number(event.y)));
-  return { x: String(Math.round(Math.min(9600, right + COLUMN_GAP))), y: String(Math.round(top)), width: '350' };
+/**
+ * Room for a new event: to the right of the others, or somewhere else once the canvas ends
+ * there. Events that start together run from the middle of the canvas outwards, so a new one
+ * goes farther out than all others if it can.
+ * @param {object[]} events - The events that are there
+ * @param {number} [blocks] - How many the new one has
+ */
+function freePlace(events, blocks = 0) {
+  const at = (x, y) => ({ x: String(Math.round(x)), y: String(Math.round(y)), width: String(WIDTH) });
+  const taken = events.map((event) => ({ x: Number(event?.x), y: Number(event?.y), width: Number(event?.width) || WIDTH, height: heightOf(actionsOf(event).length) }))
+    .filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y));
+  if (!taken.length) return at(4900, 4900);
+  const right = Math.max(...taken.map((event) => event.x + event.width)) + COLUMN - WIDTH;
+  const top = Math.min(...taken.map((event) => event.y));
+  if (right + WIDTH <= CANVAS) return at(right, top);
+
+  const height = heightOf(blocks);
+  const farOut = ({ x, y }) => Math.hypot(x - 5000, y - 5000);
+  const farthest = Math.max(...taken.map(farOut));
+  let best = null;
+  // In the same columns and rows as the first event, which is at 4900,4900
+  for (let x = 4900 % COLUMN; x + WIDTH <= CANVAS; x += COLUMN) {
+    for (let y = 0; y + heightOf(0) <= CANVAS; y += 100) {
+      if (taken.some((event) => x < event.x + event.width && event.x < x + WIDTH && y < event.y + event.height && event.y < y + height)) continue;
+      const place = { x, y, far: farOut({ x, y }) };
+      place.isOutside = place.far > farthest;
+      if (!best || (place.isOutside ? !best.isOutside || place.far < best.far : !best.isOutside && place.far > best.far)) best = place;
+    }
+  }
+  return best ? at(best.x, best.y) : at(CANVAS - WIDTH, top);
 }
 
 /* Module Exports */
@@ -18305,11 +18623,19 @@ class CodeEditor {
     this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), this.status), this.editor.el, this.empty);
     this._apply = debounce(() => this.apply(), DELAY);
     this._flashes = new Set();
+    /** The text has taken over something from the blocks and isn't saved yet */
+    this._merged = false;
     /** During an undo in the text: 'both' when the document goes along with it, otherwise 'text' */
     this._walking = null;
     studio.store.subscribe((change) => {
-      if (change.type !== 'load') return;
+      const { sources, documents } = studio;
+      if (change.type !== 'load') {
+        // An example that somebody changes becomes a site, and has to stay a new one after a reload
+        if (sources.alone) sources.save();
+        return;
+      }
       this._apply.cancel();
+      if (documents.sampleKey) sources.beginAlone();
       this._open = null;
       this._closed.clear();
     });
@@ -18365,8 +18691,8 @@ class CodeEditor {
     if (this._open && !this._sync()) return;
     if (!this._open) this._show(key, script);
     const result = this._check();
-    // The mistake may have been on the other side
-    if (result.script && result.script !== this._open.script) this._apply();
+    // The mistake may have been on the other side, and comments may have found another place
+    if (this._merged || (result.script && result.script !== this._open.script)) this._apply();
   }
 
   /** @private */
@@ -18439,6 +18765,7 @@ class CodeEditor {
       before.text = text;
       this.editor.view = { ...this.editor.view };
     }
+    if (text !== this.editor.text) this._merged = true;
     this.editor.setText(text, { step: true });
     if (this._step !== before && !this._step.base && doc !== open.doc) Object.assign(this._step, { before: open.doc, after: doc });
     Object.assign(this._step, { base, conflicts });
@@ -18467,7 +18794,8 @@ class CodeEditor {
 
   apply() {
     this._apply.cancel();
-    const { store, sources } = this.studio;
+    this._merged = false;
+    const { store, sources, documents } = this.studio;
     const open = this._open;
     if (!open || !store.index.has(open.key)) return false;
     if (!this._sync() && this._step.conflicts?.length) this._merge();
@@ -18475,7 +18803,8 @@ class CodeEditor {
     const conflicts = step.conflicts?.length ?? 0;
     const result = this._check(conflicts ? null : sources);
     const done = Boolean(result.script) && !conflicts;
-    if (done && result.script !== open.script) this._commit(result.script);
+    const isNew = done && result.script !== open.script;
+    if (isNew) this._commit(result.script);
     if (done) step.base = result.base;
     const { text } = this.editor;
     const isLeft = !done || (!result.base.length && text.trim());
@@ -18483,9 +18812,13 @@ class CodeEditor {
       text, base: step.base, count: result.errors.length + conflicts,
       names: [text, ...step.base.map((entry) => entry.text)].flatMap((part) => namesIn(part, store.index))
     } : null);
-    sources.save();
-    // The next visit has to find the same site again
-    if (isLeft) this.studio.documents.changed();
+    if (!isNew && !sources.hasNews) return done;
+    // Comments and unfinished code are no blocks, but the site has changed with them all the same
+    documents.changed();
+    // Has another window changed the same site? Then this one moves to an ID of its own first
+    if (documents.last.other()) documents.remember();
+    // There was no room for that, and somebody knows by now. The other version keeps its texts
+    if (documents.last.other()?.id !== documents.id) sources.save();
     return done;
   }
 
@@ -18706,6 +19039,89 @@ class CodeReference {
 
 /* Module Exports */
 exports.CodeReference = CodeReference;
+
+  },
+
+  './studio/code_storage.js': function(module, exports, require) {
+/**
+ * Where the browser keeps what people wrote as code and no block can hold: comments, formulas
+ * and unfinished lines. Every site has an entry of its own, so windows with other sites are
+ * never in the way.
+ */
+
+const { CODE, listSites } = require('./model/library.js');
+const { toast } = require('./ui/dialog.js');
+const { copyText, storage } = require('./ui/dom.js');
+
+/** Entries of sites that are gone. The newest stay, because a site can come back from a file. */
+const MAX_LEFT = 20;
+
+const parse = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * What SourceCache needs to know of the browser.
+ * @param {import('../app.js').CatWebRunnerApp} studio
+ */
+function codeStorage(studio) {
+  /** Somebody has heard that there is no room, and nothing could be saved since */
+  let told = false;
+
+  /** Every key with the entry behind it, the newest first. */
+  const entries = () => storage.keys(CODE).map((key) => ({ key, site: key.slice(CODE.length), text: storage.get(key) }))
+    .sort((a, b) => (parse(b.text)?.time ?? 0) - (parse(a.text)?.time ?? 0));
+
+  /** Removes entries of sites that nobody can open any more. False when there are none. */
+  const makeRoom = (most) => {
+    if (storage.keys(CODE).length <= most) return false;
+    const { documents } = studio;
+    const sites = new Set([documents.id, documents.last.newest()?.id, ...listSites().map(({ id }) => id)]);
+    const gone = entries().filter(({ site }) => !sites.has(site)).slice(most);
+    for (const { key } of gone) storage.remove(key);
+    return gone.length > 0;
+  };
+
+  const tell = () => {
+    if (told) return;
+    told = true;
+    const { documents, editors } = studio;
+    // If there is no room for the site either, that would be a second message on top of this one
+    documents.remember();
+    if (documents.isFull) {
+      toast('This browser has no room to remember the site and your code. Save the site as a file and copy the code.', { kind: 'problem', action: { label: 'Save', run: () => documents.saveFile() } });
+    } else {
+      toast('This browser has no room to remember your comments and unfinished code', { kind: 'problem', action: { label: 'Copy the code', run: () => copyText(editors.code.editor.text) } });
+    }
+  };
+
+  return {
+    load: (site) => storage.get(CODE + site),
+
+    save(site, text) {
+      const isNew = storage.get(CODE + site) === null;
+      if (text === null) storage.remove(CODE + site);
+      else if (!storage.set(CODE + site, text) && !(makeRoom(0) && storage.set(CODE + site, text))) {
+        tell();
+        return false;
+      }
+      told = false;
+      if (isNew) makeRoom(MAX_LEFT);
+      return true;
+    },
+
+    others: (site) => entries().filter((entry) => entry.site !== site).map((entry) => entry.text),
+
+    split: () => { if (!studio.documents.splitUp()) tell(); }
+  };
+}
+
+/* Module Exports */
+exports.codeStorage = codeStorage;
 
   },
 
@@ -19252,6 +19668,8 @@ class Documents {
     this.remembered = true;
     /** The address of the page holds the document */
     this.fromLink = false;
+    /** The browser has no room for the open site, and somebody has heard that */
+    this.isFull = false;
     this.save = debounce(() => this.remember(), SAVE_DELAY);
   }
 
@@ -19427,6 +19845,20 @@ class Documents {
     this.studio.sources.moveTo(this.id);
   }
 
+  /**
+   * Another window has written code for this site. It keeps the site, and this one goes on as a
+   * site of its own. False when there is no room for both.
+   */
+  splitUp() {
+    const { id } = this;
+    const last = this.last.newest();
+    // Nobody finds the code of the other window again without its site
+    if (keptAt(id) === null && !(last?.id === id && last.json && keepSite({ id, name: last.name, json: last.json, draft: last.draft }))) return false;
+    this._becomeTwo();
+    this.changed();
+    return true;
+  }
+
   /** @private What another window has saved in the meantime moves to "Your sites". False when there is no room for it. */
   _meetOther() {
     const other = this.last.other();
@@ -19450,18 +19882,19 @@ class Documents {
     const draft = editors.json.draft ?? undefined;
     if (!this.sampleKey || draft) {
       try {
-        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, known: this.known, draft };
+        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, known: this.known, draft, code: this.studio.sources.stamp };
       } catch {
         return; // Not serialisable: nothing to remember
       }
     }
-    if (!this.last.write(entry) && !(draft && this.last.write({ ...entry, draft: undefined })) && !this.sampleKey) this._warn();
+    if (this.last.write(entry) || (draft && this.last.write({ ...entry, draft: undefined }))) this.isFull = false;
+    else if (!this.sampleKey) this._warn();
   }
 
   /** @private */
   _warn() {
-    if (this._warned) return;
-    this._warned = true;
+    if (this.isFull) return;
+    this.isFull = true;
     toast('This browser has no room to remember the site. Save it as a file.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
   }
 
@@ -24708,6 +25141,14 @@ const storage = exports.storage = {
       localStorage.removeItem(key);
     } catch {
       // Nothing to remove then
+    }
+  },
+  /** All keys that start like this. */
+  keys(start) {
+    try {
+      return Object.keys(localStorage).filter((key) => key.startsWith(start));
+    } catch {
+      return [];
     }
   }
 };

@@ -11,6 +11,8 @@ const INDEX = 'catweb-runner:sites';
 const ENTRY = 'catweb-runner:site:';
 const DRAFT = 'catweb-runner:draft:';
 const LAST = 'catweb-runner:last-document';
+/** Comments and unfinished code of a site, see studio/code_storage.js */
+export const CODE = 'catweb-runner:code:';
 
 let counter = 0;
 export const newSiteId = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -47,16 +49,19 @@ export function readDraft(id) {
   }
 }
 
+/** Has somebody written something for this site that is not in the document? */
+const hasTexts = (id) => readDraft(id) !== null || /"text":/.test(storage.get(CODE + id) ?? '');
+
 const put = (key, text) => (text === null ? (storage.remove(key), true) : storage.set(key, text));
 
 /**
- * Keeps a site. One with the same ID is replaced.
+ * Keeps a site. One with the same ID is replaced, and so is one that is just the same.
  * @returns {boolean} False when the browser has no room; everything else is as before then
  */
 export function keepSite({ id = newSiteId(), name, json, draft = null, time = Date.now() }) {
   const before = [readSite(id), storage.get(DRAFT + id)];
   const list = listSites();
-  const twin = list.find((entry) => entry.id !== id && readSite(entry.id) === json && readDraft(entry.id) === null);
+  const twin = list.find((entry) => entry.id !== id && readSite(entry.id) === json && !hasTexts(entry.id));
   if (!put(DRAFT + id, draft && JSON.stringify(draft)) || !put(ENTRY + id, json)
     || !saveIndex([{ id, name, time, size: json.length }, ...list.filter((entry) => entry.id !== id && entry !== twin)])) {
     put(ENTRY + id, before[0]);
@@ -96,7 +101,7 @@ export class LastDocument {
     this.seen = null;
   }
 
-  /** @returns {{ id?: string, json?: string, sampleKey?: string, edited?: boolean, edit?: boolean, draft?: object, known?: number|null }|null} */
+  /** @returns {{ id?: string, json?: string, sampleKey?: string, edited?: boolean, edit?: boolean, draft?: object, known?: number|null, code?: string }|null} */
   read() {
     this.seen = storage.get(LAST);
     return this.seen === null ? null : JSON.parse(this.seen);
@@ -110,6 +115,15 @@ export class LastDocument {
       const entry = JSON.parse(there);
       // Before `edited` was saved, every document with a text of its own could have been edited
       return typeof entry?.json === 'string' && entry.edited !== false ? entry : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** What the next visit would open: from another window or from this one. */
+  newest() {
+    try {
+      return this.other() ?? JSON.parse(this.seen);
     } catch {
       return null;
     }

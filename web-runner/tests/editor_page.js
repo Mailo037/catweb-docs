@@ -24,6 +24,22 @@ export function useEditor() {
   afterAll(() => browser?.close());
 }
 
+/** Does something in a second window of the same browser: there, `page` and everything below stand for it. */
+export async function inOtherWindow(work) {
+  const first = page;
+  const other = await browser.openWindow();
+  const swap = async (to) => { page = to; await to.send('Page.bringToFront'); };
+  await swap(other);
+  try {
+    await page.open(INDEX);
+    await work({ there: () => swap(other), here: () => swap(first) });
+    expect(other.errors).toEqual([]);
+  } finally {
+    await swap(first);
+    await other.close();
+  }
+}
+
 /** A test that fails when anything goes wrong inside of the page. */
 export const works = (name, work) => test(name, async () => {
   page.errors.length = 0;
