@@ -4,11 +4,14 @@ import { openBrowser } from './browser.js';
 import { CHECKS, scriptPage } from './game/scripts.js';
 import { afterAll, beforeAll, describe, expect, test } from './harness.js';
 
+const ZONE = 'Europe/Berlin';
 let browser;
 
 describe('Scripts do what they do in the game', () => {
   beforeAll(async () => {
     browser = await openBrowser({ width: 1558, height: 871 });
+    // The game showed dates in the time of the computer it ran on
+    await browser.page.send('Emulation.setTimezoneOverride', { timezoneId: ZONE });
     await browser.page.open(new URL('../index.html', import.meta.url).href);
     await browser.page.until(() => window.__CATWEB_APP__?.store.doc);
   });

@@ -21,4 +21,4 @@ There is no picture of the last four, because they depend on Roblox fonts and im
 2. Import it in the editor of CatWeb, choose **Test** in the menu beside **Publish**, and open the **Output**.
 3. Every check logs a line such as `t_len=[3] true`, and `END` comes last. Roblox filters some of them to `####`.
 
-Left out are values that change (time, window, order of keys) and three differences that are known: a font the game doesn't know becomes `Legacy`, `\u{…}` in a plain text sometimes works in the game and sometimes doesn't, and the math block only takes the name of its function from a variable.
+Dates are those of a computer in Europe/Berlin. Left out are values that change (time, window, fonts, order of keys) and three differences that are known: a font the game doesn't know becomes `Legacy`, `\u{…}` in a plain text sometimes works in the game and sometimes doesn't, and the math block only takes the name of its function from a variable.
