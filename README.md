@@ -14,9 +14,9 @@ Everything you need to know about building in **CatWeb** (Roblox) — the Roblox
 2. [JSONScript - Guide for scripting & authoritative block shapes](game/JSONScript.md)
 3. [UIGPT - Guide on how to use the custom JSON format & element schema](game/UIGPT.md)
 4. [Assets & Patterns - Icons, sounds, reusable components & string decoder](game/Assets.md)
-5. [CatWeb Code - Scripts as text, for the Web Runner](docs/CODE.md)
-6. [AI Agent API & Headless Render Protocol](docs/AI_API.md) — How AI models can validate and render via GitHub Pages
-7. [Documents regarding CatWeb development and the Discord group](guild/)
+5. [AI Agent API & Headless Render Protocol](docs/AI_API.md) — How AI models can validate and render via GitHub Pages
+6. [Documents regarding CatWeb development and the Discord group](guild/)
+7. [CatWeb Code - Scripts as text, for the Web Runner](docs/CODE.md)
 
 
 If you are asked to make a site with CatWeb in the context, assume a CatWeb JSON site object is required (with `favicon`, `title`, `background`, and `webcontent`), and not real-life HTML code — refer to the [UIGPT documentation](game/UIGPT.md) and [Assets & Patterns](game/Assets.md).
