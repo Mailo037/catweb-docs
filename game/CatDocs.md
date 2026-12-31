@@ -155,7 +155,7 @@ All visual elements share:
 - Visibility
 - Order (if parented with a list)
 - Tooltip (supported on interactive/content elements; throws script error if accessed on unsupported elements)
-- Clips Descendants
+- Clips Descendants (cuts off at a rectangle, also with rounded corners, and not at all inside of a rotated element)
 - Mouse Icon (custom cursor asset ID or preset displayed when hovering over the element)
 - Attributes (your own name/value pairs on an element, readable and writable by scripts, added in v2.19.0.0)
 
@@ -187,7 +187,7 @@ All visual elements share:
   - When "Slice" - Slice Center, Slice Scale
   - When "Tile" - Tile Size (UDim2)
 - Resample Mode (Default, Pixelated)
-- Rect Offset, Rect Size
+- Rect Offset, Rect Size (scripts only, an import with these keys is refused)
 - Is Loaded (Get property: boolean indicating whether the asset has finished loading)
 
 **Input (additional):**
@@ -202,17 +202,16 @@ All visual elements share:
 - Automatic Color
 
 **Donation (additional):**
-- Robux Amount (default: `50`, scriptable amount of Robux to transfer)
-- Identifier (tracking string identifier for purchase callback)
-- Transfer ID (post-purchase to identify what got bought)
+- Robux Amount (default: `50`, scriptable amount of Robux to transfer, JSON key `robux_amount`)
+- Identifier (your own name for the purchase, to see afterwards what got bought, JSON key `transfer_id`)
 - Automatic Color
 
 **Avatar Item (additional):**
-- Item ID (Roblox asset ID, only for avatar items)
+- Item ID (Roblox asset ID, only for avatar items, JSON key `product`)
 - Automatic Color
 
 **Scroller (additional):**
-- Canvas Size (auto_x, auto_y, auto, UDim2)
+- Canvas Size (auto_x, auto_y, auto, UDim2). Without one the element doesn't scroll
 - Scrollbar Color
 - Scrollbar Transparency
 - Scrollbar Thickness
@@ -221,6 +220,33 @@ All visual elements share:
 **Corner:**
 - Radius
 - Top Left Radius, Top Right Radius, Bottom Left Radius, Bottom Right Radius (override Radius for one corner, added in v2.19.0.0)
+
+**Outline:**
+- Color, Transparency, Thickness
+- Stroke Mode, Stroke Type, Stroke Position, Stroke Sizing Mode
+- Stroke Offset (space between the edge and the line, JSON key `stroke_offset`)
+
+**List:**
+- Item Line Alignment (Automatic, Start, Center, End, Stretch, JSON key `alignment_item_line`): lines elements of different heights up with the tallest one
+
+### Defaults
+
+What the game uses when a value is missing, measured in December 2026:
+
+| Value | Default |
+|---|---|
+| Size | `{0,100},{0,100}` |
+| Background | white and opaque, also on images |
+| Layer | `0` |
+| Text | `Text`, nothing on an Input |
+| Text Color, Font Size | black, `14` |
+| Alignment of text | Left, Top |
+| Wrap Text, Truncate Text | on, AtEnd |
+| Corner Radius | `0.1,0` |
+| List Padding | `0,5` |
+| Scrollbar | black, half transparent |
+| Grid Cell Size | `{0,100},{0,100}` |
+| Grid Cell Padding | none: a Grid without `padding` in the JSON crashes the page (`WEBRENDERER_CRASH`) |
 
 ---
 

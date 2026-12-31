@@ -185,6 +185,8 @@ Elements placed directly next to each other inside `webcontent` or the root arra
   - `"auto_y"` + `"width": "{1,0}"`: Height expands to fit content, width matches parent (sections, cards, lists).
   - `"auto_x"` + `"height": "{0,32}"`: Width expands to fit content, fixed height (pills, badges).
 
+  Without that `width` or `height` the other side is 0. An element without `size` is 100 x 100 px.
+
 ### 3.2 Centering Elements
 CatWeb does **not** have an auto-margin or center property. To center horizontally:
 - Set `position`: `"{0.5,0},{yScale,yOffset}"`
@@ -192,6 +194,11 @@ CatWeb does **not** have an auto-margin or center property. To center horizontal
 
 ### 3.3 Canonical Inset & Padding Pattern
 **Never** fake padding by manually offsetting `position` and shrinking `size`. Always attach a `UIPadding` modifier element to the container, and allow the child element to fill (`size: "{1,0},{1,0}"`).
+
+### 3.4 Defaults Worth Knowing
+- **Background:** opaque white, also on images. Write `"background_transparency": "1"` on images and labels that should have none.
+- **Text:** `"Text"`, black, `14`, left, top, wrapped. Wrapped lines that don't fit are left out without "…".
+- **`ScrollingFrame`:** doesn't scroll without `canvassize`.
 
 ---
 
@@ -444,6 +451,7 @@ Non-visual organizational container:
      "alignment_vertical": "Top"
    }
    ```
+   A list also takes `alignment_item_line` (`"Start"`, `"Center"`, `"End"`, `"Stretch"`), a grid takes no `direction`.
 6. **`UIGradient`:** Color gradient.
    ```json
    {
