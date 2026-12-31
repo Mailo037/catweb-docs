@@ -672,7 +672,7 @@ describe('Blocks and the console', () => {
       expect(await where()).toEqual(['second', 0, '1']);
       await inApp((app) => app.toggleRun(false));
 
-      const bare = (value) => ({ id: '9', text: ['Hide', { value, t: 'object' }] });
+      const bare = (value) => ({ id: '31', text: ['Set', { value: 'Background Color', t: 'string', l: 'property' }, 'of', { value: 'Page', t: 'object' }, 'to', { value, t: 'string', l: 'any' }] });
       await open([loaded(undefined, [bare('no1'), bare('no2')])]);
       await inApp((app) => { app.toggleRun(true); app.dock.open('console'); });
       expect(await page.until(() => document.querySelectorAll('.wr-log.is-warn').length)).toBe(2);

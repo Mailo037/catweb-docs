@@ -90,7 +90,17 @@ describe('Scripts: objects', () => {
     await finished;
     expect(find('f1').style.backgroundColor).toBe('#ff0000');
     expect(find('f1').style.height).toContain('60px');
-    expect(rt.getVariable('1')).toBe('{0,50},{0,60}');
+    expect(rt.getVariable('1')).toBe('{0, 50},{0, 60}');
+  });
+
+  test('a second point in a number is ignored, also from a script', async () => {
+    const { rt, logs, finished } = open([
+      { class: 'Frame', globalid: 'f1' },
+      script('s1', onLoad(setProperty('Position', 'f1', '{0.5.0, 0},{0.7, 0}'), getProperty('Position', 'f1', '1')))
+    ]);
+    await finished;
+    expect(rt.getVariable('1')).toBe('{0.5, 0},{0.7, 0}');
+    expect(logs.length).toBe(0);
   });
 
   test('a property the class does not have is an error, and protected functions catch it', async () => {
@@ -176,7 +186,7 @@ describe('Scripts: missing functions', () => {
 });
 
 describe('Scripts: values', () => {
-  test('templates resolve from the inside out', async () => {
+  test('a text is read once, so braces inside of braces stay', async () => {
     expect(parseTemplate('a{b}c').length).toBe(3);
     const { rt, finished } = open([script('s1', onLoad(
       setVar('i', '2'),
@@ -184,7 +194,7 @@ describe('Scripts: values', () => {
       setVar('1', 'entry {list.{i}}')
     ))]);
     await finished;
-    expect(rt.getVariable('1')).toBe('entry y');
+    expect(rt.getVariable('1')).toBe('entry {list.2}');
   });
 
   test('text that only looks like a number keeps its form', () => {

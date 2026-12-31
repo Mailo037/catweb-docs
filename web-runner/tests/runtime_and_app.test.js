@@ -80,7 +80,7 @@ async function runTests() {
     assertEqual(runtime.resolveTemplate('Count: {1}'), 'Count: 42', 'Interpolates single variable {1}');
     assertEqual(runtime.resolveTemplate('Hello {2}!'), 'Hello CatWeb!', 'Interpolates string variable {2}');
     assertEqual(runtime.resolveTemplate('{1} + {3} = 142'), '42 + 100 = 142', 'Interpolates multiple variables in one string');
-    assertEqual(runtime.resolveTemplate('Unset: {4} {o!4} {count}'), 'Unset: {4} {o!4} {count}', 'Leaves unset variables as they are written, whatever they are called');
+    assertEqual(runtime.resolveTemplate('Unset: {4} {o!4} {count}'), 'Unset:   ', 'Unset variables leave nothing behind, like in the game');
     assertEqual(runtime.resolveTemplate(123), 123, 'Passes through non-string without error');
     assertEqual(runtime.resolveTemplate(null), null, 'Passes through null without error');
   }

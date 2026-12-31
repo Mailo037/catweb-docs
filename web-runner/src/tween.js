@@ -39,6 +39,13 @@ function bounceOut(t) {
   return n * (t - 2.625 / 2.75) ** 2 + 0.984375;
 }
 
+/** Names in the game are exact: "Quad", not "quad". */
+const STYLES = new Set(Object.keys(EASE_IN).map((name) => name[0].toUpperCase() + name.slice(1)));
+const DIRECTIONS = new Set(['In', 'Out', 'InOut']);
+
+export const isEasingStyle = (name) => STYLES.has(name);
+export const isEasingDirection = (name) => DIRECTIONS.has(name);
+
 /**
  * @param {number} t - Progress, 0 to 1
  * @param {string} [style='Quad']

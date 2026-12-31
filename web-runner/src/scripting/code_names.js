@@ -120,7 +120,7 @@ export function isBareValue(text) {
   return (NUMBER.test(text) && text !== '-0') || text === 'true' || text === 'false';
 }
 
-/** Splits `{cart.items.{i}}` into its variable and entries. Null for anything else. */
+/** Splits `{cart.items.1}` into its variable and entries. Null for anything else. */
 export function splitReference(text) {
   if (text[0] !== '{' || text.at(-1) !== '}') return null;
   const parts = [];
@@ -157,17 +157,17 @@ export function referenceToCode(text, scope = NO_PARAMS) {
   if (!head) return null;
   let out = head;
   for (const part of parts.slice(1)) {
-    const key = entryToCode(part, scope);
+    const key = entryToCode(part);
     if (!key) return null;
     out += `[${key}]`;
   }
   return out;
 }
 
-function entryToCode(part, scope) {
+function entryToCode(part) {
   if (/^(0|[1-9]\d*)$/.test(part)) return part;
   if (!/[{}]/.test(part)) return /["\\]/.test(part) ? null : `"${part}"`;
-  return referenceToCode(part, scope) ?? (/["\\]/.test(part) || splitReference(part) ? null : `"${textToCode(part, scope)}"`);
+  return null; // {t.{i}} is only a text for the game
 }
 
 /** The name in a variable slot. Names of table entries ("p.1") are written out. */

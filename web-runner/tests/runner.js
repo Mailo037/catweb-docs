@@ -39,6 +39,7 @@ const SUITES = [
   'document_model',
   'block_edits',
   'game_look',
+  'game_scripts',
   'editor',
   'editor_blocks',
   'editor_build',

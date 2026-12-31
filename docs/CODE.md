@@ -94,7 +94,7 @@ when loaded:
 
 `length(text)` counts the characters of a text, and `len(list)` the entries of a table. The game has a block for each. Where it is clear that something is a text, as in `len("hello")` or `len(page.name.text)`, `len` counts characters too. A variable could hold either one, so there you have to pick the right one.
 
-Only names and entries fit between the braces: `"{score}"`, `"{prices.apple}"`, `"{list.{i}}"`. For anything else, put the result into a variable first.
+Only names and entries fit between the braces: `"{score}"`, `"{prices.apple}"`, `"{list.1}"`. For anything else, also for an entry whose key is in a variable, put the result into a variable first.
 
 `+` puts texts together when one side is surely a text, such as `"Hi "` in quotes, `str(x)` or `upper(x)`. Between two variables it always counts, because the game doesn't know what they hold. Then write both into one text:
 
@@ -141,7 +141,7 @@ when loaded:
 
 `or` stops at the first side that is true, and `and` at the first one that isn't. So `if vip == true or buy():` only runs `buy` when it has to.
 
-Where a value belongs, `a or b` is `a` if there is something in it, and `b` if not. That is the short way to write a default. `a and b` is `b` if there is something in `a`, and otherwise `false`. A variable that doesn't exist, an empty text, `0` and `false` count as nothing.
+Where a value belongs, `a or b` is `a` if there is something in it, and `b` if not. That is the short way to write a default. `a and b` is `b` if there is something in `a`, and otherwise an empty text. A variable that doesn't exist, an empty text and `0` count as nothing. The text `false` in a variable counts as something in the game, so write `if owned == true:` for a variable that holds true or false.
 
 ```python
 when loaded:
@@ -281,6 +281,7 @@ Most lines are exactly one block. What the game has no block for is made of seve
 | `1 < f() < 10` | The middle is worked out once and goes into a variable |
 | `log(f() + 1)` | Set the variable for the result to nothing, Run function, and then the line itself |
 | `while a < b:` | Repeat forever with an If and a Break |
+| `log(list[i])` | Get entry, and then the line itself |
 | `for i in range(5):` | Repeat with a counter |
 
 The game allows 90 events in a script and 360 blocks in an event. The editor tells you when a script gets too large.

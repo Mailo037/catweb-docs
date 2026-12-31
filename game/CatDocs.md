@@ -881,6 +881,7 @@ Actions formatted with emojis (see Script Formatting section).
 - Standard: `\n` (newline), `\t` (tab), etc.
 - ASCII Hex: `\xXX` (max `\x7F` / 127)
 - Unicode Hex: `\u{XXXX}` (e.g., `\u{2605}` = ★)
+- Only comparisons, `If contains`, `Split`, `Join`, `Replace` and the first part of `Concatenate` read them. `Set`, `Set text` and `Log` keep them as written, so put a real line break into the text there
 
 ---
 
@@ -888,9 +889,9 @@ Actions formatted with emojis (see Script Formatting section).
 
 **☰ Create table `<table>`**
 - Creates empty table
-- Key-value pairs OR array (not both)
+- Key-value pairs, an array (entries `1`, `2`, `3` …), or both
 
-**CRITICAL:** Setting index 1 converts to array permanently (no more key-value pairs).
+`Get length of`, `Insert`, `Join` and `Remove` only look at the entries from `1` on.
 
 **☰ Set entry `<entry>` of `<table>` to `<any>`**
 - Sets key-value pair or array element

@@ -101,8 +101,8 @@ export const ACTIONS = [
   logic('38', ['If', TEXT(), "doesn't contain", TEXT()], 'Checks if a text does not contain another one.', OPENS),
   logic('92', ['If', VAR(), 'exists'], 'Checks if a variable has a value.', OPENS),
   logic('93', ['If', VAR(), "doesn't exist"], 'Checks if a variable has no value yet.', OPENS),
-  logic('44', ['If', VAR(), 'AND', VAR()], 'Both variables are set and not 0, empty or false.', OPENS),
-  logic('45', ['If', VAR(), 'OR', VAR()], 'At least one variable is set and not 0, empty or false.', OPENS),
+  logic('44', ['If', VAR(), 'AND', VAR()], 'Both variables are set and not 0 or empty. The text false counts as something.', OPENS),
+  logic('45', ['If', VAR(), 'OR', VAR()], 'At least one variable is set and not 0 or empty. The text false counts as something.', OPENS),
   logic('46', ['If', VAR(), 'NOR', VAR()], 'Neither variable is true.', OPENS),
   logic('47', ['If', VAR(), 'XOR', VAR()], 'Exactly one variable is true.', OPENS),
 

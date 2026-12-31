@@ -34,6 +34,31 @@ export function toNumber(value) {
   return Number.isNaN(n) ? 0 : n;
 }
 
+/**
+ * An element in a variable. In the game that isn't text: it prints as "<object>", equals only
+ * itself, and still works after the element was deleted.
+ */
+export class ObjectRef {
+  constructor(node) {
+    this.node = node;
+  }
+
+  /** The globalid, for the Variables panel and copies as JSON. */
+  toString() { return String(this.node.globalid ?? 'Page'); }
+
+  toJSON() { return this.toString(); }
+}
+
+/** Is this a table (or array), and not an element? */
+export const isTable = (v) => Boolean(v) && typeof v === 'object' && !(v instanceof ObjectRef);
+
+/** A value with its content, for people: tables as JSON, elements as their globalid. */
+export function describeValue(v) {
+  if (v instanceof ObjectRef) return v.toString();
+  if (!isTable(v)) return formatValue(v);
+  try { return JSON.stringify(currentTable(v), (key, value) => currentTable(value)); } catch { return String(v); }
+}
+
 /** Formats a value the way CatWeb prints it in text. */
 export function formatValue(v) {
   if (v === undefined || v === null) return '';
@@ -41,17 +66,17 @@ export function formatValue(v) {
   if (typeof v === 'number') {
     if (Number.isNaN(v)) return 'nan';
     if (!Number.isFinite(v)) return v > 0 ? 'inf' : '-inf';
-    return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(14)));
+    if (Object.is(v, -0)) return '-0';
+    return String(v).replace(/e([+-])(\d)$/, 'e$10$2'); // Luau writes 1e-07
   }
-  if (typeof v === 'object') {
-    try { return JSON.stringify(currentTable(v), (key, value) => currentTable(value)); } catch { return String(v); }
-  }
+  if (typeof v === 'object') return v instanceof ObjectRef ? '<object>' : '<table>';
   return String(v);
 }
 
-/** AND / OR / NOR / XOR treat empty strings and zeroes as false. */
+/** AND / OR / NOR / XOR treat empty strings and zeroes ("0.0" as well) as false, but not the word "false". */
 export function truthy(v) {
-  return !(v === undefined || v === null || v === false || v === 0 || v === '' || v === '0' || v === 'false');
+  if (v === undefined || v === null || v === false || v === '') return false;
+  return typeof v === 'object' || v === true || !isNumeric(v) || Number(v) !== 0;
 }
 
 /* ============================================================
@@ -61,14 +86,19 @@ export function truthy(v) {
 const isNumeric = (v) => (typeof v === 'number' ? !Number.isNaN(v) : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)));
 
 export function compare(a, b, op) {
-  const numeric = isNumeric(a) && isNumeric(b);
-  if (op === 'eq') return numeric ? Number(a) === Number(b) : formatValue(a) === formatValue(b);
   if (op === 'ne') return !compare(a, b, 'eq');
-  if (!numeric) return false; // CatWeb compares order numerically only
-  if (op === 'gt') return Number(a) > Number(b);
-  if (op === 'lt') return Number(a) < Number(b);
-  if (op === 'ge') return Number(a) >= Number(b);
-  if (op === 'le') return Number(a) <= Number(b);
+  if (op === 'eq') {
+    if (a === undefined || b === undefined) return a === b; // nothing isn't the same as empty text
+    if (a instanceof ObjectRef && b instanceof ObjectRef) return a.node === b.node;
+    if (typeof a === 'object' || typeof b === 'object') return currentTable(a) === currentTable(b);
+    return formatValue(a) === formatValue(b); // as text: 5 and "5.0" are different
+  }
+  // Greater and lower only know numbers, everything else counts as 0.
+  const [x, y] = [toNumber(a), toNumber(b)];
+  if (op === 'gt') return x > y;
+  if (op === 'lt') return x < y;
+  if (op === 'ge') return x >= y;
+  if (op === 'le') return x <= y;
   return false;
 }
 
@@ -129,14 +159,26 @@ export function parseTemplate(text) {
 
 const ESCAPES = { n: '\n', t: '\t', r: '\r', '\\': '\\', '"': '"', "'": "'" };
 
-/** Escape sequences CatWeb accepts in text: \n, \t, \x41, \u{2605}. */
+/**
+ * Escape sequences: \n, \t, \x41, \u{2605}. Only comparisons, "contains", Split, Join, Replace and
+ * the first part of Concatenate read them. In other texts a line break is a real one in the JSON.
+ */
 export function unescapeText(text) {
-  if (!text.includes('\\')) return text;
+  if (typeof text !== 'string' || !text.includes('\\')) return text;
   return text.replace(/\\(?:u\{([0-9a-f]{1,6})\}|x([0-7][0-9a-f])|([ntr\\"']))/gi, (match, unicode, hex, simple) => {
     if (simple) return ESCAPES[simple] ?? match;
     const code = parseInt(unicode ?? hex, 16);
     return code <= 0x10ffff ? String.fromCodePoint(code) : match;
   });
+}
+
+/**
+ * Splits a text at its {variables}: texts and { name }. The game goes over a text once and
+ * takes the innermost braces, so `{0,{x}}` works but `{tbl.{key}}` doesn't.
+ * @returns {Array<string|{name: string}>}
+ */
+export function splitTemplate(text) {
+  return text.split(/\{([^{},]+)\}/).map((part, i) => (i % 2 ? { name: part } : part)).filter((part) => part !== '');
 }
 
 /* ============================================================
@@ -165,7 +207,7 @@ export function replaceTable(table, next) {
 /** A copy with copies of all tables inside; other values are returned as they are. */
 export function copyTable(value, copies = new Map()) {
   const table = currentTable(value);
-  if (!table || typeof table !== 'object') return table;
+  if (!isTable(table)) return table;
   if (copies.has(table)) return copies.get(table);
   const copy = Array.isArray(table) ? [] : {};
   copies.set(table, copy);
@@ -180,24 +222,38 @@ export function getEntry(table, key) {
   return undefined;
 }
 
-/** An array with more empty places than this between two entries is a table with number keys. */
-const MAX_ARRAY_GAP = 1000;
-
 /** Sets an entry and returns the table, which can be another one than before (see currentTable). */
 export function setEntry(table, key, value) {
   if (Array.isArray(table)) {
     const index = Number(key);
-    const isIndex = Number.isInteger(index) && index >= 1;
-    if (isIndex && index <= table.length + MAX_ARRAY_GAP) {
+    if (Number.isInteger(index) && index >= 1 && index <= table.length + 1) {
       table[index - 1] = value;
+      trimArray(table);
       return table;
     }
-    if (!isIndex && table.length > 0) return table; // arrays can't hold keys
+    // Any other key: the entries from 1 on still count as the list.
     return setEntry(replaceTable(table, Object.fromEntries(tableEntries(table))), key, value);
   }
   if (key === '1' && Object.keys(table).length === 0) return replaceTable(table, [value]);
   table[key] = value;
   return table;
+}
+
+/** Empty places at the end don't count, those in the middle do. */
+function trimArray(array) {
+  while (array.length && array[array.length - 1] === undefined) array.pop();
+}
+
+/** Removes an entry. The others keep their number, so a list can get a hole. */
+export function deleteEntry(table, key) {
+  if (!Array.isArray(table)) {
+    delete table[key];
+    return;
+  }
+  const index = Number(key);
+  if (!Number.isInteger(index) || index < 1 || index > table.length) return;
+  table[index - 1] = undefined;
+  trimArray(table);
 }
 
 /** Entries 1, 2, 3 … up to the first gap, which is what Luau's table functions work on. */
@@ -208,8 +264,17 @@ export function leadingEntries(table) {
   return entries;
 }
 
+/** Number of those entries: what "Get length of" gives. */
+export function listLength(table) {
+  if (Array.isArray(table)) return table.length;
+  let length = 0;
+  while (table[length + 1] !== undefined) length++;
+  return length;
+}
+
 /** Changes a table as a list. A table with number keys keeps the entries behind a gap. */
 export function editArray(table, edit) {
+  if (!Array.isArray(table) && Object.keys(table).length === 0) table = replaceTable(table, []);
   if (Array.isArray(table)) {
     edit(table);
     return;
@@ -223,7 +288,7 @@ export function editArray(table, edit) {
 
 /** [key, value] pairs, in order; holes in an array are skipped. */
 export function tableEntries(table) {
-  const entries = Array.isArray(table) ? table.map((v, i) => [i + 1, v]) : Object.entries(table && typeof table === 'object' ? table : {});
+  const entries = Array.isArray(table) ? table.map((v, i) => [i + 1, v]) : Object.entries(isTable(table) ? table : {});
   return entries.filter(([, v]) => v !== undefined).map(([k, v]) => [k, currentTable(v)]);
 }
 
@@ -245,11 +310,15 @@ const MATH = {
   fmod: (a, b) => a % b,
   modf: Math.trunc,
   ldexp: (m, e) => m * 2 ** e,
+  frexp: (x) => (x === 0 || !Number.isFinite(x) ? x : x / 2 ** (Math.floor(Math.log2(Math.abs(x))) + 1)),
   lerp: (a, b, t) => a + (b - a) * t,
   map: (x, inMin, inMax, outMin, outMax) => outMin + (x - inMin) * (outMax - outMin) / (inMax - inMin),
   random: (a, b) => (a === undefined ? Math.random() : (b === undefined ? randomInt(1, a) : randomInt(a, b))),
   randomseed: () => 0
 };
+
+/** Functions the game has and the runner doesn't. */
+export const UNKNOWN_MATH = new Set(['noise', 'isnan', 'isinf', 'isfinite']);
 
 /** Is this a function of Luau's `math` library that the runner knows? */
 export function hasMathFunction(name) {
@@ -267,6 +336,17 @@ export { roundHalfAway, randomInt };
 /* ============================================================
  * COLOURS
  * ============================================================ */
+
+/**
+ * Colour the way Set property reads it: "r, g, b" or hex digits, where missing ones are 0
+ * ("f80" is #f80000). Anything else becomes red.
+ */
+export function readScriptColor(text) {
+  const rgb = parseTriple(text);
+  if (rgb) return rgbToHex(rgb);
+  const hex = text.replace(/^#/, '');
+  return /^[0-9a-f]{0,6}$/i.test(hex) ? `#${hex.toLowerCase().padEnd(6, '0')}` : '#ff0000';
+}
 
 /** "#0af", "00aaff" → [0, 170, 255]; null when it isn't a hex colour. */
 export function hexToRgb(hex) {
@@ -296,7 +376,7 @@ export function rgbToHsv([r, g, b]) {
     else if (max === g) h = (b - r) / d + 2;
     else h = (r - g) / d + 4;
   }
-  return [h / 6, max === 0 ? 0 : d / max, max / 255];
+  return [h / 6, max === 0 ? 0 : d / max, max / 255].map(Math.fround); // the game keeps 32 bits
 }
 
 /** HSV (each 0-1) → RGB (0-255). */

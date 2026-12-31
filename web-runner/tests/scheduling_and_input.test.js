@@ -7,7 +7,7 @@ import { describe, test, expect, getDocument } from './harness.js';
 import { ANY, OBJ, P, V, act, defineFunction, end, event, getProperty, onLoad, open, pause, script, setProperty, setVar } from './blocks.js';
 import { renderCatWebTree } from '../src/elements.js';
 import { TEXT_EM, cssFont, fitTextSize, richTextPieces } from '../src/text.js';
-import { copyTable, currentTable, robloxKeyName, setEntry, tableEntries } from '../src/script_values.js';
+import { copyTable, currentTable, describeValue, robloxKeyName, setEntry, tableEntries } from '../src/script_values.js';
 
 const wait = (seconds) => act(3, 'Wait', P(seconds, 'number'), 'seconds');
 const log = (text) => act(0, 'Log', ANY(text));
@@ -150,17 +150,20 @@ describe('Scheduling: functions that call themselves', () => {
   test('background calls read the global variables their caller has set, however deep they are', async () => {
     // Visits a chain of 300 rooms, and leaves a wrong number behind after each call.
     const { finished, rt } = open([script('s1',
-      defineFunction('visit', [], setVar('l!room', '{next}'), add('rooms {l!room}'), add('visits'),
+      defineFunction('visit', [], setVar('l!room', '{next}'),
+        act(56, 'Get entry', ANY('{l!room}'), 'of', P('rooms', 'string', 'table'), '→', V('l!count')), add('l!count'),
+        act(55, 'Set entry', ANY('{l!room}'), 'of', P('rooms', 'string', 'table'), 'to', ANY('{l!count}')), add('visits'),
         ...ifLess('{l!room}', '300',
           act(11, 'Set', V('next'), 'to', ANY('{l!room}')), add('next'), runInBackground('visit'),
           setVar('next', '1000'), runInBackground('visit'))),
-      onLoad(setVar('next', '1'), runInBackground('visit'))
+      onLoad(act(54, 'Create table', P('rooms', 'string', 'table')), setVar('next', '1'), runInBackground('visit'))
     )]);
     await finished;
     await pause(300);
     rt.stop();
-    expect([1, 2, 150, 299, 300].map((room) => rt.getVariable(`rooms ${room}`))).toEqual([1, 1, 1, 1, 1]);
-    expect(rt.getVariable('rooms 1000')).toBe(299);
+    const rooms = Object.fromEntries(tableEntries(rt.getVariable('rooms')));
+    expect([1, 2, 150, 299, 300].map((room) => rooms[room])).toEqual([1, 1, 1, 1, 1]);
+    expect(rooms[1000]).toBe(299);
     expect(rt.getVariable('visits')).toBe(599);
   });
 
@@ -182,7 +185,7 @@ describe('Scheduling: functions that call themselves', () => {
         event(10, ['When', OBJ('tl'), 'changed'], add('n'), setProperty('Text', 'tl', '{n}'), ...repeat(300, add('work')), add('n'), setProperty('Rotation', 'tl', '{n}')),
         onLoad(setProperty('Text', 'tl', 'go')))
     ]);
-    await pause(300);
+    await pause(800);
     rt.stop();
     expect(rt.getVariable('n')).toBe(510);
   });
@@ -200,7 +203,8 @@ describe('Tables keep their identity', () => {
       setVar('text', 'has {player}'), setVar('second', '{player.items.2}')
     ))]);
     expect(rt.getVariable('inventory')).toEqual(['sword', 'shield']);
-    expect(rt.getVariable('text')).toBe('has {"items":["sword","shield"]}');
+    expect(describeValue(rt.getVariable('player'))).toBe('{"items":["sword","shield"]}');
+    expect(rt.getVariable('text')).toBe('has <table>');
     expect(rt.getVariable('second')).toBe('shield');
   });
 
@@ -257,7 +261,7 @@ describe('Scripts are objects too', () => {
       script('s2')
     ]);
     await pause(100);
-    expect(rt.getVariable('parent')).toBe('fo');
+    expect(String(rt.getVariable('parent'))).toBe('fo');
     expect(rt.getVariable('name')).toBe('Folder');
     expect(rt.getVariable('rounds')).toBe(4);
     expect(logs.length).toBe(0);
@@ -272,8 +276,8 @@ describe('Scripts are objects too', () => {
     await pause(80);
     rt.stop();
     expect(rt.getVariable('mine')).toBe('original');
-    const parents = rt.listVariables().filter((v) => v.name === 'o!parent').map((v) => v.value);
-    expect(parents).toEqual(['fr', rt.getVariable('copy')]);
+    const parents = rt.listVariables().filter((v) => v.name === 'o!parent').map((v) => String(v.value));
+    expect(parents).toEqual(['fr', String(rt.getVariable('copy'))]);
   });
 
   test('deleted duplicates leave nothing behind', async () => {
@@ -304,7 +308,7 @@ describe('Objects that share an ID, and scripts that move', () => {
         button('b2'),
         script('s2',
           event(3, ['When', P('b2', 'object'), 'hovered'], log('hovered')),
-          onLoad(...(isCopy ? [duplicate('sp', 'moved')] : [setVar('moved', 'sp')]), act(58, 'Parent', OBJ('{moved}'), 'under', OBJ('b2'))))
+          onLoad(...(isCopy ? [duplicate('sp', 'moved')] : []), act(58, 'Parent', OBJ(isCopy ? '{moved}' : 'sp'), 'under', OBJ('b2'))))
       ]);
       await pause(40);
       send(find('b1'), 'click');
@@ -337,6 +341,8 @@ describe('Input and messages', () => {
       onLoad(act(32, 'Broadcast', P('hi'), 'across page'))
     )]);
     await pause(40);
+    expect(messages(logs)).not.toContain('page hi'); // it is on its way for a moment
+    await pause(250);
     rt.stop();
     const heard = messages(logs);
     expect(heard).toContain('global hi');

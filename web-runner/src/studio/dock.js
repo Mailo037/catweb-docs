@@ -2,7 +2,7 @@
  * The dock at the bottom: what scripts print, their variables, and problems of the document.
  */
 
-import { formatValue } from '../script_values.js';
+import { describeValue, isTable } from '../script_values.js';
 import { canFix } from '../model/repair.js';
 import { copyText, enter, h, icon, storage, track } from '../ui/dom.js';
 import { contextMenu } from '../ui/menu.js';
@@ -226,9 +226,9 @@ export class Dock {
       const id = JSON.stringify([name, script, owner]);
       const row = before.get(id) ?? h('div.wr-var', null, h('span.wr-var-name', null, name), h('span.wr-var-value'), owner !== false && h('span.wr-row-note', null, owner));
       this._variableRows.set(id, row);
-      const text = formatValue(value);
+      const text = describeValue(value);
       say(row.children[1], text.length > 2000 ? `${text.slice(0, 2000)}…` : text);
-      row.children[1].classList.toggle('is-table', Boolean(value) && typeof value === 'object');
+      row.children[1].classList.toggle('is-table', isTable(value));
       return row;
     });
   }

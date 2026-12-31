@@ -75,6 +75,8 @@ class Compiler {
     /** Values that stand in two places of a line, and what they were worked out to */
     this.shared = new Map();
     this.kinds = new Map();
+    /** Variables and functions ("name()") that can hold or return true and false. */
+    this.flags = new Set();
     /** Variables that can hold an empty text, so comparing them with `none` makes sense */
     this.blank = new Set();
     this.actions = [];
@@ -130,6 +132,7 @@ class Compiler {
    * good enough for hints.
    */
   survey(events) {
+    const known = this.flags.size;
     const visit = (nodes) => {
       for (const node of nodes) {
         if (node.type === 'assign' && node.targets.length === 1 && node.values.length === 1) {
@@ -137,9 +140,11 @@ class Compiler {
           const [value] = node.values;
           this.note(target, kindOf(value) ?? (this.isElementText(value) ? 'typed' : null));
           if (this.canBeBlank(value)) this.blank.add(this.kindKey(target));
+          if (this.canBeFalse(value) && this.kindKey(target)) this.flags.add(this.kindKey(target));
         }
         if (node.type === 'change' && !isText(node.value)) this.note(node.target, node.op === '+=' ? null : 'number');
         if (node.type === 'expression' && ['append', 'insert'].includes(node.value.callee?.name)) this.note(node.value.callee.object, 'table');
+        if (node.type === 'return' && node.value && this.current.type === 'def' && this.canBeFalse(node.value)) this.flags.add(`${this.current.name.value}()`);
         if (node.body) visit(node.body);
         if (node.otherwise) visit(node.otherwise);
       }
@@ -150,6 +155,8 @@ class Compiler {
       visit(event.body);
     }
     this.scope = NO_PARAMS;
+    // A variable may get its value from one further down
+    if (this.flags.size > known) this.survey(events);
   }
 
   /** @private */
@@ -879,21 +886,18 @@ class Compiler {
 
   /** Only variables and entries fit into braces. Anything else would be shown as it is written. */
   checkBraces(node) {
-    let text = node.value;
-    // From the inside out: {t.{i}} is an entry whose name is in a variable
-    for (let found = true; found;) {
-      found = false;
-      text = text.replace(/\{([^{}]*)\}/g, (match, inner) => {
-        found = true;
-        const [, table, entry] = /^\s*([\p{L}_][\p{L}\p{N}_]*)\[(?:"|')?([\p{L}\p{N}_ ]+)(?:"|')?\]\s*$/u.exec(inner) ?? [];
-        if (table) this.warn(`Write "{${table}.${entry}}" for an entry of a table`, node);
-        else if (node.format ? !isReference(inner) : LOOKS_LIKE_CODE.test(inner)) this.warn('Only variables fit into the braces of a text. Put the result into one first', node);
-        return 'x';
-      });
+    if (/\{[^{},]*\{[^{},]+\}/.test(node.value)) {
+      this.warn('The game reads no braces inside of braces. Put the entry into a variable first: item = list[i]', node);
+      return;
+    }
+    for (const [, inner] of node.value.matchAll(/\{([^{}]*)\}/g)) {
+      const [, table, entry] = /^\s*([\p{L}_][\p{L}\p{N}_]*)\[(?:"|')?([\p{L}\p{N}_ ]+)(?:"|')?\]\s*$/u.exec(inner) ?? [];
+      if (table) this.warn(`Write "{${table}.${entry}}" for an entry of a table`, node);
+      else if (node.format ? !isReference(inner) : LOOKS_LIKE_CODE.test(inner)) this.warn('Only variables fit into the braces of a text. Put the result into one first', node);
     }
   }
 
-  /** `t["a"][i]` -> `t.a.{i}`, null when it takes a block to get there. */
+  /** `t["a"][1]` -> `t.a.1`, null when it takes a block to get there. */
   entryPath(node) {
     if (node.type === 'name' || isVar(node)) {
       if (node.type === 'name' && RESERVED.has(node.name)) return null;
@@ -906,11 +910,10 @@ class Compiler {
     if (key.type === 'number') return `${base}.${key.text}`;
     if (key.type === 'string') {
       const text = textFromCode(key.value, this.scope);
-      if (text === '' || text.includes('.')) return null;
+      if (text === '' || /[.{}]/.test(text)) return null;
       return `${base}.${text}`;
     }
-    const inner = key.type === 'name' || key.type === 'index' ? this.plain(key) : null;
-    return inner === null ? null : `${base}.${inner}`;
+    return null; // the game doesn't read {t.{i}}, a key in a variable takes "Get entry"
   }
 
   /** Puts a value into a variable. `started` skips a block that would change nothing. */
@@ -1018,8 +1021,8 @@ class Compiler {
 
   /**
    * `a or b` and `a and b` as a value: one of the two, as in `name = cookies["name"] or "Guest"`.
-   * A variable that doesn't exist would be copied as the text "{a}", which counts as true. So
-   * variables are looked at before they are copied, and what is left without a value is false.
+   * Variables are looked at before they are copied, and what is left without a value is an empty
+   * text: the word "false" would count as something.
    */
   either(target, node) {
     const { op, left, right } = node;
@@ -1033,7 +1036,7 @@ class Compiler {
       if (guarded) this.emit('25');
     };
     if (op === 'and') {
-      this.emit('11', [result, 'false']);
+      this.emit('11', [result, '']);
       if (this.isGate(node)) {
         this.condition(node);
         this.begin(result, right);
@@ -1042,7 +1045,7 @@ class Compiler {
         second();
       }
     } else if (!isSame && (this.isVariable(left) || isTest(left))) {
-      if (this.isVariable(right)) this.emit('11', [result, 'false']);
+      if (this.isVariable(right)) this.emit('11', [result, '']);
       this.condition(left);
       this.begin(result, isTest(left) ? { ...left, type: 'bool', value: 'true' } : left);
       this.emit('112');
@@ -1238,10 +1241,17 @@ class Compiler {
     }
     if (node.type === 'gate') {
       if (!this.isGate(node)) return null;
-      return turned(GATE_IDS[node.op], () => [this.variableName(node.left), this.variableName(node.right)]);
+      return turned(GATE_IDS[node.op], () => {
+        this.warnAboutFalse(node.left);
+        this.warnAboutFalse(node.right);
+        return [this.variableName(node.left), this.variableName(node.right)];
+      });
     }
     if (this.isVariable(node)) {
-      const values = () => [this.variableName(node), this.variableName(node)];
+      const values = () => {
+        this.warnAboutFalse(node);
+        return [this.variableName(node), this.variableName(node)];
+      };
       return { id: opposite ? '46' : '44', values: probe ? [] : values() };
     }
     if (node.type === 'call') {
@@ -1262,10 +1272,28 @@ class Compiler {
       const property = propertyFromCode(node.name);
       if (property && FLAGS.has(property)) return turned('18', () => [this.value(node), 'true']);
     }
-    // Any other value: true when it is not 0, empty or false
+    // Any other value: true when it is not 0 or empty
     if (probe) return { id: '44', values: [] };
+    this.warnAboutFalse(node);
     const temp = this.helper(node);
     return { id: opposite ? '46' : '44', values: [temp, temp] };
+  }
+
+  /** The word "false" in a variable counts as something for the blocks AND, OR, NOR and XOR. */
+  warnAboutFalse(node) {
+    if (!this.canBeFalse(node)) return;
+    const text = isOwnCall(node) && node.callee.type === 'name' ? `${node.callee.name}(…)` : node.name ?? 'value';
+    this.warn(`The text false counts as true here. Write "if ${text} == true:"`, node);
+  }
+
+  /** Values that are the text true or false, as far as it can be seen. */
+  canBeFalse(node) {
+    if (node.type === 'choice') return this.canBeFalse(node.value) || this.canBeFalse(node.otherwise);
+    if (node.type === 'bool' || isTest(node)) return true;
+    if (node.type === 'gate') return this.canBeFalse(node.right) || (node.op === 'or' && this.canBeFalse(node.left));
+    if (node.type === 'attribute') return !this.isElement(node) && FLAGS.has(propertyFromCode(node.name));
+    if (isOwnCall(node)) return node.callee.type === 'name' && this.flags.has(`${node.callee.name}()`);
+    return this.flags.has(this.kindKey(node));
   }
 
   /** What was never set is not an empty text in the game. */
@@ -1336,7 +1364,7 @@ class Compiler {
   element(node) {
     const value = this.elementValue(node);
     if (value !== null) return value;
-    if (node.type === 'call' || node.type === 'choice') return `{${this.helper(node)}}`;
+    if (['call', 'choice', 'index'].includes(node.type)) return `{${this.helper(node)}}`;
     throw this.error('Expected an element, for example page.title', node);
   }
 

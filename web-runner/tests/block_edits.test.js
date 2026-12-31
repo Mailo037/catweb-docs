@@ -287,15 +287,15 @@ describe('Blocks', () => {
     test('3.7 names that are put together in a text, a value or an element stay too', () => {
       const text = (value, ...more) => compare(script(event(`item1 = "A"\nitem2 = "aa"\ni = 2\nother = 3\n${more.join('\n')}`.trim()), { ...event('a = 1'), actions: [makeAction('0', 'l', [value])] }));
       const inText = text('{item{i}} {other}');
-      expect(inText.before).toEqual(['aa 3']);
-      expect(inText.after).toEqual(['aa 3']);
+      expect(inText.before).toEqual(['{item2} 3']); // the game reads a text once
+      expect(inText.after).toEqual(['{item2} 3']);
       expect([inText.names.has('item1'), inText.names.has('item2'), inText.names.has('i'), inText.names.has('other'), inText.kept]).toEqual([false, false, true, true, true]);
       const inValue = compare(script(event('item1 = "A"\nitem2 = "B"\ni = 2\nshow("{item{i}}")'), event('log(l!text)', 'def show(text):')));
-      expect([inValue.before, inValue.after, inValue.kept]).toEqual([['B'], ['B'], true]);
+      expect([inValue.before, inValue.after, inValue.kept]).toEqual([['{item2}'], ['{item2}'], true]);
       const get = makeAction('39', 'g', ['Text', '{item{i}}', 'found']);
       const start = event('item1 = "dd"\nitem2 = "aa"\ni = 2');
       const inElement = compare(script({ ...start, actions: [...start.actions, get, makeAction('0', 'l', ['{found}'])] }));
-      expect([inElement.before, inElement.after, inElement.kept]).toEqual([['Hi'], ['Hi'], true]);
+      expect([inElement.before, inElement.after, inElement.kept]).toEqual([[], [], true]); // the game finds no element, that ends the event
     });
 
     test('3.8 an element in a variable keeps no names, other braces in braces keep all', () => {
@@ -400,7 +400,7 @@ describe('Blocks', () => {
     test('3.16 the copy with numbers does the same with variables that are not set yet', () => {
       const early = compare(script(event('if open == 0:\n  log("closed")\nelse:\n  log("opened")\nif open < 1:\n  log("low")\nopen += 1\nlog(open)\nif not exists(o!name):\n  log("no name")\no!name = "a"')));
       expect([early.names.size, early.before]).toEqual([2, early.after]);
-      expect(early.before).toEqual(['opened', '1', 'no name']);
+      expect(early.before).toEqual(['opened', 'low', '1', 'no name']);
     });
   });
 

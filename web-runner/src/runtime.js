@@ -26,13 +26,16 @@
 
 import { cssEscape } from './dom.js';
 import { AudioPlayer } from './audio_player.js';
-import { getElementNode, getTextSize, measureElement, moveElement, refreshElement, renderElement } from './elements.js';
+import { getElementNode, measureElement, moveElement, refreshElement, renderElement } from './elements.js';
 import { isModifierClass, isVisualClass } from './layout.js';
-import { baseClass, findProperty } from './properties.js';
+import { baseClass, findProperty, readProperty, toPropertyValue } from './properties.js';
 import {
+  ObjectRef,
+  UNKNOWN_MATH,
   compare,
   copyTable,
   currentTable,
+  deleteEntry,
   editArray,
   formatDate,
   formatValue,
@@ -40,32 +43,32 @@ import {
   hasMathFunction,
   hexToRgb,
   hsvToRgb,
+  isTable,
   keyMatches,
   keyNames,
   leadingEntries,
   legacyOperator,
+  listLength,
   params,
-  parseTemplate,
   parseTriple,
   randomInt,
-  replaceTable,
+  readScriptColor,
   rgbToHex,
   rgbToHsv,
   robloxKeyName,
   roundHalfAway,
   runMathFunction,
   setEntry,
+  splitTemplate,
   stripBraces,
   tableEntries,
-  toHexColor,
   toNumber,
   toNumberIfNumeric,
   truthy,
   unescapeText
 } from './script_values.js';
 import { stripRichText } from './text.js';
-import { FrameClock, ease, interpolate } from './tween.js';
-import { isUDim, isUDim2 } from './coordinates.js';
+import { FrameClock, ease, interpolate, isEasingDirection, isEasingStyle } from './tween.js';
 
 export { formatValue };
 
@@ -163,6 +166,8 @@ const STALE_SLICE_MS = 50;
 const MAX_FREE_ROUNDS = 100000;
 /** The mouse events of a touch come within this time after it. */
 const TOUCH_ECHO_MS = 700;
+/** Seconds a message is on its way, also to the page that sent it. */
+const BROADCAST_DELAY = 0.2;
 /** CatWeb's cap for objects created with Duplicate. */
 const MAX_RUNTIME_OBJECTS = 2000;
 /** Calls inside each other without a Wait; more than that is a function without an end. */
@@ -235,6 +240,8 @@ export class CatWebRuntime {
     this.scripts = [];
     this.functions = new Map();          // name -> { script, node }, first definition wins
     this.logs = [];
+    /** Deleted elements by globalid: scripts can still use them, it just does nothing. */
+    this._deletedNodes = new Map();
     this.domListeners = new Map();       // element -> [{ type, handler, options }]
     this.lastAudioPlayed = null;
     this.isRunning = false;
@@ -439,10 +446,9 @@ export class CatWebRuntime {
     if (key.includes('.') && !store.has(key)) {
       const [head, ...path] = key.split('.');
       const table = currentTable(store.get(head));
-      if (table && typeof table === 'object') {
-        target = head;
-        result = setPath(table, path, value);
-      }
+      if (!isTable(table)) throw new ScriptError(`Table "${head}" not found. Create it with "Create table" first.`);
+      target = head;
+      result = setPath(table, path, value);
     }
     store.set(target, result);
     if (scope !== 'local') this.options.onVariableChange?.(scope === 'object' ? `o!${target}` : target, result, scope);
@@ -460,7 +466,7 @@ export class CatWebRuntime {
     let parts = this._templates.get(text);
     if (!parts) {
       if (this._templates.size > 5000) this._templates.clear();
-      parts = parseTemplate(text);
+      parts = splitTemplate(text);
       this._templates.set(text, parts);
     }
     return parts;
@@ -468,22 +474,11 @@ export class CatWebRuntime {
 
   /** @private */
   _render(parts, ctx) {
-    let out = '';
-    for (const part of parts) {
-      if (typeof part === 'string') {
-        out += part;
-        continue;
-      }
-      const name = this._render(part, ctx);
-      const value = name && !name.includes(',') ? this._get(name, ctx) : undefined;
-      out += value === undefined ? `{${name}}` : formatValue(value);
-    }
-    return out;
+    return parts.map((part) => (typeof part === 'string' ? part : formatValue(this._get(part.name, ctx)))).join('');
   }
 
   /**
-   * Replaces {var} placeholders in a string, from the inside out. Names that aren't set stay as
-   * written, numbers as well: a site and its copy with numbered variables do the same.
+   * Replaces {var} placeholders in a string. Names that aren't set leave nothing behind.
    * @param {string} text
    * @param {object} [ctx]
    */
@@ -504,21 +499,25 @@ export class CatWebRuntime {
 
   /**
    * Resolves an <any> value. A field that is exactly one {variable} keeps the variable's
-   * type (so tables and numbers survive); otherwise numeric text becomes a number.
+   * type (so tables, numbers and elements survive); otherwise numeric text becomes a number.
    * @private
+   * @returns {any} undefined for a variable that isn't set
    */
   _any(slot, ctx) {
     const raw = slot?.value;
     if (typeof raw !== 'string') return raw ?? '';
     if (raw.includes('{')) {
-      const parts = this._parse(unescapeText(raw));
-      if (parts.length === 1 && Array.isArray(parts[0])) {
-        const value = this._get(this._render(parts[0], ctx), ctx);
-        if (value !== undefined) return value;
-      }
+      const parts = this._parse(raw);
+      if (parts.length === 1 && parts[0].name) return this._get(parts[0].name, ctx);
       return toNumberIfNumeric(this._render(parts, ctx));
     }
-    return toNumberIfNumeric(unescapeText(raw));
+    return toNumberIfNumeric(raw);
+  }
+
+  /** @private Like _any, for the slots that read \n and other escape sequences. */
+  _unescaped(slot, ctx) {
+    const raw = slot?.value;
+    return unescapeText(this._any(typeof raw === 'string' ? { value: unescapeText(raw) } : slot, ctx));
   }
 
   /** @private Resolves a parameter to text. */
@@ -531,27 +530,24 @@ export class CatWebRuntime {
     return toNumber(this._any(slot, ctx));
   }
 
-  /** @private Name in a <variable>, <table> or <array> slot; "{score}" means the variable itself. */
-  _name(slot, ctx) {
-    const raw = String(slot?.value ?? '');
-    if (!raw.includes('{')) return raw;
-    const parts = this._parse(raw);
-    return this._render(parts.length === 1 && Array.isArray(parts[0]) ? parts[0] : parts, ctx);
+  /** @private Like _num, for the blocks that stop at anything that isn't a number. */
+  _strictNum(value, act) {
+    if (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(Number(value)))) return Number(value);
+    const kind = value === undefined ? 'nothing' : (isTable(value) ? 'a table' : `"${formatValue(value)}"`);
+    throw new ScriptError(`${ACTION_NAMES[String(act.id)]}: needs a number, got ${kind}.`, act);
   }
 
-  /** @private Table (or array) in a slot; warns when the variable holds something else. */
-  _table(slot, ctx, act, isArray = false) {
-    const name = this._name(slot, ctx);
+  /** @private Name in a <variable>, <table> or <array> slot; "{score}" means the variable itself. */
+  _name(slot) {
+    return stripBraces(String(slot?.value ?? ''));
+  }
+
+  /** @private Table in a slot; the event ends when the variable holds something else. */
+  _table(slot, ctx, act) {
+    const name = this._name(slot);
     const table = this._get(name, ctx);
-    if (Array.isArray(table)) return table;
-    if (table && typeof table === 'object') {
-      if (!isArray) return table;
-      const keys = Object.keys(table);
-      if (keys.length === 0) return replaceTable(table, []);
-      if (keys.every((key) => /^[1-9]\d*$/.test(key))) return table;
-    }
-    this._warnOnce(`table-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act);
-    return null;
+    if (isTable(table)) return table;
+    throw new ScriptError(`${ACTION_NAMES[String(act.id)]}: "${name}" is not a table. Create it with "Create table" first.`, act);
   }
 
   /* ---------------- events ---------------- */
@@ -560,7 +556,8 @@ export class CatWebRuntime {
   _targets(handler, gid) {
     const wanted = params(handler.event)[0]?.value;
     if (wanted === undefined || wanted === '') return true;
-    const target = this._resolveObjectId(wanted, { script: handler.script });
+    const node = this._findObject(wanted, { script: handler.script });
+    const target = node === this.page ? PAGE_ID : String(node?.globalid ?? wanted);
     if (target === gid) return true;
     // Duplicates keep the events of their original, unless they brought their own script.
     for (let clone = this._clones.get(gid); clone; clone = this._clones.get(clone.source)) {
@@ -753,8 +750,13 @@ export class CatWebRuntime {
 
   /** @private Calls `fn` on the next frame, unless the runtime was stopped until then. */
   _nextFrame(fn) {
+    this._later(0, fn);
+  }
+
+  /** @private Calls `fn` after some seconds, unless the runtime was stopped until then. */
+  _later(seconds, fn) {
     const generation = this._generation;
-    this.clock.wait(0).then(() => { if (this._generation === generation) fn(); });
+    this.clock.wait(seconds).then(() => { if (this._generation === generation) fn(); });
   }
 
   /* ---------------- control flow ---------------- */
@@ -870,6 +872,7 @@ export class CatWebRuntime {
         if (result === BREAK) break;
         if (result) return result;
       }
+      if (id === '113') for (const name of ['index', 'value']) ctx.locals.delete(name); // they end with the loop
       return undefined;
     }
 
@@ -995,15 +998,17 @@ export class CatWebRuntime {
     switch (id) {
       case '18': case '19': case '20': case '21': case '125': case '126': {
         const op = { '18': 'eq', '19': 'ne', '20': 'gt', '21': 'lt', '125': 'ge', '126': 'le' }[id];
-        return compare(this._any(p[0], ctx), this._any(p[1], ctx), legacyOperator(act) || op);
+        return compare(this._unescaped(p[0], ctx), this._unescaped(p[1], ctx), legacyOperator(act) || op);
       }
-      case '37': return this._str(p[0], ctx).includes(this._str(p[1], ctx));
-      case '38': return !this._str(p[0], ctx).includes(this._str(p[1], ctx));
-      case '92': return this._get(this._name(p[0], ctx), ctx) !== undefined;
-      case '93': return this._get(this._name(p[0], ctx), ctx) === undefined;
+      case '37': case '38': {
+        const [text, part] = [p[0], p[1]].map((slot) => formatValue(this._unescaped(slot, ctx)));
+        return text.includes(part) === (id === '37');
+      }
+      case '92': return this._get(this._name(p[0]), ctx) !== undefined;
+      case '93': return this._get(this._name(p[0]), ctx) === undefined;
       case '44': case '45': case '46': case '47': {
-        const a = truthy(this._get(this._name(p[0], ctx), ctx));
-        const b = truthy(this._get(this._name(p[1], ctx), ctx));
+        const a = truthy(this._get(this._name(p[0]), ctx));
+        const b = truthy(this._get(this._name(p[1]), ctx));
         if (id === '44') return a && b;
         if (id === '45') return a || b;
         if (id === '46') return !(a || b);
@@ -1015,9 +1020,7 @@ export class CatWebRuntime {
       case '82': return this._isKeyDown(this._str(p[0], ctx).trim().toLowerCase());
       case '108': return this.options.darkTheme;
       case '103': case '104': case '105': {
-        const a = this._findObject(p[0]?.value, ctx);
-        const b = this._findObject(p[1]?.value, ctx);
-        if (!a || !b) return false;
+        const [a, b] = [this._object(p[0], ctx, act), this._object(p[1], ctx, act)];
         if (id === '104') return this._parents.get(a) === b;
         return id === '103' ? this._isInside(b, a) : this._isInside(a, b);
       }
@@ -1038,12 +1041,12 @@ export class CatWebRuntime {
     const out = p.find((s) => s.l === 'variable' || s.l === 'var');
     /** Writes to the block's "→ <variable>" slot. */
     const write = (value, slot = out ?? p[p.length - 1]) => {
-      const name = this._name(slot, ctx);
+      const name = this._name(slot);
       if (value === undefined) this._deleteVar(name, ctx);
       else this._writeVar(name, value, ctx);
     };
     /** Changes a variable in place: math and string blocks. */
-    const change = (slot, fn) => write(fn(this._get(this._name(slot, ctx), ctx)), slot);
+    const change = (slot, fn) => write(fn(this._get(this._name(slot), ctx)), slot);
 
     switch (id) {
       // Console
@@ -1065,37 +1068,38 @@ export class CatWebRuntime {
         this.options.onRedirect?.(url);
         return undefined;
       }
-      case '117': write(this.options.url); return undefined;
+      case '117': write(this.options.url.replace(/^catweb:\/\//, '')); return undefined;
       case '67': write(queryParameter(this.options.url, this._str(p[0], ctx))); return undefined;
 
       // Variables and math
       case '11': write(this._any(p.find((s) => s !== out), ctx)); return undefined;
-      case '96': this._deleteVar(this._name(out ?? p[0], ctx), ctx); return undefined;
+      case '96': this._deleteVar(this._name(out ?? p[0]), ctx); return undefined;
       case '12': case '13': case '14': case '15': case '40': case '41': {
         const target = out ?? p[0];
-        const b = this._num(p.find((s) => s !== target), ctx);
+        const operand = this._any(p.find((s) => s !== target), ctx);
         change(target, (v) => {
-          const a = toNumber(v);
+          if (id === '40') return this._strictNum(v, act) ** this._strictNum(operand, act);
+          const [a, b] = [toNumber(v), toNumber(operand)];
           if (id === '12') return a + b;
           if (id === '13') return a - b;
           if (id === '14') return a * b;
           if (id === '15') return a / b;
-          if (id === '40') return a ** b;
           return b === 0 ? NaN : a - Math.floor(a / b) * b;
         });
         return undefined;
       }
-      case '16': change(out ?? p[0], (v) => roundHalfAway(toNumber(v))); return undefined;
-      case '17': change(out ?? p[0], (v) => Math.floor(toNumber(v))); return undefined;
-      case '78': change(out ?? p[0], (v) => Math.ceil(toNumber(v))); return undefined;
+      case '16': change(out ?? p[0], (v) => roundHalfAway(this._strictNum(v, act))); return undefined;
+      case '17': change(out ?? p[0], (v) => Math.floor(this._strictNum(v, act))); return undefined;
+      case '78': change(out ?? p[0], (v) => Math.ceil(this._strictNum(v, act))); return undefined;
       case '27': {
-        const [a, b] = [Math.floor(this._num(p[1], ctx)), Math.floor(this._num(p[2], ctx))];
+        const [a, b] = [p[1], p[2]].map((slot) => Math.floor(this._strictNum(this._any(slot, ctx), act)));
         write(randomInt(Math.min(a, b), Math.max(a, b)), p[0]);
         return undefined;
       }
       case '86': case '114': {
         const name = this._str(p[0], ctx).trim().replace(/^math\./, '');
-        if (!hasMathFunction(name)) this._reportOnce(`math-${name}`, `Math function "${name}" isn't simulated in the Web Runner.`, ctx, act, 'warn');
+        if (!hasMathFunction(name) && !UNKNOWN_MATH.has(name)) throw new ScriptError(`The "${name}" function does not exist in the math library.`, act);
+        if (UNKNOWN_MATH.has(name)) this._reportOnce(`math-${name}`, `Math function "${name}" isn't simulated in the Web Runner.`, ctx, act, 'warn');
         const target = out ?? p[p.length - 1];
         // 86 is the old block without arguments: it works on the variable itself.
         if (id === '86') {
@@ -1104,8 +1108,8 @@ export class CatWebRuntime {
         }
         const tuple = p.find((s) => s.t === 'tuple');
         const args = (Array.isArray(tuple?.value) ? tuple.value : []).map((slot) => {
-          const v = this._str(slot, ctx);
-          return v.length === 1 && Number.isNaN(Number(v)) ? v.charCodeAt(0) : Number(v);
+          const v = this._any(slot, ctx);
+          return typeof v === 'string' && v.length === 1 && Number.isNaN(Number(v)) ? v.charCodeAt(0) : this._strictNum(v, act);
         });
         write(runMathFunction(name, args), target);
         return undefined;
@@ -1115,34 +1119,39 @@ export class CatWebRuntime {
       case '42': {
         const target = out ?? p[0];
         const [from, to] = [p[1], p[2]].map((slot) => this._str(slot, ctx).trim());
+        for (const position of [from, to]) if (position) this._strictNum(position, act);
         change(target, (v) => substring(formatValue(v), from, to));
         return undefined;
       }
       case '43': {
-        const [find, replacement] = [this._str(p[0], ctx), this._str(p[2], ctx)];
-        change(out ?? p[1], (v) => (find ? formatValue(v).split(find).join(replacement) : formatValue(v)));
+        const [find, replacement] = [p[0], p[2]].map((slot) => formatValue(this._unescaped(slot, ctx)));
+        change(out ?? p[1], (v) => (find ? formatValue(v).split(find).join(replacement) : ['', ...formatValue(v), ''].join(replacement)));
         return undefined;
       }
-      case '48': write(byteLength(this._str(p[0], ctx))); return undefined;
+      case '48': {
+        const text = this._any(p[0], ctx);
+        if (isTable(text)) throw new ScriptError('String length: needs text, got a table. Use "Get length of" for tables.', act);
+        write(byteLength(formatValue(text)));
+        return undefined;
+      }
       case '57': {
-        const [text, separator] = [this._str(p[0], ctx), this._str(p[1], ctx)];
+        const [text, separator] = [this._str(p[0], ctx), formatValue(this._unescaped(p[1], ctx))];
         write((separator ? text.split(separator) : [...text]).map(toNumberIfNumeric), p.find((s) => s.l === 'table') ?? p[2]);
         return undefined;
       }
-      case '69': write(this._str(p[0], ctx).toLowerCase()); return undefined;
-      case '70': write(this._str(p[0], ctx).toUpperCase()); return undefined;
-      case '109': write(this._str(p[0], ctx) + this._str(p[1], ctx)); return undefined;
+      case '69': write(this._str(p[0], ctx).replace(/[A-Z]+/g, (s) => s.toLowerCase())); return undefined;
+      case '70': write(this._str(p[0], ctx).replace(/[a-z]+/g, (s) => s.toUpperCase())); return undefined;
+      case '109': write(formatValue(this._unescaped(p[0], ctx)) + this._str(p[1], ctx)); return undefined;
 
       // Colours
-      case '119': write(hexToRgb(this._str(p[0], ctx))?.join(', ') ?? ''); return undefined;
-      case '120': write(rgbToHsv(hexToRgb(this._str(p[0], ctx)) ?? [0, 0, 0]).map((x) => Number(x.toFixed(4))).join(', ')); return undefined;
-      case '121': write(rgbToHex(parseTriple(this._str(p[0], ctx)) ?? [0, 0, 0])); return undefined;
-      case '122': write(rgbToHex(hsvToRgb(parseTriple(this._str(p[0], ctx)) ?? [0, 0, 0]))); return undefined;
+      case '119': write(this._color(hexToRgb, p[0], 'hex code like ff8800', ctx, act).join(', ')); return undefined;
+      case '120': write(rgbToHsv(this._color(hexToRgb, p[0], 'hex code like ff8800', ctx, act)).join(', ')); return undefined;
+      case '121': write(rgbToHex(this._color(parseTriple, p[0], 'RGB colour like 255,136,0', ctx, act))); return undefined;
+      case '122': write(rgbToHex(hsvToRgb(this._color(parseTriple, p[0], 'HSV colour like 0.5,1,1', ctx, act)))); return undefined;
       case '123': {
-        const a = hexToRgb(this._str(p[0], ctx)) ?? [0, 0, 0];
-        const b = hexToRgb(this._str(p[1], ctx)) ?? [0, 0, 0];
+        const [a, b] = [p[0], p[1]].map((slot) => this._color(hexToRgb, slot, 'hex code like ff8800', ctx, act));
         const alpha = this._num(p[2], ctx);
-        write(rgbToHex(a.map((c, i) => c + (b[i] - c) * alpha)));
+        write(rgbToHex(a.map((c, i) => c + (b[i] - c) * alpha)).slice(1)); // without a "#", like the game
         return undefined;
       }
 
@@ -1150,27 +1159,27 @@ export class CatWebRuntime {
       case '54': write({}, p[0]); return undefined;
       case '55': case '66': case '131': {
         const table = this._table(p[1], ctx, act);
-        if (!table) return undefined;
-        const value = id === '66' ? this._resolveObjectId(p[2]?.value, ctx) : (id === '131' ? this._str(p[2], ctx) : this._any(p[2], ctx));
+        const value = id === '66' ? this._refTo(this._object(p[2], ctx, act)) : (id === '131' ? this._str(p[2], ctx) : this._any(p[2], ctx));
         write(setEntry(table, this._str(p[0], ctx), value), p[1]);
         return undefined;
       }
       case '56': write(getEntry(this._table(p[1], ctx, act), this._str(p[0], ctx)), out ?? p[2]); return undefined;
       case '90': {
         const table = this._table(p[1], ctx, act);
-        if (!table) return undefined;
-        const key = this._str(p[0], ctx);
-        if (!Array.isArray(table)) delete table[key];
-        else if (Number(key) >= 1) table.splice(Number(key) - 1, 1);
+        deleteEntry(table, this._str(p[0], ctx));
         write(table, p[1]);
         return undefined;
       }
       case '89': {
         const slot = p.find((s) => s.l === 'array') ?? p[2];
-        const array = this._table(slot, ctx, act, true);
-        if (!array) return undefined;
+        const array = this._table(slot, ctx, act);
         const position = this._str(p[1], ctx);
         const value = this._any(p[0], ctx);
+        // Behind the end it stays where it was put, with a gap in between.
+        if (toNumber(position) > listLength(array) + 1) {
+          write(setEntry(array, String(Math.floor(toNumber(position))), value), slot);
+          return undefined;
+        }
         editArray(array, (list) => {
           const index = position === '' ? list.length : Math.floor(toNumber(position)) - 1;
           list.splice(Math.max(0, Math.min(list.length, index)), 0, value);
@@ -1180,8 +1189,7 @@ export class CatWebRuntime {
       }
       case '91': {
         const slot = p.find((s) => s.l === 'array') ?? p[1];
-        const array = this._table(slot, ctx, act, true);
-        if (!array) return undefined;
+        const array = this._table(slot, ctx, act);
         const position = this._str(p[0], ctx);
         editArray(array, (list) => {
           const index = position === '' ? list.length - 1 : Math.floor(toNumber(position)) - 1;
@@ -1191,13 +1199,14 @@ export class CatWebRuntime {
         return undefined;
       }
       case '59': {
-        const table = this._get(this._name(p[0], ctx), ctx);
-        write(tableEntries(table).length, out ?? p[1]);
+        write(listLength(this._table(p[0], ctx, act)), out ?? p[1]);
         return undefined;
       }
       case '110': {
-        const array = this._get(this._name(p[0], ctx), ctx);
-        write(leadingEntries(array).map(formatValue).join(this._str(p[1], ctx)), out ?? p[2]);
+        const list = leadingEntries(this._table(p[0], ctx, act));
+        const hole = list.indexOf(undefined);
+        if (hole >= 0) throw new ScriptError(`Join: entry ${hole + 1} is empty.`, act);
+        write(list.map(formatValue).join(formatValue(this._unescaped(p[1], ctx))), out ?? p[2]);
         return undefined;
       }
 
@@ -1217,7 +1226,7 @@ export class CatWebRuntime {
       case '83': write(Date.now() / 1000); return undefined;
       case '118': write(-new Date().getTimezoneOffset() / 60); return undefined;
       case '71': write(formatDate(new Date(), this._str(p[0], ctx))); return undefined;
-      case '72': write(formatDate(new Date(this._num(p[0], ctx) * 1000), this._str(p[1], ctx))); return undefined;
+      case '72': write(formatDate(new Date(this._strictNum(this._any(p[0], ctx), act) * 1000), this._str(p[1], ctx))); return undefined;
 
       // Player, input and messages
       case '51': write(this.options.user.name); return undefined;
@@ -1285,7 +1294,7 @@ export class CatWebRuntime {
     switch (id) {
       case '8': case '9': withObject((node) => this._setProperty(node, 'Visible', id === '9' ? 'true' : 'false', ctx, act)); return undefined;
       case '10': withObject((node) => this._setProperty(node, 'Text', this._str(p[1], ctx), ctx, act)); return undefined;
-      case '30': withObject((node) => write(toNumberIfNumeric(String(node.text ?? '')))); return undefined;
+      case '30': withObject((node) => write(this._getProperty(node, 'Text', ctx, act))); return undefined;
       case '31': case '88': {
         const target = objectSlot ?? p.find((s) => s !== propertySlot);
         const valueSlot = p.find((s) => s !== propertySlot && s !== target);
@@ -1301,11 +1310,14 @@ export class CatWebRuntime {
         }, target);
         return undefined;
       }
-      case '39': withObject((node) => write(this._getProperty(node, this._str(propertySlot, ctx), ctx, act))); return undefined;
+      case '39': withObject((node) => {
+        const value = this._getProperty(node, this._str(propertySlot, ctx), ctx, act);
+        if (value !== undefined) write(value);
+      }); return undefined;
       case '106': withObject((node) => this._setProperty(node, 'Image ID', this._str(p[1], ctx), ctx, act)); return undefined;
       case '107': withObject((node) => this._setProperty(node, 'Image ID', `avatar:${this._str(p[1], ctx)}`, ctx, act)); return undefined;
 
-      case '49': withObject((node) => write(this._duplicate(node, act), p.find((s) => s.l === 'variable') ?? p[1])); return undefined;
+      case '49': withObject((node) => write(this._refTo(this._duplicate(node, act)), p.find((s) => s.l === 'variable') ?? p[1])); return undefined;
       case '50': withObject((node) => this._delete(node)); return undefined;
       case '58':
         withObject((child) => withObject((parent) => {
@@ -1315,7 +1327,7 @@ export class CatWebRuntime {
         return undefined;
 
       // Hierarchy
-      case '97': withObject((node) => write(this._parents.get(node)?.globalid)); return undefined;
+      case '97': withObject((node) => write(this._refTo(this._parents.get(node)))); return undefined;
       case '98': case '99': case '100': {
         const name = this._str(p[0], ctx);
         withObject((node) => {
@@ -1326,12 +1338,12 @@ export class CatWebRuntime {
           } else {
             found = (id === '99' ? childrenOf(node) : this._descendants(node)).find((n) => nameOf(n) === name);
           }
-          write(found?.globalid, p[2]);
+          write(this._refTo(found), p[2]);
         }, p[1]);
         return undefined;
       }
-      case '101': withObject((node) => write(childrenOf(node).map((n) => n.globalid), p[1])); return undefined;
-      case '102': withObject((node) => write(this._descendants(node).map((n) => n.globalid), p[1])); return undefined;
+      case '101': withObject((node) => write(childrenOf(node).map((n) => this._refTo(n)), p[1])); return undefined;
+      case '102': withObject((node) => write(this._descendants(node).map((n) => this._refTo(n)), p[1])); return undefined;
       case '127': write(this._objectsAt(this._num(p[0], ctx), this._num(p[1], ctx)), p[2]); return undefined;
 
       // Attributes
@@ -1363,7 +1375,7 @@ export class CatWebRuntime {
 
   /** @private Audio handle in a <variable> slot. */
   _sound(slot, ctx) {
-    return formatValue(this._get(this._name(slot, ctx), ctx));
+    return formatValue(this._get(this._name(slot), ctx));
   }
 
   /** @private Messages arrive later, so a script that answers itself can't loop on the spot. */
@@ -1371,7 +1383,7 @@ export class CatWebRuntime {
     this._log('info', `Broadcast "${message}" (${note})`, ctx, act);
     const { id, name } = this.options.user;
     const locals = { messageContent: message, messageSenderId: id, messageSenderName: name, ...extra };
-    this._nextFrame(() => { for (const eventId of eventIds) this.triggerEvent(null, eventId, { locals }); });
+    this._later(BROADCAST_DELAY, () => { for (const eventId of eventIds) this.triggerEvent(null, eventId, { locals }); });
   }
 
   /** @private */
@@ -1383,39 +1395,46 @@ export class CatWebRuntime {
 
   /* ---------------- objects ---------------- */
 
+  /** @private The colour in a slot, read by `read`; the event ends when it isn't one. */
+  _color(read, slot, wanted, ctx, act) {
+    const text = this._str(slot, ctx).trim();
+    const color = read(text);
+    if (!color) throw new ScriptError(`${ACTION_NAMES[String(act.id)]}: "${text}" is not a ${wanted}.`, act);
+    return color;
+  }
+
+  /** @private An element as the value of a variable. */
+  _refTo(node) {
+    return node ? new ObjectRef(node) : undefined;
+  }
+
   /**
-   * Turns an <object> value into a globalid: plain IDs, variables holding one ({v}, {{v}}
-   * or just v), "(parent)" for the element the script is in, and "Page" for the site.
+   * Node behind an <object> value, or undefined: a globalid, a variable that holds an element
+   * ({v} or just v), "(parent)" for the element the script is in, or "Page" for the site.
    * @private
    */
-  _resolveObjectId(value, ctx) {
-    if (value === undefined || value === null) return '';
-    let id = String(value);
-    if (this.elementsByGlobalId.has(id)) return id;
-    if (id === '(parent)') return this._parents.get(ctx?.script)?.globalid ?? '';
-    if (/^\(?page\)?$/i.test(id)) return PAGE_ID;
-    if (id.includes('{')) id = formatValue(this._any({ value: id }, ctx));
-    while (!this.elementsByGlobalId.has(id) && id.startsWith('{') && id.endsWith('}')) id = id.slice(1, -1);
-    if (!this.elementsByGlobalId.has(id)) {
-      const held = this._get(id, ctx);
-      if (held !== undefined && this.elementsByGlobalId.has(String(held))) return String(held);
-    }
-    return id;
-  }
-
-  /** @private Node behind an <object> value, or undefined. */
   _findObject(value, ctx) {
-    return this.elementsByGlobalId.get(this._resolveObjectId(value, ctx));
+    const id = String(value ?? '');
+    const node = this.elementsByGlobalId.get(id) ?? this._deletedNodes.get(id);
+    if (node) return node;
+    if (id === '(parent)') return this._parents.get(ctx?.script);
+    if (/^\(?page\)?$/i.test(id)) return this.page;
+    const held = id ? this._get(id, ctx) : undefined;
+    return held instanceof ObjectRef ? held.node : undefined;
   }
 
-  /** @private Like _findObject, but reports a missing element once per block. */
+  /** @private Like _findObject, but ends the event when there is none. */
   _object(slot, ctx, act) {
     const node = this._findObject(slot?.value, ctx);
     if (node) return node;
-    const message = `${ACTION_NAMES[String(act.id)]}: no element with globalid "${this._resolveObjectId(slot?.value, ctx)}"`;
-    if (ctx.run.guards > 0) throw new ScriptError(message, act);
-    this._warnOnce('object', message, ctx, act);
-    return null;
+    const id = String(slot?.value ?? '');
+    const held = id.startsWith('{') ? this._get(id, ctx) : undefined;
+    let problem = `no element with globalid "${id}"`;
+    if (id === '') problem = 'no element chosen';
+    else if (id.startsWith('{{')) problem = `write ${id.slice(1, -1)}, two pairs of braces find nothing`;
+    else if (held !== undefined) problem = `${id} holds ${isTable(held) ? 'a table' : `the text "${formatValue(held)}"`}, not an element`;
+    else if (id.startsWith('{')) problem = `${id} is empty`;
+    throw new ScriptError(`${ACTION_NAMES[String(act.id)] ?? 'Action'}: ${problem}.`, act);
   }
 
   /** @private Is `node` somewhere inside `ancestor`? */
@@ -1491,42 +1510,17 @@ export class CatWebRuntime {
     return null;
   }
 
-  /**
-   * Brings a script value into the form the JSON uses.
-   * @private
-   * @returns {string|null} null when the property can't take it
-   */
-  _coerce(property, value) {
-    const text = formatValue(value).trim();
-    const isNumber = text !== '' && Number.isFinite(Number(text));
-    switch (property.type) {
-      case 'boolean': return ['false', '0', ''].includes(text.toLowerCase()) ? 'false' : 'true';
-      case 'truncate': return { true: 'AtEnd', false: 'None' }[text] ?? text;
-      case 'color': return toHexColor(text);
-      case 'image': return text.replace(/^rbxassetid:\/\//, '');
-      case 'number':
-        if (isNumber) return text;
-        return text === '' ? '0' : (property.key === 'font_size' && text === 'scaled' ? text : null);
-      case 'udim2':
-        if (isUDim2(text)) return text;
-        if (isNumber) return `{0, ${text}},{0, ${text}}`;
-        return /^auto(_x|_y|_xy)?$/.test(text) ? text : null;
-      case 'udim': return isUDim(text) ? text : (isNumber ? `0, ${text}` : null);
-      case 'vector2': return isUDim(text) || /inf/.test(text) ? text : (isNumber ? `${text}, ${text}` : null);
-      default: return formatValue(value);
-    }
+  /** @private Brings a script value into the form the JSON uses, and tells when little of it is left. */
+  _coerce(property, name, value, ctx, act) {
+    const { result, isLost } = toPropertyValue(property, value);
+    if (isLost) this._warnOnce(`value-${name}`, `${name}: CatWeb can't read "${formatValue(value)}" and uses ${result}. ${VALUE_HINTS[property.type] ?? ''}`.trim(), ctx, act);
+    return result;
   }
 
   /** @private Set property. */
   _setProperty(node, name, value, ctx, act) {
     const property = this._property(node, name, ctx, act);
-    if (!property) return;
-    const coerced = this._coerce(property, value);
-    if (coerced === null) {
-      this._warnOnce(`value-${name}`, `${name}: "${formatValue(value)}" can't be used here. ${VALUE_HINTS[property.type] ?? ''}`.trim(), ctx, act);
-      return;
-    }
-    this._write(node, property, name, coerced, ctx, act);
+    if (property) this._write(node, property, name, this._coerce(property, name, value, ctx, act), ctx, act);
   }
 
   /** @private */
@@ -1562,18 +1556,14 @@ export class CatWebRuntime {
   /** @private Get property. */
   _getProperty(node, name, ctx, act) {
     const property = this._property(node, name, ctx, act);
-    if (!property) return '';
-    const value = this._read(node, property);
-    if (property.type === 'boolean') return String(value !== 'false' && value !== false);
-    if (property.type === 'truncate') return String(!['false', 'None', ''].includes(String(value)));
-    return toNumberIfNumeric(String(value));
+    if (!property) return undefined;
+    return toNumberIfNumeric(readProperty(property, this._read(node, property)));
   }
 
   /** @private Current value of a property. */
   _read(node, { key, fallback }) {
     if (key.startsWith('@')) return this._readLive(node, key);
     if (key === 'alias') return nameOf(node);
-    if (key === 'font_size' && node.font_size === 'scaled') return getTextSize(this._elementOf(node));
     const value = node[key] ?? (key === 'font_transparency' ? node.text_transparency : undefined);
     return value === undefined || value === '' ? fallback : value;
   }
@@ -1596,7 +1586,7 @@ export class CatWebRuntime {
         return `${round2(box.width)}, ${round2(box.height)}`;
       }
       case '@textBounds': {
-        const box = this._boxOf(el?.querySelector?.('.cw-text'));
+        const box = this._textBox(el?.querySelector?.('.cw-text'));
         return `${round2(box.width)}, ${round2(box.height)}`;
       }
       case '@contentText': return String(node.rich) === 'true' ? stripRichText(String(node.text ?? '')) : String(node.text ?? '');
@@ -1616,7 +1606,19 @@ export class CatWebRuntime {
     return el && this.domRoot ? measureElement(el, this.domRoot) : { x: 0, y: 0, width: 0, height: 0 };
   }
 
-  /** @private Globalids of the elements at a point, topmost first. */
+  /** @private Size of the text itself, which can be smaller than the element that holds it. */
+  _textBox(textEl) {
+    const box = this._boxOf(textEl);
+    const outer = textEl?.getBoundingClientRect?.();
+    if (!outer?.width || !outer.height) return box;
+    const range = textEl.ownerDocument.createRange();
+    range.selectNodeContents(textEl);
+    const inner = range.getBoundingClientRect();
+    const part = (side) => Math.floor(box[side] * Math.min(1, inner[side] / outer[side]) + 0.01); // whole pixels, like the game
+    return { ...box, width: part('width'), height: part('height') };
+  }
+
+  /** @private The elements at a point, topmost first. */
   _objectsAt(x, y) {
     const found = [];
     const visit = (node) => {
@@ -1628,7 +1630,7 @@ export class CatWebRuntime {
         if (baseClass(c) !== 'Folder') {
           if (String(c.visible) === 'false') continue; // hidden, with everything inside
           const box = this._boxOf(this._elementOf(c));
-          if (x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height) found.push(c.globalid);
+          if (x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height) found.push(this._refTo(c));
         }
         visit(c);
       }
@@ -1641,8 +1643,10 @@ export class CatWebRuntime {
   _tween(node, name, value, seconds, style, direction, ctx, act) {
     const property = this._property(node, name, ctx, act);
     if (!property) return;
-    const target = this._coerce(property, value);
-    const mix = target === null || seconds <= 0 ? null : interpolate(property.type, this._read(node, property), target);
+    if (style && !isEasingStyle(style)) throw new ScriptError(`Tween: there is no easing style "${style}".`, act);
+    if (direction && !isEasingDirection(direction)) throw new ScriptError(`Tween: there is no easing direction "${direction}". It is In, Out or InOut.`, act);
+    const target = this._coerce(property, name, value, ctx, act);
+    const mix = seconds <= 0 ? null : interpolate(property.type, this._read(node, property), target);
 
     if (!this._tweens.has(node)) this._tweens.set(node, new Map());
     const active = this._tweens.get(node);
@@ -1680,7 +1684,7 @@ export class CatWebRuntime {
    * Copies an element with everything inside. Every copy gets its own globalid, keeps the
    * events of its original, and brings its own instance of the scripts inside.
    * @private
-   * @returns {string} globalid of the copy
+   * @returns {object} the copy
    */
   _duplicate(source, act) {
     if (source === this.page) throw new ScriptError('Duplicate: the page can\'t be duplicated.', act);
@@ -1724,7 +1728,7 @@ export class CatWebRuntime {
         for (const { script, event } of started) this._runEvent(event, script);
       });
     }
-    return copy.globalid;
+    return copy;
   }
 
   /** The event or action as it was written. A duplicated script has its own ones. */
@@ -1809,7 +1813,10 @@ export class CatWebRuntime {
     const parent = this._detach(node);
     const forget = (n) => {
       const gid = String(n.globalid);
-      if (this.elementsByGlobalId.get(gid) === n) this.elementsByGlobalId.delete(gid);
+      if (this.elementsByGlobalId.get(gid) === n) {
+        this.elementsByGlobalId.delete(gid);
+        if (!this._clones.has(gid)) this._deletedNodes.set(gid, n);
+      }
       this._liveClones.delete(gid);
       if (n.class === 'script') {
         this._deadScripts.add(n);
@@ -1828,6 +1835,9 @@ export class CatWebRuntime {
         for (const tween of this._tweens.get(n)?.values() || []) this.clock.cancel(tween);
       }
       if (Array.isArray(n.children)) n.children.forEach((child) => child && forget(child));
+      // Scripts may still hold them, but they have no parent and no children any more.
+      this._parents.delete(n);
+      if (n.children) n.children = [];
     };
     forget(node);
     if (isModifierClass(baseClass(node))) this._refreshModifiers(parent);
@@ -1908,7 +1918,7 @@ export class CatWebRuntime {
       bound.add(id);
       const isClone = this._clones.has(node.globalid);
       const fire = () => {
-        if (this.isRunning) this.triggerEvent(node.globalid, id, isClone ? { locals: { clone: node.globalid } } : null);
+        if (this.isRunning) this.triggerEvent(node.globalid, id, isClone ? { locals: { clone: this._refTo(node) } } : null);
       };
       if (type === 'submit') {
         this._listen(el, 'keydown', (e) => {
@@ -2080,7 +2090,7 @@ function setPath(table, path, value) {
   const [key, ...rest] = path;
   if (rest.length === 0) return setEntry(table, key, value);
   const child = getEntry(table, key);
-  return child && typeof child === 'object' ? setEntry(table, key, setPath(child, rest, value)) : table;
+  return isTable(child) ? setEntry(table, key, setPath(child, rest, value)) : table;
 }
 
 /**
@@ -2170,5 +2180,6 @@ const VALUE_HINTS = {
   udim: 'It takes a UDim like 0,8.',
   vector2: 'It takes two numbers like 0.5,0.5.',
   number: 'It takes a number.',
-  color: 'It takes a hex colour like #3b82f6.'
+  color: 'It takes a hex colour like #3b82f6.',
+  boolean: 'It takes true or false.'
 };

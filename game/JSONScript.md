@@ -224,7 +224,7 @@ To manipulate or target the duplicated object in subsequent actions (such as `Se
 The validator and runtime recognize these variable patterns and do not require the variable name to be a pre-declared static element `globalid`.
 
 > [!NOTE]
-> Older guides report that in the game an object slot needs **double** braces to dereference a variable (`{"value":"{{l!2}}","t":"object"}`), and that single braces leave `<object>` empty and fail with `Argument #1 missing or null`. The Web Runner resolves the single-brace form. If a duplicated object doesn't resolve in game, try the double-brace form.
+> The variable has to hold an **object**, as `Duplicate`, `Get parent`, `Find child`, `Get children` or `Set entry … to <object>` give one. A variable that holds a `globalid` as text doesn't work, and neither do double braces (`{{1}}`): both fail with `<object> expected, got <null>` (tested in the game, December 2026).
 
 > [!TIP]
 > **Anti-Moderation Rule:** Always use pure numbers for variable names (`{1}`, `{2}`, `{10}`). Words like `{count}`, `{player}`, or `{admin}` can trigger Roblox's automated filter and turn into `{######}`.
@@ -235,7 +235,39 @@ The validator and runtime recognize these variable patterns and do not require t
 - **Pick a numbering scheme and stick to it**, e.g. state in the low tens, colours in the 210s, temporaries in the 70s–120s.
 - Exceptions to numeric names: the built-in `{l!index}` / `{l!value}` from `Iterate through`, event values such as `{messageContent}`, and the decoder in [Assets.md](Assets.md).
 - Math actions (`12`–`17`, `40`, `41`, `78`) change the variable in place. Everything resets on page load except cookies.
-- Setting index `1` on a table permanently turns it into an array.
+- A table can hold keys and the entries `1`, `2`, `3` … at the same time. `Get length of`, `Insert`, `Join` and `Remove` only see the entries from `1` on, up to the first gap.
+
+### 6.2.1 How the game reads values
+
+Tested block by block in the game (December 2026). The Web Runner does the same, and [`web-runner/tests/game/scripts.json`](../web-runner/tests/game/scripts.json) holds every case.
+
+| Topic | What happens |
+|---|---|
+| `{…}` in a text | Read once, innermost braces only. `{77}` that was never set leaves nothing behind. **`{tbl.{key}}` doesn't work**: use `Get entry` with `{key}` as the entry |
+| Names in `<variable>` / `<table>` slots | Taken as written. `item{1}` or `tbl.{1}` is not put together there either |
+| Tables and objects in a text | Show as `<table>` and `<object>` |
+| `If equal` | Compares as text: `5` and `5.0`, or `007` and `7`, are different. A variable that isn't set equals only another one that isn't set, not an empty text or `0` |
+| `If greater` / `If lower` | Compare numbers. A text or a variable that isn't set counts as `0` |
+| `If AND` / `OR` / `NOR` / `XOR` | Not set, empty and `0` are false. Everything else is true, **also the text `false`**: compare a flag with `If … is equal to true` |
+| Escapes `\n` `\t` `\x41` | Only in comparisons, `If contains`, `Split`, `Join`, `Replace` and the first part of `Concatenate`. Everywhere else a line break has to be a real one in the JSON string |
+| Numbers | Full precision: `0.1 + 0.2` shows `0.30000000000000004`. Round before you show one |
+| `Round`, `Floor`, `Ceil`, `Raise to power`, `Random`, `Substring` | Stop the event with an error when they get text or nothing. `Increase`, `Multiply` and the like count it as `0` |
+| `Delete entry` | Leaves a gap, the entries behind keep their number. `Remove at position` closes it |
+| `Join` over a gap, table blocks on something that is no table | Stop the event with an error |
+| `{l!index}`, `{l!value}` | Gone after the loop, also in the outer loop after an inner one |
+| `Broadcast` | Arrives about 0.2 seconds later, also on the same page |
+| Missing object, missing function, property the class doesn't have | Stop the event with an error. A property name the game doesn't know only warns |
+| `Lerp color` | Gives the colour without `#` |
+
+What `Set property` makes of odd values, and what `Get property` gives back:
+
+| Kind | Set | Get |
+|---|---|---|
+| Position, Size | Braces are optional, missing numbers are `0`, a single number `5` becomes `{0, 5},{0, 5}` | `{0, 10},{0.75, 0}`, with a space, scales with 3 decimals |
+| True or false | Only exactly `true` is true. `True` and `1` are false | `true` / `false` |
+| Colour | Six digits with or without `#`, or `255,136,0`. **Three digits are filled up with zeros** (`f80` → `#f80000`), anything invalid is red | `#rrggbb` |
+| Number | A text becomes the sum of its character codes (`abc` → 294). Text Size stays between 1 and 100, Line Height below 3 | 32-bit numbers: `0.3` comes back as `0.30000001192092896` |
+| Choice, such as `Bold` | Upper and lower case count. An unknown name becomes the first choice (`Thin`, `Left`, `Top`) | The name |
 
 ### 6.3 Repeated Literals & Hex Colours
 
@@ -346,7 +378,7 @@ Transcribed directly from CatWeb's confirmed block-palette export (16 events, 13
 > [!NOTE]
 > **Action `12`:** the bundled sample sites (and older exports) write it as `["Add", {"value":"1","t":"string","l":"any"}, "to", {"value":"1","t":"string","l":"variable"}]` — amount first, variable second. The palette export above is `Increase <variable> by <number>`. The Web Runner accepts both; when in doubt, use the table shape.
 >
-> **Action `114`:** `<function>` is a Luau `math` function name such as `sin`, `floor` or `max` (the runner also accepts `math.sin`). `pi` and `huge` return the constant and ignore the tuple.
+> **Action `114`:** `<function>` is a Luau `math` function name such as `sin`, `floor` or `max` (the runner also accepts `math.sin`). `pi` and `huge` return the constant and ignore the tuple. In December 2026 the game refused every name written straight into the slot (`The "�" function does not exist in the math library.`). It works from a variable: set `{7}` to `sin` and write `{7}` as the function.
 
 ### 7.5 Actions — Strings & Conversions
 

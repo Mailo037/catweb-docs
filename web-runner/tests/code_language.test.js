@@ -298,7 +298,7 @@ describe('Code language', () => {
       expect(await loaded('x = 3\ny = x and 7\nlog(y)\nz = a or b or "last"\nlog(z)\nx = x > 5 or "small"\nlog(x)\npage.title.text = page.title.text and upper(page.title.text)\nlog(page.title.text)')).toEqual(['7', 'last', 'small', 'HI']);
       expect(await loaded('t = {"n": 0}\nfor n in t["list"] or [7, 8]:\n  log(n)\nx = 0\nx = x or x + t["n"] + 1\nlog(x)')).toEqual(['7', '8', '1']);
       // What doesn't exist must not become the text "{b}", which would be true
-      expect(await loaded('a = 1\nx = a and b\nif x:\n  log("wrong")\nx = b or c\nif x:\n  log("wrong")\nlog(x)')).toEqual(['false']);
+      expect(await loaded('a = 1\nx = a and b\nif x:\n  log("wrong")\nx = b or c\nif x:\n  log("wrong")\nlog(x)')).toEqual(['']);
       expect(await run('def buy():\n  log("buys")\n  return 4\n\ndef none_left():\n  pass\n\nwhen loaded:\n  x = buy() or buy()\n  log(x)\n  y = none_left() or 5\n  log(y)')).toEqual(['buys', '4', '5']);
       // Between comparisons nothing changes
       expect(await loaded('a = 1\nok = a == 1 and a < 5\nlog(ok)\nok = a == 2 or a > 5\nlog(ok)\nif (a or 5) == 1:\n  log("one")')).toEqual(['true', 'false', 'one']);

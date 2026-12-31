@@ -121,11 +121,11 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 
 ## 6. What the Web Runner simulates
 
-The runner executes scripts in the browser so you can test logic before importing. It covers:
+The runner executes scripts in the browser so you can test logic before importing. Over 450 cases were compared with the game block by block; [`JSONScript.md` §6.2.1](game/JSONScript.md) lists what is surprising. It covers:
 
 - **Events:** website loaded, button pressed / right-clicked / mouse down / mouse up, mouse enters / leaves, key pressed, any key pressed, input submitted, object changed, message received (from Broadcast on the same page), functions.
 - **Control flow:** all `If` variants incl. `else` and `If key down`, `Repeat`, `Repeat forever` (once per frame, with a warning, if it never Waits), `Break`, `Iterate`, `Return`.
-- **Variables** in all three scopes, tables/arrays with `{tbl.key}` and `{tbl.{key}}` access, math, strings, colours, dates, cookies (kept until the tab closes).
+- **Variables** in all three scopes, tables/arrays with `{tbl.key}` access (`{tbl.{key}}` doesn't work in the game, use `Get entry`), math, strings, colours, dates, cookies (kept until the tab closes).
 - **Objects:** Set/Get property for every script property (including `Absolute Position` / `Absolute Size`), attributes, Tween with all easing styles, parent/child/ancestor lookups, objects at a position, delete, re-parent, and duplicates with their own IDs, whose scripts run too.
 - **Functions** with arguments and return values, in the background and protected.
 - **Audio blocks** keep volume, speed, pause and position; what you hear is a short tone.

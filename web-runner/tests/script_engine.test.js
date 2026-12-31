@@ -263,13 +263,13 @@ describe('Script engine: functions & console', () => {
   });
 
   test('a log knows its block, and every block is reported once, also without IDs', async () => {
-    const hide = (id) => ({ id: '9', text: ['Hide', P(id, 'object')] });
-    const first = { id: '0', text: ['When website loaded...'], actions: [hide('no1'), hide('no2'), hide('no1')] };
+    const set = (color) => ({ id: '31', text: ['Set', P('Background Color'), 'of', P('Page', 'object'), 'to', P(color)] });
+    const first = { id: '0', text: ['When website loaded...'], actions: [set('#not a'), set('#not b'), set('#not a')] };
     const blocks = [];
-    const rt = new CatWebRuntime(site([first]), null, { onLog: (entry, block) => blocks.push([entry.message.at(-2), block]) });
+    const rt = new CatWebRuntime(site([first]), null, { onLog: (entry, block) => blocks.push([/#not (.)/.exec(entry.message)[1], block]) });
     await rt.start();
     await rt.executeEventNode(first);
-    expect(blocks.map(([name]) => name)).toEqual(['1', '2', '1']);
+    expect(blocks.map(([name]) => name)).toEqual(['a', 'b', 'a']);
     expect(blocks.map(([, block]) => first.actions.indexOf(block))).toEqual([0, 1, 2]);
     rt.stop();
   });
@@ -284,7 +284,7 @@ describe('Script engine: functions & console', () => {
     await rt.start();
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(seen.filter(([level]) => level === 'log')).toEqual([['log', 0], ['log', 0], ['log', 0]]);
-    expect(seen.filter(([level]) => level === 'warn')).toEqual([['warn', 1]]);
+    expect(seen.filter(([level]) => level === 'error')).toEqual([['error', 1], ['error', 1], ['error', 1]]);
     rt.stop();
   });
 
