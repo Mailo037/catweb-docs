@@ -134,10 +134,12 @@ export function swapIcon(holder, name, size = 18) {
  * `move(event, dx, dy)` starts after `threshold` pixels; `end(event, moved)` always runs.
  * Until then the keyboard has to wait, or a shortcut would change what is being held. Only
  * Escape gets through: it cancels.
+ * @returns {() => void} Cancels too, when it hasn't ended yet
  */
 export function track(down, { move, end, start, threshold = 3 }) {
   const { pointerId, clientX, clientY } = down;
   let moved = false;
+  let ended = false;
   const onMove = (e) => {
     if (e.pointerId !== pointerId) return;
     const dx = e.clientX - clientX;
@@ -156,11 +158,15 @@ export function track(down, { move, end, start, threshold = 3 }) {
       e.stopPropagation();
       if (e.key !== 'Escape') return;
     }
+    finish(e, e.type !== 'pointerup');
+  };
+  const finish = (e, cancelled) => {
+    if (ended) return;
+    ended = true;
     removeEventListener('pointermove', onMove);
     removeEventListener('pointerup', stop);
     removeEventListener('pointercancel', stop);
     removeEventListener('keydown', stop, true);
-    const cancelled = e.type !== 'pointerup';
     if (moved) swallowClick();
     end?.(e, moved, cancelled);
   };
@@ -168,6 +174,7 @@ export function track(down, { move, end, start, threshold = 3 }) {
   addEventListener('pointerup', stop);
   addEventListener('pointercancel', stop);
   addEventListener('keydown', stop, true);
+  return () => finish(down, true);
 }
 
 /** The click that follows a drag isn't meant as a click. */

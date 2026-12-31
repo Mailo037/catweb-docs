@@ -595,5 +595,87 @@ describe('Blocks and the console', () => {
         await page.resize(1440, 900);
       }
     });
+
+    works('4.2 two fingers zoom wherever they are, and change nothing', async () => {
+      await page.resize(390, 844, { touch: true });
+      try {
+        const all = '0: 0(a) 0(b) 0(c) 0(d) 0(e) 0(f) 0(g) 0(h)';
+        await open([loaded('e1', [...'abcdefgh'].map((name) => log(`x${name}`, name)))]);
+        const view = () => inApp((app) => ({ ...app.editors.blocks.view }));
+        /** What would still lie around after a drag that didn't end. */
+        const left = () => page.run(() => document.querySelectorAll('.wr-blocks-ghost, .wr-insert-mark, .is-lifted, .is-moving, .is-panning, .has-bin').length);
+        const empty = [300, 700];
+        const head = await page.where('.wr-hat', 'When website', { x: 0.7 });
+        const b = await block('Log b');
+        const g = await block('Log g');
+        for (const [one, two, first] of [[b, g, false], [b, g, true], [b, empty, true], [head, g, true], [empty, b, false], [empty, [40, 720], false]]) {
+          await inApp((app) => { app.editors.blocks.select(null); app.editors.blocks.showAll(); });
+          const { scale } = await view();
+          let [x, y] = one;
+          await page.touch('touchStart', [[x, y, 1]]);
+          // The first finger may have taken something already
+          if (first) for (let i = 0; i < 3; i++) await page.touch('touchMove', [[x += 6, y += 6, 1]]);
+          if (first && one !== empty) expect(await left() > 0).toBe(true);
+          await page.touch('touchStart', [[x, y, 1], [...two, 2]]);
+          expect(await left()).toBe(0);
+          const apart = Math.hypot(two[0] - x, two[1] - y);
+          for (let i = 1; i <= 5; i++) await page.touch('touchMove', [[x + (x - two[0]) * i / 10, y + (y - two[1]) * i / 10, 1], [...two, 2]]);
+          await page.frames();
+          const zoomed = await view();
+          if (apart > 40) expect(Math.abs(zoomed.scale / scale - 1.5) < 0.05).toBe(true);
+          // The finger that stays moves the view from where it is
+          await page.touch('touchEnd', [[...two, 2]]);
+          const [ox, oy] = [x + (x - two[0]) / 2, y + (y - two[1]) / 2];
+          await page.touch('touchMove', [[ox + 30, oy + 20, 1]]);
+          await page.frames();
+          const moved = await view();
+          expect([moved.scale === zoomed.scale, Math.round(moved.x - zoomed.x), Math.round(moved.y - zoomed.y)]).toEqual([true, 30, 20]);
+          await page.touch('touchEnd');
+          await page.frames();
+          expect([await values(), await left(), await inApp((app) => app.store.canUndo)]).toEqual([all, 0, false]);
+          expect(await chosen()).toBe(null);
+        }
+
+        // One finger still moves the view and the blocks, and a drag that is taken away leaves nothing
+        await inApp((app) => app.editors.blocks.showAll());
+        const before = await view();
+        await page.swipe(empty, [empty[0] - 40, empty[1] - 60]);
+        const after = await view();
+        expect([after.x - before.x, after.y - before.y].map(Math.round)).toEqual([-40, -60]);
+        await inApp((app) => app.editors.blocks.showAll());
+        const [x, y] = await grab('Log b');
+        await page.touch('touchStart', [[x, y]]);
+        for (let i = 1; i <= 3; i++) await page.touch('touchMove', [[x + i * 10, y + i * 40]]);
+        expect(await left() > 0).toBe(true);
+        await page.touch('touchCancel');
+        await page.frames();
+        expect([await values(), await left(), await chosen()]).toEqual([all, 0, null]);
+        await page.swipe(await grab('Log h'), await grab('Log b'));
+        expect(await values()).toBe('0: 0(a) 0(h) 0(b) 0(c) 0(d) 0(e) 0(f) 0(g)');
+      } finally {
+        await page.touch('touchCancel').catch(() => {});
+        await page.resize(1440, 900);
+      }
+    });
+
+    works('4.3 a long press right after typing has the menu of its block', async () => {
+      await page.resize(390, 844, { touch: true });
+      try {
+        await open([loaded('e1', [log('x1', 'a'), log('x2', 'b')])]);
+        await page.tap('.wr-block .wr-slot.is-text', 'a');
+        await page.until(() => document.activeElement.matches('.wr-slot-input'));
+        await page.type('new');
+        const at = await block('Log b');
+        await page.touch('touchStart', [at]);
+        await page.until(() => document.querySelector('.wr-menu'));
+        await page.touch('touchEnd');
+        expect(await menuLabels()).toContain('Add a comment above');
+        expect([await values(), await chosen()]).toEqual(['0: 0(new) 0(b)', '1-2']);
+        await page.keys('Escape');
+      } finally {
+        await page.touch('touchCancel').catch(() => {});
+        await page.resize(1440, 900);
+      }
+    });
   });
 });

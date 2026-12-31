@@ -208,8 +208,9 @@ class Page {
 
   /* ---------------- finger ---------------- */
 
-  touch(type, points) {
-    return this.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
+  /** Points are [x, y], or [x, y, id] when there are more fingers. "touchEnd" lifts the ones it gets, or all. */
+  touch(type, points = []) {
+    return this.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) });
   }
 
   async tap(target, text = null) {

@@ -41,7 +41,10 @@ export class BlockEditor {
     this._where = new WeakMap();
     this._marks = new Map();
     this._flashes = new Map();
+    /** Fingers on the blocks: id of the pointer -> { x, y } */
     this._touches = new Map();
+    /** Where the fingers were last, while more than one moves the view */
+    this._pinching = null;
     this._build();
   }
 
@@ -75,7 +78,14 @@ export class BlockEditor {
       e.stopPropagation();
     });
     contextMenu(this.viewport, (e) => this._menu(e), 'Block');
-    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => this._touches.delete(e.pointerId), true);
+    addEventListener('pointermove', (e) => {
+      if (!this._touches.has(e.pointerId)) return;
+      this._touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this._pinching) this._pinch();
+    }, true);
+    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => {
+      if (this._touches.delete(e.pointerId) && this._pinching) this._pinching = this._spread();
+    }, true);
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (this._waiting) this._firstLook(); }).observe(this.viewport);
   }
 
@@ -298,17 +308,9 @@ export class BlockEditor {
   /** @private */
   _pan(e, tap) {
     const { x, y } = this.view;
-    if (e.pointerType === 'touch') this._touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (this._touches.size === 2) {
-      this._pinch(e);
-      return;
-    }
-    this.viewport.classList.add('is-panning');
-    track(e, {
+    this._track(e, {
       threshold: 3,
       move: (event, dx, dy) => {
-        if (this._touches.has(event.pointerId)) this._touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
-        if (this._pinching) return;
         this.view.x = x + dx;
         this.view.y = y + dy;
         this._applyView();
@@ -318,27 +320,29 @@ export class BlockEditor {
         if (!moved && !cancelled) tap?.();
       }
     });
+    this.viewport.classList.add('is-panning');
   }
 
-  /** @private Two fingers zoom. */
-  _pinch(e) {
-    this._pinching = true;
-    const spread = () => {
-      const [a, b] = [...this._touches.values()];
-      return b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) } : null;
-    };
-    let last = spread();
-    const onMove = (event) => {
-      if (this._touches.has(event.pointerId)) this._touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      const now = spread();
-      if (!now) return;
-      this.view.x += now.x - last.x;
-      this.view.y += now.y - last.y;
-      this.zoomTo(this.view.scale * now.distance / last.distance, now);
-      last = now;
-    };
-    addEventListener('pointermove', onMove);
-    track(e, { threshold: 0, end: () => { this._pinching = false; removeEventListener('pointermove', onMove); } });
+  /** @private Middle of the first two fingers and how far they are apart. One finger only has a place. */
+  _spread() {
+    const [a, b = a] = [...this._touches.values()];
+    return a ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) } : null;
+  }
+
+  /** @private Two fingers move the view and zoom. The one that stays on goes on moving it. */
+  _pinch() {
+    const last = this._pinching;
+    const now = this._spread();
+    this.view.x += now.x - last.x;
+    this.view.y += now.y - last.y;
+    this.zoomTo(this.view.scale * now.distance / last.distance, now);
+    this._pinching = now;
+  }
+
+  /** @private Follows a finger or the mouse. There is only one at a time, and it can be stopped. */
+  _track(e, handlers) {
+    this._cancel?.();
+    this._cancel = track(e, handlers);
   }
 
   /* ============================================================
@@ -893,6 +897,22 @@ export class BlockEditor {
   /** @private */
   _down(e) {
     if (e.target.closest('.is-editing')) return;
+    if (e.pointerType === 'touch') {
+      // The first finger. Another one that is still known here never told that it was lifted
+      if (e.isPrimary) {
+        this._touches.clear();
+        this._pinching = null;
+      }
+      this._touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this._touches.size > 1) {
+        e.preventDefault();
+        this._cancel?.();
+        this._pinching = this._spread();
+        return;
+      }
+    }
+    // Something from the palette is on its way
+    if (this._carrying) return;
     const grip = e.target.closest('.wr-stack-grip');
     const hit = this._hit(e.target);
     // Keeping a value draws the blocks again, so nothing may point to an element from here on
@@ -907,7 +927,7 @@ export class BlockEditor {
     this.focus();
     e.preventDefault();
     if (key !== null) this._widen(e, key);
-    else if (!hit || this.panning || (e.pointerType === 'touch' && this._touches.size)) this._pan(e, () => this.select(null));
+    else if (!hit || this.panning) this._pan(e, () => this.select(null));
     else if (hit.index === null) this._dragStack(e, hit);
     else this._dragBlocks(e, hit);
   }
@@ -956,7 +976,7 @@ export class BlockEditor {
     const stack = this.stacks.get(key);
     const start = Math.max(200, Number(stack.event.width) || WIDTH);
     let width = start;
-    track(e, {
+    this._track(e, {
       threshold: 2,
       move: (event, dx) => {
         width = Math.round(Math.max(200, Math.min(1200, start + dx / this.view.scale)));
@@ -976,8 +996,9 @@ export class BlockEditor {
     const { script } = this;
     const stack = this.stacks.get(hit.event);
     const { x, y } = stack;
+    const before = this.selected;
     let auto = null;
-    track(e, {
+    this._track(e, {
       threshold: 4,
       start: () => {
         if (this._hasMenu(e)) return;
@@ -1013,7 +1034,11 @@ export class BlockEditor {
         const place = { x: String(Math.round(parseFloat(stack.el.style.left))), y: String(Math.round(parseFloat(stack.el.style.top))) };
         stack.el.style.left = `${x}px`;
         stack.el.style.top = `${y}px`;
-        if (cancelled || this.script !== script) return;
+        if (this.script !== script) return;
+        if (cancelled) {
+          this._selectAgain(before);
+          return;
+        }
         if (bin) {
           this.remove({ event: hit.event, from: null });
           return;
@@ -1034,7 +1059,7 @@ export class BlockEditor {
     if (!own) return;
     const alone = e.shiftKey || e.altKey;
     const inside = !alone && this.selected?.event === key && this.selected.from !== null && own.index >= this.selected.from && own.index < this.selected.to && this.selected.to - this.selected.from > own.last - own.index;
-    track(e, {
+    this._track(e, {
       threshold: 4,
       start: (event) => {
         if (this._hasMenu(e)) return;
@@ -1042,9 +1067,10 @@ export class BlockEditor {
         const range = inside ? [this.selected.from, this.selected.to] : rangeOf(all, own.index, { single: alone });
         const elements = this._elements(stack.el, ...range);
         const rect = elements[0].getBoundingClientRect();
+        const before = this.selected;
         this.select({ event: key, from: range[0], to: range[1] });
         this._carry(event, {
-          script, blocks: all.slice(...range), source: { event: key, from: range[0], to: range[1] }, elements,
+          script, before, blocks: all.slice(...range), source: { event: key, from: range[0], to: range[1] }, elements,
           copies: elements.map((el) => el.cloneNode(true)), offset: { x: rect.left - e.clientX, y: rect.top - e.clientY }, width: stack.el.offsetWidth, down: e
         });
       },
@@ -1059,8 +1085,9 @@ export class BlockEditor {
 
   /** Starts to drag something from the palette. */
   carryNew(e, { id, isEvent, variable }, el) {
+    if (this._carrying) return;
     const rect = el.getBoundingClientRect();
-    track(e, {
+    this._track(e, {
       threshold: 4,
       start: (event) => {
         this.slots.close();
@@ -1199,7 +1226,11 @@ export class BlockEditor {
     this.marker.remove();
     this._bin(false);
     for (const el of load.elements) el.classList.remove('is-lifted');
-    if (cancelled || this.script !== load.script) return;
+    if (this.script !== load.script) return;
+    if (cancelled) {
+      if (load.source) this._selectAgain(load.before);
+      return;
+    }
     const { source, target } = load;
     let { blocks, fresh } = load;
     const { x, y, scale } = this.view;
@@ -1335,10 +1366,11 @@ export class BlockEditor {
 
   /** @private */
   _menu(e) {
-    if (this._carrying) return null;
+    if (this._carrying || this._pinching) return null;
     this._menuPress = e;
     this.slots.close();
-    const hit = this._hit(e.target);
+    // The press may have kept a value, and then its block has been drawn again since
+    const hit = this._hit(e.target.isConnected ? e.target : document.elementFromPoint(e.clientX, e.clientY) ?? e.target);
     if (!hit) {
       return [
         { label: 'Paste', icon: 'paste', keys: 'Mod+V', action: () => this.studio.documents.pasteFromClipboard() },
