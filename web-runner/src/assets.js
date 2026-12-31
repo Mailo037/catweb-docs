@@ -224,6 +224,12 @@ export function getLucideSvg(iconName, options = {}) {
   return `<svg class="${className}" viewBox="0 0 24 24" width="${width}" height="${height}" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${innerSvg}</svg>`;
 }
 
+/** Stands in for the picture that "Set image to avatar" loads from Roblox. */
+const AVATAR_SVG = `<svg class="cw-asset-avatar" viewBox="0 0 100 100" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <rect x="33" y="14" width="34" height="32" rx="9" fill="#a1a1aa"/>
+    <path d="M16 100 V70 a16 16 0 0 1 16-16 h36 a16 16 0 0 1 16 16 V100 Z" fill="#71717a"/>
+  </svg>`;
+
 /**
  * Generates a procedural SVG fallback badge for unknown/custom Roblox asset IDs.
  * Displays an isometric Roblox asset cube and asset ID badge without network requests.
@@ -232,7 +238,7 @@ export function getLucideSvg(iconName, options = {}) {
  * @returns {string} SVG HTML string
  */
 export function getProceduralAssetBadgeSvg(assetId = '') {
-  const safeId = String(assetId || '').trim();
+  const safeId = String(assetId || '').trim().replace(/[^\w:./ -]/g, '').slice(0, 24);
   if (!safeId) {
     return `<svg class="cw-asset-badge cw-asset-empty" viewBox="0 0 100 100" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
       <rect width="100" height="100" fill="#18181b" rx="6"/>
@@ -365,6 +371,9 @@ export function playSyntheticAudio(assetStrOrId, options = {}) {
  * }}
  */
 export function resolveRobloxAsset(assetStrOrId) {
+  if (String(assetStrOrId ?? '').startsWith('avatar:')) {
+    return { type: 'svg', id: String(assetStrOrId).slice(7), iconName: 'avatar', content: AVATAR_SVG };
+  }
   if (assetStrOrId === null || assetStrOrId === undefined || assetStrOrId === '') {
     return {
       type: 'badge',

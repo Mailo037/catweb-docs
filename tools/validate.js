@@ -88,7 +88,7 @@ export const VALID_VALUES = {
   wrap_list:            ['true', 'false'],
   align_x:              ['Left', 'Center', 'Right'],
   align_y:              ['Top', 'Center', 'Bottom'],
-  font_weight:          ['Thin', 'ExtraLight', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Heavy'],
+  font_weight:          ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Heavy'],
   font_style:           ['Normal', 'Italic'],
   truncate:             ['AtEnd', 'None', 'SplitWord'],
   scale_type:           ['Crop', 'Fit', 'Slice', 'Stretch', 'Tile'],
@@ -114,9 +114,12 @@ export const TRANSPARENCY_KEYS = new Set([
   'stroke_transparency', 'scrollbar_transparency', 'shadow_transparency'
 ]);
 
-// Authoritative Event IDs (§7.1)
+// Property names from older editor versions. Existing sites still use them.
+const LEGACY_SCRIPT_PROPERTIES = new Set(['Image Id']);
+
+// Authoritative Event IDs (§7.1); 4 is the older "When global message received"
 export const EVENT_IDS = new Set([
-  '0', '1', '2', '3', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16'
+  '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16'
 ]);
 
 // Authoritative Action IDs (§7.2 - §7.8)
@@ -151,7 +154,11 @@ export const ACTION_IDS = new Set([
   '132', '133', '134', '87', '63', '128', '115',
   // Conditionals & Loops
   '18', '19', '20', '21', '22', '23', '24', '25', '37', '38', '44', '45', '46', '47',
-  '79', '80', '81', '82', '92', '93', '103', '104', '105', '108', '112', '125', '126'
+  '79', '80', '81', '82', '92', '93', '103', '104', '105', '108', '112', '125', '126',
+  // Comments
+  '124',
+  // Older blocks that existing sites still use: audio volume, Iterate, math function
+  '6', '61', '86'
 ]);
 
 // Control flow actions that must NEVER have nested actions arrays
@@ -170,8 +177,9 @@ const FORBIDDEN_PROPERTY_MAP = {
 const UDIM2_REGEX = /^\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}\s*,\s*\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}$/;
 const UDIM_REGEX = /^(-?[\d.]+)\s*,\s*(-?[\d.]+)$/;
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{3,8}$/;
-// CatWeb generates 2-3 printable ASCII characters for global IDs (including symbols like +, }, &, |, \, *)
-const GLOBAL_ID_REGEX = /^[\x20-\x7E]{2,3}$/;
+// New IDs should be 2-3 printable characters. Exports of the game also contain single and
+// control characters, so only what the game never makes is rejected.
+const GLOBAL_ID_REGEX = /^[\x00-\x7F]{1,3}$/;
 
 /* ============================================================
  * CORE VALIDATOR
@@ -256,7 +264,9 @@ export function validateCatWeb(input, options = {}) {
     const requiredRootKeys = ['favicon', 'title', 'background', 'webcontent'];
     for (const key of requiredRootKeys) {
       if (!(key in data)) {
-        errors.push({
+        // The game leaves an unset title or icon out of its exports.
+        const list = key === 'title' || key === 'favicon' ? warnings : errors;
+        list.push({
           path: `$`,
           code: 'MISSING_ROOT_KEY',
           message: `Full Site object is missing required root key "${key}".`,
@@ -310,10 +320,12 @@ export function validateCatWeb(input, options = {}) {
   }
 
   // Cross-reference tracking
-  const declaredGlobalIds = new Map(); // globalid -> path
+  const declaredGlobalIds = new Map(); // globalid of an element -> path
+  const declaredBlockIds = new Map();  // globalid of an event or action -> path
   const declaredAliases = new Map();   // alias -> path
   const referencedObjectIds = [];     // { id, path, context }
   const dynamicObjectVariables = new Set(); // Variables storing dynamically created or assigned object references
+  const reportedVariables = new Set(); // Names that already got a moderation warning
 
   // Recursive element traversal
   function validateElement(element, currentPath) {
@@ -493,7 +505,8 @@ export function validateCatWeb(input, options = {}) {
         if (TRANSPARENCY_KEYS.has(key)) {
           const num = parseFloat(val);
           if (isNaN(num) || num < 0 || num > 1) {
-            errors.push({
+            // A number outside the range is clamped by the game, anything else is refused.
+            (isNaN(num) ? errors : warnings).push({
               path: propPath,
               code: 'INVALID_TRANSPARENCY',
               message: `Invalid transparency value: "${val}". Must be a decimal number string between 0 and 1.`,
@@ -565,16 +578,14 @@ export function validateCatWeb(input, options = {}) {
       return;
     }
 
-    if (scriptEl.content.length > 30) {
+    if (scriptEl.content.length > 90) {
       warnings.push({
         path: `${scriptPath}.content`,
         code: 'SCRIPT_EVENT_LIMIT_EXCEEDED',
-        message: `Script contains ${scriptEl.content.length} events (CatWeb recommendation/limit is max 30 events per script, expanding to 90 in Unlimited Update).`,
+        message: `Script contains ${scriptEl.content.length} events (CatWeb's limit is 90 events per script).`,
         suggestion: 'Split logic across multiple script elements.'
       });
     }
-
-    let scriptTotalActions = 0;
 
     for (let i = 0; i < scriptEl.content.length; i++) {
       const block = scriptEl.content[i];
@@ -612,15 +623,15 @@ export function validateCatWeb(input, options = {}) {
             suggestion: 'Use a compact 2-3 character identifier.'
           });
         } else {
-          if (declaredGlobalIds.has(block.globalid)) {
-            errors.push({
+          if (declaredBlockIds.has(block.globalid) || declaredGlobalIds.has(block.globalid)) {
+            warnings.push({
               path: `${blockPath}.globalid`,
               code: 'DUPLICATE_GLOBALID',
-              message: `Duplicate globalid "${block.globalid}" on event! (First declared at ${declaredGlobalIds.get(block.globalid)}).`,
-              suggestion: 'Make all globalids unique.'
+              message: `Duplicate globalid "${block.globalid}" on event! (First declared at ${declaredBlockIds.get(block.globalid) || declaredGlobalIds.get(block.globalid)}).`,
+              suggestion: 'Give one of them a new ID, or errors and the editor can point to the wrong block.'
             });
           } else {
-            declaredGlobalIds.set(block.globalid, blockPath);
+            declaredBlockIds.set(block.globalid, blockPath);
             stats.globalIdsCount++;
           }
         }
@@ -648,16 +659,14 @@ export function validateCatWeb(input, options = {}) {
             suggestion: 'Set "actions": [ ... ]'
           });
         } else {
-          if (block.actions.length > 120) {
+          if (block.actions.length > 360) {
             warnings.push({
               path: `${blockPath}.actions`,
               code: 'EVENT_ACTION_LIMIT_EXCEEDED',
-              message: `Event contains ${block.actions.length} actions (CatWeb limit is 120 actions per event, expanding to 360 in Unlimited Update).`,
+              message: `Event contains ${block.actions.length} actions (CatWeb's limit is 360 actions per event).`,
               suggestion: 'Decompose long action sequences using functions or broadcasts.'
             });
           }
-
-          scriptTotalActions += block.actions.length;
 
           function validateActionList(actionsList, listPath) {
             for (let a = 0; a < actionsList.length; a++) {
@@ -696,15 +705,15 @@ export function validateCatWeb(input, options = {}) {
                     suggestion: 'Use a compact 2-3 character identifier.'
                   });
                 } else {
-                  if (declaredGlobalIds.has(action.globalid)) {
-                    errors.push({
+                  if (declaredBlockIds.has(action.globalid) || declaredGlobalIds.has(action.globalid)) {
+                    warnings.push({
                       path: `${actPath}.globalid`,
                       code: 'DUPLICATE_GLOBALID',
-                      message: `Duplicate globalid "${action.globalid}" on action! (First declared at ${declaredGlobalIds.get(action.globalid)}).`,
-                      suggestion: 'Make all globalids unique.'
+                      message: `Duplicate globalid "${action.globalid}" on action! (First declared at ${declaredBlockIds.get(action.globalid) || declaredGlobalIds.get(action.globalid)}).`,
+                      suggestion: 'Give one of them a new ID, or errors and the editor can point to the wrong block.'
                     });
                   } else {
-                    declaredGlobalIds.set(action.globalid, actPath);
+                    declaredBlockIds.set(action.globalid, actPath);
                     stats.globalIdsCount++;
                   }
                 }
@@ -741,7 +750,7 @@ export function validateCatWeb(input, options = {}) {
                   const propItem = action.text.find(it => it && typeof it === 'object' && it.l === 'property');
                   if (propItem && typeof propItem.value === 'string') {
                     const val = propItem.value;
-                    if (!VALID_SCRIPT_PROPERTIES.has(val)) {
+                    if (!VALID_SCRIPT_PROPERTIES.has(val) && !LEGACY_SCRIPT_PROPERTIES.has(val)) {
                       const match = Array.from(VALID_SCRIPT_PROPERTIES).find(
                         p => p.toLowerCase().replace(/\s+/g, '') === val.toLowerCase().replace(/[_\s]+/g, '')
                       );
@@ -789,15 +798,6 @@ export function validateCatWeb(input, options = {}) {
         }
       }
     }
-
-    if (scriptTotalActions > 3600) {
-      warnings.push({
-        path: scriptPath,
-        code: 'SCRIPT_TOTAL_ACTION_LIMIT_EXCEEDED',
-        message: `Script contains ${scriptTotalActions} total actions (CatWeb max recommendation is 3,600, expanding in Unlimited Update).`,
-        suggestion: 'Decompose across multiple scripts.'
-      });
-    }
   }
 
   // Inspect parameter slots in action/event text arrays
@@ -830,6 +830,11 @@ export function validateCatWeb(input, options = {}) {
         });
       }
 
+      // Any block with a "→ variable" slot can put an object into that variable
+      if (textArray[i - 1] === '→' && typeof item.value === 'string') {
+        dynamicObjectVariables.add(item.value.trim().replace(/^\{|\}$/g, ''));
+      }
+
       // Check object reference
       if (item.t === 'object' && typeof item.value === 'string') {
         referencedObjectIds.push({
@@ -840,7 +845,8 @@ export function validateCatWeb(input, options = {}) {
 
       // Moderation warning for variable names
       if (strict && item.l === 'variable' && typeof item.value === 'string') {
-        if (!/^\d+$/.test(item.value) && !/^l!\d+$/.test(item.value) && !/^o!\d+$/.test(item.value)) {
+        if (!/^\d+$/.test(item.value) && !/^l!\d+$/.test(item.value) && !/^o!\d+$/.test(item.value) && !reportedVariables.has(item.value)) {
+          reportedVariables.add(item.value); // once per name, it can be used hundreds of times
           warnings.push({
             path: `${itemPath}.value`,
             code: 'POTENTIAL_MODERATION_VARIABLE',

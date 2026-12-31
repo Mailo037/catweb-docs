@@ -111,12 +111,43 @@ describe('Script engine: loops', () => {
     expect(rt.getVariable('2')).toBe('done');
   });
 
-  test('a Repeat forever without Wait is stopped and reported, not frozen', async () => {
-    const { rt, logs } = await run([onLoad(
+  test('a Repeat forever without Wait goes on once per frame and warns', async () => {
+    const logs = [];
+    const rt = new CatWebRuntime(site([onLoad(
       act(23, 'Repeat forever'), act(12, 'Increase', V('1'), 'by', P('1', 'number')), end()
+    )]), null, { onLog: (e) => logs.push(e) });
+    const finished = rt.start();
+    expect(rt.getVariable('1')).toBe(1); // the first round is over, the page isn't frozen
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const rounds = rt.getVariable('1');
+    expect(rounds).toBeGreaterThan(1);
+    expect(rounds < 200).toBe(true);
+    expect(logs.filter((l) => l.level === 'warn' && /without a Wait/.test(l.message)).length).toBe(1);
+    rt.stop();
+    await finished;
+  });
+
+  test('a Repeat forever that looks for its Break runs at full speed', async () => {
+    const { rt, logs } = await run([onLoad(
+      act(23, 'Repeat forever'),
+      act(12, 'Increase', V('1'), 'by', P('1', 'number')),
+      act(20, 'If', ANY('{1}'), 'is greater than', ANY('5000')), act(24, 'Break'), end(),
+      end(),
+      setVar('2', 'done')
     )]);
-    expect(rt.getVariable('1')).toBeGreaterThan(1000);
-    expect(logs.some((l) => l.level === 'error' && /without a Wait/.test(l.message))).toBe(true);
+    expect(rt.getVariable('1')).toBe(5001);
+    expect(rt.getVariable('2')).toBe('done');
+    expect(logs.length).toBe(0);
+  });
+
+  test('long loops finish, however many blocks they run', async () => {
+    const { rt } = await run([onLoad(
+      act(22, 'Repeat', P('60000', 'number'), 'times'),
+      act(12, 'Increase', V('1'), 'by', P('1', 'number')),
+      act(41, V('2'), 'modulo', P('7', 'number')),
+      end()
+    )]);
+    expect(rt.getVariable('1')).toBe(60000);
   });
 
   test('Iterate (113) walks an array with l!index / l!value', async () => {
@@ -207,7 +238,7 @@ describe('Script engine: functions & console', () => {
 
   test('calling an undefined function logs an error and stops the event', async () => {
     const { rt, logs } = await run([onLoad(
-      act(87, 'Run function', P('nope', 'string', 'function'), P([], 'tuple'), '→', P('', 'string', 'variable?')),
+      act(132, 'Run function', P('nope', 'string', 'function'), P([], 'tuple'), '→', P('', 'string', 'variable?')),
       setVar('1', 'after')
     )]);
     expect(rt.getVariable('1')).toBe(0);
@@ -229,6 +260,32 @@ describe('Script engine: functions & console', () => {
   test('unsupported blocks are reported once instead of failing silently', async () => {
     const { logs } = await run([onLoad(act(80, 'If middle mouse button down'), end(), act(999, 'x'), act(999, 'x'))]);
     expect(logs.filter((l) => l.level === 'info').length).toBe(1);
+  });
+
+  test('a log knows its block, and every block is reported once, also without IDs', async () => {
+    const hide = (id) => ({ id: '9', text: ['Hide', P(id, 'object')] });
+    const first = { id: '0', text: ['When website loaded...'], actions: [hide('no1'), hide('no2'), hide('no1')] };
+    const blocks = [];
+    const rt = new CatWebRuntime(site([first]), null, { onLog: (entry, block) => blocks.push([entry.message.at(-2), block]) });
+    await rt.start();
+    await rt.executeEventNode(first);
+    expect(blocks.map(([name]) => name)).toEqual(['1', '2', '1']);
+    expect(blocks.map(([, block]) => first.actions.indexOf(block))).toEqual([0, 1, 2]);
+    rt.stop();
+  });
+
+  test('the blocks of a duplicated script are the ones it was copied from', async () => {
+    const start = onLoad(act(0, 'Log', P('hi', 'any')), act(9, 'Hide', P('no', 'object')));
+    const box = { class: 'Frame', globalid: 'fr', children: [{ class: 'script', globalid: 'in', enabled: 'true', content: [start] }] };
+    const seen = [];
+    const rt = new CatWebRuntime(site([onLoad(act(49, 'Duplicate', P('fr', 'object'), '→', V('1')), act(49, 'Duplicate', P('{1}', 'object'), '→', V('2')))], [box]), null, {
+      onLog: (entry, block) => seen.push([entry.level, start.actions.indexOf(rt.originalOf(block))])
+    });
+    await rt.start();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(seen.filter(([level]) => level === 'log')).toEqual([['log', 0], ['log', 0], ['log', 0]]);
+    expect(seen.filter(([level]) => level === 'warn')).toEqual([['warn', 1]]);
+    rt.stop();
   });
 
   test('events closest to the canvas centre start first', async () => {

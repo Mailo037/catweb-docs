@@ -4,7 +4,9 @@
  * Executes Tier 1-4 test suites with zero external dependencies and clear ANSI colored reports.
  *
  * Usage:
- *   node web-runner/tests/runner.js
+ *   node web-runner/tests/runner.js               all suites
+ *   node web-runner/tests/runner.js code_lang     only the ones with this in their name
+ *   node web-runner/tests/runner.js editor 3.1    only the tests that start with this number
  */
 
 import { registry } from './harness.js';
@@ -24,6 +26,26 @@ const colors = {
   white: '\x1b[37m'
 };
 
+const SUITES = [
+  'tier1_features',
+  'tier2_boundaries',
+  'tier3_combinations',
+  'tier4_samples',
+  'functions_and_dynamic_objects',
+  'script_engine',
+  'rendering_and_objects',
+  'scheduling_and_input',
+  'code_language',
+  'document_model',
+  'block_edits',
+  'editor',
+  'editor_blocks',
+  'editor_build',
+  'editor_code',
+  'editor_files',
+  'editor_look'
+];
+
 async function main() {
   console.log(`\n${colors.bold}${colors.cyan}======================================================${colors.reset}`);
   console.log(`${colors.bold}${colors.cyan}  CatWeb JSON Web Runner & Renderer — E2E Test Runner ${colors.reset}`);
@@ -31,12 +53,12 @@ async function main() {
 
   // Load test suites
   console.log(`${colors.dim}Loading test suites...${colors.reset}`);
-  await import('./tier1_features.test.js');
-  await import('./tier2_boundaries.test.js');
-  await import('./tier3_combinations.test.js');
-  await import('./tier4_samples.test.js');
-  await import('./functions_and_dynamic_objects.test.js');
-  await import('./script_engine.test.js');
+  const words = process.argv.slice(2);
+  const numbers = words.filter((word) => /^\d/.test(word));
+  const wanted = words.filter((word) => !numbers.includes(word));
+  for (const name of SUITES) {
+    if (!wanted.length || wanted.some((part) => name.includes(part))) await import(`./${name}.test.js`);
+  }
 
   const failures = [];
 
@@ -50,7 +72,7 @@ async function main() {
   };
 
   process.stdout.write('Running tests: ');
-  const results = await registry.runAll(onProgress);
+  const results = await registry.runAll(onProgress, numbers.length ? (name) => numbers.some((number) => name.startsWith(`${number} `) || name.startsWith(`${number}.`)) : undefined);
   process.stdout.write('\n\n');
 
   // Print hierarchy

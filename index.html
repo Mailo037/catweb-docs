@@ -2,52 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CatWeb Web Runner & Renderer</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐱</text></svg>">
-  <meta http-equiv="refresh" content="0; url=./web-runner/index.html">
-  <style>
-    body {
-      margin: 0;
-      padding: 0;
-      background-color: #09090b;
-      color: #fafafa;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      text-align: center;
-    }
-    .spinner {
-      width: 32px;
-      height: 32px;
-      border: 3px solid rgba(255, 255, 255, 0.1);
-      border-radius: 50%;
-      border-top-color: #3b82f6;
-      animation: spin 0.8s linear infinite;
-      margin-bottom: 16px;
-    }
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-    a {
-      color: #3b82f6;
-      text-decoration: none;
-    }
-    a:hover {
-      text-decoration: underline;
-    }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CatWeb Web Runner</title>
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="web-runner/favicon.svg" type="image/svg+xml">
   <script>
-    // Preserve query parameters and hash upon redirect
-    const target = './web-runner/index.html' + window.location.search + window.location.hash;
-    window.location.replace(target);
+    // Keeps the document that a share link carries
+    location.replace('./web-runner/index.html' + location.search + location.hash);
   </script>
+  <noscript><meta http-equiv="refresh" content="0; url=./web-runner/index.html"></noscript>
 </head>
 <body>
-  <div class="spinner"></div>
-  <p>Redirecting to <a href="./web-runner/index.html">CatWeb Web Runner</a>...</p>
+  <a href="./web-runner/index.html">Open the CatWeb Web Runner</a>
 </body>
 </html>

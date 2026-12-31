@@ -18,6 +18,8 @@ This page is the short version. Read it first, then open the detailed docs only 
 | Save data across visits or share it between users | [`game/CatDocs.md`](game/CatDocs.md), "Persistent / Cross-User Data" |
 | Look up a game limit, property name or behaviour | [`game/CatDocs.md`](game/CatDocs.md) |
 | Render or validate from code (URL, postMessage, HTTP) | [`docs/AI_API.md`](docs/AI_API.md) |
+| Change the Web Runner itself | [`web-runner/AGENTS.md`](web-runner/AGENTS.md) |
+| Read or write a script as code in the Web Runner | [`docs/CODE.md`](docs/CODE.md) |
 | Copy a complete, valid page | [`skills/catweb/examples/click_counter_minimal.json`](skills/catweb/examples/click_counter_minimal.json) |
 
 ---
@@ -36,7 +38,7 @@ Each of these makes CatWeb reject the file (`[INVALIDATED]`) or refuse to publis
 8. **Use only event/action IDs from [`JSONScript.md` §7](game/JSONScript.md).** Never guess an ID.
 9. **Name variables with numbers** (`{1}`, `{o!2}`, `{l!3}`). Words like `{score}` can be censored to `{######}` by Roblox.
 10. **No comments in JSON.**
-11. **Only documented keys.** Any key not listed for that class fails with `default not found for property <key>`. CSS-style keys (`padding`, `gap`, `margin`, `border-radius`) don't exist; use modifier children. The validator only catches the keys in rule 5, so check the class tables in [`UIGPT.md`](game/UIGPT.md).
+11. **Only documented keys.** Any key not listed for that class fails with `default not found for property <key>`. CSS-style keys (`padding`, `gap`, `margin`, `border-radius`) don't exist; use modifier children. `tools/validate.js` only catches the keys in rule 5, so check the class tables in [`UIGPT.md`](game/UIGPT.md). The Web Runner reports every key an element can't have.
 
 Also keep in mind (not import errors, but they break pages): `20` is *greater than* and `21` is *lower than* (swapping them silently inverts the condition), no emoji or arrow glyphs in site text (use icons), keep pages under ~500 elements, and center fixed-width blocks with `position` x `0.5` + `anchor` x `0.5`.
 
@@ -88,8 +90,10 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 1. **Write** the JSON (start from the example file above).
 2. **Validate:** `node tools/validate.js page.json` — fix every `FAIL` until it prints `PASSED`.
 3. **Preview & test the scripts** in the Web Runner: `npm run serve`, or open [the live runner](https://mailo037.github.io/catweb-docs/) and paste the JSON.
-   - **Scripts** (`B`) shows every event stack at its `x`/`y`; click **Run** on an event to execute it.
-   - **Console** (`C`) shows `Log`/`Warn`/`Error` output, runtime errors with the block's `globalid`, and live variable values.
+   - **Run** (`Ctrl+Enter`) starts the page with its scripts, `R` starts it again.
+   - **Blocks** (`2`) and **Code** (`3`) show the same script. Blocks light up while they run, and errors are marked on the block that caused them.
+   - The **console** (`C`) shows `Log`/`Warn`/`Error` and runtime errors, and a second tab the variables while they change. **Problems** (`D`) lists what CatWeb would refuse and repairs what it can.
+   - **Copy for CatWeb** in the "…" menu copies the JSON to import. The JSON is also in the tab **JSON** (`4`).
 4. From code, render a PNG or get errors via [`docs/AI_API.md`](docs/AI_API.md).
 
 ### Fixing validator errors
@@ -97,8 +101,8 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 | Code | What it means | Fix |
 |---|---|---|
 | `RAW_NUMBER_SCALAR` / `RAW_BOOLEAN_SCALAR` / `RAW_NULL_SCALAR` | A value isn't a string | Quote it: `"16"`, `"true"` |
-| `INVALID_GLOBALID` / `INVALID_GLOBALID_FORMAT` | ID is too long or empty | Use 2–3 characters: `"e1"` |
-| `DUPLICATE_GLOBALID` | Two things share an ID | Give one of them a new ID (events and actions count too) |
+| `INVALID_GLOBALID` / `INVALID_GLOBALID_FORMAT` | ID is longer than 3 characters or empty | Use 2–3 characters: `"e1"` |
+| `DUPLICATE_GLOBALID` | Two things share an ID | Give one of them a new ID (a warning between events and actions, an error between elements) |
 | `FORBIDDEN_PROPERTY` | `layout_order` / `cell_size` / `anchor_point` | Use `order` / `size` / `anchor` |
 | `NESTED_CONTROL_FLOW_ACTIONS` | `actions` inside an If/Repeat | Flatten the body and close it with `end` (25) |
 | `UNRESOLVED_OBJECT_REFERENCE` | Script names an element that doesn't exist | Use the element's `globalid`, not its alias |
@@ -115,7 +119,10 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 The runner executes scripts in the browser so you can test logic before importing. It covers:
 
 - **Events:** website loaded, button pressed / right-clicked / mouse down / mouse up, mouse enters / leaves, key pressed, any key pressed, input submitted, object changed, message received (from Broadcast on the same page), functions.
-- **Control flow:** all `If` variants incl. `else`, `Repeat`, `Repeat forever` (stopped with an error if it never Waits), `Break`, `Iterate`, `Return`.
-- **Variables** in all three scopes, tables/arrays with `{tbl.key}` access, math, strings, colours, cookies (kept until the tab closes), Set/Get/Tween property, duplicate/delete/parent objects, functions with return values.
+- **Control flow:** all `If` variants incl. `else` and `If key down`, `Repeat`, `Repeat forever` (once per frame, with a warning, if it never Waits), `Break`, `Iterate`, `Return`.
+- **Variables** in all three scopes, tables/arrays with `{tbl.key}` and `{tbl.{key}}` access, math, strings, colours, dates, cookies (kept until the tab closes).
+- **Objects:** Set/Get property for every script property (including `Absolute Position` / `Absolute Size`), attributes, Tween with all easing styles, parent/child/ancestor lookups, objects at a position, delete, re-parent, and duplicates with their own IDs, whose scripts run too.
+- **Functions** with arguments and return values, in the background and protected.
+- **Audio blocks** keep volume, speed, pause and position; what you hear is a short tone.
 
-Not simulated (skipped with a note in the Console): purchases and donations, cross-site messages, avatar images, server time, asset info. A page that works in the runner can still hit Roblox limits or moderation in the game, so test there before publishing.
+Not simulated (skipped with a note in the Console): purchases and donations, messages to other sites, asset info. Roblox images can't be loaded in a browser: they show as a placeholder with their ID, avatars as a silhouette. A page that works in the runner can still hit Roblox limits or moderation in the game, so test there before publishing.

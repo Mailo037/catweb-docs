@@ -1,0 +1,37 @@
+# CatWeb Web Runner
+
+Build whole [CatWeb](https://www.roblox.com/games/16855862021) sites in your browser: draw the page, write its scripts as blocks or as code, press Run, and copy the result into the game.
+
+**Open it:** [mailo037.github.io/catweb-docs](https://mailo037.github.io/catweb-docs/). Or download the repository and open `web-runner/index.html`. Nothing to install, no account, and your sites stay in your browser.
+
+## Build the page
+
+- Start with a blank page or a finished one: landing page, clicker game, to-do list, message wall.
+- Drag elements, layouts and whole components (navigation bar, hero, card, dialog, tabs, switch) onto the page.
+- Move, resize and sort right on the page. Lines show when things line up. Hold `Ctrl` to put something into another element, `Alt` to move freely.
+- Layers with search, renaming and drag and drop. Every property of CatWeb, with color picker, fonts, images and effects.
+- Undo for everything.
+
+## Write the scripts
+
+- **Blocks:** all blocks of the game, as in Scratch. Drag them together, press a value to change it, pick elements on the page. Hold `Shift` to drag a single block.
+- **Code:** the same script as text that looks like Python, with suggestions, colors and messages that say what is wrong. See [CatWeb Code](../docs/CODE.md).
+- Switch between the two whenever you like. Nothing gets lost.
+
+## Try it
+
+- **Run** starts the page with its scripts, the way the game does. Blocks light up while they run.
+- The console shows logs and errors, and takes you to the block they come from. A second tab shows all variables while they change.
+- The list of problems knows what CatWeb would refuse, and repairs what it can.
+
+## Take it with you
+
+- **Copy for CatWeb** puts the site on your clipboard for the import of the game. **Copy with numbered variables** also turns the names of variables into numbers, because Roblox can censor names.
+- Save a file, copy a link that opens your site for others, or save a picture.
+- Paste or drop JSON from the game to go on with an existing site.
+
+Works with mouse and keyboard and on a phone, in dark and in light. Press `?` for all shortcuts.
+
+## What a browser can't show
+
+Pictures and sounds of Roblox can't be loaded outside of it. Images appear as a placeholder with their ID, sounds as a short tone. Purchases, messages to other sites and asset info are skipped with a note in the console. Always try the finished site in the game as well.

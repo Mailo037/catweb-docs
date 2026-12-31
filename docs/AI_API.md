@@ -191,6 +191,8 @@ When dealing with large JSON documents (such as full site objects with complex v
 
 Upon loading, the page extracts `#data=`, decodes it, validates it with `validateCatWeb()`, renders it onto the 1920×1080 Roblox GUI canvas, and sets `window.__CATWEB_RESULT__`.
 
+A link that can't be read also sets a result, with `success: false` and the error code `NO_DOCUMENT`: the data is damaged, it isn't CatWeb JSON, or the file behind `?url=` doesn't load. The person who opened it sees a message and their own site.
+
 ---
 
 ## 5. URL Query Parameters Protocol (`?json=...` & `?url=...`)
@@ -240,6 +242,11 @@ iframe.contentWindow.postMessage({
   }
 }, '*');
 ```
+
+A page drawn this way is not remembered: the next visit opens what the person had saved. A site somebody is working on moves to their list of sites first. The answer is `success: false` with the error code `DOCUMENT_IN_USE` when
+
+- the message comes from another window, not from the page around the frame, while somebody is editing a site there
+- the browser has no room left to keep the open site
 
 ---
 

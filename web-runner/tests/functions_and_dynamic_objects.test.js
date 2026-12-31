@@ -6,7 +6,7 @@
 
 import { describe, test, it, expect } from './harness.js';
 import { validateInput, CatWebRuntime } from './reference_adapter.js';
-import { getActionCategory } from '../src/script_blocks.js';
+import { CATEGORIES, categoryOf } from '../src/scripting/blocks.js';
 
 describe('Functions, Dynamic Object Variables & Limits', () => {
 
@@ -69,8 +69,8 @@ describe('Functions, Dynamic Object Variables & Limits', () => {
     });
 
     test('1.2 categorizes Action 87 and Action 115 as function category', () => {
-      expect(getActionCategory('87').name).toBe('Functions');
-      expect(getActionCategory('115').name).toBe('Functions');
+      expect(CATEGORIES[categoryOf({ id: '87' })].name).toBe('Functions');
+      expect(CATEGORIES[categoryOf({ id: '115' })].name).toBe('Functions');
     });
   });
 
@@ -212,10 +212,10 @@ describe('Functions, Dynamic Object Variables & Limits', () => {
     });
   });
 
-  describe('3. 120 Actions Per Event Limit', () => {
-    test('3.1 emits EVENT_ACTION_LIMIT_EXCEEDED warning when an event has 121 actions', () => {
+  describe('3. 360 Actions Per Event Limit', () => {
+    test('3.1 emits EVENT_ACTION_LIMIT_EXCEEDED warning when an event has 361 actions', () => {
       const actions = [];
-      for (let i = 0; i < 121; i++) {
+      for (let i = 0; i < 361; i++) {
         actions.push({
           id: '0',
           globalid: `k${i % 100}`,
@@ -246,13 +246,13 @@ describe('Functions, Dynamic Object Variables & Limits', () => {
       const result = validateInput(site);
       const warn = result.warnings.find(w => w.code === 'EVENT_ACTION_LIMIT_EXCEEDED');
       expect(warn).toBeTruthy();
-      expect(warn.message).toContain('121 actions');
-      expect(warn.message).toContain('limit is 120 actions per event');
+      expect(warn.message).toContain('361 actions');
+      expect(warn.message).toContain('limit is 360 actions per event');
     });
 
-    test('3.2 does not emit EVENT_ACTION_LIMIT_EXCEEDED warning when an event has 120 actions', () => {
+    test('3.2 does not emit EVENT_ACTION_LIMIT_EXCEEDED warning when an event has 360 actions', () => {
       const actions = [];
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < 360; i++) {
         actions.push({
           id: '0',
           globalid: `m${i % 100}`,
