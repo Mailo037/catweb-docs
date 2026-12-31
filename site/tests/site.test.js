@@ -41,7 +41,7 @@ test('the scripts of the website find each other and the parts of the Web Runner
       else missing.push(`${file}: ${address}`);
     }
   };
-  for (const file of ['site.js', 'gallery.js', 'assets.js']) follow(`site/${file}`);
+  for (const file of ['site.js', 'gallery.js', 'scripts.js', 'assets.js']) follow(`site/${file}`);
   assert.deepEqual(missing, []);
   assert.ok(seen.has('src/ui/menu.js'));
 });
@@ -162,4 +162,12 @@ test('the template check finds mistakes', () => {
   for (const part of ['kebab-case', 'notes.txt', '"author" is missing', '"catweb_version" is missing', 'category "thing"', '"tags" has to be a list', 'no CatWeb element', '"title" has to be one text', 'preview.webp has to be a normal file', 'type is "upload-code"']) {
     assert.ok(problems.some((problem) => problem.includes(part)), `${part} not in ${problems}`);
   }
+});
+
+test('a template shows its scripts as code and as blocks, and only the beginning of long ones', () => {
+  const html = page('library/arthemys-vm-software/index.html');
+  assert.match(html, /<section class="script is-long" data-script="\d+" data-view="code">/);
+  assert.match(html, /data-view-as="blocks"/);
+  assert.match(html, /class="wr-btn is-main is-large" href="[^"]*\?url=library\/arthemys-vm-software/);
+  assert.match(html, /site\/scripts\.js/);
 });

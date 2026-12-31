@@ -23,6 +23,7 @@ import {
 } from '../src/validator.js';
 
 import {
+  isUDim2,
   parseUDim2,
   parseUDim,
   parseVector2,
@@ -179,6 +180,7 @@ assertEqual(u1, { scaleX: 0.5, offsetX: 20, scaleY: 1, offsetY: -40 }, 'parseUDi
 
 const uZero = parseUDim2('');
 assertEqual(uZero, { scaleX: 0, offsetX: 0, scaleY: 0, offsetY: 0 }, 'parseUDim2 defaults safely on empty input');
+for (const text of ['{0.5.0, 0},{0.7, 0}', '0.5.0, 0, 0.7, 0']) assertEqual([isUDim2(text), parseUDim2(text)], [true, { scaleX: 0.5, offsetX: 0, scaleY: 0.7, offsetY: 0 }], 'a second point in a number is ignored');
 
 // UDim parsing
 const ud1 = parseUDim('0, 16');

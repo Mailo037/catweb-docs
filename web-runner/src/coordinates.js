@@ -12,7 +12,8 @@ import { UDIM2_REGEX, UDIM_REGEX } from './validator.js';
 
 export const VECTOR2_REGEX = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/;
 
-const NUMBER = String.raw`\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?\s*`;
+/** What follows a second point is ignored, so 0.5.0 is 0.5. */
+const NUMBER = String.raw`\s*[-+]?\.?\d[\d.]*(?:e[-+]?\d+)?\s*`;
 /** Loose UDim2: braces are optional, as in the "0.5,0,0.5,-20" scripts produce. */
 const UDIM2_LOOSE = new RegExp(`^\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*,\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*$`, 'i');
 const UDIM_LOOSE = new RegExp(`^\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*$`, 'i');

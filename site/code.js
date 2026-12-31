@@ -31,9 +31,9 @@ export function codeHtml(text, lang = '') {
   return `<div class="wr-snippet code"><pre class="is-mono"><code>${inner}</code></pre><button class="wr-icon-btn" type="button" data-copy data-tip="Copy" aria-label="Copy">${icon('copy', 16)}</button></div>\n`;
 }
 
-/** The scripts of a page as code: { name, text }, the way the Web Runner shows them. */
+/** The scripts of a page as code: { name, text, at }, the way the Web Runner shows them. */
 export function scriptsOf(json) {
   const index = new DocumentIndex(json);
   const functions = functionNames(index.scripts);
-  return index.scripts.map((script) => ({ name: nameOf(script), text: scriptToCode(script, { index, functions }).text })).filter(({ text }) => text.trim());
+  return index.scripts.map((script, at) => ({ at, name: nameOf(script), text: scriptToCode(script, { index, functions }).text })).filter(({ text }) => text.trim());
 }

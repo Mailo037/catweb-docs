@@ -231,8 +231,11 @@ ${templates.map((template, i) => `<li class="wr-card" data-slug="${template.slug
   });
 }
 
+/** A script with more lines only shows its beginning at first */
+const SHOWN_LINES = 24;
+
 /**
- * @param {{ template: object, templates: object[], scripts: { name: string, text: string }[], descriptionHtml: string, creditsHtml: string }} data
+ * @param {{ template: object, templates: object[], scripts: { name: string, text: string, at: number }[], descriptionHtml: string, creditsHtml: string }} data
  *   scripts: what its scripts are as CatWeb Code
  */
 export function templatePage({ template, templates, scripts, creditsHtml, descriptionHtml }) {
@@ -256,9 +259,9 @@ export function templatePage({ template, templates, scripts, creditsHtml, descri
     kind: 'template',
     menu: actionsOf(template, ''),
     side: 'right',
-    run: run ? { href: run, label: 'Open in Web Runner' } : { href: '../../', label: 'Web Runner', quiet: true },
+    run: run ? { href: run, label: 'Open in Web Runner', quiet: true } : { href: '../../', label: 'Web Runner', quiet: true },
     image: hasPreview ? `library/${template.slug}/preview.webp` : undefined,
-    scripts: ['gallery.js'],
+    scripts: scripts.length ? ['gallery.js', 'scripts.js'] : ['gallery.js'],
     left: {
       icon: 'layers',
       name: 'Templates',
@@ -274,7 +277,7 @@ export function templatePage({ template, templates, scripts, creditsHtml, descri
 <div class="wr-props wr-scrolls" data-fade>
 <p class="by">by ${escapeHtml(authorName(template.author))}</p>
 <div class="about">${descriptionHtml}</div>
-<div class="buttons">${run ? `<a class="wr-btn is-main wr-phone-only" href="${run}">${icon('play')}Open in Web Runner</a><button class="wr-btn" type="button" data-copy-file="content.json">${icon('copy')}<span>Copy JSON</span></button>` : ''}${code || ''}</div>
+<div class="buttons">${run ? `<a class="wr-btn is-main is-large" href="${run}">${icon('play')}Open in Web Runner</a><button class="wr-btn" type="button" data-copy-file="content.json">${icon('copy')}<span>Copy JSON</span></button>` : ''}${code || ''}</div>
 ${section('General', `<dl class="facts">${facts.map(fact).join('')}</dl>`)}
 ${counts ? section('Contents', numbers([['Elements', counts.elements], ['Events', counts.events], ['Actions', counts.actions]])) : ''}
 ${creditsHtml ? section('Credits', `<div class="about">${creditsHtml}</div>`) : ''}
@@ -283,8 +286,13 @@ ${creditsHtml ? section('Credits', `<div class="about">${creditsHtml}</div>`) : 
     },
     main: [
       (hasPreview || !scripts.length) && `<figure class="wr-window shot"><figcaption class="wr-window-bar"><span class="wr-window-icon">${icon('site', 16)}</span><span class="wr-window-title">${escapeHtml(template.title)}</span></figcaption>${picture(template, '', true)}</figure>`,
-      ...scripts.map(({ name, text }) => `<section class="script"><h2>${icon('script', 16)}${escapeHtml(name)}<span class="wr-row-note">${plural(text.trimEnd().split('\n').length, 'line')}</span></h2>
-${codeHtml(text.trimEnd(), 'catweb')}</section>`)
+      ...scripts.map(({ name, text, at }) => {
+        const lines = text.trimEnd().split('\n').length;
+        const views = hasJson ? `<div class="wr-segmented" role="group" aria-label="Show as">${[['code', 'Code', 'code'], ['blocks', 'Blocks', 'blocks']].map(([view, label, shape]) => `<button type="button" data-view-as="${view}" aria-pressed="${view === 'code'}">${icon(shape, 16)}${label}</button>`).join('')}</div>` : '';
+        const label = 'Show all';
+        return `<section class="script${lines > SHOWN_LINES ? ' is-long' : ''}" data-script="${at}" data-view="code"><header><h2>${icon('script', 16)}${escapeHtml(name)}<span class="wr-row-note">${plural(lines, 'line')}</span></h2>${views}</header>
+${codeHtml(text.trimEnd(), 'catweb')}<button class="wr-btn show-all" type="button" aria-expanded="false" data-label="${label}">${icon('chevron-down', 16)}<span>${label}</span></button></section>`;
+      })
     ].filter(Boolean).join('\n')
   });
 }

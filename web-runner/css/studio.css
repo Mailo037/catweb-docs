@@ -47,12 +47,12 @@
 :is(.no-sidebar .wr-side.is-left, .no-properties .wr-side.is-right) { display: none; }
 .wr-side-head { display: flex; align-items: center; justify-content: space-between; flex: none; height: 40px; padding: 0 var(--s-2) 0 var(--s-3); }
 .wr-side-head h2 { font-size: var(--fs); font-weight: 600; }
-/* The dots say that it can be taken and moved */
-:is(.wr-side-head, .wr-props-head, .wr-window-bar, .wr-prop-title) > .wr-icon:first-child { margin: 0 -4px 0 -6px; color: var(--text-3); opacity: 0.7; }
-.wr-side-head > h2 { flex: 1; padding-left: var(--s-2); }
-.wr-side, .wr-loose, .wr-window-bar { user-select: none; -webkit-user-select: none; }
-@media (min-width: 761px) { .wr-side-head, .wr-props-head, .wr-prop-section, .wr-app:not([data-mode="page"]) .wr-window-bar { cursor: grab; } }
-.wr-app[data-mode="page"] .wr-window-bar > .wr-icon:first-child { display: none; }
+/* The dots say that it can be taken and moved. Not on the website, whose panels stay where they are */
+#appContainer :is(.wr-side-head, .wr-props-head, .wr-window-bar, .wr-prop-title) > .wr-icon:first-child { margin: 0 -4px 0 -6px; color: var(--text-3); opacity: 0.7; }
+#appContainer .wr-side-head > h2 { flex: 1; padding-left: var(--s-2); }
+#appContainer :is(.wr-side, .wr-loose, .wr-window-bar) { user-select: none; -webkit-user-select: none; }
+@media (min-width: 761px) { #appContainer :is(.wr-side-head, .wr-props-head, .wr-prop-section), #appContainer:not([data-mode="page"]) .wr-window-bar { cursor: grab; } }
+#appContainer[data-mode="page"] .wr-window-bar > .wr-icon:first-child { display: none; }
 .wr-app :is(.wr-side, .wr-stage).is-lifted { opacity: 0.35; }
 .wr-panel-ghost { display: flex; align-items: center; gap: 6px; height: 34px; font-weight: 600; }
 .wr-panel-mark { position: absolute; z-index: 45; top: 0; bottom: var(--s-2); border: 2px solid var(--accent); border-radius: var(--radius); background: var(--accent-soft); pointer-events: none; }
@@ -623,7 +623,7 @@
 
 @media (max-width: 760px) {
   .wr-top { grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; padding: 0 6px; }
-  :is(.wr-side-head, .wr-props-head, .wr-window-bar) > .wr-icon:first-child { display: none; }
+  #appContainer :is(.wr-side-head, .wr-props-head, .wr-window-bar) > .wr-icon:first-child { display: none; }
   .wr-logo, .wr-rail, .wr-side-button, .wr-app .wr-divider, .wr-app.no-preview:not([data-mode="page"]) .wr-reopen { display: none; }
   /* The menu has the first two, and the button of the console says how many problems there are */
   .wr-top-side.is-end > :is([aria-label="Undo"], [aria-label="Redo"], .is-problems) { display: none; }

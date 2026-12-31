@@ -32,7 +32,7 @@ Every page is the window of the Web Runner: title bar, rail, panels, menus, dial
 | [`markdown.js`](markdown.js), [`code.js`](code.js) | Markdown and code as HTML                                        |
 | [`assets/site.css`](assets/site.css)           | Only what the Web Runner doesn't have: text to read, cards, tiles. No colours of its own |
 | [`assets/window.js`](assets/window.js)         | Panels, theme, menus and keys                                        |
-| `assets/search_box.js`, `gallery.js`, `assets.js` | The search, the templates, and the icons and sounds               |
+| `assets/search_box.js`, `gallery.js`, `scripts.js`, `assets.js` | The search, the templates, their scripts as code or blocks, and the icons and sounds |
 
 The theme is the one of the Web Runner, so both always look the same.
 
