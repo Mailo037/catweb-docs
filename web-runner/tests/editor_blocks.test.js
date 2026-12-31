@@ -621,6 +621,22 @@ describe('Blocks and the console', () => {
       expect(await inApp((app) => app.editors.blocks.selected.from)).toBe(1);
       await inApp((app) => app.toggleRun(false));
     });
+
+    works('3.7 an event that is run right after an edit runs to its end', async () => {
+      const event = pressed('e2', 'a3', [log('x1', 'pressed'), act('x2', 3, 'Wait', { value: '0.6', t: 'number' }, 'seconds'), call('x3', 'o!f'), log('x4', 'later {o!n}')]);
+      await open([loaded('e1', [set('x5', 'o!n', '5'), log('x6', 'start')]), event, define('e3', 'o!f', [log('x7', 'in the function')], [], { x: '900' })]);
+      await inApp((app) => app.toggleRun(true));
+      await page.click(await slot('Log pressed', 'text'));
+      await page.keys('Control+a');
+      await page.type('new');
+      await page.keys('Enter');
+      const logs = () => inApp((app) => app.dock.entries.map((entry) => entry.message));
+      // The menu could be slower than the restart, so this doesn't take the way through it
+      await inApp((app) => { const { blocks } = app.editors; app.runEvent(blocks.script.content[1]); });
+      await page.until(() => window.__CATWEB_APP__.dock.entries.some((entry) => entry.message.startsWith('later')));
+      expect((await logs()).filter((message) => message !== 'start')).toEqual(['new', 'in the function', 'later 5']);
+      await inApp((app) => app.toggleRun(false));
+    });
   });
 
   describe('4. With a finger', () => {
