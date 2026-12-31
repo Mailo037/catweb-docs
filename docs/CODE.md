@@ -89,7 +89,10 @@ when loaded:
     text = replace(text, "area", "size")
     words = split(text, " ")
     loud = upper("hello")
+    letters = length(loud)
 ```
+
+`length(text)` counts the characters of a text, and `len(list)` the entries of a table. The game has a block for each. Where it is clear that something is a text, as in `len("hello")` or `len(page.name.text)`, `len` counts characters too. A variable could hold either one, so there you have to pick the right one.
 
 Only names and entries fit between the braces: `"{score}"`, `"{prices.apple}"`, `"{list.{i}}"`. For anything else, put the result into a variable first.
 
@@ -137,6 +140,16 @@ when loaded:
 ```
 
 `or` stops at the first side that is true, and `and` at the first one that isn't. So `if vip == true or buy():` only runs `buy` when it has to.
+
+Where a value belongs, `a or b` is `a` if there is something in it, and `b` if not. That is the short way to write a default. `a and b` is `b` if there is something in `a`, and otherwise `false`. A variable that doesn't exist, an empty text, `0` and `false` count as nothing.
+
+```python
+when loaded:
+    name = cookies["name"] or "Guest"
+    page.hello.text = "Hi " + (nickname or name)
+```
+
+`none` is an empty text. `name == none` is true after `name = none` or when a text box is empty, but not for a variable, an entry or a cookie that was never set. For those there is `exists(name)`.
 
 ## Loops
 
@@ -264,6 +277,7 @@ Most lines are exactly one block. What the game has no block for is made of seve
 | `elif` | An If inside of the else |
 | `a and b` | One If inside of the other, or the block for AND when both sides are variables |
 | `a or b` | An If for each side that notes in a variable whether it is true, and one more for what follows |
+| `x = a or b` | Set `x` to `a`, an If that looks whether something is in it, and Set `x` to `b` |
 | `1 < f() < 10` | The middle is worked out once and goes into a variable |
 | `log(f() + 1)` | Set the variable for the result to nothing, Run function, and then the line itself |
 | `while a < b:` | Repeat forever with an If and a Break |

@@ -195,7 +195,7 @@ export function complete(text, pos, { index, functions = new Map(), variables = 
     { label: 'cookies["…"]', name: 'cookies', insert: 'cookies["|"]', kind: 'root', detail: 'Values that are kept for the next visit' },
     { label: 'math', name: 'math', insert: 'math.', kind: 'root', detail: 'sin, sqrt, abs, max …' }
   ];
-  const words = isStart ? [] : ['true', 'false', 'none', 'and', 'or', 'not', 'in'].map((name) => ({ label: name, name, insert: name, kind: 'keyword', detail: '' }));
+  const words = isStart ? [] : ['true', 'false', 'none', 'and', 'or', 'not', 'in'].map((name) => ({ label: name, name, insert: name, kind: 'keyword', detail: name === 'none' ? 'An empty text' : '' }));
   const commands = COMMAND_ITEMS.filter((item) => (isStart ? true : COMMANDS.get(item.name).outs.length || COMMANDS.get(item.name).inPlace !== undefined));
   // One letter can always be the name of a new variable
   return result([...(isStart ? SNIPPETS.line.map(snippet) : CHECK_ITEMS), ...variableItems(), ...functionItems, ...roots, ...commands, ...words], from, word, 2);

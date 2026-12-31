@@ -291,6 +291,23 @@ describe('Code language', () => {
       expect(await loaded('if 5 in [15, 25]:\n  log("a")\nif 25 in [15, 25]:\n  log("b")\nif 5 not in [15, 25]:\n  log("c")\nif "app" in {"apple": 2}:\n  log("d")')).toEqual(['b', 'c']);
       expect(await loaded('a = 0\nif a: log(1); log(2)\nelse: log(3); log(4)\nrepeat 2: log(5); log(6)')).toEqual(['3', '4', '5', '6', '5', '6']);
     });
+
+    test('4.13 "or" and "and" give one of their values where a value belongs', async () => {
+      expect(await loaded('name = cookies["name"] or "Guest"\nlog(name)\nname = "Mia"\nname = name or "Guest"\nlog(name)\nlog("Hi " + (nick or "you"))')).toEqual(['Guest', 'Mia', 'Hi you']);
+      expect(await loaded('cookies["visits"] = 5\nv = cookies["visits"] or 0\nv += 1\nlog(v)\nw = cookies["wins"] or 0\nw += 1\nlog(w)')).toEqual(['6', '1']);
+      expect(await loaded('x = 3\ny = x and 7\nlog(y)\nz = a or b or "last"\nlog(z)\nx = x > 5 or "small"\nlog(x)\npage.title.text = page.title.text and upper(page.title.text)\nlog(page.title.text)')).toEqual(['7', 'last', 'small', 'HI']);
+      expect(await loaded('t = {"n": 0}\nfor n in t["list"] or [7, 8]:\n  log(n)\nx = 0\nx = x or x + t["n"] + 1\nlog(x)')).toEqual(['7', '8', '1']);
+      // What doesn't exist must not become the text "{b}", which would be true
+      expect(await loaded('a = 1\nx = a and b\nif x:\n  log("wrong")\nx = b or c\nif x:\n  log("wrong")\nlog(x)')).toEqual(['false']);
+      expect(await run('def buy():\n  log("buys")\n  return 4\n\ndef none_left():\n  pass\n\nwhen loaded:\n  x = buy() or buy()\n  log(x)\n  y = none_left() or 5\n  log(y)')).toEqual(['buys', '4', '5']);
+      // Between comparisons nothing changes
+      expect(await loaded('a = 1\nok = a == 1 and a < 5\nlog(ok)\nok = a == 2 or a > 5\nlog(ok)\nif (a or 5) == 1:\n  log("one")')).toEqual(['true', 'false', 'one']);
+      expect(blocks('x = x or 5')).toEqual(['46 x x', '11 x 5', '25']);
+    });
+
+    test('4.14 len counts the characters of what surely is a text', async () => {
+      expect(await loaded('log(len(upper("abc")))\nlog(len(page.title.text))\nlog(len(page.title.get_text()))\nlog(len(str(5) + "x"))\nlog(len("hello"))\nt = [1, 2, 3]\nlog(len(t))')).toEqual(['3', '2', '2', '2', '5', '3']);
+    });
   });
 
   describe('5. Mistakes', () => {
@@ -352,6 +369,22 @@ describe('Code language', () => {
     test('5.6 parameters that a function can not have', () => {
       expect(problems('def move(x, x):\n  log(x)')[0]).toContain('two parameters called x');
       expect(problems('def move(a, b, c, d, e, f, g):\n  log(a)')[0]).toContain('at most 6');
+    });
+
+    test('5.7 len and length lead to each other', () => {
+      expect(problem('name = "Ada"\n  log(len(name))')).toContain('length(name)');
+      expect(problem('typed = page.start.text\n  if len(typed) < 3:\n    log(1)')).toContain('length(typed)');
+      expect(problem('names = ["Ada"]\n  log(length(names))')).toContain('len(names)');
+      for (const value of ['5', 'page.title', '1 + 2']) expect(problem(`log(len(${value}))`)).toContain('length(…)');
+      for (const code of ['log(len(names))', 'names = "none"\n  names = [1]\n  log(len(names))', 'log(len(split("a b", " ")))']) expect(problem(code)).toBe('');
+    });
+
+    test('5.8 says that none is an empty text and not a missing value', () => {
+      expect(problem('coins = cookies["coins"]\n  if coins == none:\n    coins = 100')).toContain('write not exists(coins)');
+      expect(problem('if none != coins:\n    log(1)')).toContain('write exists(coins)');
+      expect(problem('t = {}\n  if t["x"] == none:\n    log(1)')).toContain('write not exists(t["x"])');
+      for (const code of ['x = none\n  if x == none:\n    log(1)', 'x = page.title.text\n  if x == none:\n    log(1)', 'if page.title.text == none:\n    log(1)', 'if x == "":\n    log(1)']) expect(problem(code)).toBe('');
+      expect(problems('def f():\n  pass\n\nwhen loaded:\n  if f() == none:\n    log(1)')).toEqual([]);
     });
   });
 
