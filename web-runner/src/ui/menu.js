@@ -13,10 +13,10 @@ const LONG_PRESS = 480;
 const TEXT = 'input, textarea, [contenteditable="true"]';
 let openMenus = [];
 
-/** Closes every open menu. */
 /** Is a menu or a popover open? Then plain keys are meant for it. */
 export const menuOpen = () => openMenus.length > 0;
 
+/** Closes every open menu. */
 export function closeMenus() {
   for (const menu of openMenus.splice(0)) menu.close();
 }
@@ -176,10 +176,19 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
   return menu;
 }
 
+/** What was used last: the keyboard, or the mouse or a finger */
+let cameByKey = false;
+globalThis.document?.addEventListener('keydown', () => { cameByKey = true; }, true);
+globalThis.document?.addEventListener('pointerdown', () => { cameByKey = false; }, true);
+
 /** A floating box with anything in it, for example the colour picker. The page behind it stays as bright as it is. */
 export function openPopover(at, content, options = {}) {
   closeMenus();
-  return popup(at, content, { ...options, clear: true, className: `wr-popover ${options.className ?? ''}` });
+  // Somebody who came with the keyboard goes on inside. After a click, the keys still belong to what is selected
+  const goesIn = cameByKey && at === document.activeElement;
+  const menu = popup(at, content, { ...options, clear: true, className: `wr-popover ${options.className ?? ''}` });
+  if (goesIn) content.querySelector('[tabindex="0"], input, button')?.focus({ preventScroll: true });
+  return menu;
 }
 
 /**

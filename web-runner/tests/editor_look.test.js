@@ -394,6 +394,24 @@ describe('The look', () => {
       await page.keys('ArrowRight');
       expect((await element('go')).position).toBe('{0, 21},{0, 100}');
     });
+
+    works('2.11 colors that are opened with the keyboard have the focus and give it back', async () => {
+      await load(layoutPage());
+      await inApp((app) => app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a3'))]));
+      const swatch = '.wr-props .wr-select.is-color';
+      await page.where(swatch);
+      await focus(swatch);
+      const before = (await element('go')).background_color;
+      await page.keys('Enter');
+      expect(await focused()).toBe('Saturation and brightness');
+      await page.keys('Tab', 'ArrowRight');
+      await page.keys('Escape');
+      expect([await page.run((css) => document.activeElement.matches(css), swatch), (await element('go')).background_color === before]).toEqual([true, true]);
+      // After a click the keys still belong to the page
+      await page.click(swatch);
+      expect(await focused()).not.toBe('Saturation and brightness');
+      await page.keys('Escape');
+    });
   });
 
   describe('3. Narrow windows', () => {
