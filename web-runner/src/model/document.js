@@ -85,14 +85,16 @@ export function withRoots(doc, roots) {
 
 export const isSite = (doc) => Boolean(doc) && !Array.isArray(doc) && !doc.class;
 export const isScript = (node) => node?.class === 'script';
-const isBlock = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 /** What is a block in a list. Broken documents have anything in there. */
-const blocksIn = (list) => (!Array.isArray(list) ? [] : list.every(isBlock) ? list : list.filter(isBlock));
+const blocksIn = (list) => (!Array.isArray(list) ? [] : list.every(isRecord) ? list : list.filter(isRecord));
 /** The events of a script. */
 export const eventsOf = (script) => blocksIn(script?.content);
 /** The blocks of an event. Use this wherever a place in the list counts, not `event.actions`. */
 export const actionsOf = (event) => blocksIn(event?.actions);
 export const isModifier = (node) => isModifierClass(String(node?.class ?? ''));
+/** Everything in the list of children that isn't one. Broken documents have anything in there, too. */
+export const isElement = (node) => isRecord(node) && !isModifier(node);
 /** The rounded corners, layouts and so on that an element has. */
 export const modifiersOf = (node) => (Array.isArray(node?.children) ? node.children.filter(isModifier) : []);
 /** Has it a place, a size and a layer? Folders only hold others, and the import refuses such keys on them. */
@@ -174,7 +176,7 @@ export class DocumentIndex {
   withPlace(list) {
     return list.flatMap((key) => {
       const node = this.node(key);
-      if (node?.class === 'Folder') return this.withPlace(this.childrenOf(key).filter(Boolean).map(keyOf));
+      if (node?.class === 'Folder') return this.withPlace(this.childrenOf(key).filter(isElement).map(keyOf));
       return hasPlace(node) ? [key] : [];
     });
   }

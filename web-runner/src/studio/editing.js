@@ -5,7 +5,7 @@
 
 import { layoutOf, placedBy, renumber, reorder, restack, setLayout, shownOrder, unwrap, wrap } from '../model/arrange.js';
 import {
-  applyProps, cloneForPaste, cloneJson, DocumentIndex, editNodes, findsByName, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, newId, removeNodes, replaceNode, rootsOf, setProps
+  applyProps, cloneForPaste, cloneJson, DocumentIndex, editNodes, findsByName, hasPlace, insertNodes, isElement, isModifier, isScript, keyOf, moveNodes, nameOf, newId, removeNodes, replaceNode, rootsOf, setProps
 } from '../model/document.js';
 import { changesForClass, classOf, holdsChildren, isContainer, MODIFIERS } from '../model/element_schema.js';
 import { growAxis, parseUDim2, turned, udim2Text } from '../model/geometry.js';
@@ -301,7 +301,7 @@ export class Editing {
   /** Is there a frame to take away, with something in it that stays? */
   canUnwrap(key) {
     const node = this.index.node(key);
-    return Boolean(node) && isContainer(node) && this.index.childrenOf(key).some((child) => child && !isModifier(child));
+    return Boolean(node) && isContainer(node) && this.index.childrenOf(key).some(isElement);
   }
 
   unwrap(keys = this.targets) {
@@ -309,7 +309,7 @@ export class Editing {
     // All are measured before the first one goes
     const frames = keys.filter((key) => this.canUnwrap(key)).map((key) => {
       const { parent } = this.index.places.get(key);
-      return { key, boxes: stage.boxesIn(this.index.withPlace(this.index.childrenOf(key).filter(Boolean).map(keyOf)), parent), sizes: { from: stage.contentOf(key), to: stage.contentOf(parent) } };
+      return { key, boxes: stage.boxesIn(this.index.withPlace(this.index.childrenOf(key).filter(isElement).map(keyOf)), parent), sizes: { from: stage.contentOf(key), to: stage.contentOf(parent) } };
     });
     if (!frames.length) return;
     let doc = this.store.doc;
@@ -331,7 +331,7 @@ export class Editing {
 
   selectAll() {
     const parent = this.selection.last === null ? null : this.index.places.get(this.selection.last)?.parent ?? null;
-    this.selection.set(this.index.childrenOf(parent).filter((node) => node && !isModifier(node) && !isScript(node)).map(keyOf));
+    this.selection.set(this.index.childrenOf(parent).filter((node) => isElement(node) && !isScript(node)).map(keyOf));
   }
 
   /* ---------------- names and IDs ---------------- */

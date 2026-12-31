@@ -3,7 +3,7 @@
  * All of them return the new document.
  */
 
-import { applyProps, DocumentIndex, editNodes, hasPlace, insertNodes, isModifier, keyOf, newId, removeNodes, replaceNode } from './document.js';
+import { applyProps, DocumentIndex, editNodes, hasPlace, insertNodes, isElement, keyOf, newId, removeNodes, replaceNode } from './document.js';
 import { MODIFIERS } from './element_schema.js';
 import { num, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } from './geometry.js';
 import { isUDim2 } from '../coordinates.js';
@@ -66,7 +66,7 @@ export function restack(doc, index, keys, where) {
   const moving = new Set(index.withPlace(keys));
   const layers = new Map();
   for (const parent of new Set([...moving].map((key) => drawnIn(index, key)))) {
-    const nodes = index.withPlace(index.childrenOf(parent).filter(Boolean).map(keyOf)).map((key, at) => ({ key, layer: layerOf(index.node(key)), at }));
+    const nodes = index.withPlace(index.childrenOf(parent).filter(isElement).map(keyOf)).map((key, at) => ({ key, layer: layerOf(index.node(key)), at }));
     const drawn = [...nodes].sort((a, b) => a.layer - b.layer || a.at - b.at);
     const moves = (item) => moving.has(item.key);
     const up = where === 'front' || where === 'forward';
@@ -297,7 +297,7 @@ function lineUp(layout, boxes) {
 export function unwrap(doc, index, key, boxes, sizes = {}) {
   const { node, parent, index: at } = index.places.get(key) ?? {};
   if (!Array.isArray(node?.children)) return { doc, keys: [] };
-  const inner = node.children.filter((child) => child && !isModifier(child));
+  const inner = node.children.filter(isElement);
   let children = inner;
   if (hasPlace(node)) {
     const grid = layoutOf(index, key)?.class === 'UIGridLayout';

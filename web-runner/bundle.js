@@ -4595,7 +4595,7 @@ exports.NON_VISUAL_CLASSES = NON_VISUAL_CLASSES;
  * All of them return the new document.
  */
 
-const { applyProps, DocumentIndex, editNodes, hasPlace, insertNodes, isModifier, keyOf, newId, removeNodes, replaceNode } = require('./model/document.js');
+const { applyProps, DocumentIndex, editNodes, hasPlace, insertNodes, isElement, keyOf, newId, removeNodes, replaceNode } = require('./model/document.js');
 const { MODIFIERS } = require('./model/element_schema.js');
 const { num, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text } = require('./model/geometry.js');
 const { isUDim2 } = require('./coordinates.js');
@@ -4658,7 +4658,7 @@ function restack(doc, index, keys, where) {
   const moving = new Set(index.withPlace(keys));
   const layers = new Map();
   for (const parent of new Set([...moving].map((key) => drawnIn(index, key)))) {
-    const nodes = index.withPlace(index.childrenOf(parent).filter(Boolean).map(keyOf)).map((key, at) => ({ key, layer: layerOf(index.node(key)), at }));
+    const nodes = index.withPlace(index.childrenOf(parent).filter(isElement).map(keyOf)).map((key, at) => ({ key, layer: layerOf(index.node(key)), at }));
     const drawn = [...nodes].sort((a, b) => a.layer - b.layer || a.at - b.at);
     const moves = (item) => moving.has(item.key);
     const up = where === 'front' || where === 'forward';
@@ -4889,7 +4889,7 @@ function lineUp(layout, boxes) {
 function unwrap(doc, index, key, boxes, sizes = {}) {
   const { node, parent, index: at } = index.places.get(key) ?? {};
   if (!Array.isArray(node?.children)) return { doc, keys: [] };
-  const inner = node.children.filter((child) => child && !isModifier(child));
+  const inner = node.children.filter(isElement);
   let children = inner;
   if (hasPlace(node)) {
     const grid = layoutOf(index, key)?.class === 'UIGridLayout';
@@ -5113,14 +5113,16 @@ function withRoots(doc, roots) {
 
 const isSite = exports.isSite = (doc) => Boolean(doc) && !Array.isArray(doc) && !doc.class;
 const isScript = exports.isScript = (node) => node?.class === 'script';
-const isBlock = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 /** What is a block in a list. Broken documents have anything in there. */
-const blocksIn = (list) => (!Array.isArray(list) ? [] : list.every(isBlock) ? list : list.filter(isBlock));
+const blocksIn = (list) => (!Array.isArray(list) ? [] : list.every(isRecord) ? list : list.filter(isRecord));
 /** The events of a script. */
 const eventsOf = exports.eventsOf = (script) => blocksIn(script?.content);
 /** The blocks of an event. Use this wherever a place in the list counts, not `event.actions`. */
 const actionsOf = exports.actionsOf = (event) => blocksIn(event?.actions);
 const isModifier = exports.isModifier = (node) => isModifierClass(String(node?.class ?? ''));
+/** Everything in the list of children that isn't one. Broken documents have anything in there, too. */
+const isElement = exports.isElement = (node) => isRecord(node) && !isModifier(node);
 /** The rounded corners, layouts and so on that an element has. */
 const modifiersOf = exports.modifiersOf = (node) => (Array.isArray(node?.children) ? node.children.filter(isModifier) : []);
 /** Has it a place, a size and a layer? Folders only hold others, and the import refuses such keys on them. */
@@ -5202,7 +5204,7 @@ class DocumentIndex {
   withPlace(list) {
     return list.flatMap((key) => {
       const node = this.node(key);
-      if (node?.class === 'Folder') return this.withPlace(this.childrenOf(key).filter(Boolean).map(keyOf));
+      if (node?.class === 'Folder') return this.withPlace(this.childrenOf(key).filter(isElement).map(keyOf));
       return hasPlace(node) ? [key] : [];
     });
   }
@@ -5458,6 +5460,7 @@ exports.isScript = isScript;
 exports.eventsOf = eventsOf;
 exports.actionsOf = actionsOf;
 exports.isModifier = isModifier;
+exports.isElement = isElement;
 exports.modifiersOf = modifiersOf;
 exports.hasPlace = hasPlace;
 
@@ -20437,7 +20440,7 @@ exports.Documents = Documents;
 
 const { layoutOf, placedBy, renumber, reorder, restack, setLayout, shownOrder, unwrap, wrap } = require('./model/arrange.js');
 const {
-  applyProps, cloneForPaste, cloneJson, DocumentIndex, editNodes, findsByName, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, newId, removeNodes, replaceNode, rootsOf, setProps
+  applyProps, cloneForPaste, cloneJson, DocumentIndex, editNodes, findsByName, hasPlace, insertNodes, isElement, isModifier, isScript, keyOf, moveNodes, nameOf, newId, removeNodes, replaceNode, rootsOf, setProps
 } = require('./model/document.js');
 const { changesForClass, classOf, holdsChildren, isContainer, MODIFIERS } = require('./model/element_schema.js');
 const { growAxis, parseUDim2, turned, udim2Text } = require('./model/geometry.js');
@@ -20733,7 +20736,7 @@ class Editing {
   /** Is there a frame to take away, with something in it that stays? */
   canUnwrap(key) {
     const node = this.index.node(key);
-    return Boolean(node) && isContainer(node) && this.index.childrenOf(key).some((child) => child && !isModifier(child));
+    return Boolean(node) && isContainer(node) && this.index.childrenOf(key).some(isElement);
   }
 
   unwrap(keys = this.targets) {
@@ -20741,7 +20744,7 @@ class Editing {
     // All are measured before the first one goes
     const frames = keys.filter((key) => this.canUnwrap(key)).map((key) => {
       const { parent } = this.index.places.get(key);
-      return { key, boxes: stage.boxesIn(this.index.withPlace(this.index.childrenOf(key).filter(Boolean).map(keyOf)), parent), sizes: { from: stage.contentOf(key), to: stage.contentOf(parent) } };
+      return { key, boxes: stage.boxesIn(this.index.withPlace(this.index.childrenOf(key).filter(isElement).map(keyOf)), parent), sizes: { from: stage.contentOf(key), to: stage.contentOf(parent) } };
     });
     if (!frames.length) return;
     let doc = this.store.doc;
@@ -20763,7 +20766,7 @@ class Editing {
 
   selectAll() {
     const parent = this.selection.last === null ? null : this.index.places.get(this.selection.last)?.parent ?? null;
-    this.selection.set(this.index.childrenOf(parent).filter((node) => node && !isModifier(node) && !isScript(node)).map(keyOf));
+    this.selection.set(this.index.childrenOf(parent).filter((node) => isElement(node) && !isScript(node)).map(keyOf));
   }
 
   /* ---------------- names and IDs ---------------- */
@@ -21216,7 +21219,7 @@ exports.JsonEditor = JsonEditor;
  * exist, so documents with thousands of elements stay quick.
  */
 
-const { isModifier, isScript, keyOf, modifiersOf, nameOf } = require('./model/document.js');
+const { isElement, isModifier, isScript, keyOf, modifiersOf, nameOf } = require('./model/document.js');
 const { classOf, holdsChildren, MODIFIERS } = require('./model/element_schema.js');
 const { layoutOf } = require('./model/arrange.js');
 const { h, icon, isTouch, perFrame, track } = require('./ui/dom.js');
@@ -21311,7 +21314,7 @@ class LayersPanel {
         if (!node || typeof node !== 'object') continue;
         const key = keyOf(node);
         const depth = index.places.get(key)?.depth ?? 0;
-        const inner = Array.isArray(node.children) ? node.children.filter((child) => child && !isModifier(child)) : [];
+        const inner = Array.isArray(node.children) ? node.children.filter(isElement) : [];
         const modifiers = modifiersOf(node);
         if (this.query) {
           if (!isModifier(node) && `${nameOf(node)} ${classOf(node).name} ${node.globalid ?? ''} ${node.text ?? ''}`.toLowerCase().includes(this.query)) this.rows.push({ key, node, depth: 0, modifiers });
@@ -21323,7 +21326,7 @@ class LayersPanel {
         if (open) visit(inner);
       }
     };
-    visit(index.childrenOf(null).filter((node) => node && !isModifier(node)));
+    visit(index.childrenOf(null).filter(isElement));
     const any = this.studio.store.index.places.size > 0;
     this.empty.hidden = any;
     this.scroller.hidden = !any;

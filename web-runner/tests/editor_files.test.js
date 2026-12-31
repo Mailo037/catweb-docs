@@ -449,12 +449,15 @@ describe('Opening, keeping and pasting', () => {
       const odd = [
         { ...label, align_x: 'Center Left', align_y: 'Top Left' }, { ...label, class: 'constructor' }, { ...label, class: 'toString', children: [{ ...label, globalid: 'u' }] },
         { ...label, class: 'Frame', children: [{ class: 'UIGridLayout', globalid: 'g', padding: { a: 1 }, size: 5 }, { ...label, globalid: 'u' }] },
-        { class: 'script', globalid: 's', alias: 'main', content: [null, 5, { id: '0', globalid: 'e', actions: [null] }] }
+        { class: 'script', globalid: 's', alias: 'main', content: [null, 5, { id: '0', globalid: 'e', actions: [null] }] },
+        ...[5, 'x', {}, [5, 'x', null, []]].map((children) => ({ class: 'Folder', globalid: 'f', alias: 'group', children }))
       ];
       for (const node of odd) {
         const title = JSON.stringify(node).slice(0, 60);
         await load(site('Before', box('a')));
         await load(site(title, node, box('after')));
+        await inApp((app) => { app.selection.set([window.CatWeb.keyOf(app.store.doc.webcontent[0])]); });
+        await page.frames();
         expect([title, await openName(), await inApp((app) => document.querySelector('.wr-top').textContent.includes(app.store.doc.title.slice(0, 20)))]).toEqual([title, title, true]);
       }
       await load(site('Odd', odd[0]));

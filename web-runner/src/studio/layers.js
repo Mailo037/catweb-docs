@@ -3,7 +3,7 @@
  * exist, so documents with thousands of elements stay quick.
  */
 
-import { isModifier, isScript, keyOf, modifiersOf, nameOf } from '../model/document.js';
+import { isElement, isModifier, isScript, keyOf, modifiersOf, nameOf } from '../model/document.js';
 import { classOf, holdsChildren, MODIFIERS } from '../model/element_schema.js';
 import { layoutOf } from '../model/arrange.js';
 import { h, icon, isTouch, perFrame, track } from '../ui/dom.js';
@@ -98,7 +98,7 @@ export class LayersPanel {
         if (!node || typeof node !== 'object') continue;
         const key = keyOf(node);
         const depth = index.places.get(key)?.depth ?? 0;
-        const inner = Array.isArray(node.children) ? node.children.filter((child) => child && !isModifier(child)) : [];
+        const inner = Array.isArray(node.children) ? node.children.filter(isElement) : [];
         const modifiers = modifiersOf(node);
         if (this.query) {
           if (!isModifier(node) && `${nameOf(node)} ${classOf(node).name} ${node.globalid ?? ''} ${node.text ?? ''}`.toLowerCase().includes(this.query)) this.rows.push({ key, node, depth: 0, modifiers });
@@ -110,7 +110,7 @@ export class LayersPanel {
         if (open) visit(inner);
       }
     };
-    visit(index.childrenOf(null).filter((node) => node && !isModifier(node)));
+    visit(index.childrenOf(null).filter(isElement));
     const any = this.studio.store.index.places.size > 0;
     this.empty.hidden = any;
     this.scroller.hidden = !any;
