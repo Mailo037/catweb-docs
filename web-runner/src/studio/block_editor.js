@@ -5,7 +5,7 @@
 
 import { cloneJson, editNodes, keyOf, newId, patched, replaceNode } from '../model/document.js';
 import {
-  actionsOf, closed, copyBlocks, eventsOf, familyOf, insertAt, limitOf, listOf, makeBlocks, MAX_ARGUMENTS, placedTree, findNode, rangeOf, readBlocks, removeRange,
+  actionsOf, closed, copyBlocks, eventsOf, familyOf, insertAt, limitOf, listOf, makeBlocks, MAX_ARGUMENTS, neighborOf, placedTree, findNode, rangeOf, readBlocks, removeRange,
   replaceBlock, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
 } from '../scripting/block_edit.js';
 import { ACTION_BY_ID, ELSE_ID, EVENT_BY_ID, FUNCTION_ID, isCondition, labelOf, makeAction, makeEvent, mapSlots, slotsOf } from '../scripting/blocks.js';
@@ -111,8 +111,9 @@ export class BlockEditor {
     this.slots.close();
     // A menu is for the blocks as they were
     if (!this.slots.colors) closeMenus();
+    const kept = scriptKey === this.key ? this._selectedKeys() : null;
+    this.selected = null;
     if (scriptKey !== this.key) {
-      this.selected = null;
       for (const { el } of this.stacks.values()) el.remove();
       this.stacks.clear();
     }
@@ -134,7 +135,7 @@ export class BlockEditor {
     }
     this._showEmpty(script, events);
     this._arrange();
-    if (this.selected && !this._validSelection()) this.selected = null;
+    this.selected = kept && this._placeOf(kept);
     this._drawSelection();
     this._drawMarks();
     if (this.view.fresh) this._firstLook();
@@ -481,11 +482,37 @@ export class BlockEditor {
     this._drawSelection();
   }
 
-  /** @private */
-  _validSelection() {
+  /**
+   * @private What is selected, as keys. A selection has places in a list, and any change of the
+   * script moves them, also one from the code or from Undo.
+   */
+  _selectedKeys() {
+    if (!this.selected) return null;
     const { event, from, to } = this.selected;
-    const stack = this.eventOf(event);
-    return Boolean(stack) && (from === null || (to <= actionsOf(stack).length && from < to));
+    if (from === null) return { event };
+    const list = listOf(placedTree(actionsOf(this.stacks.get(event)?.event)), from);
+    return list && { blocks: new Set(list.nodes.filter(({ index, action }) => index >= from && index < to && action && typeof action === 'object').map(({ action }) => keyOf(action))) };
+  }
+
+  /** @private Where the blocks with these keys are now: the first one and what still follows it. */
+  _placeOf({ event: eventKey, blocks }) {
+    if (!blocks) return this.eventOf(eventKey) && { event: eventKey, from: null };
+    const has = (action) => action && typeof action === 'object' && blocks.has(keyOf(action));
+    for (const [key, { event }] of this.stacks) {
+      const from = actionsOf(event).findIndex(has);
+      if (from < 0) continue;
+      const { nodes, at } = listOf(placedTree(event.actions), from);
+      let last = at;
+      while (nodes[last + 1] && has(nodes[last + 1].action)) last++;
+      return { event: key, from, to: nodes[last].last };
+    }
+    return null;
+  }
+
+  /** @private A drag selects what it takes. When it is cancelled, this is as before, too. */
+  _selectAgain(before) {
+    this.selected = before;
+    this._drawSelection();
   }
 
   /** @private */
@@ -677,7 +704,7 @@ export class BlockEditor {
       const single = node.last === to;
       if (single && id === ELSE_ID && isCondition(node.action)) {
         if (node.otherwise) toast('This If has an else already');
-        else this._change(key, toggleElse(event, node.index, used), 'Add else');
+        else this._toggleElse(key, node);
         return;
       }
       // A selected If or loop that is still empty gets the block inside
@@ -740,14 +767,35 @@ export class BlockEditor {
     if (!selected) return;
     const { event: key, from, to } = selected;
     const event = this.eventOf(key);
-    this.selected = null;
     if (from === null) {
       this._change(key, null, 'Delete an event');
-      if (actionsOf(event).length > 2) toast(`Deleted ${actionsOf(event).length + 1} blocks`, { action: { label: 'Undo', run: () => this.studio.undo() } });
-    } else {
-      this._change(key, removeRange(event, from, to), to - from > 1 ? 'Delete blocks' : 'Delete a block');
-      this.select(from > 0 ? { event: key, from: Math.min(from, actionsOf(this.eventOf(key)).length) - 1 } : { event: key, from: null });
+      this._tellDeleted(actionsOf(event).length + 1);
+      return;
     }
+    const next = neighborOf(actionsOf(event), from, to);
+    this._change(key, removeRange(event, from, to), to - from > 1 ? 'Delete blocks' : 'Delete a block');
+    this.select({ event: key, from: next });
+    this._tellDeleted(to - from);
+  }
+
+  /** @private One or two blocks are easy to see, more could have gone by mistake. */
+  _tellDeleted(count) {
+    if (count > 2) toast(`Deleted ${count} blocks`, { action: { label: 'Undo', run: () => this.studio.undo() } });
+  }
+
+  /** @private The blocks that come out are selected. */
+  _unwrap(key, index) {
+    const event = this.eventOf(key);
+    const { last } = findNode(placedTree(actionsOf(event)), index);
+    const next = unwrapBlock(event, index);
+    const to = last - (event.actions.length - next.actions.length);
+    if (this._change(key, next, 'Take out of a block')) this.select(to > index ? { event: key, from: index, to } : null);
+  }
+
+  /** @private */
+  _toggleElse(key, node) {
+    if (!this._change(key, toggleElse(this.eventOf(key), node.index, this._ids()), node.otherwise ? 'Remove else' : 'Add else')) return;
+    if (node.otherwise) this._tellDeleted((node.endIndex ?? node.last) - node.elseIndex);
   }
 
   duplicate() {
@@ -873,7 +921,7 @@ export class BlockEditor {
   _tap(e, hit) {
     if (e.shiftKey && this.selected?.event === hit.event && this.selected.from !== null && hit.index !== null) {
       const range = rangeOf(actionsOf(this.eventOf(hit.event)), this.selected.from, { to: hit.index });
-      this.selected = { event: hit.event, from: range[0], to: Math.max(range[1], range[0] + 1) };
+      this.selected = { event: hit.event, from: range[0], to: range[1] };
       this._drawSelection();
       return;
     }
@@ -984,13 +1032,14 @@ export class BlockEditor {
     const actions = actionsOf(stack.event);
     const own = findNode(placedTree(actions), hit.index);
     if (!own) return;
-    const inside = this.selected?.event === key && this.selected.from !== null && own.index >= this.selected.from && own.index < this.selected.to && this.selected.to - this.selected.from > own.last - own.index;
+    const alone = e.shiftKey || e.altKey;
+    const inside = !alone && this.selected?.event === key && this.selected.from !== null && own.index >= this.selected.from && own.index < this.selected.to && this.selected.to - this.selected.from > own.last - own.index;
     track(e, {
       threshold: 4,
       start: (event) => {
         if (this._hasMenu(e)) return;
         const all = closed(actions, this._ids());
-        const range = inside ? [this.selected.from, this.selected.to] : rangeOf(all, own.index, { single: e.shiftKey || e.altKey });
+        const range = inside ? [this.selected.from, this.selected.to] : rangeOf(all, own.index, { single: alone });
         const elements = this._elements(stack.el, ...range);
         const rect = elements[0].getBoundingClientRect();
         this.select({ event: key, from: range[0], to: range[1] });
@@ -1337,8 +1386,8 @@ export class BlockEditor {
       { label: 'Put into', icon: 'blocks', items: () => [['18', 'If'], ['18+else', 'If with else'], ['22', 'Repeat'], ['23', 'Repeat forever']].map(([id, label]) => ({
         label, swatch: ACTION_BY_ID.get(id.split('+')[0]).category, action: () => { if (this._change(hit.event, wrapRange(event, from, to, id, used()), 'Put into a block')) this.select({ event: hit.event, from }); }
       })) },
-      single && node.body && { label: 'Take out what is inside', icon: 'fit', action: () => this._change(hit.event, unwrapBlock(event, node.index), 'Take out of a block') },
-      single && isCondition(node.action) && { label: node.otherwise ? 'Remove else' : 'Add else', icon: node.otherwise ? 'minus' : 'plus', action: () => this._change(hit.event, toggleElse(event, node.index, used()), node.otherwise ? 'Remove else' : 'Add else') },
+      single && node.body && { label: 'Take out what is inside', icon: 'fit', action: () => this._unwrap(hit.event, node.index) },
+      single && isCondition(node.action) && { label: node.otherwise ? 'Remove else' : 'Add else', icon: node.otherwise ? 'minus' : 'plus', action: () => this._toggleElse(hit.event, node) },
       { label: 'Add a comment above', icon: 'comment', action: () => {
         if (!this._change(hit.event, insertAt(event, from, [makeAction('124', newId(used()))], used()), 'Add a comment')) return;
         this.select({ event: hit.event, from });
@@ -1370,7 +1419,7 @@ export class BlockEditor {
       }
       if (!this.selected) return false;
       if (key === 'c') this.copy();
-      else if (key === 'x') { this.copy(); this.remove(); } else if (key === 'd') this.duplicate();
+      else if (key === 'x') { if (!e.repeat) { this.copy(); this.remove(); } } else if (key === 'd') this.duplicate();
       else return false;
       return true;
     }
@@ -1379,8 +1428,10 @@ export class BlockEditor {
     else if (key === '-') this.step(-1);
     else if (key === ' ') this.panning = true;
     else if (!this.selected) return false;
-    else if (key === 'Delete' || key === 'Backspace') this.remove();
-    else if (key === 'Escape') this.select(null);
+    else if (key === 'Delete' || key === 'Backspace') {
+      // A key that is held takes block after block, but nothing that holds others
+      if (!e.repeat || (this.selected.from !== null && this.selected.to - this.selected.from === 1)) this.remove();
+    } else if (key === 'Escape') this.select(null);
     else if ((key === 'ArrowUp' || key === 'ArrowDown') && e.altKey && this.selected.from !== null) this._shift(key === 'ArrowUp' ? -1 : 1);
     else if (key === 'ArrowUp' || key === 'ArrowDown') this._step(key === 'ArrowUp' ? -1 : 1);
     else if (key === 'ArrowLeft' || key === 'ArrowRight') this._sideways(key === 'ArrowLeft' ? -1 : 1);

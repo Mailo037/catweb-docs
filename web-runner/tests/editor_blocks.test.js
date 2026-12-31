@@ -26,6 +26,8 @@ const values = () => inApp((app) => app.store.index.node(app.scriptKey).content.
   return action.id + (slots.length ? `(${slots.join(' ')})` : '');
 }).join(' ')}`.trim()).join(' | '));
 const ids = () => inApp((app) => app.store.index.node(app.scriptKey).content.flatMap((event) => event.actions.map((action) => action.globalid)));
+/** Places of the selected blocks: "1-5", or "event" */
+const chosen = () => inApp((app) => { const { selected } = app.editors.blocks; return selected && (selected.from === null ? 'event' : `${selected.from}-${selected.to}`); });
 const toast = () => page.until(() => document.querySelector('.wr-toast')?.textContent);
 const wait = (ms) => page.run((time) => new Promise((done) => setTimeout(done, time)), ms);
 /** Closes every message, so that the next one is the one that is read. */
@@ -158,6 +160,121 @@ describe('Blocks and the console', () => {
       await undo();
       await undo();
       expect(await inApp((app) => app.store.index.scripts.length)).toBe(0);
+    });
+
+    works('1.8 the selection stays on the same blocks, whatever changes the script', async () => {
+      const nested = () => [loaded('e1', [equal('x1', 'out'), equal('x2', 'in'), log('x3', 'a'), end('x4'), log('x5', 'b'), end('x6')])];
+      // An If that gets an else is still selected as a whole
+      for (const add of [() => page.click('.wr-palette-item', 'else'), async () => { await page.click(await block('If in'), null, { button: 'right' }); await menu('Add else'); }]) {
+        await open(nested());
+        await page.click(await block('If in'));
+        await add();
+        expect([await script(), await chosen()]).toEqual(['0: 18 18 0 112 25 0 25', '1-5']);
+        await page.keys('Delete');
+        expect(await values()).toBe('0: 18(out 1) 0(b) 25');
+      }
+      await open([loaded('e1', [equal('x1', 'a'), log('x2', 'b'), act('x3', 112, 'else'), log('x4', 'c'), end('x5'), log('x6', 'd')])]);
+      await page.click(await block('If'), null, { button: 'right' });
+      await menu('Remove else');
+      expect(await chosen()).toBe('0-3');
+
+      // Undo brings back other places, but no other selection
+      const flat = () => [loaded('e1', [log('x1', 'a'), log('x2', 'b'), equal('x3', 'c'), log('x4', 'in'), end('x5'), log('x6', 'z')]), pressed('e2', 'a3', [log('x7', 'other')])];
+      await open(flat());
+      await page.click(await block('Log b'));
+      await page.keys('Control+d', 'Control+z', 'Delete');
+      expect([await values(), await chosen()]).toEqual(['0: 0(a) 0(b) 18(c 1) 0(in) 25 0(z) | 1: 0(other)', null]);
+      await page.click(await block('Log b'));
+      await page.keys('Alt+ArrowUp', 'Control+z');
+      expect(await chosen()).toBe('1-2');
+      await page.click(await block('If'));
+      await page.keys('Alt+ArrowDown', 'Control+z');
+      expect(await chosen()).toBe('2-5');
+      const [x, y] = await block('Log other', { x: 0, y: 1 });
+      await page.drag(await grab('Log b'), [x, y + 8]);
+      expect([await values(), await chosen()]).toEqual(['0: 0(a) | 1: 0(other) 0(b) 18(c 1) 0(in) 25 0(z)', '1-6']);
+      await undo();
+      await page.keys('Delete');
+      expect(await values()).toBe('0: 0(a) | 1: 0(other)');
+
+      // The code, too
+      await undo();
+      await page.click(await block('If'));
+      await page.click('[data-mode="code"]');
+      await page.click('.wr-code');
+      await page.keys('Control+Home', 'End');
+      await page.type('\nlog("new")');
+      await page.click('[data-mode="blocks"]');
+      await page.frames();
+      expect([(await values()).split(' |')[0], await chosen()]).toEqual(['0: 0(new) 0(a) 0(b) 18(c 1) 0(in) 25 0(z)', '3-6']);
+      await quiet();
+    });
+
+    works('1.9 what comes out of a block is selected', async () => {
+      await open([loaded('e1', [log('x1', 'a'), equal('x2', 'b'), log('x3', 'c'), act('x4', 112, 'else'), log('x5', 'd'), end('x6'), log('x7', 'e'), log('x8', 'f')])]);
+      await page.click(await block('If'), null, { button: 'right' });
+      await menu('Take out what is inside');
+      expect([await values(), await chosen()]).toEqual(['0: 0(a) 0(c) 0(d) 0(e) 0(f)', '1-3']);
+      await page.keys('Delete');
+      expect(await values()).toBe('0: 0(a) 0(e) 0(f)');
+    });
+
+    works('1.10 Delete goes on with the next block and never takes the block around it', async () => {
+      const content = () => [loaded('e1', [log('x1', 'a'), equal('x2', 'b'), log('x3', 'x'), log('x4', 'y'), act('x5', 112, 'else'), log('x6', 'z'), end('x7'), log('x8', 'w')])];
+      await open(content());
+      await page.click(await block('Log x'));
+      const steps = [];
+      for (let i = 0; i < 4; i++) {
+        await page.keys('Delete');
+        steps.push(await values());
+      }
+      expect(steps).toEqual(['0: 0(a) 18(b 1) 0(y) 112 0(z) 25 0(w)', '0: 0(a) 18(b 1) 112 0(z) 25 0(w)', '0: 0(a) 18(b 1) 112 25 0(w)', '0: 0(a) 0(w)']);
+      // A block that is emptied first gets the next one
+      for (let i = 0; i < 2; i++) await undo();
+      await page.click(await block('Log z'));
+      await page.keys('Delete');
+      expect(await chosen()).toBe('1-4');
+      await page.click('.wr-palette-item', 'Wait');
+      expect(await values()).toBe('0: 0(a) 18(b 1) 3(1) 112 25 0(w)');
+
+      // A key that is held stops at a block with others in it, and at the event
+      await quiet();
+      await open(content());
+      await page.click(await block('Log w'));
+      await page.keyDown('Delete');
+      for (let i = 0; i < 4; i++) await page.repeat('Delete');
+      await page.keyUp('Delete');
+      expect(await values()).toBe('0: 0(a) 18(b 1) 0(x) 0(y) 112 0(z) 25');
+      expect(await page.run(() => document.querySelector('.wr-toast'))).toBe(null);
+      await page.keys('Delete');
+      expect([await values(), await toast()]).toEqual(['0: 0(a)', 'Deleted 6 blocksUndo']);
+      await page.click('.wr-toast button', 'Undo');
+      expect(await values()).toBe('0: 0(a) 18(b 1) 0(x) 0(y) 112 0(z) 25');
+      // One press cuts once, or the clipboard would lose what was cut first
+      await page.click(await block('Log x'));
+      await page.keyDown('Control');
+      await page.keyDown('x');
+      await page.repeat('x');
+      await page.keyUp('x');
+      await page.keyUp('Control');
+      expect([await values(), await inApp((app) => JSON.parse(app.editors.blocks.clipboard)[0].text[1].value)]).toEqual(['0: 0(a) 18(b 1) 0(y) 112 0(z) 25', 'x']);
+      await quiet();
+    });
+
+    works('1.11 Shift selects up to the block that was clicked, also out of an If', async () => {
+      await open([loaded('e1', [log('x1', 'a'), equal('x2', 'b'), log('x3', 'x'), log('x4', 'y'), end('x5'), log('x6', 'w'), log('x7', 'v')])]);
+      const extend = async (from, to) => {
+        await page.click(await block(from));
+        await page.keyDown('Shift');
+        await page.click(await block(to));
+        await page.keyUp('Shift');
+        return chosen();
+      };
+      expect(await extend('Log x', 'Log w')).toBe('1-6');
+      expect(await extend('Log w', 'Log x')).toBe('1-6');
+      expect(await extend('Log y', 'Log a')).toBe('0-5');
+      expect(await extend('Log x', 'Log y')).toBe('2-4');
+      expect(await extend('Log x', 'Log x')).toBe('2-3');
     });
   });
 

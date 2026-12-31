@@ -11,7 +11,7 @@ import {
   ACTION_BY_ID, ACTIONS, CATEGORIES, categoryOf, EVENTS, fromTree, isCondition, isElse, isEnd, isLoop, labelOf, makeAction, makeEvent, mapSlots, opens, toTree
 } from '../src/scripting/blocks.js';
 import {
-  closed, copyBlocks, familyOf, insertAt, limitOf, makeBlocks, placedTree, rangeOf, readBlocks, removeRange, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
+  closed, copyBlocks, familyOf, insertAt, limitOf, makeBlocks, neighborOf, placedTree, rangeOf, readBlocks, removeRange, takesElse, toggleElse, turnBlock, unwrapBlock, wrapRange
 } from '../src/scripting/block_edit.js';
 import { compileCode } from '../src/scripting/code_compiler.js';
 import { complete } from '../src/scripting/code_complete.js';
@@ -202,6 +202,25 @@ describe('Blocks', () => {
       expect(mapSlots(hide, (part) => ({ ...part, value: 'bb' })).text[0]).toBe('Hide');
       expect(mapSlots(block, (part) => part) === block).toBe(true);
       expect(block.text[2]).toBe('to (all) (10)');
+    });
+
+    test('2.14 from one block to another is always a range of whole blocks', () => {
+      const { actions } = nested();
+      const between = (from, to) => rangeOf(actions, from, { to });
+      expect([between(2, 9), between(9, 2)]).toEqual([[1, 10], [1, 10]]);
+      expect([between(7, 0), between(2, 7), between(4, 2), between(4, 7)]).toEqual([[0, 9], [1, 9], [2, 6], [1, 9]]);
+      expect([between(4, 5), between(2, 2)]).toEqual([[3, 6], [2, 3]]);
+    });
+
+    test('2.15 knows which block comes next when others are gone', () => {
+      const { actions } = nested();
+      const next = (from, to) => neighborOf(actions, from, to);
+      // 0 a, 1 if (2 b, 3 repeat (4 wait, 5 end), 6 else, 7 b, 8 end), 9 c
+      expect([next(0, 1), next(1, 9), next(9, 10), next(0, 9), next(0, 10)]).toEqual([0, 1, 1, 0, null]);
+      expect([next(2, 3), next(3, 6), next(4, 5)]).toEqual([2, 2, 3]);
+      // The other part of the If, before the If itself
+      expect([next(2, 6), next(7, 8)]).toEqual([3, 3]);
+      expect(neighborOf(removeRange(nested(), 2, 6).actions, 3, 4)).toBe(1);
     });
   });
 
