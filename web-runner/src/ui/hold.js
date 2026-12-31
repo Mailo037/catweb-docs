@@ -42,7 +42,10 @@ export function movable(el, { when = () => true, begin }) {
       const end = () => {
         held = false;
         for (const type of ['pointerup', 'pointercancel']) removeEventListener(type, end);
-        setTimeout(() => el.removeEventListener('click', swallow, { capture: true }), 60);
+        const press = () => el.removeEventListener('click', swallow, { capture: true });
+        setTimeout(press, 60);
+        // The next touch is a new one, however soon it comes
+        el.addEventListener('pointerdown', press, { capture: true, once: true });
       };
       for (const type of ['pointerup', 'pointercancel']) addEventListener(type, end);
     }, HOLD);

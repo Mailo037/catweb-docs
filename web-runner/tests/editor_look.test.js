@@ -34,7 +34,12 @@ const box = (selector) => page.until((css) => {
   const { x, y, width, height, right, bottom } = el?.getBoundingClientRect() ?? {};
   return el && { x, y, width, height, right, bottom };
 }, selector);
-const shown = (selector) => page.run((css) => { const el = document.querySelector(css); return Boolean(el?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.offsetWidth); }, selector);
+/** Is it there? What fades in counts from its first frame on, when it still has no opacity. */
+const shown = (selector) => page.run((css) => {
+  const el = document.querySelector(css);
+  const fades = document.getAnimations().some((one) => one.playState === 'running' && one.effect.target?.contains(el));
+  return Boolean(el?.checkVisibility({ visibilityProperty: true, opacityProperty: !fades }) && el.offsetWidth);
+}, selector);
 const hasClass = (name) => inApp((app, wanted) => app.app.classList.contains(wanted), name);
 /** Waits until nothing moves any more. */
 const still = () => page.until(() => document.getAnimations().every((one) => one.playState !== 'running'));
