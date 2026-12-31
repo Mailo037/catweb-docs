@@ -41,7 +41,7 @@ claude mcp add --scope user catweb -- npx -y --allow-remote=root https://mailo03
 
 `--allow-remote=root` is needed since npm 12, which otherwise only installs from the npm registry. It allows this one address, not anything it might pull in, and older versions ignore it.
 
-Then ask something like "How do I animate the position of a frame in CatWeb?" "Find a loading screen for CatWeb and change its colours" or "When did CatWeb get attributes, and what else came with them?".
+Then ask something like "How do I animate the position of a frame in CatWeb?", "Find a loading screen for CatWeb and change its colours" or "When did CatWeb get attributes, and what else came with them?".
 
 ## What it can do
 

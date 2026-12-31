@@ -10,6 +10,7 @@
     "server.js",
     "tools.js",
     "search.js",
+    "update_search.js",
     "README.md"
   ],
   "engines": {

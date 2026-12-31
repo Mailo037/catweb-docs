@@ -6,7 +6,7 @@
 const MAX_SNIPPET = 220;
 
 /** Words of a question that say nothing about its subject. Only left out when others remain. */
-const FILLERS = new Set('a an and are as at be by can catweb could did do does for from have how i if in is it its make me my need of on or should so that the then there this to use want was way what when where which who why will with would you your'.split(' '));
+export const FILLERS = new Set('a an and are as at be by can catweb could did do does for from have how i if in is it its make me my need of on or should so that the then there this to use want was way were what when where which who why will with would you your'.split(' '));
 /** Everyday words, and what the docs call it. */
 const SAME = {
   animate: 'tween', animation: 'tween', move: 'tween',
@@ -24,15 +24,16 @@ export function words(text) {
   return text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
 }
 
-/** The words of a query without the ones that say nothing. `more` are further ones of these. */
-export function tellingWords(query, more = []) {
-  return [...new Set(words(query))].filter((word) => !FILLERS.has(word) && !more.includes(word));
+/** "What's" is "what": the rest would be searched for as a word of its own. */
+export function withoutEndings(query) {
+  return query.replace(/['’](?:s|re|ve|d|ll|t|m)\b/gi, '');
 }
 
 /** The words of a query that are searched for. */
-export function searchTerms(query, more) {
-  const telling = tellingWords(query, more);
-  return telling.length ? telling : [...new Set(words(query))];
+export function searchTerms(query) {
+  const all = [...new Set(words(withoutEndings(query)))];
+  const telling = all.filter((word) => !FILLERS.has(word));
+  return telling.length ? telling : all;
 }
 
 /** Markdown to one line of plain text. */
@@ -76,17 +77,6 @@ export function prepare(index) {
   return entries;
 }
 
-/**
- * The same for the posts of the CatWeb Discord.
- * @param {{ posts: object[] }} updates - mcp/updates.json
- */
-export function prepareUpdates(updates) {
-  return updates.posts.map((post) => entry('update', { post }, [
-    [post.version ?? '', 12],
-    [plainText(post.text.split('\n', 1)[0]), 4]
-  ], [post.text, ...(post.links ?? []).map((link) => `${link.title}\n${link.about}`)].join('\n'), 1));
-}
-
 function entry(kind, item, fields, body, weight) {
   return {
     kind,
@@ -121,11 +111,11 @@ function matchTerm(item, term) {
 /**
  * @param {ReturnType<typeof prepare>} entries
  * @param {string} query
- * @param {{ kind?: 'all' | 'docs' | 'templates', limit?: number, fillers?: string[] }} [options]
- * @returns {{ score: number, found: number, entry: object, snippet: string }[]} best match first, `found` is how many of the words are in it
+ * @param {{ kind?: 'all' | 'docs' | 'templates', limit?: number }} [options]
+ * @returns {{ score: number, entry: object, snippet: string }[]} best match first
  */
-export function search(entries, query, { kind = 'all', limit = 10, fillers } = {}) {
-  const terms = searchTerms(query, fillers);
+export function search(entries, query, { kind = 'all', limit = 10 } = {}) {
+  const terms = searchTerms(query);
   if (!terms.length) return [];
   const phrase = query.trim().toLowerCase();
   const pool = kind === 'all' ? entries : entries.filter((item) => item.kind === (kind === 'docs' ? 'doc' : 'template'));
@@ -148,7 +138,7 @@ export function search(entries, query, { kind = 'all', limit = 10, fillers } = {
       if (item.fields[0].text.includes(phrase)) score *= 1.6;
       else if (item.bodyText.includes(phrase)) score *= 1.25;
     }
-    results.push({ score: score * (found / terms.length) ** 2 * item.weight, found, entry: item });
+    results.push({ score: score * (found / terms.length) ** 2 * item.weight, entry: item });
   });
   return results
     .sort((a, b) => b.score - a.score)

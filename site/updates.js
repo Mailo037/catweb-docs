@@ -8,6 +8,8 @@ export const CHANNELS = ['changelogs', 'news', 'sneak-peeks'];
 export const RELEASE = /^(?:\*\*\s*|@Original Tester version )(v[-\d.π]+)(?:\s*\*\*| released)[ \t]*(.*)\n?/;
 
 const LONGEST_QUOTE = 200;
+/** The preview of a link to Discord is an advert for Discord. */
+const DISCORD = /^https:\/\/(?:\w+\.)?discord(?:app)?\.com\//;
 
 /** The day as the export and guild/*.md have it. */
 const dayOf = (timestamp) => timestamp.slice(0, 10);
@@ -31,7 +33,7 @@ export function collectUpdates(exports) {
     posts: all.sort((a, b) => Date.parse(a.message.timestamp) - Date.parse(b.message.timestamp)).map(({ message, channel, url, text }) => {
       const version = channel === 'changelogs' ? RELEASE.exec(text)?.[1] : undefined;
       const answered = message.type === 'Reply' ? byId.get(message.reference?.messageId) : undefined;
-      const links = message.embeds.filter((embed) => embed.url && embed.title).map((embed) => ({ title: embed.title, about: shorten(embed.description ?? ''), url: embed.url }));
+      const links = message.embeds.filter((embed) => embed.url && embed.title && !DISCORD.test(embed.url)).map((embed) => ({ title: embed.title, about: shorten(embed.description ?? ''), url: embed.url }));
       return {
         date: dayOf(message.timestamp),
         channel,

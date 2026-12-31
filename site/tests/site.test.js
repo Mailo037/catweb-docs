@@ -116,7 +116,7 @@ test('the posts of the Discord are complete, in the order of time, and about nob
 
 test('the package holds the server and nothing else', () => {
   const files = execFileSync('tar', ['-tzf', path.join(out, 'mcp/catweb-mcp.tgz')], { encoding: 'utf8' }).trim().split('\n').sort();
-  assert.deepEqual(files, ['package/README.md', 'package/package.json', 'package/search.js', 'package/server.js', 'package/tools.js']);
+  assert.deepEqual(files, ['package/README.md', 'package/package.json', 'package/search.js', 'package/server.js', 'package/tools.js', 'package/update_search.js']);
 });
 
 test('Markdown: anchors as on GitHub, HTML is shown as text', () => {
