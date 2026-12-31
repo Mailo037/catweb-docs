@@ -64,12 +64,19 @@ export async function openBrowser({ width = 1440, height = 900 } = {}) {
     toBrowser.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
   })]);
 
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  const page = new Page((method, params) => send(method, params, sessionId), listeners, sessionId);
-  await page.start(width, height);
+  /** All windows share what the browser remembers. */
+  const openWindow = async () => {
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank', newWindow: true });
+    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    const page = new Page((method, params) => send(method, params, sessionId), listeners, sessionId);
+    page.close = () => send('Target.closeTarget', { targetId });
+    await page.start(width, height);
+    return page;
+  };
+  const page = await openWindow();
   return {
     page,
+    openWindow,
     async close() {
       await send('Browser.close').catch(() => {});
       child.kill();

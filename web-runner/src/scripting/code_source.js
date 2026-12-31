@@ -11,18 +11,51 @@ import { ElementNames } from './code_names.js';
 import { tokenize } from './code_parser.js';
 import { actionKey, actionsOf, eventKey } from './code_printer.js';
 
-const MAX_SOURCES = 400;
-const MAX_PLAIN = 2000;
-const MAX_DRAFTS = 40;
+/** Between the ID of a script and the ID of an event. No ID can have it inside. */
+const MARK = '\t';
 
-/** The text of an event and the blocks it stands for. */
-export const sourceOf = (text, event) => ({ text, id: idOf(event), hash: hashOf(event), ids: actionsOf(event).map(idOf) });
+/** The text of an event and the blocks it stands for. `head` is its first line alone. */
+export const sourceOf = (text, event) => ({ text, id: idOf(event), hash: hashOf(event), head: headOf(event), ids: actionsOf(event).map(markOf) });
 
-const idOf = (block) => String(block?.globalid ?? '');
+export const idOf = (block) => String(block?.globalid ?? '');
+/** What tells an action from others: its ID, or what it does when it has none. */
+const markOf = (action) => idOf(action) || MARK + hash(actionKey(action));
+const headOf = (event) => hash(eventKey(event));
 
 /** Equal for two events that do the same. */
-export function hashOf(event) {
-  const text = [eventKey(event), ...actionsOf(event).map(actionKey)].join('\n');
+export const hashOf = (event) => hash([eventKey(event), ...actionsOf(event).map(actionKey)].join('\n'));
+
+/**
+ * Finds the texts of events where the ID of the event doesn't tell: the most alike ones belong
+ * together. Actions with the same ID say more than the first line, and that says more than
+ * actions that only do the same.
+ * @param {object[]} sources - See sourceOf()
+ * @param {object[]} events
+ * @returns {Map<object, object>} Source -> event
+ */
+export function mostAlike(sources, events) {
+  const pairs = [];
+  for (const event of events) {
+    const [head, marks] = [headOf(event), actionsOf(event).map(markOf)];
+    for (const source of sources) {
+      const shared = marks.filter((mark) => source.ids.includes(mark));
+      const sameIds = shared.some((mark) => !mark.startsWith(MARK));
+      const alike = shared.length / Math.max(1, marks.length, source.ids.length);
+      const sameHead = source.head === head;
+      if (sameIds || (source.id === idOf(event) && (sameHead || alike >= 0.5))) pairs.push({ source, event, score: alike + (sameHead ? 1 : 0) + (sameIds ? 2 : 0) });
+    }
+  }
+  const found = new Map();
+  const taken = new Set();
+  for (const { source, event } of pairs.sort((a, b) => b.score - a.score)) {
+    if (found.has(source) || taken.has(event)) continue;
+    found.set(source, event);
+    taken.add(event);
+  }
+  return found;
+}
+
+function hash(text) {
   // cyrb53, short and good enough to tell a few hundred events apart
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
@@ -57,6 +90,28 @@ export function noteBehind(text, pos) {
   const end = text.indexOf('\n', pos);
   const rest = text.slice(pos, end < 0 ? undefined : end).trimEnd();
   return /^\s*(#.*)?$/.test(rest) ? rest : '';
+}
+
+/**
+ * The comments in the text of an event that stay when the event goes. One right above it goes
+ * along. Others are apart from it, such as the title of a script or code that is switched off.
+ * @param {string} text - One of the pieces of cutEvents()
+ * @returns {{ above: string, below: string }}
+ */
+export function notesApart(text) {
+  const lines = text.split('\n');
+  const isNote = (line) => /^\s*(#|$)/.test(line);
+  const indent = (line) => line.length - line.trimStart().length;
+  const part = (from, to) => lines.slice(from, to).join('\n').replace(/^(?:\s*\n)+/, '').trimEnd();
+  let from = lines.findIndex((line) => !isNote(line));
+  if (from < 0) return { above: part(0), below: '' };
+  // Comments on the way out of the event are further left than its lines
+  const first = lines.slice(from + 1).find((line) => line.trim()) ?? '';
+  const inner = indent(first) || 1;
+  let to = lines.length;
+  while (to > from + 1 && isNote(lines[to - 1]) && !(lines[to - 1].trim() && indent(lines[to - 1]) >= inner)) to--;
+  while (from && lines[from - 1].trim()) from--;
+  return { above: part(0, from), below: part(to) };
 }
 
 /* ============================================================
@@ -133,115 +188,198 @@ export function followNames(text, names, index) {
  * WHAT IS KEPT
  * ============================================================ */
 
-const KINDS = ['sources', 'plain', 'drafts'];
-
-/** The key of an entry of a Map or a Set. */
-const placeOf = (entry) => (Array.isArray(entry) ? entry[0] : entry);
-
 /**
- * Keeps the texts of events and unfinished scripts. A text is found by the IDs of its site,
- * script and event, or by what the event does: so it comes along with a copy.
+ * Keeps the texts of events and unfinished scripts of the open site. They are found by the IDs
+ * of the script and the event. An event that was copied has other ones, so it gets the text of
+ * an equal one of this site. A site that comes back from a file has another ID but the same ones
+ * inside, so it finds its texts too.
  */
 export class SourceCache {
-  /** @param {{ load?: () => object, save?: (saved: object) => void }} [storage] */
+  /**
+   * Every site has an entry of its own.
+   * @param {object} [storage]
+   * @param {(site: string) => string|null} [storage.load]
+   * @param {(site: string, saved: string|null) => boolean} [storage.save] - False when there is no room
+   * @param {(site: string) => string[]} [storage.others] - The entries of all other sites, the newest first
+   * @param {() => void} [storage.split] - Another window has written the texts of this site. This
+   *   window has to go on under another ID, see moveTo(), or its texts are not saved
+   */
   constructor(storage = {}) {
     this.storage = storage;
-    /** ID of the open site. Copies of a site have the same IDs for everything else. */
     this.site = '';
+  }
+
+  /** ID of the open site. Its texts are read when it is set, because other windows write too. */
+  get site() {
+    return this._site;
+  }
+
+  set site(site) {
+    this._site = site;
     this.sources = new Map();
     /** Events that look the way they are printed: they have no use for the text of an equal one */
     this.plain = new Set();
     this.drafts = new Map();
+    /** See beginAlone() */
+    this.alone = false;
+    /** Changes with every text. The saved site has it too, so that other windows see the change. */
+    this.stamp = undefined;
+    /** Are there new texts since the last save()? */
+    this.hasNews = false;
+    this._changed = false;
+    this._others = null;
+    /** What this window last read or wrote */
+    this._seen = this._load();
     try {
-      this._read(storage.load?.() ?? {});
+      const saved = JSON.parse(this._seen) ?? {};
+      // The text of a deleted event is only needed as long as "Undo" can bring the event back
+      this.sources = new Map((saved.sources ?? []).filter(([, source]) => !source.gone));
+      this.plain = new Set(saved.plain ?? []);
+      this.drafts = new Map(saved.drafts ?? []);
+      this.alone = Boolean(saved.alone);
+      this.stamp = saved.stamp;
     } catch {
       // Not what this class has written: start with nothing
     }
   }
 
   /** @private */
-  _read(saved) {
-    for (const [key, source] of saved.sources ?? []) this.sources.set(key, source);
-    for (const key of saved.plain ?? []) this.plain.add(key);
-    for (const [key, draft] of saved.drafts ?? []) this.drafts.set(key, draft);
+  _load() {
+    return this.storage.load?.(this._site) ?? null;
   }
 
-  /** Writes everything down, if there is anything new. */
+  /** Writes everything down, if there is anything new. False when that isn't possible. */
   save() {
-    if (!this._changed) return;
+    if (!this._changed) return true;
+    const there = this._load();
+    if (there !== null && there !== this._seen) {
+      this.storage.split?.();
+      return !this._changed;
+    }
+    const isEmpty = !this.sources.size && !this.plain.size && !this.drafts.size && !this.alone;
+    const text = isEmpty ? null : JSON.stringify({
+      time: Date.now(), stamp: this.stamp, alone: this.alone || undefined, sources: [...this.sources], plain: [...this.plain], drafts: [...this.drafts]
+    });
+    if (this.storage.save?.(this._site, text) === false) return false;
+    this._seen = text;
     this._changed = false;
-    this._meetOthers();
-    trim(this.sources, MAX_SOURCES);
-    trim(this.plain, MAX_PLAIN);
-    trim(this.drafts, MAX_DRAFTS);
-    this.storage.save?.({ sources: [...this.sources], plain: [...this.plain], drafts: [...this.drafts] });
+    this.hasNews = false;
+    return true;
   }
 
-  /** @private Other windows write here as well. What is about other sites is theirs. */
-  _meetOthers() {
-    const saved = new SourceCache({ load: this.storage.load });
-    if (KINDS.every((kind) => !saved[kind].size)) return;
-    const isOwn = (entry) => placeOf(entry).startsWith(`${this.site}/`);
-    for (const kind of KINDS) {
-      const all = [...[...saved[kind]].filter((entry) => !isOwn(entry)), ...[...this[kind]].filter(isOwn)];
-      this[kind] = kind === 'plain' ? new Set(all) : new Map(all);
-    }
+  /** The site is new although others have the same IDs, so nothing that was written for them belongs here. */
+  beginAlone() {
+    this.alone = true;
+    this._changed = true;
   }
 
-  /** The open site goes on under another ID and takes its texts along. */
+  /** The open site goes on under another ID and takes its texts along. What is there under the old one stays. */
   moveTo(site) {
-    const from = `${this.site}/`;
-    for (const kind of KINDS) {
-      for (const entry of [...this[kind]]) {
-        const place = placeOf(entry);
-        if (!place.startsWith(from)) continue;
-        const next = `${site}/${place.slice(from.length)}`;
-        if (kind === 'plain') this.plain.add(next);
-        else this[kind].set(next, entry[1]);
-      }
-    }
-    this.site = site;
+    this._site = site;
+    this._seen = this._load();
     this._changed = true;
     this.save();
   }
 
-  /** Where the texts of these events are kept; null without an ID, or when it is there twice. */
-  keysOf(script, events, index) {
-    const id = ownId(script, index);
-    const ids = events.map(idOf);
-    return ids.map((event) => (id && event && ids.indexOf(event) === ids.lastIndexOf(event) ? `${this.site}/${id}/${event}` : null));
-  }
-
-  /** @returns {{text: string, hash: string, ids: string[], names: Array}|null} */
-  find(key, event) {
-    const hash = hashOf(event);
-    const own = this.sources.get(key);
-    if (own) {
-      // Something else can have got these IDs since then
-      const ids = actionsOf(event).map(idOf);
-      return own.hash === hash || !ids.length || !own.ids.length || own.ids.some((id) => id && ids.includes(id)) ? own : null;
-    }
-    if (this.plain.has(key)) return null;
-    return this.sources.get(`#${hash}`) ?? [...this.sources.values()].find((source) => source.hash === hash) ?? null;
-  }
-
-  /** `source` is null when the event looks the way it would be printed anyway. */
-  keep(key, event, source) {
-    const place = key ?? `#${hashOf(event)}`;
-    if (!source) {
-      if (this.sources.delete(place)) this._changed = true;
-      if (key && !this.plain.has(key)) {
-        this.plain.add(key);
-        this._changed = true;
-      }
-      return;
-    }
-    const old = this.sources.get(place);
-    if (old && old.text === source.text && old.hash === source.hash && String(old.ids) === String(source.ids)) return;
-    this.plain.delete(key);
-    this.sources.delete(place);
-    this.sources.set(place, source);
+  /** @private */
+  _news() {
     this._changed = true;
+    this.hasNews = true;
+    this.stamp = Math.random().toString(36).slice(2);
+  }
+
+  /** Where the texts of these events are kept. Without an ID of its own, an event is found by what it does. */
+  keysOf(script, events, index) {
+    const ids = events.map(idOf);
+    const own = placeOf(script, index) + MARK;
+    const seen = new Map();
+    return events.map((event, i) => {
+      if (ids[i] && ids.indexOf(ids[i]) === ids.lastIndexOf(ids[i])) return own + ids[i];
+      const does = hashOf(event);
+      seen.set(does, (seen.get(does) ?? 0) + 1);
+      return `${own}${MARK}${does}${MARK}${seen.get(does)}`;
+    });
+  }
+
+  /**
+   * What was written for the events of a script.
+   * @returns {{ texts: Array<{text: string, hash: string, ids: string[], names: Array}|null>, above: string, below: string }}
+   *   `above` and `below` are comments that belonged to events somebody has deleted in the blocks
+   */
+  textsOf(script, events, index) {
+    const keys = this.keysOf(script, events, index);
+    const left = this._textsIn(script, index).filter(([key, source]) => !source.gone && !keys.includes(key));
+    // Events without an ID that have changed in the blocks
+    const isLoose = (key) => key.includes(MARK + MARK);
+    const changed = events.filter((_, i) => isLoose(keys[i]) && !this.sources.has(keys[i]) && !this.plain.has(keys[i]));
+    const found = mostAlike(left.filter(([key]) => isLoose(key)).map(([, source]) => source), changed);
+    const textOf = new Map([...found].map(([source, event]) => [event, source]));
+    const texts = events.map((event, i) => textOf.get(event) ?? this._find(keys[i], event));
+    const notes = left.map(([, source]) => source).filter((source) => !texts.includes(source)).map((source) => notesApart(source.text));
+    const all = (side) => notes.map((note) => note[side]).filter(Boolean).join('\n\n');
+    return { texts, above: all('above'), below: all('below') };
+  }
+
+  /** @private The kept texts of one script, as [key, source]. */
+  _textsIn(script, index) {
+    const own = placeOf(script, index) + MARK;
+    return [...this.sources].filter(([key]) => key.startsWith(own));
+  }
+
+  /** @private */
+  _find(key, event) {
+    const does = hashOf(event);
+    const own = this.sources.get(key);
+    // Something else can have got these IDs since then
+    if (own) return own.hash === does || !event.actions?.length || !own.ids.length || event.actions.some((action) => own.ids.includes(markOf(action))) ? own : null;
+    if (this.plain.has(key)) return null;
+    const equal = [...this.sources.values()].filter((source) => source.hash === does);
+    return equal.find((source) => !source.gone) ?? equal[0] ?? this._findElsewhere(key, event, does);
+  }
+
+  /** @private Only where every ID is the same. Small events that do the same are in many sites. */
+  _findElsewhere(key, event, does) {
+    if (this.alone || !idOf(event)) return null;
+    this._others ??= (this.storage.others?.(this._site) ?? []).flatMap((saved) => {
+      try {
+        return JSON.parse(saved).sources ?? [];
+      } catch {
+        return [];
+      }
+    });
+    const ids = String(actionsOf(event).map(markOf));
+    return this._others.find(([place, source]) => place === key && source.hash === does && String(source.ids) === ids)?.[1] ?? null;
+  }
+
+  /**
+   * The code has become the blocks of a script.
+   * @param {Array<object|null>} sources - One for every event, null when it looks the way it would be printed
+   */
+  keep(script, events, index, sources) {
+    const keys = this.keysOf(script, events, index);
+    keys.forEach((key, i) => {
+      const source = sources[i];
+      const old = this.sources.get(key);
+      if (source) {
+        if (old && !old.gone && old.text === source.text && old.hash === source.hash && String(old.ids) === String(source.ids)) return;
+        this.plain.delete(key);
+        this.sources.set(key, source);
+        this._news();
+      } else {
+        if (this.sources.delete(key)) this._news();
+        if (!this.plain.has(key)) this._changed = true;
+        this.plain.add(key);
+      }
+    });
+    // What is no longer in the code
+    for (const [key, source] of this._textsIn(script, index)) {
+      if (keys.includes(key) || source.gone) continue;
+      if (key.includes(MARK + MARK)) this.sources.delete(key);
+      else this.sources.set(key, { ...source, gone: true });
+      this._news();
+    }
+    const own = placeOf(script, index) + MARK;
+    for (const key of this.plain) if (key.startsWith(own) && !keys.includes(key)) this.plain.delete(key);
   }
 
   /**
@@ -250,32 +388,22 @@ export class SourceCache {
    *   `base` are the events it was written from, `count` is the number of mistakes
    */
   draft(script, index) {
-    return this.drafts.get(this._draftKey(script, index)) ?? null;
+    return this.drafts.get(placeOf(script, index)) ?? null;
   }
 
   keepDraft(script, index, draft) {
-    const key = this._draftKey(script, index);
-    if (this.drafts.delete(key) || draft) this._changed = true;
+    const key = placeOf(script, index);
+    if (JSON.stringify(this.drafts.get(key)) === JSON.stringify(draft ?? undefined)) return;
     if (draft) this.drafts.set(key, draft);
-  }
-
-  /** @private */
-  _draftKey(script, index) {
-    return `${this.site}/${ownId(script, index) ?? `~${index.scripts.findIndex((other) => keyOf(other) === keyOf(script))}`}`;
+    else this.drafts.delete(key);
+    this._news();
   }
 }
 
-/** The ID of a script, null when it has none or when another node has the same one. */
-function ownId(script, index) {
+/** What stands for a script: its ID, or its number when it has none or shares it with another node. */
+function placeOf(script, index) {
   const id = idOf(script);
   const holder = index?.byId.get(id);
-  return id && (!holder || keyOf(holder) === keyOf(script)) ? id : null;
-}
-
-/** Drops the oldest entries of a Map or Set. */
-function trim(entries, most) {
-  for (const key of entries.keys()) {
-    if (entries.size <= most) return;
-    entries.delete(key);
-  }
+  if (id && (!holder || keyOf(holder) === keyOf(script))) return id;
+  return `${MARK}${index.scripts.findIndex((other) => keyOf(other) === keyOf(script))}`;
 }

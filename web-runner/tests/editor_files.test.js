@@ -196,7 +196,7 @@ describe('Opening, keeping and pasting', () => {
       const written = await code();
       await load(site('Two', box('a'), script), 'code');
       expect(await code()).not.toContain('log(');
-      await inApp((app, first) => { app.documents.open(JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.endsWith(first)))), { id: first, edit: true }); app.setMode('code'); }, id);
+      await inApp((app, first) => { app.documents.open(JSON.parse(localStorage.getItem(`catweb-runner:site:${first}`)), { id: first, edit: true }); app.setMode('code'); }, id);
       expect([await openName(), await code()]).toEqual(['One', written]);
       await inApp((app) => app.documents.copyForGame());
       expect(await toastText()).toBe('Copied without your last changes: the code of main isn’t finished');

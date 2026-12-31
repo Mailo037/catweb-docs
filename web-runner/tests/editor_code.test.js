@@ -4,13 +4,17 @@
  * comments that stay, and undo.
  */
 
+import { PRELOADED_SAMPLES } from '../src/model/samples.js';
+import { makeSite } from '../src/model/templates.js';
 import { describe, expect } from './harness.js';
-import { page, useEditor, works, inApp, load, script, code, undo, slot, layoutPage, set, log, loaded, pressed } from './editor_page.js';
+import { page, useEditor, works, inApp, inOtherWindow, load, script, code, undo, slot, layoutPage, set, log, loaded, pressed } from './editor_page.js';
 
 const logic = (globalid, alias, content = []) => ({ class: 'script', globalid, alias, enabled: 'true', content });
+/** Empties what the browser remembers. What the open site still has to save would come back. */
+const forget = () => inApp((app) => { app.flush(); app.documents.save.cancel(); localStorage.clear(); });
 /** Opens the page with these scripts as code. Nothing is known from before. */
 const open = async (...scripts) => {
-  await inApp((app) => { for (const kept of ['sources', 'plain', 'drafts']) app.sources[kept]?.clear(); });
+  await forget();
   await load([...layoutPage(), ...scripts], 'code');
   await page.click('.wr-code');
 };
@@ -242,6 +246,47 @@ describe('Writing code', () => {
       expect(await code()).toBe(`${renamed.replace('page.old', 'page["a2"]')}    log(1)\n`);
       expect(await values()).toBe(`${blocks} 1`);
     });
+
+    for (const [number, name, typed] of [
+      ['3.7', 'closing quotes are missing', TWO.replace('a = 1', 'a = 1\n    x = """Welcome')],
+      ['3.8', 'a bracket of JSON is missing', TWO.replace('a = 1', 'a = json({')]
+    ]) {
+      works(`${number} only concern their event, also when ${name} and the mistake goes on below it`, async () => {
+        await start();
+        await write(`${typed}\n# new\nwhen message:\n    log("three")\n`);
+        await mode('blocks');
+        await change('Set a to 1', 'text', '777');
+        await mode('code');
+        expect(await status()).toContain('“when loaded” has also changed in the blocks');
+        await page.click('.wr-editor-status .wr-btn', 'Use the blocks');
+        await settle();
+        expect(await code()).toBe(`${TWO.replace('a = 1', 'a = 777')}\n# new\nwhen message:\n    log("three")\n`);
+        expect(await values()).toBe('a=777 | one | three');
+      });
+    }
+
+    works('3.9 leave the comments beside an event that is deleted there', async () => {
+      const [title, off, first, second, last] = ['# Shop, version 3', '# when message:\n#     log("off")', '# starts\nwhen loaded:\n    a = 1', 'when page.go.pressed:\n    log("one")', '# when page.title.mouse_entered:\n#     log("also off")'];
+      const text = (...parts) => `${parts.join('\n\n')}\n`;
+      const remove = async (name) => { await page.click(await page.where('.wr-hat', name, { x: 0.7 })); await page.keys('Delete'); };
+      for (const looks of [true, false]) {
+        await start();
+        await write(text(title, off, first, second, last));
+        expect(await status()).toBe('');
+        await mode('blocks');
+        await remove('When website loaded');
+        if (looks) await mode('code');
+        if (looks) expect(await code()).toBe(text(title, off, second, last));
+        await reload();
+        expect(await code()).toBe(text(title, off, second, last));
+        await mode('blocks');
+        await remove('When go');
+        if (looks) await mode('code');
+        await reload();
+        expect(await code()).toBe(text(title, off, last));
+        expect(await status()).toBe('');
+      }
+    });
   });
 
   describe('4. Undo', () => {
@@ -365,6 +410,137 @@ describe('Writing code', () => {
       expect(await inApp((app) => app.editors.json.editor.text)).toBe(text);
       await undo();
       expect(await inApp((app) => app.editors.json.editor.text)).toBe(text);
+    });
+  });
+
+  describe('5. What the browser remembers', () => {
+    const lines = 'when loaded:\n    a = 1\n';
+    const stored = () => page.run(() => JSON.stringify(Object.entries(localStorage)));
+    /** Names and IDs of "Your sites" */
+    const kept = () => page.run(() => JSON.parse(localStorage.getItem('catweb-runner:sites') ?? '[]').map((entry) => entry.id));
+    const siteId = () => inApp((app) => app.documents.id);
+    const openKept = (id) => inApp((app, site) => app.documents.openSafely(JSON.parse(localStorage.getItem(`catweb-runner:site:${site}`)), { id: site, edit: true }).then(() => app.setMode('code')), id);
+    /** A site that both windows show, with changes in the first one */
+    const shared = async () => {
+      await openWith([loaded('e1', [set('x1', 'a', '1')])]);
+      await end();
+      await page.type('    b = 2');
+      await saved();
+    };
+    const saved = () => page.until(() => { const app = window.__CATWEB_APP__; app.flush(); return !app.documents.save.pending(); });
+
+    works('5.1 unfinished code of one window survives when the other one goes on', async () => {
+      await shared();
+      const first = await siteId();
+      const typed = '    # note of the other window\n    total = (a + b) * 2  # price\n    log("not finished"';
+      await inOtherWindow(async () => {
+        await mode('code');
+        expect(await siteId()).toBe(first);
+        await end();
+        await page.type(typed.replace(/\n +/g, '\n'));
+        await saved();
+      });
+      await end();
+      await page.type('\nc = 3  # note of this window');
+      await saved();
+      expect(await code()).toBe(`${lines}    b = 2\n    c = 3  # note of this window`);
+      expect([await kept(), await siteId() === first]).toEqual([[first], false]);
+      // Both are complete, and the one with the same blocks doesn't push out the other
+      await openKept(first);
+      expect(await code()).toBe(`${lines}    b = 2\n${typed}`);
+      const [second] = (await kept()).filter((id) => id !== first);
+      await openKept(second);
+      expect(await code()).toBe(`${lines}    b = 2\n    c = 3  # note of this window\n`);
+      expect(await status()).toBe('');
+    });
+
+    works('5.2 comments stay with the version of the window they were written in', async () => {
+      await shared();
+      const first = await siteId();
+      await inOtherWindow(async () => {
+        await mode('code');
+        await end();
+        await page.type('    total = (a + b) * 2  # price');
+        await saved();
+      });
+      await end();
+      await page.type('\nc = 3  # note of this window\nlog(');
+      await saved();
+      expect(await kept()).toEqual([first]);
+      await openKept(first);
+      expect([await code(), await status()]).toEqual([`${lines}    b = 2\n    total = (a + b) * 2  # price\n`, '']);
+    });
+
+    works('5.3 unfinished code survives when the site changes in another window', async () => {
+      await shared();
+      const first = await siteId();
+      await inOtherWindow(async ({ here, there }) => {
+        await here();
+        await end();
+        await page.type('\nlog("not finished"');
+        await saved();
+        await there();
+        await inApp((app) => app.store.commit([...app.store.doc, { class: 'Frame', globalid: 'n1', alias: 'new' }]));
+        await saved();
+        expect([await kept(), await siteId() === first]).toEqual([[first], false]);
+        await mode('code');
+        expect(await code()).toBe(`${lines}    b = 2\n`);
+        await openKept(first);
+        expect(await code()).toBe(`${lines}    b = 2\n    log("not finished"`);
+      });
+    });
+
+    works('5.4 says once when there is no room, and saves what was typed when there is', async () => {
+      await shared();
+      await page.run(() => { for (let size = 1 << 20; size > 4; size >>= 1) for (let i = 0; i < 12; i++) try { localStorage.setItem(`fill${size}-${i}`, 'x'.repeat(size)); } catch { break; } });
+      const toasts = () => page.run(() => [...document.querySelectorAll('.wr-toast')].map((el) => el.querySelector('span:not(.wr-icon)').textContent));
+      await end();
+      await page.type('\n# a note about the shop\nlog("not finished"');
+      await saved();
+      expect((await toasts()).at(-1)).toContain('no room to remember');
+      expect((await toasts()).at(-1)).toContain('code');
+      await page.run(() => { for (const el of document.querySelectorAll('.wr-toast')) el.remove(); });
+      await page.type(' + 1');
+      await saved();
+      expect(await toasts()).toEqual([]);
+      const text = await code();
+      await page.run(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('fill')) localStorage.removeItem(key); });
+      await page.type(' + 2');
+      await saved();
+      await reload();
+      expect(await code()).toBe(`${text} + 2`);
+    });
+
+    works('5.5 a new site has no comments of another one, but a site that comes back has its own', async () => {
+      const comment = '# For the birthday of Mia\n';
+      const open = async (doc, meta) => { await inApp((app, json, more) => app.documents.openSafely(json, { edit: true, ...more }).then(() => app.setMode('code')), doc, meta); return code(); };
+      const sampleKey = 'interactive_counter';
+      await forget();
+      for (const [doc, again, meta] of [[makeSite('clicker'), makeSite('clicker')], [PRELOADED_SAMPLES[sampleKey], PRELOADED_SAMPLES[sampleKey], { sampleKey }]]) {
+        const before = await open(doc, meta);
+        await inApp((app, text) => { app.editors.code.editor.replace(0, 0, text); }, comment);
+        await saved();
+        const written = await inApp((app) => app.store.doc);
+        expect(await code()).toBe(comment + before);
+        expect(await open(again, meta)).toBe(before);
+        await open(layoutPage());
+        expect(await open(written)).toBe(comment + before);
+      }
+    });
+
+    works('5.6 events without an ID of their own keep their comments too', async () => {
+      const bare = (event) => ({ ...event, globalid: undefined, actions: event.actions.map((action) => ({ ...action, globalid: undefined })) });
+      await openWith([bare(loaded('', [set('', 'a', '1')])), loaded('e1', [log('x1', 'one')]), loaded('e1', [log('x2', 'two')])]);
+      const text = '# above\nwhen loaded:\n    a = 1  # first\n\nwhen loaded:\n    log("one")  # second\n\nwhen loaded:\n    log("two")  # third\n# below\n';
+      await write(text);
+      await saved();
+      await reload();
+      expect(await code()).toBe(text);
+      await mode('blocks');
+      await change('Set a to 1', 'text', '7');
+      await saved();
+      await reload();
+      expect(await code()).toBe(text.replace('a = 1', 'a = 7'));
     });
   });
 });

@@ -196,7 +196,7 @@ export class Documents {
     const draft = editors.json.draft ?? undefined;
     if (!this.sampleKey || draft) {
       try {
-        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, draft };
+        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, draft, code: this.studio.sources.stamp };
       } catch {
         return undefined; // Not serialisable: nothing to remember
       }

@@ -10,6 +10,8 @@ import { documentName } from './document.js';
 const INDEX = 'catweb-runner:sites';
 const ENTRY = 'catweb-runner:site:';
 const LAST = 'catweb-runner:last-document';
+/** Comments and unfinished code of a site, see studio/code_storage.js */
+export const CODE = 'catweb-runner:code:';
 
 let counter = 0;
 export const newSiteId = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -34,14 +36,17 @@ export const listSites = () => readIndex().filter((entry) => readSite(entry.id) 
 
 export const readSite = (id) => storage.get(ENTRY + id);
 
+/** Somebody has written something for this site that is not in its blocks. */
+const hasTexts = (id) => /"text":/.test(storage.get(CODE + id) ?? '');
+
 /**
- * Keeps a site. One with the same ID is replaced.
+ * Keeps a site. One with the same ID is replaced, and so is one that is just the same.
  * @returns {boolean} False when the browser has no room; everything else is as before then
  */
 export function keepSite({ id = newSiteId(), name, json, time = Date.now() }) {
   const before = readSite(id);
   const list = listSites();
-  const twin = list.find((entry) => entry.id !== id && readSite(entry.id) === json);
+  const twin = list.find((entry) => entry.id !== id && readSite(entry.id) === json && !hasTexts(entry.id));
   if (!storage.set(ENTRY + id, json)) return false;
   if (!saveIndex([{ id, name, time, size: json.length }, ...list.filter((entry) => entry.id !== id && entry !== twin)])) {
     if (before === null) storage.remove(ENTRY + id);

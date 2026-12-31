@@ -284,5 +284,13 @@ export const storage = {
     } catch {
       // Nothing to remove then
     }
+  },
+  /** All keys that start like this. */
+  keys(start) {
+    try {
+      return Object.keys(localStorage).filter((key) => key.startsWith(start));
+    } catch {
+      return [];
+    }
   }
 };

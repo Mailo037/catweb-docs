@@ -44,11 +44,19 @@ export class CodeEditor {
     this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), this.status), this.editor.el, this.empty);
     this._apply = debounce(() => this.apply(), DELAY);
     this._flashes = new Set();
+    /** The text has taken over something from the blocks and isn't saved yet */
+    this._merged = false;
     /** During an undo in the text: 'both' when the document goes along with it, otherwise 'text' */
     this._walking = null;
     studio.store.subscribe((change) => {
-      if (change.type !== 'load') return;
+      const { sources, documents } = studio;
+      if (change.type !== 'load') {
+        // An example that somebody changes becomes a site, and has to stay a new one after a reload
+        if (sources.alone) sources.save();
+        return;
+      }
       this._apply.cancel();
+      if (documents.sampleKey) sources.beginAlone();
       this._open = null;
       this._closed.clear();
     });
@@ -104,8 +112,8 @@ export class CodeEditor {
     if (this._open && !this._sync()) return;
     if (!this._open) this._show(key, script);
     const result = this._check();
-    // The mistake may have been on the other side
-    if (result.script && result.script !== this._open.script) this._apply();
+    // The mistake may have been on the other side, and comments may have found another place
+    if (this._merged || (result.script && result.script !== this._open.script)) this._apply();
   }
 
   /** @private */
@@ -178,6 +186,7 @@ export class CodeEditor {
       before.text = text;
       this.editor.view = { ...this.editor.view };
     }
+    if (text !== this.editor.text) this._merged = true;
     this.editor.setText(text, { step: true });
     if (this._step !== before && !this._step.base && doc !== open.doc) Object.assign(this._step, { before: open.doc, after: doc });
     Object.assign(this._step, { base, conflicts });
@@ -206,7 +215,8 @@ export class CodeEditor {
 
   apply() {
     this._apply.cancel();
-    const { store, sources } = this.studio;
+    this._merged = false;
+    const { store, sources, documents } = this.studio;
     const open = this._open;
     if (!open || !store.index.has(open.key)) return false;
     if (!this._sync() && this._step.conflicts?.length) this._merge();
@@ -214,7 +224,8 @@ export class CodeEditor {
     const conflicts = step.conflicts?.length ?? 0;
     const result = this._check(conflicts ? null : sources);
     const done = Boolean(result.script) && !conflicts;
-    if (done && result.script !== open.script) this._commit(result.script);
+    const isNew = done && result.script !== open.script;
+    if (isNew) this._commit(result.script);
     if (done) step.base = result.base;
     const { text } = this.editor;
     const isLeft = !done || (!result.base.length && text.trim());
@@ -222,9 +233,13 @@ export class CodeEditor {
       text, base: step.base, count: result.errors.length + conflicts,
       names: [text, ...step.base.map((entry) => entry.text)].flatMap((part) => namesIn(part, store.index))
     } : null);
-    sources.save();
-    // The next visit has to find the same site again
-    if (isLeft) this.studio.documents.changed();
+    if (!isNew && !sources.hasNews) return done;
+    // Comments and unfinished code are no blocks, but the site has changed with them all the same
+    documents.changed();
+    // Has another window changed the same site? Then this one moves to an ID of its own first
+    if (documents.last.other()) documents.remember();
+    // There was no room for that, and somebody knows by now. The other version keeps its texts
+    if (documents.last.other()?.id !== documents.id) sources.save();
     return done;
   }
 

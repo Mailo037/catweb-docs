@@ -454,7 +454,7 @@ describe('Code language', () => {
 
     const source = '# Points\nwhen loaded:\n  score = 1 + 2 * 3   # quick maths\n\n  log(score)  # show it';
     /** A cache that is read again from what it has saved */
-    const again = (cache) => { let saved; cache.storage.save = (all) => { saved = JSON.stringify(all); }; cache._changed = true; cache.save(); return new SourceCache({ load: () => JSON.parse(saved) }); };
+    const again = (cache) => { let saved = null; cache.storage.save = (_, text) => { saved = text; }; cache.moveTo('next'); return new SourceCache({ load: () => saved }); };
     const withActions = (script, actions) => ({ ...script, content: [{ ...script.content[0], actions }, ...script.content.slice(1)] });
 
     test('6.6 remembers how the code was written, and writes only changed blocks again', () => {
@@ -499,8 +499,8 @@ describe('Code language', () => {
     });
 
     test('6.10 keeps the texts of every site apart, also with two windows', () => {
-      let saved = {};
-      const open = (site) => Object.assign(new SourceCache({ load: () => JSON.parse(JSON.stringify(saved)), save: (all) => { saved = JSON.parse(JSON.stringify(all)); } }), { site });
+      const saved = new Map();
+      const open = (site) => Object.assign(new SourceCache({ load: (id) => saved.get(id), save: (id, text) => saved.set(id, text) }), { site });
       const [one, two] = [open('one'), open('two')];
       const write = (cache, comment) => {
         const { script } = codeToScript(source.replace('# Points', comment), start(), options({ cache }));
@@ -518,10 +518,6 @@ describe('Code language', () => {
       again.moveTo('three');
       write(one, '# Fourth');
       expect([read('one'), read('three')]).toEqual([['# Fourth', '# Fourth'], ['# Third', '# Third']]);
-    });
-
-    test('6.12 starts with nothing when what was kept is damaged', () => {
-      for (const load of [() => { throw new Error('no'); }, () => null, () => 5, () => ({ sources: 5 })]) expect(new SourceCache({ load }).sources.size).toBe(0);
     });
 
     test('6.11 writes changed blocks into the text around them', () => {
@@ -556,6 +552,80 @@ describe('Code language', () => {
       expect(formula).toContain('  x *= 3');
       expect(formula.slice(formula.indexOf('\n\n'))).toBe(before.slice(before.indexOf('\n\n')));
       expect(patchSource(before, { ...makeEvent('1', 'e', ['bb']), actions }, ids, { index })).toBe(before.replace('when loaded:', 'when page.start.pressed:'));
+    });
+
+    test('6.12 starts with nothing when what was kept is damaged', () => {
+      for (const text of ['no JSON', 'null', '5', '{"sources":5}', undefined]) expect(new SourceCache({ load: () => text }).sources.size).toBe(0);
+    });
+
+    test('6.13 keeps the text of every event, no matter how many there are or what IDs they have', () => {
+      const saved = new Map();
+      const storage = { load: (id) => saved.get(id), save: (id, text) => saved.set(id, text) };
+      const cache = Object.assign(new SourceCache(storage), { site: 'one' });
+      const scripts = Array.from({ length: 8 }, (_, n) => ({ class: 'script', globalid: `s${n}`, content: [] }));
+      const many = new DocumentIndex(scripts);
+      const text = (n) => `${Array.from({ length: 80 }, (_, i) => `# note ${n} ${i}\nwhen loaded:\n  a = ${i % 5}  # behind`).join('\n\n')}\n`;
+      const written = scripts.map((script, n) => codeToScript(text(n), script, { index: many, used: new Set(), cache }).script);
+      cache.save();
+      const bare = (event) => ({ ...event, globalid: undefined, actions: event.actions.map((action) => ({ ...action, globalid: undefined })) });
+      for (const change of [(event) => event, bare, (event) => ({ ...event, globalid: 'e' })]) {
+        const events = written.map((script) => ({ ...script, content: script.content.map(change) }));
+        const at = new DocumentIndex(events);
+        events.forEach((script, n) => expect(codeToScript(text(n), script, { index: at, used: new Set(), cache }).script).toBe(script));
+        cache.save();
+        const next = Object.assign(new SourceCache(storage), { site: 'one' });
+        events.forEach((script, n) => expect(scriptToCode(script, { index: at, cache: next }).text).toBe(text(n)));
+        // Old versions of an event don't pile up
+        expect(next.sources.size).toBe(640);
+      }
+    });
+
+    test('6.14 another site gets the texts only when it is the same one again', () => {
+      const saved = new Map();
+      const open = (site) => Object.assign(new SourceCache({ load: (id) => saved.get(id), save: (id, text) => saved.set(id, text), others: (id) => [...saved].filter(([other]) => other !== id).map(([, text]) => text) }), { site });
+      const one = open('one');
+      const { script } = codeToScript(source, start(), options({ cache: one }));
+      one.save();
+      const first = (of, cache) => scriptToCode(of, options({ cache })).text.split('\n')[0];
+      expect(first(script, open('two'))).toBe('# Points');
+      const alike = (change) => ({ ...script, content: script.content.map(change) });
+      expect(first(alike((event) => ({ ...event, globalid: `x${event.globalid}` })), open('two'))).toBe('when loaded:');
+      expect(first(alike((event) => ({ ...event, actions: event.actions.map((action, i) => ({ ...action, globalid: `y${i}` })) })), open('two'))).toBe('when loaded:');
+      // An example has the same IDs for everybody
+      const example = open('two');
+      example.beginAlone();
+      expect(example.save()).toBe(true);
+      for (const cache of [example, open('two')]) expect(first(script, cache)).toBe('when loaded:');
+    });
+
+    test('6.15 a window that finds texts of another one does not write over them', () => {
+      const saved = new Map([['one', '{"drafts":[]}']]);
+      const open = (split) => Object.assign(new SourceCache({ load: (id) => saved.get(id), save: (id, text) => saved.set(id, text), split }), { site: 'one' });
+      const draft = (text) => ({ text, base: [], count: 1, names: [] });
+      const type = (cache, text) => { cache.keepDraft(start(), index, draft(text)); return cache.save(); };
+      const [first, second, third] = [open(), open(() => second.moveTo('two')), open()];
+      expect(type(first, 'first')).toBe(true);
+      expect(type(second, 'second')).toBe(true);
+      expect(type(third, 'third')).toBe(false);
+      expect([...saved].map(([id, text]) => [id, JSON.parse(text).drafts[0][1].text])).toEqual([['one', 'first'], ['two', 'second']]);
+      // Without room the text is still new, so the next time it is saved
+      const full = Object.assign(new SourceCache({ save: () => false }), { site: 'three' });
+      expect([type(full, 'a'), full.hasNews]).toEqual([false, true]);
+      full.storage.save = () => true;
+      expect([full.save(), full.hasNews]).toEqual([true, false]);
+    });
+
+    test('6.16 every new event has a place of its own, and they run in the order they were written', () => {
+      const text = Array.from({ length: 60 }, (_, i) => `when loaded:\n  a = ${i}\n  b = ${i}\n`).join('\n');
+      for (const content of [[], [{ ...makeEvent('0', 'far'), x: '9300', y: '4900', actions: [] }]]) {
+        const old = printEvent({ ...makeEvent('0', 'far'), actions: [] }, { index });
+        const { script } = codeToScript(content.length ? `${old}\n\n${text}` : text, { ...start(), content }, options());
+        const places = script.content.map((event) => [Number(event.x), Number(event.y)]);
+        for (const [x, y] of places) expect([x >= 0, x + 350 <= 9992, y >= 0, y < 9992]).toEqual([true, true, true, true]);
+        places.forEach(([x, y], i) => places.slice(0, i).forEach(([left, top]) => expect(Math.abs(x - left) >= 350 || Math.abs(y - top) >= 150).toBe(true)));
+        const out = places.map(([x, y]) => Math.hypot(x - 5000, y - 5000));
+        expect(out.slice().sort((a, b) => a - b)).toEqual(out);
+      }
     });
   });
 
@@ -618,6 +688,59 @@ describe('Code language', () => {
       const gone = followNames(code, movedNames(index, without), without);
       expect(gone).toBe(code.replace('page.title.text', 'page["aa"].text'));
       expect(followNames(gone, movedNames(without, index), index)).toBe(code);
+    });
+
+    const three = `# title\n\n${text}\n# three\nwhen loaded:\n  c = 3\n`;
+    const all = codeToScript(three, { class: 'script', globalid: 's1', content: [] }, options());
+    const mergeAll = (code, change, more) => updateCode(code, all.base, { ...all.script, content: change(all.script.content) }, options(more));
+
+    test('7.5 a mistake that reaches past its event leaves the others alone', () => {
+      for (const [from, to] of [['a = 1  # first', 'x = """Welcome'], ['a = 1  # first', 'x = json({'], ['a = 1  # first', 'x = (1']]) {
+        const code = `${three.replace(from, to)}\n# new\nwhen message:\n  d = 4\n`;
+        expect(mergeAll(code, (events) => events).text).toBe(code);
+        const one = mergeAll(code, ([a, b, c]) => [setTo(a, '7'), b, c]);
+        expect([one.text, one.conflicts]).toEqual([code, ['when loaded:']]);
+        expect(mergeAll(code, ([a, b, c]) => [setTo(a, '7'), b, c], { prefer: 'blocks' }).text).toBe(code.replace(to, 'a = 7  # first'));
+        // Another event has changed: that one is replaced where it is, once
+        const other = mergeAll(code, ([a, b, c]) => [a, setTo(b, '7'), c]);
+        expect([other.text, other.conflicts]).toEqual([code.replace('b = 2', 'b = 7'), []]);
+        expect(mergeAll(code, ([a, b]) => [a, b]).text).toBe(code.replace('# three\nwhen loaded:\n  c = 3\n\n', ''));
+      }
+      for (const [from, to] of [['when page', '  when page'], ['# two\nwhen page.start.pressed:\n  b', '  # two\n  when page.start.pressed:\n    b']]) {
+        const code = three.replace(from, to);
+        expect(mergeAll(code, ([a, b, c]) => [setTo(a, '7'), b, c], { prefer: 'blocks' }).text).toBe(code.replace('a = 1', 'a = 7'));
+        expect(mergeAll(code, ([a, b, c]) => [a, setTo(b, '7'), c], { prefer: 'blocks' }).text).toContain('b = 7\n\n# three');
+      }
+    });
+
+    test('7.6 several changes at once all find their event', () => {
+      expect(mergeAll(three, ([, , c]) => [c]).text).toBe('# title\n\n# three\nwhen loaded:\n  c = 3\n');
+      expect(mergeAll(three, ([, b, c]) => [setTo(b, '7'), c])).toEqual({ ...mergeAll(three, ([, b, c]) => [setTo(b, '7'), c]), text: '# title\n\n# two\nwhen page.start.pressed:\n  b = 7\n\n# three\nwhen loaded:\n  c = 3\n', conflicts: [] });
+      expect(mergeAll(three, ([a, , c]) => [a, setTo(c, '7')]).text).toBe('# title\n\n# one\nwhen loaded:\n  a = 1  # first\n\n# three\nwhen loaded:\n  c = 7\n');
+    });
+
+    test('7.7 comments apart from an event stay when it is deleted', () => {
+      const code = '# title\n\n# when message:\n#   log(1)\n\n# right above\nwhen loaded:\n  a = 1\n  # inside\n\nwhen page.start.pressed:\n  b = 2  # behind\n# below\n\n# off\n';
+      const { script: written, base: before } = codeToScript(code, { class: 'script', globalid: 's1', content: [] }, options());
+      const without = (kept) => updateCode(code, before, { ...written, content: written.content.filter((_, i) => kept.includes(i)) }, options()).text;
+      expect(without([1])).toBe('# title\n\n# when message:\n#   log(1)\n\nwhen page.start.pressed:\n  b = 2  # behind\n# below\n\n# off\n');
+      expect(without([0])).toBe('# title\n\n# when message:\n#   log(1)\n\n# right above\nwhen loaded:\n  a = 1\n  # inside\n\n# below\n\n# off\n');
+      expect(without([])).toBe('# title\n\n# when message:\n#   log(1)\n\n# below\n\n# off\n');
+    });
+
+    test('7.8 events without an ID are known by their blocks, their first line or their place', () => {
+      const bare = (event) => ({ ...event, globalid: undefined, actions: event.actions.map((action) => ({ ...action, globalid: undefined })) });
+      const result = codeToScript(three, { ...all.script, content: all.script.content.map(bare) }, options());
+      const change = (work) => updateCode(three, result.base, { ...result.script, content: work(result.script.content) }, options()).text;
+      expect(change(([a, b, c]) => [a, setTo(b, '7'), c])).toBe(three.replace('b = 2', 'b = 7'));
+      expect(change(([, b, c]) => [setTo(b, '7'), c])).toBe('# title\n\n# two\nwhen page.start.pressed:\n  b = 7\n\n# three\nwhen loaded:\n  c = 3\n');
+      // The same first line twice, with the code open and closed
+      const alike = '# one\nwhen loaded:\n  a = 1\n  b = 1\n\n# two\nwhen loaded:\n  a = 2\n  b = 2\n';
+      const cache = new SourceCache();
+      const written = codeToScript(alike, { ...all.script, content: codeToScript(alike, { ...all.script, content: [] }, options()).script.content.map(bare) }, options({ cache }));
+      const [, { actions: [first], ...event }] = written.script.content;
+      const next = { ...written.script, content: [{ ...event, actions: [first, makeAction('11', undefined, ['b', '7'])] }] };
+      for (const { text } of [updateCode(alike, written.base, next, options()), scriptToCode(next, options({ cache }))]) expect(text).toBe('# two\nwhen loaded:\n  a = 2\n  b = 7\n');
     });
   });
 

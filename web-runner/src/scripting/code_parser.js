@@ -379,8 +379,11 @@ class Parser {
   }
 
   skipBlock() {
-    while (this.is('comment')) this.next();
-    if (!this.is('indent')) return;
+    let ahead = this.pos;
+    while (this.tokens[ahead].type === 'comment') ahead++;
+    // Comments with nothing indented below them belong to what follows
+    if (this.tokens[ahead].type !== 'indent') return;
+    this.pos = ahead;
     let depth = 0;
     do {
       const token = this.next();
