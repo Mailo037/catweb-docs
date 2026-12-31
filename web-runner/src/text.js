@@ -348,6 +348,8 @@ function getMeasureContext() {
   if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
     try {
       measureContext = document.createElement('canvas').getContext?.('2d') || null;
+      // The page moves letters closer to the space next to them, a canvas only when it is told to
+      if (measureContext) measureContext.fontKerning = 'normal';
     } catch { /* no canvas in this environment */ }
   }
   return measureContext;
@@ -375,19 +377,25 @@ function measureEm(text, font) {
   return em;
 }
 
-/** Widths (em) of the words in each line. A word can consist of several pieces. */
-function splitWords(pieces) {
+/**
+ * The words in each line, in em: how wide each is, and the gap before it when it follows another
+ * one. A word can consist of several pieces.
+ */
+function splitWords(pieces, space) {
   const lines = [[]];
   let isInWord = false;
+  let closer = 0; // how much the space moves to the word before it
   for (const { text, font } of pieces) {
     for (const part of text.split(/(\n|[ \t]+)/)) {
       if (part === '') continue;
       const line = lines[lines.length - 1];
       if (part === '\n') lines.push([]);
       else if (!/[ \t]/.test(part)) {
-        const em = measureEm(part, font);
-        if (isInWord) line[line.length - 1] += em;
-        else line.push(em);
+        const width = measureEm(part, font);
+        const ownSpace = measureEm(' ', font);
+        if (isInWord) line[line.length - 1].width += width;
+        else line.push({ width, gap: space + closer + measureEm(` ${part}`, font) - width - ownSpace });
+        closer = measureEm(`${part} `, font) - width - ownSpace;
         isInWord = true;
         continue;
       }
@@ -416,8 +424,8 @@ export function fitTextSize(text, width, height, options = {}) {
   const font = options.font || `{size} ${SANS}`;
   const lineHeight = options.lineHeight > 0 ? options.lineHeight : 1;
   const space = measureEm(' ', font);
-  const paragraphs = splitWords(Array.isArray(text) && text.length > 0 ? text : [{ text: String(text || ' '), font }]);
-  const widest = Math.max(0, ...paragraphs.flat());
+  const paragraphs = splitWords(Array.isArray(text) && text.length > 0 ? text : [{ text: String(text || ' '), font }], space);
+  const widest = Math.max(0, ...paragraphs.flat().map((word) => word.width));
   const maxWidth = width + (options.slack ?? 0);
 
   const fits = (size) => {
@@ -427,8 +435,8 @@ export function fitTextSize(text, width, height, options = {}) {
     for (const words of paragraphs) {
       lines++;
       let x = 0;
-      for (const w of words) {
-        const next = x === 0 ? w : x + space + w;
+      for (const { width: w, gap } of words) {
+        const next = x === 0 ? w : x + gap + w;
         if (x > 0 && next * em > maxWidth) {
           lines++;
           x = w;

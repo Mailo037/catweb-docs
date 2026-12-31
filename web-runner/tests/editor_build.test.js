@@ -219,6 +219,17 @@ describe('Building a page', () => {
       await page.frames();
       expect(await places('text')).toEqual([before]);
     });
+
+    works('1.13 a text keeps its size in a group that is just as wide', async () => {
+      // Letters move closer to the space next to them: words measured alone are wider than the line
+      await load([{ class: 'TextLabel', globalid: 't', alias: 'text', text: 'Welcome, {user}! To Yours, Tom', font_weight: 'Heavy', font_size: 'scaled', size: 'auto', position: '{0.5, 0},{0, 100}', anchor: '0.5, 0', children: [{ class: 'UITextSizeConstraint', globalid: 'l', max_text_size: '70' }] }]);
+      await page.frames();
+      const before = await places('text');
+      await select('text');
+      await page.keys('Control+g');
+      await page.frames();
+      expect([await tree(), await places('text')]).toEqual(['group(text)', before]);
+    });
   });
 
   describe('2. Moving and resizing', () => {
