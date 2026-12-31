@@ -185,6 +185,71 @@ describe('Opening, keeping and pasting', () => {
       await inApp((app) => { app.edit.paste([{ class: 'Frame', globalid: 'n', alias: 'new' }]); app.setMode('json'); });
       expect(await jsonText()).toContain('"new"');
     });
+
+    works('1.12 two windows with different sites that change in turns have one place each', async () => {
+      const retitle = async (title) => {
+        // What the other window has written needs a moment to get here
+        await page.run(() => new Promise((done) => setTimeout(done, 60)));
+        await inApp((app, name) => { app.store.commit({ ...app.store.doc, title: name }); app.documents.remember(); }, title);
+      };
+      await workOn(site('Apple', box('a')));
+      await inApp((app) => { app.setMode('code'); });
+      await inOtherWindow(async ({ here, there }) => {
+        await inApp((app, doc) => { app.loadDocument(doc, { edit: true, edited: true }); }, site('Berry', box('b')));
+        for (let i = 1; i <= 3; i++) {
+          await here();
+          await retitle(`Apple ${i}`);
+          await there();
+          await retitle(`Berry ${i}`);
+        }
+        expect((await kept()).sort()).toEqual(['Apple 3', 'Berry 2']);
+      });
+      await retitle('Apple 4');
+      expect((await kept()).sort()).toEqual(['Apple 3', 'Berry 3']);
+      await inApp((app, doc) => app.documents.openSafely(doc), site('Last', box('z')));
+      expect((await kept()).sort()).toEqual(['Apple 4', 'Berry 3']);
+    });
+
+    works('1.13 a site that was left in one window and changed in another one stays one site', async () => {
+      await workOn(site('Mine', box('a')));
+      await inOtherWindow(async ({ here, there }) => {
+        await here();
+        await inApp((app, doc) => app.documents.openSafely(doc), site('Next', box('x')));
+        await there();
+        await inApp((app, doc) => { app.store.commit({ ...app.store.doc, title: 'Mine, changed' }); return app.documents.openSafely(doc); }, site('Last', box('z')));
+      });
+      expect(await kept()).toEqual(['Mine, changed']);
+      // A page that a program draws in between doesn't double it either
+      await workOn(site('Mine', box('a')));
+      await inApp((app, doc) => { window.CatWebAPI.render(doc); }, site('Drawn', box('b')));
+      expect(await kept()).toEqual(['Mine!']);
+      await visit();
+      expect(await openName()).toBe('Mine!');
+      await inApp((app, doc) => { app.store.commit({ ...app.store.doc, title: 'Mine, changed' }); return app.documents.openSafely(doc); }, site('Last', box('z')));
+      expect(await kept()).toEqual(['Mine, changed']);
+    });
+
+    works('1.14 Undo after removing a site doesn’t put its old version over the new one', async () => {
+      await workOn(site('Mine', box('a')));
+      await inApp((app, doc) => app.documents.openSafely(doc), site('Other', box('b')));
+      await openFromList('Mine!');
+      await inApp((app) => app.store.commit({ ...app.store.doc, title: 'An hour later' }));
+      await inApp((app) => app.documentMenu().find((item) => item.label === 'Your sites').action());
+      await page.click('.wr-list .wr-row .wr-icon-btn');
+      expect(await kept()).toEqual([]);
+      await inApp((app, doc) => app.documents.openSafely(doc), site('Other', box('b')));
+      expect(await kept()).toEqual(['An hour later']);
+      await page.click('.wr-toast button', 'Undo');
+      expect(await kept()).toEqual(['An hour later']);
+      await inApp(() => document.querySelector('.wr-dialog-back, .wr-dialog')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      // Without another version, it is back
+      await inApp((app) => { for (const el of document.querySelectorAll('.wr-toast')) el.remove(); app.documentMenu().find((item) => item.label === 'Your sites').action(); });
+      await page.click('.wr-list .wr-row .wr-icon-btn');
+      expect(await kept()).toEqual([]);
+      await page.click('.wr-toast button', 'Undo');
+      expect(await kept()).toEqual(['An hour later']);
+      await page.keys('Escape');
+    });
   });
 
   describe('2. Text that isn’t finished', () => {
@@ -406,6 +471,159 @@ describe('Opening, keeping and pasting', () => {
       await load(site('Odd', { class: 'script', globalid: 's', alias: 'main', content: [null, event('e1', [null, log('a1', 'one'), 7, log('a2', 'two')])] }), 'blocks');
       await inApp((app) => { app.editors.blocks.select({ event: window.CatWeb.keyOf(app.store.index.scripts[0].content.find((one) => one?.id)), from: 1 }); app.editors.blocks.remove(); });
       expect(await inApp((app) => app.store.index.scripts[0].content.map((one) => one.actions.map((block) => block.globalid)))).toEqual([['a1']]);
+    });
+
+    works('2.16 a window that only looked leaves the unfinished JSON of the other one alone', async () => {
+      const drafts = () => page.run(() => Object.keys(localStorage).filter((key) => key.startsWith('catweb-runner:draft:')).map((key) => JSON.parse(localStorage.getItem(key)).text.includes('unfinished')));
+      await workOn(site('Mine', box('a')));
+      await inOtherWindow(async ({ here, there }) => {
+        await here();
+        await inApp((app) => app.setMode('json'));
+        await typeJson('"title": "Mine!"', '"title": "Mine!" unfinished');
+        await inApp((app, doc) => app.documents.openSafely(doc), site('Next', box('x')));
+        expect([await kept(), await drafts()]).toEqual([['Mine!'], [true]]);
+        await there();
+        await openFromList('Mine!');
+        expect(await jsonText()).toContain('unfinished');
+        await visit();
+        await inApp((app, doc) => app.documents.openSafely(doc), site('Last', box('z')));
+        expect(await drafts()).toEqual([true]);
+      });
+    });
+
+    works('2.17 what was repaired in a broken file is work, whatever another window does', async () => {
+      const broken = '{"title":"From a file" "background":"#000000","webcontent":[]}';
+      const openBroken = () => inApp((app, text) => app.documents.openFile(new File([text], 'x.json')), broken);
+      const repair = async (from = 'From a file') => { await typeJson(from, 'Repaired a bit'); await inApp((app) => { app.flush(); app.documents.remember(); }); };
+      const everywhere = () => page.run(() => Object.keys(localStorage).filter((key) => localStorage.getItem(key).includes('Repaired a bit')).map((key) => key.split(':')[1]));
+      await workOn(site('Mine', box('a')));
+      await inOtherWindow(async ({ here, there }) => {
+        await inApp((app) => { app.store.commit({ ...app.store.doc, title: 'From the second window' }); app.documents.remember(); });
+        await here();
+        await openBroken();
+        await repair();
+        expect(await everywhere()).toEqual(['last-document']);
+        await visit();
+        expect(await jsonText()).toContain('Repaired a bit');
+        // The other one needs the place, so it goes to the list, and nobody loses anything
+        await there();
+        await inApp((app) => { app.store.commit({ ...app.store.doc, title: 'Second window, later' }); app.documents.remember(); });
+        expect(await everywhere()).toEqual(['draft']);
+        await here();
+        await repair('Repaired a bit');
+        await there();
+        await inApp((app, doc) => app.documents.openSafely(doc), site('Last', box('z')));
+        await here();
+        await inApp((app, doc) => app.documents.openSafely(doc), site('Last', box('z')));
+      });
+      expect([(await kept()).sort(), await everywhere()]).toEqual([['Mine!', 'Second window, later'], ['draft']]);
+
+      // In a site that was only looked at
+      await workOn(site('Mine', box('a')));
+      await inApp((app) => app.documents.open(app.store.doc, { sampleKey: 'interactive_counter' }));
+      await openBroken();
+      await repair();
+      await inOtherWindow(async () => {
+        await inApp((app, doc) => app.loadDocument(doc, { edit: true, edited: true }), site('Another', box('y')));
+        expect(await everywhere()).toEqual(['draft']);
+      });
+
+      // A link brings its own text again, but not over the repairs
+      await workOn(site('Mine', box('a')));
+      await visit(link(broken));
+      expect(await jsonText()).toBe(broken);
+      expect(await page.run(() => location.hash.length > 1)).toBe(true);
+      await repair();
+      expect(await page.run(() => location.hash)).toBe('');
+      await visit();
+      expect(await jsonText()).toContain('Repaired a bit');
+    });
+
+    works('2.18 Undo goes back to the site before a pasted one, with its unfinished code', async () => {
+      const started = { class: 'script', globalid: 's', alias: 'main', content: [{ id: '0', globalid: 'e', text: ['When website loaded...'], actions: [], x: '0', y: '0', width: '350' }] };
+      const other = JSON.stringify(site('Pasted', ...['p', 'q', 'r'].map((id) => ({ ...box(id), text: `${id} says something that nothing else on any site says, so it is not the same`.repeat(2) }))), null, 2);
+      const ids = () => inApp((app) => [app.documents.id, app.store.doc.title]);
+      for (const by of ['button', 'text']) {
+        await workOn(site('Mine', box('a'), box('b'), started));
+        await inApp((app) => app.setMode('code'));
+        await page.run(() => { const field = document.querySelector('.wr-code textarea'); field.focus(); field.setSelectionRange(field.value.length, field.value.length); });
+        await page.type('\nwhen loaded:\nlog("unfin');
+        await inApp((app) => { app.flush(); app.documents.remember(); app.setMode('json'); });
+        const [id] = await ids();
+        const before = await jsonText();
+        const write = (text) => inApp((app, value) => { const { editor } = app.editors.json; editor.replace(0, editor.text.length, value); app.flush(); }, text);
+        await write(other);
+        const [pasted, title] = await ids();
+        expect([title, pasted === id, await kept()]).toEqual(['Pasted', false, ['Mine!']]);
+        if (by === 'button') await inApp((app) => app.undo());
+        else await write(before);
+        expect([by, await ids(), await kept()]).toEqual([by, [id, 'Mine!'], ['Mine!']]);
+        // And forth again
+        if (by === 'button') {
+          await inApp((app) => app.redo());
+          expect(await ids()).toEqual([pasted, 'Pasted']);
+          await inApp((app) => app.undo());
+        } else {
+          await inApp((app) => app.undo());
+          expect(await ids()).toEqual([pasted, 'Pasted']);
+          await inApp((app) => app.undo());
+        }
+        expect(await ids()).toEqual([id, 'Mine!']);
+        await inApp((app) => app.documents.remember());
+        await visit();
+        expect(await ids()).toEqual([id, 'Mine!']);
+        await inApp((app) => app.setMode('code'));
+        expect(await page.run(() => document.querySelector('.wr-code textarea').value)).toContain('log("unfin');
+      }
+    });
+
+    works('2.19 another site in “Keep this text” doesn’t stay with the old one', async () => {
+      const other = JSON.stringify(site('Pasted', ...['p', 'q', 'r'].map((id) => ({ ...box(id), text: `${id} says something that nothing else on any site says, so it is not the same`.repeat(2) }))));
+      await workOn(site('Mine', box('a')));
+      await inApp((app) => app.setMode('json'));
+      await typeJson('"title": "Mine!"', '"title": "Mine!" oops');
+      await inApp((app) => { app.flush(); app.setMode('page'); app.store.commit({ ...app.store.doc, title: 'Changed on the page' }); app.setMode('json'); });
+      await inApp((app, text) => { const { editor } = app.editors.json; editor.replace(0, editor.text.length, text); app.flush(); }, other);
+      await page.click('.wr-editor-note button', 'Keep this text');
+      expect([await openName(), await kept()]).toEqual(['Pasted', ['Changed on the page']]);
+      await openFromList('Changed on the page');
+      expect([await openName(), await inApp((app) => app.editors.json.draft)]).toEqual(['Changed on the page', null]);
+    });
+
+    works('2.20 unfinished JSON behind a broken file asks before it takes back what changed since', async () => {
+      await workOn(site('Mine', box('a')));
+      await inApp((app) => app.setMode('json'));
+      await typeJson('"title": "Mine!"', '"title": "Mine!" oops');
+      await inApp((app) => { app.flush(); return app.documents.openFile(new File(['{"title":"From a file" "webcontent":[]}'], 'x.json')); });
+      await inApp((app) => { app.setMode('page'); app.store.commit({ ...app.store.doc, title: 'Changed on the page' }); app.setMode('json'); });
+      await page.click('.wr-editor-note button', 'Show the site');
+      expect(await jsonText()).toContain('oops');
+      await typeJson(' oops', '');
+      await inApp((app) => app.flush());
+      expect([await openName(), await page.run(() => document.querySelector('.wr-editor-note').textContent)]).toEqual(['Changed on the page', 'The site has changed since you wrote this.Keep this textShow the site']);
+      await page.click('.wr-editor-note button', 'Show the site');
+    });
+
+    works('2.21 says when there is no room for unfinished JSON', async () => {
+      await workOn(site('Mine', ...Array.from({ length: 40 }, (_, i) => box(`n${i}`))));
+      // Room for the site, but not for the text beside it
+      await page.run(() => {
+        let size = 1 << 20;
+        let n = 0;
+        while (size > 512) try { localStorage.setItem(`fill${n}`, 'x'.repeat(size)); n++; } catch { size >>= 1; }
+        localStorage.setItem('fill0', localStorage.getItem('fill0').slice(6000));
+      });
+      try {
+        await inApp((app) => { for (const el of document.querySelectorAll('.wr-toast')) el.remove(); app.setMode('json'); });
+        await typeJson('"title": "Mine!"', '"title": "Mine!" oops');
+        await inApp((app) => { app.flush(); app.documents.remember(); });
+        expect([await toastText(), (await stored(LAST)).name, (await stored(LAST)).draft ?? null]).toEqual(['This browser has no room to remember the JSON you are writing', 'Mine!', null]);
+      } finally {
+        await page.run(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('fill')) localStorage.removeItem(key); });
+      }
+      await typeJson('oops', 'oops 2');
+      await inApp((app) => { app.flush(); app.documents.remember(); });
+      expect((await stored(LAST)).draft.text).toContain('oops 2');
     });
   });
 

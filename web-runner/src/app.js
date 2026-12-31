@@ -497,9 +497,9 @@ export class CatWebRunnerApp {
   }
 
   /** Text that isn't JSON is shown where it can be repaired. */
-  showBroken(text) {
+  showBroken(text, options) {
     this.setMode('json');
-    this.editors.json.showBroken(text);
+    this.editors.json.showBroken(text, options);
     const { message, position } = findJsonError(text) ?? this.editors.json.error ?? {};
     this.validationResult = { valid: false, format: 'unknown', errors: [{ code: 'JSON_SYNTAX_ERROR', path: '$', message, position }], warnings: [] };
     this.dock.setProblems(this.validationResult.errors, []);
@@ -508,7 +508,7 @@ export class CatWebRunnerApp {
   /** @private Everything that follows a change of the document. */
   _changed(change) {
     const { doc, index } = this.store;
-    if (change.type !== 'load') this.documents.changed();
+    if (change.type !== 'load') this.documents.changed(change.type === 'undo' || change.type === 'redo');
     else if (change.origin !== 'json') this.editors.json.forget();
     this.selection.prune(index);
     if (this.scriptKey !== null && !index.has(this.scriptKey)) this.scriptKey = null;

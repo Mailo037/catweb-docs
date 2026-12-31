@@ -47,8 +47,8 @@ export class Documents {
     this.known = null;
     /** Has somebody worked on it? */
     this.edited = false;
-    /** And since it was opened in this window? */
-    this._touched = false;
+    /** And since it was opened in this window? 'site', or 'text' when that was only the JSON of another file */
+    this._touched = null;
     /** One of the examples, as long as nobody changes it */
     this.sampleKey = null;
     /** Comes back with the next visit. Pages that other programs draw don't. */
@@ -57,6 +57,10 @@ export class Documents {
     this.fromLink = false;
     /** The browser has no room for the open site, and somebody has heard that */
     this.isFull = false;
+    /** The same for unfinished JSON, which needs more room than the site */
+    this._lacksDraft = false;
+    /** Where Undo and Redo go over to another site: { before, after }, each { doc, id, known } */
+    this._crossings = [];
     this.save = debounce(() => this.remember(), SAVE_DELAY);
   }
 
@@ -117,7 +121,7 @@ export class Documents {
         // Something has to be there while the text is being repaired
         this.openLast();
         if (meta.fromUrl) this.fromLink = true;
-        studio.showBroken(raw);
+        studio.showBroken(raw, { isLink: meta.fromUrl });
         return false;
       }
     }
@@ -126,6 +130,7 @@ export class Documents {
     if (!this.keep(meta.leaves) && !meta.sure) return false;
     if (!meta.fromUrl) this.leaveLink();
     this.fromLink = Boolean(meta.fromUrl);
+    this._crossings = [];
     this._takePlace(meta.id ?? newSiteId(), meta.known);
     this.edited = Boolean(meta.edited);
     this.sampleKey = meta.sampleKey ?? null;
@@ -141,19 +146,41 @@ export class Documents {
   _takePlace(id, known = keptAt(id)) {
     this.id = id;
     this.known = known;
-    this._touched = false;
+    this._touched = null;
     this.studio.sources.site = id;
   }
 
   /**
-   * The next change makes the open document another site. The one before moves to "Your sites".
-   * @returns {{ kept: boolean }|null} Null when there is no room for it
+   * The open document is about to become another site. The one before moves to "Your sites".
+   * @param {object|Array} next - The document of the other site
+   * @returns {{ doc: object|Array, kept: boolean }|null} `doc` is what to go on with. Null when
+   *   there is no room for the site before
    */
-  becomeAnother() {
-    const { id } = this;
-    if (!this.keep()) return null;
-    this._takePlace(newSiteId());
-    return { kept: keptAt(id) !== null };
+  becomeAnother(next) {
+    const { doc } = this.studio.store;
+    const json = JSON.stringify(next);
+    // It can be the way back from such a step. What was pasted by mistake isn't worth a place
+    const back = this._crossings.find(({ before }) => JSON.stringify(before.doc) === json);
+    const isKept = doc !== back?.after.doc;
+    if (isKept && !this.keep(null)) return null;
+    const before = { doc, id: this.id, known: this.known };
+    const after = back?.before ?? { doc: next, id: newSiteId(), known: null };
+    this._takePlace(after.id, after.known);
+    this._crossings.push({ before, after: { ...after } });
+    return { doc: after.doc, kept: isKept && keptAt(before.id) !== null };
+  }
+
+  /** Undo or Redo has changed the document. Another site that was pasted has a place of its own. */
+  _followUndo() {
+    const { doc } = this.studio.store;
+    for (const { before, after } of this._crossings) {
+      for (const [from, to] of [[after, before], [before, after]]) {
+        if (from.id !== this.id || to.doc !== doc) continue;
+        from.known = this.known;
+        this._takePlace(to.id, to.known);
+        return;
+      }
+    }
   }
 
   /** The same for people: asks when something would get lost. */
@@ -184,11 +211,18 @@ export class Documents {
    * KEEPING
    * ============================================================ */
 
-  /** Somebody has changed the open document. */
-  changed() {
+  /** Somebody has changed the open document, with Undo or Redo if `goesBack`. */
+  changed(goesBack = false) {
+    if (goesBack) this._followUndo();
+    this._touched = 'site';
     this.edited = true;
-    this._touched = true;
     this.sampleKey = null;
+    this.changedText();
+  }
+
+  /** Somebody has written something that isn't part of the open document. */
+  changedText() {
+    this._touched ??= 'text';
     this.remembered = true;
     this.leaveLink();
     this.save();
@@ -203,7 +237,7 @@ export class Documents {
     if (!doc || (!draft && (!this.edited || !rootsOf(doc).length))) return true;
     if (!this._meetOther()) return false;
     const json = JSON.stringify(doc);
-    if (this._isTaken(json)) {
+    if (this._isTaken(json, draft)) {
       // The version there is newer than what was only looked at here
       if (!this._touched) return true;
       this._becomeTwo();
@@ -221,14 +255,25 @@ export class Documents {
   }
 
   /** @private */
-  _isTaken(json) {
-    return isTaken({ id: this.id, json, known: this.known });
+  _isTaken(json, draft = this.studio.editors.json.draft) {
+    this._catchUp();
+    return isTaken({ id: this.id, json, draft, known: this.known });
+  }
+
+  /** @private Another window may have moved the version of this one to "Your sites". */
+  _catchUp() {
+    const time = keptAt(this.id);
+    if (time !== null && time !== this.known && this.last.isMoved(this.id)) this.known = time;
   }
 
   /** @private Two windows have changed the same site: from now on these are two. */
   _becomeTwo() {
+    const { id } = this;
     this.id = newSiteId();
     this.known = null;
+    // Then this one is only here for the text, and the other window has the newer version
+    if (this._touched === 'text') this.edited = false;
+    for (const side of this._crossings.flatMap(({ before, after }) => [before, after])) if (side.id === id) Object.assign(side, { id: this.id, known: null });
     this.studio.sources.moveTo(this.id);
   }
 
@@ -249,6 +294,7 @@ export class Documents {
   /** @private What another window has saved in the meantime moves to "Your sites". False when there is no room for it. */
   _meetOther() {
     const other = this.last.other();
+    this._catchUp();
     if (!this.last.rescue()) return false;
     if (other?.id === this.id && this._touched) this._becomeTwo();
     return true;
@@ -259,8 +305,8 @@ export class Documents {
     this.save.cancel();
     const { store, editors, wantsRun } = this.studio;
     if (!this.remembered || !store.doc) return;
-    // The next visit gets the newest version, and that isn't the one here
-    if (!this._touched && this.last.other()?.id === this.id) return;
+    // The next visit gets the newest version, and that isn't the one here. A link brings its text again
+    if (!this._touched && (editors.json.isLink || this.last.other()?.id === this.id)) return;
     if (!this._meetOther()) {
       this._warn();
       return;
@@ -268,14 +314,25 @@ export class Documents {
     let entry = { sampleKey: this.sampleKey };
     const draft = editors.json.draft ?? undefined;
     if (!this.sampleKey || draft) {
+      let json;
       try {
-        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, known: this.known, draft, code: this.studio.sources.stamp };
+        json = JSON.stringify(store.doc);
       } catch {
         return; // Not serialisable: nothing to remember
       }
+      // Another window has kept a newer version of the site in the meantime
+      if (this._isTaken(json, draft)) {
+        if (!this._touched) return;
+        this._becomeTwo();
+      }
+      entry = { id: this.id, name: documentName(store.doc), json, edit: !wantsRun, edited: this.edited, known: this.known, draft, code: this.studio.sources.stamp };
     }
-    if (this.last.write(entry) || (draft && this.last.write({ ...entry, draft: undefined }))) this.isFull = false;
-    else if (!this.sampleKey) this._warn();
+    const isWhole = this.last.write(entry);
+    if (isWhole || (draft && this.last.write({ ...entry, draft: undefined }))) {
+      this.isFull = false;
+      if (!isWhole && !this._lacksDraft) toast('This browser has no room to remember the JSON you are writing', { kind: 'problem', action: { label: 'Copy the text', run: () => copyText(draft.text) } });
+      this._lacksDraft = !isWhole;
+    } else if (!this.sampleKey) this._warn();
   }
 
   /** @private */

@@ -28,6 +28,10 @@ export class JsonEditor {
     this.foreign = false;
     /** What was being written for the open document when such a file came: a draft, or null */
     this._own = null;
+    /** The document this was written for */
+    this._ownDoc = undefined;
+    /** The text of a link with a mistake. The address has it too, until somebody changes it */
+    this._linked = null;
     this.editor = new TextEditor({
       label: 'CatWeb JSON', indent: 2, highlight: highlightJson, opens: (line) => /[[{]\s*$/.test(line),
       onchange: () => { this._status('Typing…'); this._apply(); }
@@ -47,7 +51,17 @@ export class JsonEditor {
   get draft() {
     if (!this.error && !this.asks) return null;
     const { text } = this.editor;
-    return this.foreign ? { text, foreign: true, own: this._own } : { text, current: this.studio.store.doc === this._doc };
+    return this.foreign ? { text, foreign: true, own: this._ownDraft() } : { text, current: this.studio.store.doc === this._doc };
+  }
+
+  /** @private The document can change while the text of a file is here instead. */
+  _ownDraft() {
+    return this._own && { ...this._own, current: this.studio.store.doc === this._ownDoc };
+  }
+
+  /** Is the text just what the address has? */
+  get isLink() {
+    return this.foreign && this.editor.text === this._linked;
   }
 
   /** Would applying the text change anything? */
@@ -100,10 +114,11 @@ export class JsonEditor {
     this._status('');
   }
 
-  /** Shows a file with a mistake, so that it can be repaired and opened. */
-  showBroken(text) {
+  /** Shows a file or a link with a mistake, so that it can be repaired and opened. */
+  showBroken(text, { isLink = false } = {}) {
     this.flush();
-    this.restore({ text, foreign: true, own: this.foreign ? this._own : this.draft });
+    this._linked = isLink ? text : null;
+    this.restore({ text, foreign: true, own: this.foreign ? this._ownDraft() : this.draft });
   }
 
   /** Brings a draft back. */
@@ -113,6 +128,7 @@ export class JsonEditor {
     this.asks = false;
     this.foreign = foreign;
     this._own = own;
+    this._ownDoc = own && own.current !== false ? this.studio.store.doc : undefined;
     this.editor.setText(text);
     this.apply();
     this._note();
@@ -141,7 +157,7 @@ export class JsonEditor {
     this._status('');
     const { documents } = this.studio;
     if (this.foreign) {
-      if (!documents.open(doc, { edit: true, edited: true, origin: 'json', leaves: this._own })) return this._refuse();
+      if (!documents.open(doc, { edit: true, edited: true, origin: 'json', leaves: this._ownDraft() })) return this._refuse();
       this._doc = store.doc;
       this._inSync();
       return true;
@@ -153,13 +169,13 @@ export class JsonEditor {
       return false;
     }
     const pasted = isAnother(store.doc, doc);
-    const before = pasted ? documents.becomeAnother() : null;
-    if (pasted && !before) return this._refuse();
-    this._doc = pasted ? doc : reconcile(store.doc, doc);
+    const step = pasted ? documents.becomeAnother(doc) : null;
+    if (pasted && !step) return this._refuse();
+    this._doc = pasted ? step.doc : reconcile(store.doc, doc);
     this.asks = false;
     this._note();
     store.commit(this._doc, { label: pasted ? 'Paste another site' : 'Edit the JSON', origin: 'json' });
-    if (before?.kept) toast('Opened the pasted site. The one before is in “Your sites”.');
+    if (step?.kept) toast('Opened the pasted site. The one before is in “Your sites”.');
     return true;
   }
 
@@ -177,9 +193,9 @@ export class JsonEditor {
 
   /** @private Gives the text up for the site, or for what was being written for it. */
   _leaveText() {
-    const { _own } = this;
+    const own = this._ownDraft();
     this.forget();
-    if (_own) this.restore(_own);
+    if (own) this.restore(own);
     else this.refresh();
     // The problems were those of the file
     this.studio.validate();
@@ -193,8 +209,9 @@ export class JsonEditor {
     this.error = { message, position: at?.position ?? 0 };
     this.editor.setMarks(at ? [{ from: at.position, to: at.position + 1, message }] : []);
     this._status(at ? `Line ${at.line}: ${message}` : message, true);
-    if (this.foreign) this.studio.documents.save();
-    else this.studio.documents.changed();
+    const { documents } = this.studio;
+    if (!this.foreign) documents.changed();
+    else if (!this.isLink) documents.changedText();
   }
 
   /** @private */

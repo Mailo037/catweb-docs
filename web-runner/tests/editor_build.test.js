@@ -139,6 +139,13 @@ describe('Building a page', () => {
       await select('bar');
       await page.keys('Control+Shift+g');
       expect([await tree(), await top('chip2'), await top('cover')]).toEqual(['chip2 chip cover', 'a', 'o']);
+      // Also when something in it has no look
+      for (const nothing of [{ class: 'script', globalid: 's', alias: 'code', content: [] }, { class: 'Folder', globalid: 's', alias: 'code', children: [] }]) {
+        await load([frame('g', 'bar', '{0, 150},{0, 250}', '{0, 200},{0, 40}', { children: [...inner, nothing] })]);
+        await select('bar');
+        await page.keys('Control+Shift+g');
+        expect(await top('chip2')).toBe('a');
+      }
     });
 
     works('1.8 a scroll area keeps the size of its content', async () => {

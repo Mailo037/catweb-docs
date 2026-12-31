@@ -59,7 +59,8 @@ export function openStart(studio, tab = 'new') {
         // The keyboard goes on with the next one
         (content.querySelectorAll('.wr-row')[sites.indexOf(site)] ?? bar.querySelector('[aria-selected="true"]')).focus();
         const undo = () => {
-          keepSite({ ...site, json, draft });
+          // The open site can have been kept again in the meantime, with what was changed since
+          if (readSite(site.id) === null && !keepSite({ ...site, json, draft })) toast(`The browser has no room left for ${site.name || 'Untitled'}`, { kind: 'problem', action: { label: 'Save', run: () => saveFile(`${site.name || 'site'}.json`, json, 'application/json') } });
           if (dialog.box.isConnected) show('mine');
         };
         toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: undo } });

@@ -38,7 +38,7 @@ export const listSites = () => readIndex().filter((entry) => readSite(entry.id) 
 export const readSite = (id) => storage.get(ENTRY + id);
 
 /** When a site was kept, or null. Windows know by this which version of it they have. */
-export const keptAt = (id) => listSites().find((entry) => entry.id === id)?.time ?? null;
+export const keptAt = (id) => (readSite(id) === null ? null : readIndex().find((entry) => entry.id === id)?.time ?? null);
 
 /** JSON that was being written when the site was left, see `JsonEditor.draft`. */
 export function readDraft(id) {
@@ -48,6 +48,12 @@ export function readDraft(id) {
     return null;
   }
 }
+
+/** Are these the same draft, or both none? What was written counts, not what is known about it. */
+const isSameDraft = (a, b) => (a?.text ?? null) === (b?.text ?? null);
+
+/** Is this just what is kept for the site? */
+const isKept = ({ id, json, draft }) => readSite(id) === json && isSameDraft(readDraft(id), draft);
 
 /** Has somebody written something for this site that is not in the document? */
 const hasTexts = (id) => readDraft(id) !== null || /"text":/.test(storage.get(CODE + id) ?? '');
@@ -76,9 +82,9 @@ export function keepSite({ id = newSiteId(), name, json, draft = null, time = Da
  * Has another window kept something else in the place of this site?
  * @param {number|null} [known] - When the version was kept that this one comes from
  */
-export function isTaken({ id, json, known }) {
+export function isTaken({ id, json, draft, known }) {
   const time = keptAt(id);
-  return time !== null && known !== undefined && time !== known && readSite(id) !== json;
+  return time !== null && known !== undefined && time !== known && !isKept({ id, json, draft });
 }
 
 export function removeSite(id) {
@@ -97,13 +103,16 @@ export function removeSite(id) {
  */
 export class LastDocument {
   constructor() {
-    /** What this window last read or wrote */
+    /** What was there when this window last looked */
     this.seen = null;
+    /** What this window last read or wrote */
+    this._own = null;
   }
 
   /** @returns {{ id?: string, json?: string, sampleKey?: string, edited?: boolean, edit?: boolean, draft?: object, known?: number|null, code?: string }|null} */
   read() {
     this.seen = storage.get(LAST);
+    this._own = this.seen;
     return this.seen === null ? null : JSON.parse(this.seen);
   }
 
@@ -114,7 +123,7 @@ export class LastDocument {
     try {
       const entry = JSON.parse(there);
       // Before `edited` was saved, every document with a text of its own could have been edited
-      return typeof entry?.json === 'string' && entry.edited !== false ? entry : null;
+      return typeof entry?.json === 'string' && (entry.edited !== false || entry.draft) ? entry : null;
     } catch {
       return null;
     }
@@ -134,7 +143,18 @@ export class LastDocument {
     const text = JSON.stringify(entry);
     if (!storage.set(LAST, text)) return false;
     this.seen = text;
+    this._own = text;
     return true;
+  }
+
+  /** Is what "Your sites" has for this ID the version of this window? Another one that needed the place here moved it there. */
+  isMoved(id) {
+    try {
+      const own = JSON.parse(this._own);
+      return own?.id === id && isKept(own);
+    } catch {
+      return false;
+    }
   }
 
   /** Keeps the site another window left here. False when there is no room for it. */
@@ -149,7 +169,7 @@ export class LastDocument {
       // It can't be opened either
       return true;
     }
-    if (!keepSite({ id: isTaken({ id, json, known }) ? newSiteId() : id, name, json, draft })) return false;
+    if (!keepSite({ id: isTaken({ id, json, draft, known }) ? newSiteId() : id, name, json, draft })) return false;
     this.seen = storage.get(LAST);
     return true;
   }

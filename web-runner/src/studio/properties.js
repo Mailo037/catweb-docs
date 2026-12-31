@@ -3,7 +3,7 @@
  */
 
 import { layoutKind, layoutOf, placedBy } from '../model/arrange.js';
-import { actionsOf, eventsOf, isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } from '../model/document.js';
+import { actionsOf, eventsOf, isModifier, isScript, isSite, keyOf, modifiersOf, nameOf, patched, rootsOf, usesOf } from '../model/document.js';
 import {
   changesForClass, classOf, fieldOf, FONTS, holdsChildren, imageChanges, keysOf, MODIFIERS, relativesOf, SITE_FIELDS, valueOf
 } from '../model/element_schema.js';
@@ -67,7 +67,7 @@ export class PropertiesPanel {
     const shape = nodes.length
       ? nodes.map((node) => {
         const key = keyOf(node);
-        const inner = (node.children ?? []).filter((child) => child && isModifier(child));
+        const inner = modifiersOf(node);
         const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => comesAndGoes(item, k)).join());
         const extra = Object.keys(node).filter((k) => !HANDLED.has(k) && !keysOf(node.class).includes(k)).join();
         return [key, node.class, extra, conditional, keyOf(placedBy(index, key) ?? node), layoutKind(index, key), readSize(node).x.hug, readSize(node).y.hug, inner.map((child) => keyOf(child)).join(), Array.isArray(node.attributes) ? node.attributes.length : 0, isScript(node) ? eventsOf(node).map((event) => `${eventLabel(event, index)}${actionsOf(event).length}`).join() : usesOf(doc, node.globalid).map((use) => `${use.listens}${use.blocks}${keyOf(use.event)}`).join()].join(':');
@@ -344,7 +344,7 @@ export class PropertiesPanel {
   /** @private */
   _fonts() {
     const used = new Set();
-    const visit = (nodes) => { for (const node of nodes) { if (node?.font) used.add(node.font); if (node?.children) visit(node.children); } };
+    const visit = (nodes) => { for (const node of nodes) { if (node?.font) used.add(node.font); if (Array.isArray(node?.children)) visit(node.children); } };
     visit(rootsOf(this.studio.store.doc));
     return [...[...used].map((font) => ({ value: font, group: 'On this page' })), ...FONTS.filter((font) => !used.has(font)).map((font) => ({ value: font, group: 'All fonts' }))];
   }
@@ -578,7 +578,7 @@ export class PropertiesPanel {
   _effects(node) {
     const { studio } = this;
     const key = keyOf(node);
-    const children = (node.children ?? []).filter((child) => child && isModifier(child));
+    const children = modifiersOf(node);
     const arranged = ['Frame', 'ScrollingFrame'].includes(node.class);
     const shown = children.filter((child) => !(arranged && (MODIFIERS[child.class]?.layout || child.class === 'UIPadding')));
     if (node.class === 'Folder') return;

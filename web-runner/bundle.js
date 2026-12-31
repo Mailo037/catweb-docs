@@ -1041,9 +1041,9 @@ class CatWebRunnerApp {
   }
 
   /** Text that isn't JSON is shown where it can be repaired. */
-  showBroken(text) {
+  showBroken(text, options) {
     this.setMode('json');
-    this.editors.json.showBroken(text);
+    this.editors.json.showBroken(text, options);
     const { message, position } = findJsonError(text) ?? this.editors.json.error ?? {};
     this.validationResult = { valid: false, format: 'unknown', errors: [{ code: 'JSON_SYNTAX_ERROR', path: '$', message, position }], warnings: [] };
     this.dock.setProblems(this.validationResult.errors, []);
@@ -1052,7 +1052,7 @@ class CatWebRunnerApp {
   /** @private Everything that follows a change of the document. */
   _changed(change) {
     const { doc, index } = this.store;
-    if (change.type !== 'load') this.documents.changed();
+    if (change.type !== 'load') this.documents.changed(change.type === 'undo' || change.type === 'redo');
     else if (change.origin !== 'json') this.editors.json.forget();
     this.selection.prune(index);
     if (this.scriptKey !== null && !index.has(this.scriptKey)) this.scriptKey = null;
@@ -4898,8 +4898,12 @@ function unwrap(doc, index, key, boxes, sizes = {}) {
     const same = { ...(node.visible === 'false' ? { visible: 'false' } : {}) };
     if (inside.some((child) => layerOf(index.node(child)) !== layerOf(node))) {
       // The others saw all of it as one layer, in which its elements had an order of their own
-      const layers = new Map(inner.map((child) => [child, Math.max(...index.withPlace([keyOf(child)]).map((part) => layerOf(index.node(part))))]));
-      if (inner.every((child) => Number.isFinite(layers.get(child)))) children = [...inner].sort((a, b) => layers.get(a) - layers.get(b));
+      const layers = new Map(inner.map((child) => {
+        const parts = index.withPlace([keyOf(child)]).map((part) => layerOf(index.node(part)));
+        // Scripts and empty folders have no look, so they can be anywhere
+        return [child, parts.length ? Math.max(...parts) : 1];
+      }));
+      children = [...inner].sort((a, b) => layers.get(a) - layers.get(b));
       same.z_index = layerOf(node) === 1 ? undefined : node.z_index;
     }
     children = editNodes(children, inside, (child) => applyProps(child, { ...changesOf(child), ...same }));
@@ -5117,6 +5121,8 @@ const eventsOf = exports.eventsOf = (script) => blocksIn(script?.content);
 /** The blocks of an event. Use this wherever a place in the list counts, not `event.actions`. */
 const actionsOf = exports.actionsOf = (event) => blocksIn(event?.actions);
 const isModifier = exports.isModifier = (node) => isModifierClass(String(node?.class ?? ''));
+/** The rounded corners, layouts and so on that an element has. */
+const modifiersOf = exports.modifiersOf = (node) => (Array.isArray(node?.children) ? node.children.filter(isModifier) : []);
 /** Has it a place, a size and a layer? Folders only hold others, and the import refuses such keys on them. */
 const hasPlace = exports.hasPlace = (node) => Boolean(node) && typeof node === 'object' && !isModifier(node) && !isScript(node) && node.class !== 'Folder';
 
@@ -5452,6 +5458,7 @@ exports.isScript = isScript;
 exports.eventsOf = eventsOf;
 exports.actionsOf = actionsOf;
 exports.isModifier = isModifier;
+exports.modifiersOf = modifiersOf;
 exports.hasPlace = hasPlace;
 
   },
@@ -5997,7 +6004,7 @@ const listSites = exports.listSites = () => readIndex().filter((entry) => readSi
 const readSite = exports.readSite = (id) => storage.get(ENTRY + id);
 
 /** When a site was kept, or null. Windows know by this which version of it they have. */
-const keptAt = exports.keptAt = (id) => listSites().find((entry) => entry.id === id)?.time ?? null;
+const keptAt = exports.keptAt = (id) => (readSite(id) === null ? null : readIndex().find((entry) => entry.id === id)?.time ?? null);
 
 /** JSON that was being written when the site was left, see `JsonEditor.draft`. */
 function readDraft(id) {
@@ -6007,6 +6014,12 @@ function readDraft(id) {
     return null;
   }
 }
+
+/** Are these the same draft, or both none? What was written counts, not what is known about it. */
+const isSameDraft = (a, b) => (a?.text ?? null) === (b?.text ?? null);
+
+/** Is this just what is kept for the site? */
+const isKept = ({ id, json, draft }) => readSite(id) === json && isSameDraft(readDraft(id), draft);
 
 /** Has somebody written something for this site that is not in the document? */
 const hasTexts = (id) => readDraft(id) !== null || /"text":/.test(storage.get(CODE + id) ?? '');
@@ -6035,9 +6048,9 @@ function keepSite({ id = newSiteId(), name, json, draft = null, time = Date.now(
  * Has another window kept something else in the place of this site?
  * @param {number|null} [known] - When the version was kept that this one comes from
  */
-function isTaken({ id, json, known }) {
+function isTaken({ id, json, draft, known }) {
   const time = keptAt(id);
-  return time !== null && known !== undefined && time !== known && readSite(id) !== json;
+  return time !== null && known !== undefined && time !== known && !isKept({ id, json, draft });
 }
 
 function removeSite(id) {
@@ -6056,13 +6069,16 @@ function removeSite(id) {
  */
 class LastDocument {
   constructor() {
-    /** What this window last read or wrote */
+    /** What was there when this window last looked */
     this.seen = null;
+    /** What this window last read or wrote */
+    this._own = null;
   }
 
   /** @returns {{ id?: string, json?: string, sampleKey?: string, edited?: boolean, edit?: boolean, draft?: object, known?: number|null, code?: string }|null} */
   read() {
     this.seen = storage.get(LAST);
+    this._own = this.seen;
     return this.seen === null ? null : JSON.parse(this.seen);
   }
 
@@ -6073,7 +6089,7 @@ class LastDocument {
     try {
       const entry = JSON.parse(there);
       // Before `edited` was saved, every document with a text of its own could have been edited
-      return typeof entry?.json === 'string' && entry.edited !== false ? entry : null;
+      return typeof entry?.json === 'string' && (entry.edited !== false || entry.draft) ? entry : null;
     } catch {
       return null;
     }
@@ -6093,7 +6109,18 @@ class LastDocument {
     const text = JSON.stringify(entry);
     if (!storage.set(LAST, text)) return false;
     this.seen = text;
+    this._own = text;
     return true;
+  }
+
+  /** Is what "Your sites" has for this ID the version of this window? Another one that needed the place here moved it there. */
+  isMoved(id) {
+    try {
+      const own = JSON.parse(this._own);
+      return own?.id === id && isKept(own);
+    } catch {
+      return false;
+    }
   }
 
   /** Keeps the site another window left here. False when there is no room for it. */
@@ -6108,7 +6135,7 @@ class LastDocument {
       // It can't be opened either
       return true;
     }
-    if (!keepSite({ id: isTaken({ id, json, known }) ? newSiteId() : id, name, json, draft })) return false;
+    if (!keepSite({ id: isTaken({ id, json, draft, known }) ? newSiteId() : id, name, json, draft })) return false;
     this.seen = storage.get(LAST);
     return true;
   }
@@ -19450,7 +19477,8 @@ function openStart(studio, tab = 'new') {
         // The keyboard goes on with the next one
         (content.querySelectorAll('.wr-row')[sites.indexOf(site)] ?? bar.querySelector('[aria-selected="true"]')).focus();
         const undo = () => {
-          keepSite({ ...site, json, draft });
+          // The open site can have been kept again in the meantime, with what was changed since
+          if (readSite(site.id) === null && !keepSite({ ...site, json, draft })) toast(`The browser has no room left for ${site.name || 'Untitled'}`, { kind: 'problem', action: { label: 'Save', run: () => saveFile(`${site.name || 'site'}.json`, json, 'application/json') } });
           if (dialog.box.isConnected) show('mine');
         };
         toast(`Removed ${site.name || 'Untitled'}`, { action: { label: 'Undo', run: undo } });
@@ -19923,8 +19951,8 @@ class Documents {
     this.known = null;
     /** Has somebody worked on it? */
     this.edited = false;
-    /** And since it was opened in this window? */
-    this._touched = false;
+    /** And since it was opened in this window? 'site', or 'text' when that was only the JSON of another file */
+    this._touched = null;
     /** One of the examples, as long as nobody changes it */
     this.sampleKey = null;
     /** Comes back with the next visit. Pages that other programs draw don't. */
@@ -19933,6 +19961,10 @@ class Documents {
     this.fromLink = false;
     /** The browser has no room for the open site, and somebody has heard that */
     this.isFull = false;
+    /** The same for unfinished JSON, which needs more room than the site */
+    this._lacksDraft = false;
+    /** Where Undo and Redo go over to another site: { before, after }, each { doc, id, known } */
+    this._crossings = [];
     this.save = debounce(() => this.remember(), SAVE_DELAY);
   }
 
@@ -19993,7 +20025,7 @@ class Documents {
         // Something has to be there while the text is being repaired
         this.openLast();
         if (meta.fromUrl) this.fromLink = true;
-        studio.showBroken(raw);
+        studio.showBroken(raw, { isLink: meta.fromUrl });
         return false;
       }
     }
@@ -20002,6 +20034,7 @@ class Documents {
     if (!this.keep(meta.leaves) && !meta.sure) return false;
     if (!meta.fromUrl) this.leaveLink();
     this.fromLink = Boolean(meta.fromUrl);
+    this._crossings = [];
     this._takePlace(meta.id ?? newSiteId(), meta.known);
     this.edited = Boolean(meta.edited);
     this.sampleKey = meta.sampleKey ?? null;
@@ -20017,19 +20050,41 @@ class Documents {
   _takePlace(id, known = keptAt(id)) {
     this.id = id;
     this.known = known;
-    this._touched = false;
+    this._touched = null;
     this.studio.sources.site = id;
   }
 
   /**
-   * The next change makes the open document another site. The one before moves to "Your sites".
-   * @returns {{ kept: boolean }|null} Null when there is no room for it
+   * The open document is about to become another site. The one before moves to "Your sites".
+   * @param {object|Array} next - The document of the other site
+   * @returns {{ doc: object|Array, kept: boolean }|null} `doc` is what to go on with. Null when
+   *   there is no room for the site before
    */
-  becomeAnother() {
-    const { id } = this;
-    if (!this.keep()) return null;
-    this._takePlace(newSiteId());
-    return { kept: keptAt(id) !== null };
+  becomeAnother(next) {
+    const { doc } = this.studio.store;
+    const json = JSON.stringify(next);
+    // It can be the way back from such a step. What was pasted by mistake isn't worth a place
+    const back = this._crossings.find(({ before }) => JSON.stringify(before.doc) === json);
+    const isKept = doc !== back?.after.doc;
+    if (isKept && !this.keep(null)) return null;
+    const before = { doc, id: this.id, known: this.known };
+    const after = back?.before ?? { doc: next, id: newSiteId(), known: null };
+    this._takePlace(after.id, after.known);
+    this._crossings.push({ before, after: { ...after } });
+    return { doc: after.doc, kept: isKept && keptAt(before.id) !== null };
+  }
+
+  /** Undo or Redo has changed the document. Another site that was pasted has a place of its own. */
+  _followUndo() {
+    const { doc } = this.studio.store;
+    for (const { before, after } of this._crossings) {
+      for (const [from, to] of [[after, before], [before, after]]) {
+        if (from.id !== this.id || to.doc !== doc) continue;
+        from.known = this.known;
+        this._takePlace(to.id, to.known);
+        return;
+      }
+    }
   }
 
   /** The same for people: asks when something would get lost. */
@@ -20060,11 +20115,18 @@ class Documents {
    * KEEPING
    * ============================================================ */
 
-  /** Somebody has changed the open document. */
-  changed() {
+  /** Somebody has changed the open document, with Undo or Redo if `goesBack`. */
+  changed(goesBack = false) {
+    if (goesBack) this._followUndo();
+    this._touched = 'site';
     this.edited = true;
-    this._touched = true;
     this.sampleKey = null;
+    this.changedText();
+  }
+
+  /** Somebody has written something that isn't part of the open document. */
+  changedText() {
+    this._touched ??= 'text';
     this.remembered = true;
     this.leaveLink();
     this.save();
@@ -20079,7 +20141,7 @@ class Documents {
     if (!doc || (!draft && (!this.edited || !rootsOf(doc).length))) return true;
     if (!this._meetOther()) return false;
     const json = JSON.stringify(doc);
-    if (this._isTaken(json)) {
+    if (this._isTaken(json, draft)) {
       // The version there is newer than what was only looked at here
       if (!this._touched) return true;
       this._becomeTwo();
@@ -20097,14 +20159,25 @@ class Documents {
   }
 
   /** @private */
-  _isTaken(json) {
-    return isTaken({ id: this.id, json, known: this.known });
+  _isTaken(json, draft = this.studio.editors.json.draft) {
+    this._catchUp();
+    return isTaken({ id: this.id, json, draft, known: this.known });
+  }
+
+  /** @private Another window may have moved the version of this one to "Your sites". */
+  _catchUp() {
+    const time = keptAt(this.id);
+    if (time !== null && time !== this.known && this.last.isMoved(this.id)) this.known = time;
   }
 
   /** @private Two windows have changed the same site: from now on these are two. */
   _becomeTwo() {
+    const { id } = this;
     this.id = newSiteId();
     this.known = null;
+    // Then this one is only here for the text, and the other window has the newer version
+    if (this._touched === 'text') this.edited = false;
+    for (const side of this._crossings.flatMap(({ before, after }) => [before, after])) if (side.id === id) Object.assign(side, { id: this.id, known: null });
     this.studio.sources.moveTo(this.id);
   }
 
@@ -20125,6 +20198,7 @@ class Documents {
   /** @private What another window has saved in the meantime moves to "Your sites". False when there is no room for it. */
   _meetOther() {
     const other = this.last.other();
+    this._catchUp();
     if (!this.last.rescue()) return false;
     if (other?.id === this.id && this._touched) this._becomeTwo();
     return true;
@@ -20135,8 +20209,8 @@ class Documents {
     this.save.cancel();
     const { store, editors, wantsRun } = this.studio;
     if (!this.remembered || !store.doc) return;
-    // The next visit gets the newest version, and that isn't the one here
-    if (!this._touched && this.last.other()?.id === this.id) return;
+    // The next visit gets the newest version, and that isn't the one here. A link brings its text again
+    if (!this._touched && (editors.json.isLink || this.last.other()?.id === this.id)) return;
     if (!this._meetOther()) {
       this._warn();
       return;
@@ -20144,14 +20218,25 @@ class Documents {
     let entry = { sampleKey: this.sampleKey };
     const draft = editors.json.draft ?? undefined;
     if (!this.sampleKey || draft) {
+      let json;
       try {
-        entry = { id: this.id, name: documentName(store.doc), json: JSON.stringify(store.doc), edit: !wantsRun, edited: this.edited, known: this.known, draft, code: this.studio.sources.stamp };
+        json = JSON.stringify(store.doc);
       } catch {
         return; // Not serialisable: nothing to remember
       }
+      // Another window has kept a newer version of the site in the meantime
+      if (this._isTaken(json, draft)) {
+        if (!this._touched) return;
+        this._becomeTwo();
+      }
+      entry = { id: this.id, name: documentName(store.doc), json, edit: !wantsRun, edited: this.edited, known: this.known, draft, code: this.studio.sources.stamp };
     }
-    if (this.last.write(entry) || (draft && this.last.write({ ...entry, draft: undefined }))) this.isFull = false;
-    else if (!this.sampleKey) this._warn();
+    const isWhole = this.last.write(entry);
+    if (isWhole || (draft && this.last.write({ ...entry, draft: undefined }))) {
+      this.isFull = false;
+      if (!isWhole && !this._lacksDraft) toast('This browser has no room to remember the JSON you are writing', { kind: 'problem', action: { label: 'Copy the text', run: () => copyText(draft.text) } });
+      this._lacksDraft = !isWhole;
+    } else if (!this.sampleKey) this._warn();
   }
 
   /** @private */
@@ -20866,6 +20951,10 @@ class JsonEditor {
     this.foreign = false;
     /** What was being written for the open document when such a file came: a draft, or null */
     this._own = null;
+    /** The document this was written for */
+    this._ownDoc = undefined;
+    /** The text of a link with a mistake. The address has it too, until somebody changes it */
+    this._linked = null;
     this.editor = new TextEditor({
       label: 'CatWeb JSON', indent: 2, highlight: highlightJson, opens: (line) => /[[{]\s*$/.test(line),
       onchange: () => { this._status('Typing…'); this._apply(); }
@@ -20885,7 +20974,17 @@ class JsonEditor {
   get draft() {
     if (!this.error && !this.asks) return null;
     const { text } = this.editor;
-    return this.foreign ? { text, foreign: true, own: this._own } : { text, current: this.studio.store.doc === this._doc };
+    return this.foreign ? { text, foreign: true, own: this._ownDraft() } : { text, current: this.studio.store.doc === this._doc };
+  }
+
+  /** @private The document can change while the text of a file is here instead. */
+  _ownDraft() {
+    return this._own && { ...this._own, current: this.studio.store.doc === this._ownDoc };
+  }
+
+  /** Is the text just what the address has? */
+  get isLink() {
+    return this.foreign && this.editor.text === this._linked;
   }
 
   /** Would applying the text change anything? */
@@ -20938,10 +21037,11 @@ class JsonEditor {
     this._status('');
   }
 
-  /** Shows a file with a mistake, so that it can be repaired and opened. */
-  showBroken(text) {
+  /** Shows a file or a link with a mistake, so that it can be repaired and opened. */
+  showBroken(text, { isLink = false } = {}) {
     this.flush();
-    this.restore({ text, foreign: true, own: this.foreign ? this._own : this.draft });
+    this._linked = isLink ? text : null;
+    this.restore({ text, foreign: true, own: this.foreign ? this._ownDraft() : this.draft });
   }
 
   /** Brings a draft back. */
@@ -20951,6 +21051,7 @@ class JsonEditor {
     this.asks = false;
     this.foreign = foreign;
     this._own = own;
+    this._ownDoc = own && own.current !== false ? this.studio.store.doc : undefined;
     this.editor.setText(text);
     this.apply();
     this._note();
@@ -20979,7 +21080,7 @@ class JsonEditor {
     this._status('');
     const { documents } = this.studio;
     if (this.foreign) {
-      if (!documents.open(doc, { edit: true, edited: true, origin: 'json', leaves: this._own })) return this._refuse();
+      if (!documents.open(doc, { edit: true, edited: true, origin: 'json', leaves: this._ownDraft() })) return this._refuse();
       this._doc = store.doc;
       this._inSync();
       return true;
@@ -20991,13 +21092,13 @@ class JsonEditor {
       return false;
     }
     const pasted = isAnother(store.doc, doc);
-    const before = pasted ? documents.becomeAnother() : null;
-    if (pasted && !before) return this._refuse();
-    this._doc = pasted ? doc : reconcile(store.doc, doc);
+    const step = pasted ? documents.becomeAnother(doc) : null;
+    if (pasted && !step) return this._refuse();
+    this._doc = pasted ? step.doc : reconcile(store.doc, doc);
     this.asks = false;
     this._note();
     store.commit(this._doc, { label: pasted ? 'Paste another site' : 'Edit the JSON', origin: 'json' });
-    if (before?.kept) toast('Opened the pasted site. The one before is in “Your sites”.');
+    if (step?.kept) toast('Opened the pasted site. The one before is in “Your sites”.');
     return true;
   }
 
@@ -21015,9 +21116,9 @@ class JsonEditor {
 
   /** @private Gives the text up for the site, or for what was being written for it. */
   _leaveText() {
-    const { _own } = this;
+    const own = this._ownDraft();
     this.forget();
-    if (_own) this.restore(_own);
+    if (own) this.restore(own);
     else this.refresh();
     // The problems were those of the file
     this.studio.validate();
@@ -21031,8 +21132,9 @@ class JsonEditor {
     this.error = { message, position: at?.position ?? 0 };
     this.editor.setMarks(at ? [{ from: at.position, to: at.position + 1, message }] : []);
     this._status(at ? `Line ${at.line}: ${message}` : message, true);
-    if (this.foreign) this.studio.documents.save();
-    else this.studio.documents.changed();
+    const { documents } = this.studio;
+    if (!this.foreign) documents.changed();
+    else if (!this.isLink) documents.changedText();
   }
 
   /** @private */
@@ -21114,7 +21216,7 @@ exports.JsonEditor = JsonEditor;
  * exist, so documents with thousands of elements stay quick.
  */
 
-const { isModifier, isScript, keyOf, nameOf } = require('./model/document.js');
+const { isModifier, isScript, keyOf, modifiersOf, nameOf } = require('./model/document.js');
 const { classOf, holdsChildren, MODIFIERS } = require('./model/element_schema.js');
 const { layoutOf } = require('./model/arrange.js');
 const { h, icon, isTouch, perFrame, track } = require('./ui/dom.js');
@@ -21210,7 +21312,7 @@ class LayersPanel {
         const key = keyOf(node);
         const depth = index.places.get(key)?.depth ?? 0;
         const inner = Array.isArray(node.children) ? node.children.filter((child) => child && !isModifier(child)) : [];
-        const modifiers = Array.isArray(node.children) ? node.children.filter((child) => child && isModifier(child)) : [];
+        const modifiers = modifiersOf(node);
         if (this.query) {
           if (!isModifier(node) && `${nameOf(node)} ${classOf(node).name} ${node.globalid ?? ''} ${node.text ?? ''}`.toLowerCase().includes(this.query)) this.rows.push({ key, node, depth: 0, modifiers });
           visit(inner);
@@ -21753,7 +21855,7 @@ exports.PageView = PageView;
  */
 
 const { layoutKind, layoutOf, placedBy } = require('./model/arrange.js');
-const { actionsOf, eventsOf, isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } = require('./model/document.js');
+const { actionsOf, eventsOf, isModifier, isScript, isSite, keyOf, modifiersOf, nameOf, patched, rootsOf, usesOf } = require('./model/document.js');
 const {
   changesForClass, classOf, fieldOf, FONTS, holdsChildren, imageChanges, keysOf, MODIFIERS, relativesOf, SITE_FIELDS, valueOf
 } = require('./model/element_schema.js');
@@ -21817,7 +21919,7 @@ class PropertiesPanel {
     const shape = nodes.length
       ? nodes.map((node) => {
         const key = keyOf(node);
-        const inner = (node.children ?? []).filter((child) => child && isModifier(child));
+        const inner = modifiersOf(node);
         const conditional = [node, ...inner].map((item) => keysOf(item.class).filter((k) => comesAndGoes(item, k)).join());
         const extra = Object.keys(node).filter((k) => !HANDLED.has(k) && !keysOf(node.class).includes(k)).join();
         return [key, node.class, extra, conditional, keyOf(placedBy(index, key) ?? node), layoutKind(index, key), readSize(node).x.hug, readSize(node).y.hug, inner.map((child) => keyOf(child)).join(), Array.isArray(node.attributes) ? node.attributes.length : 0, isScript(node) ? eventsOf(node).map((event) => `${eventLabel(event, index)}${actionsOf(event).length}`).join() : usesOf(doc, node.globalid).map((use) => `${use.listens}${use.blocks}${keyOf(use.event)}`).join()].join(':');
@@ -22094,7 +22196,7 @@ class PropertiesPanel {
   /** @private */
   _fonts() {
     const used = new Set();
-    const visit = (nodes) => { for (const node of nodes) { if (node?.font) used.add(node.font); if (node?.children) visit(node.children); } };
+    const visit = (nodes) => { for (const node of nodes) { if (node?.font) used.add(node.font); if (Array.isArray(node?.children)) visit(node.children); } };
     visit(rootsOf(this.studio.store.doc));
     return [...[...used].map((font) => ({ value: font, group: 'On this page' })), ...FONTS.filter((font) => !used.has(font)).map((font) => ({ value: font, group: 'All fonts' }))];
   }
@@ -22328,7 +22430,7 @@ class PropertiesPanel {
   _effects(node) {
     const { studio } = this;
     const key = keyOf(node);
-    const children = (node.children ?? []).filter((child) => child && isModifier(child));
+    const children = modifiersOf(node);
     const arranged = ['Frame', 'ScrollingFrame'].includes(node.class);
     const shown = children.filter((child) => !(arranged && (MODIFIERS[child.class]?.layout || child.class === 'UIPadding')));
     if (node.class === 'Folder') return;

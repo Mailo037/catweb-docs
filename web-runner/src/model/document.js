@@ -93,6 +93,8 @@ export const eventsOf = (script) => blocksIn(script?.content);
 /** The blocks of an event. Use this wherever a place in the list counts, not `event.actions`. */
 export const actionsOf = (event) => blocksIn(event?.actions);
 export const isModifier = (node) => isModifierClass(String(node?.class ?? ''));
+/** The rounded corners, layouts and so on that an element has. */
+export const modifiersOf = (node) => (Array.isArray(node?.children) ? node.children.filter(isModifier) : []);
 /** Has it a place, a size and a layer? Folders only hold others, and the import refuses such keys on them. */
 export const hasPlace = (node) => Boolean(node) && typeof node === 'object' && !isModifier(node) && !isScript(node) && node.class !== 'Folder';
 

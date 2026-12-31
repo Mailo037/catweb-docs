@@ -306,8 +306,12 @@ export function unwrap(doc, index, key, boxes, sizes = {}) {
     const same = { ...(node.visible === 'false' ? { visible: 'false' } : {}) };
     if (inside.some((child) => layerOf(index.node(child)) !== layerOf(node))) {
       // The others saw all of it as one layer, in which its elements had an order of their own
-      const layers = new Map(inner.map((child) => [child, Math.max(...index.withPlace([keyOf(child)]).map((part) => layerOf(index.node(part))))]));
-      if (inner.every((child) => Number.isFinite(layers.get(child)))) children = [...inner].sort((a, b) => layers.get(a) - layers.get(b));
+      const layers = new Map(inner.map((child) => {
+        const parts = index.withPlace([keyOf(child)]).map((part) => layerOf(index.node(part)));
+        // Scripts and empty folders have no look, so they can be anywhere
+        return [child, parts.length ? Math.max(...parts) : 1];
+      }));
+      children = [...inner].sort((a, b) => layers.get(a) - layers.get(b));
       same.z_index = layerOf(node) === 1 ? undefined : node.z_index;
     }
     children = editNodes(children, inside, (child) => applyProps(child, { ...changesOf(child), ...same }));
