@@ -9,6 +9,7 @@ import { loadLibrary, parseInfo, readTemplate } from '../../tools/library.js';
 import { prepare, search } from '../../mcp/search.js';
 import { buildSite } from '../build.js';
 import { anchor, changelogToMarkdown, renderMarkdown, repoTarget } from '../markdown.js';
+import { CHANNELS } from '../updates.js';
 
 let out;
 let built;
@@ -95,6 +96,22 @@ test('the index of the search has all documents and templates', () => {
   const [first] = search(prepare(index), 'uigradient');
   assert.equal(first.entry.section.id, 'uigradient');
   assert.ok(first.snippet.length <= 230);
+});
+
+test('the posts of the Discord are complete, in the order of time, and about nobody else', () => {
+  const { format, until, posts } = JSON.parse(page('mcp/updates.json'));
+  assert.equal(format, 1);
+  assert.match(until, /^\d{4}-\d\d-\d\d$/);
+  for (const name of CHANNELS) {
+    const { messages } = JSON.parse(fs.readFileSync(`guild/json/${name}.json`, 'utf8'));
+    assert.equal(posts.filter((post) => post.channel === name).length, messages.length);
+  }
+  assert.ok(posts.every((post, i) => !i || post.date >= posts[i - 1].date));
+  assert.ok(posts.filter((post) => post.channel === 'changelogs').filter((post) => post.version).length > 190);
+  // Whoever reacted is in the export, but not on the website
+  const known = new Set(posts.flatMap(Object.keys));
+  assert.deepEqual([...known].sort(), ['author', 'channel', 'date', 'files', 'links', 'reply_to', 'text', 'url', 'version']);
+  assert.doesNotMatch(page('mcp/updates.json'), /avatars|"users"/);
 });
 
 test('the package holds the server and nothing else', () => {

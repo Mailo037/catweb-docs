@@ -1,6 +1,6 @@
 # CatWeb MCP server
 
-Lets Claude, Cursor, VS Code and other AI apps search the CatWeb docs and the template library while you chat, so they stop guessing how CatWeb works.
+Lets Claude, Cursor, VS Code and other AI apps search the CatWeb docs, the template library and the changelogs while you chat, so they stop guessing how CatWeb works.
 
 It is a small program that runs on your computer and reads everything from this website. You need [Node.js](https://nodejs.org) 22 or newer, but no account and no key.
 
@@ -41,7 +41,7 @@ claude mcp add --scope user catweb -- npx -y --allow-remote=root https://mailo03
 
 `--allow-remote=root` is needed since npm 12, which otherwise only installs from the npm registry. It allows this one address, not anything it might pull in, and older versions ignore it.
 
-Then ask something like "How do I animate the position of a frame in CatWeb?" or "Find a loading screen for CatWeb and change its colours".
+Then ask something like "How do I animate the position of a frame in CatWeb?" "Find a loading screen for CatWeb and change its colours" or "When did CatWeb get attributes, and what else came with them?".
 
 ## What it can do
 
@@ -49,6 +49,7 @@ Then ask something like "How do I animate the position of a frame in CatWeb?" or
 | ---------------- | ------------------------------------------------------------------------------- |
 | `search`         | Searches the docs and the templates                                             |
 | `get_doc`        | Reads a document, or one section of it                                          |
+| `search_updates` | Finds out when something came out: every post of the changelogs, news and sneak peeks, by words, channel, version and date |
 | `find_templates` | Lists templates by tag, author, category, type or source                        |
 | `get_template`   | Gets one template with its credits, upload code and JSON                        |
 | `list_tags`      | All tags and how often they are used                                            |
@@ -65,7 +66,7 @@ It only reads. It sends nothing about you or your project anywhere, only request
 
 ## Updates
 
-New docs and templates arrive on their own within an hour. The program itself stays the version npx has stored. When an app tells you that it is too old, delete the folder `_npx` inside the npm cache (`npm config get cache` prints where that is) and restart the app.
+New docs, templates and posts arrive on their own within an hour. The program itself stays the version npx has stored. To get new tools, or when an app tells you that it is too old, delete the folder `_npx` inside the npm cache (`npm config get cache` prints where that is) and restart the app.
 
 ## Why it is not a web address
 

@@ -78,7 +78,7 @@ test('older apps: initialize keeps the version of the app, or offers the newest'
   assert.deepEqual((await ask('ping')).result, {});
   const { result: list } = await ask('tools/list');
   assert.equal(list.resultType, undefined);
-  assert.deepEqual(list.tools.map((tool) => tool.name), ['search', 'get_doc', 'find_templates', 'get_template', 'list_tags', 'list_authors', 'stats']);
+  assert.deepEqual(list.tools.map((tool) => tool.name), ['search', 'get_doc', 'search_updates', 'find_templates', 'get_template', 'list_tags', 'list_authors', 'stats']);
   for (const tool of list.tools) {
     assert.equal(tool.inputSchema.type, 'object');
     assert.ok(tool.description && tool.title);
@@ -172,6 +172,49 @@ test('get_doc reads documents and sections', async (t) => {
   assert.equal(unknown.isError, true);
   assert.match(unknown.text, /CatDocs, UIGPT, JSONScript/);
   assert.match((await call('get_doc', { name: 'UIGPT', section: 'stroke' })).text, /Did you mean: uistroke/);
+});
+
+test('search_updates finds out when something came out', async (t) => {
+  const { call } = connect(t);
+  const updates = async (args) => (await call('search_updates', args)).data();
+  const release = ({ posts }) => posts.find((post) => post.version);
+
+  // What is new
+  const newest = await updates({});
+  assert.equal(newest.posts.length, 10);
+  assert.equal(newest.shown, 10);
+  assert.ok(newest.posts.every((post, i) => !i || post.date <= newest.posts[i - 1].date));
+  assert.ok(newest.newest_version.startsWith(release(newest).version));
+  assert.deepEqual((await updates({ query: 'what is new?' })).posts, newest.posts);
+
+  // When something came out, also with the names the JSON has
+  assert.deepEqual((await updates({ query: 'when did attributes come out' })).posts.map((post) => [post.version, post.date]), [['v2.19.0.0', '2026-10-11']]);
+  for (const query of ['gradient', 'When was UIGradient added?']) assert.equal(release(await updates({ query, sort: 'oldest' })).version, 'v2.10.0');
+  const both = await updates({ query: 'mouse icon', sort: 'newest' });
+  assert.ok(both.posts.length && both.posts.every((post) => /mouse/i.test(post.text) && /icon/i.test(post.text)));
+
+  // Versions, asked for in both ways. 2.1 is not 2.10
+  for (const args of [{ version: '2.18.0.0' }, { version: 'v2.18.0.0' }, { query: 'what changed in 2.18.0.0' }]) assert.equal(release(await updates(args)).version, 'v2.18.0.0');
+  assert.ok((await updates({ version: '2.1', limit: 100 })).posts.filter((post) => post.version).every((post) => post.version.startsWith('v2.1.')));
+  assert.ok((await updates({ version: '2.5.0', channel: 'news' })).posts.some((post) => /v2\.5\.0/.test(post.text)));
+  assert.equal((await updates({ version: '99.1' })).found, 0);
+
+  // Channel and days, the last one included
+  const may = await updates({ channel: 'news', from: '2026-05', to: '2026-05-12' });
+  assert.ok(may.found && may.posts.every((post) => post.channel === 'news' && post.date >= '2026-05-01' && post.date <= '2026-05-12'));
+  assert.ok(may.posts.some((post) => post.date === '2026-05-12'));
+  assert.equal((await updates({ from: '2024', to: '2024', limit: 1 })).found + (await updates({ from: '2025', limit: 1 })).found, newest.found);
+
+  // Answers show what they belong to, and long lists stay short enough
+  assert.match((await updates({ query: 'now closed', from: '2026' })).posts[0].reply_to.url, /^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/);
+  const { text } = await call('search_updates', { limit: 100 });
+  assert.ok(text.length < 80_000 && JSON.parse(text).shown < 100);
+
+  assert.deepEqual((await updates({ query: '???' })).posts, []);
+  assert.deepEqual((await updates({ query: 'null' })).posts.filter((post) => !/null/i.test(post.text)), []);
+  assert.match((await call('search_updates', { from: '11.10.2026' })).text, /has to be a day such as/);
+  assert.match((await call('search_updates', { to: '2026-02-30' })).text, /"to" has to be a day/);
+  assert.match((await call('search_updates', { version: 'latest' })).text, /has to look like/);
 });
 
 test('templates can be filtered and fetched', async (t) => {

@@ -1,25 +1,28 @@
 /** What the MCP server can do. Every tool only reads files of the website. */
-import { prepare, search } from './search.js';
+import { prepare, prepareUpdates, search, tellingWords, words } from './search.js';
 
 export const DEFAULT_SITE = 'https://mailo037.github.io/catweb-docs/';
-/** The layout of mcp/index.json this version can read. */
+/** The layout of mcp/index.json and mcp/updates.json this version can read. */
 export const INDEX_FORMAT = 1;
 
 const INDEX_AGE = 60 * 60 * 1000;
 const TIMEOUT = 20_000;
 /** AI apps cut long answers off, so anything longer is offered in parts. */
 const MAX_LENGTH = 60_000;
+/** Words of questions about updates that don't say which one is meant. */
+const UPDATE_FILLERS = 'add added adding come came coming out new first last latest release released since introduced introduce date day version update updates updated change changes changed changelog changelogs post posts happen happened exist exists available feature features get got'.split(' ');
+
+/** Posts that fit this much worse than the best one are left out. */
+const WEAK = 0.2;
 
 /** A mistake the AI can fix, such as a wrong name. It gets the message as the answer. */
 export class ToolError extends Error {}
 
-/** Loads the files of the website and keeps the index for an hour. */
+/** Loads the files of the website and keeps what it searches for an hour. */
 export class Site {
   constructor(url = DEFAULT_SITE) {
     this.url = url.endsWith('/') ? url : `${url}/`;
-    this.loaded = null;
-    this.loading = null;
-    this.nextLoad = 0;
+    this.kept = new Map();
   }
 
   async text(path) {
@@ -34,26 +37,38 @@ export class Site {
     return response.text();
   }
 
-  /** The index. Requests that come in while it loads share one download. */
-  async index() {
-    if (this.loaded && Date.now() < this.nextLoad) return this.loaded;
-    this.loading ??= this.load().finally(() => { this.loading = null; });
-    return this.loading;
+  /** The docs and templates. */
+  index() {
+    return this.keep('mcp/index.json', prepare);
   }
 
-  async load() {
+  /** The posts of the CatWeb Discord. */
+  updates() {
+    return this.keep('mcp/updates.json', prepareUpdates);
+  }
+
+  /** Requests that come in while a file loads share one download. */
+  async keep(path, toEntries) {
+    if (!this.kept.has(path)) this.kept.set(path, { loaded: null, loading: null, nextLoad: 0 });
+    const file = this.kept.get(path);
+    if (file.loaded && Date.now() < file.nextLoad) return file.loaded;
+    file.loading ??= this.load(path, toEntries, file).finally(() => { file.loading = null; });
+    return file.loading;
+  }
+
+  async load(path, toEntries, file) {
     try {
-      const data = JSON.parse(await this.text('mcp/index.json'));
+      const data = JSON.parse(await this.text(path));
       if (data.format !== INDEX_FORMAT) {
         throw new ToolError(`This catweb-mcp is too old for the website. Update it as described on ${this.url}docs/mcp.html`);
       }
-      this.loaded = { data, entries: prepare(data), at: Date.now() };
-      this.nextLoad = Date.now() + INDEX_AGE;
+      file.loaded = { data, entries: toEntries(data), at: Date.now() };
+      file.nextLoad = Date.now() + INDEX_AGE;
     } catch (error) {
-      if (!this.loaded) throw error;
-      this.nextLoad = Date.now() + INDEX_AGE / 2; // offline: go on with what we have, try again later
+      if (!file.loaded) throw error;
+      file.nextLoad = Date.now() + INDEX_AGE / 2; // offline: go on with what we have, try again later
     }
-    return this.loaded;
+    return file.loaded;
   }
 }
 
@@ -95,6 +110,61 @@ export const TOOLS = [
       const whole = parts.map((part) => part.text).join('');
       if (whole.length <= MAX_LENGTH) return whole;
       return `${doc.title} is too long for one answer. Ask for one of its sections:\n\n${parts.map((part) => `${'  '.repeat(Math.max(0, part.level - 1))}- ${part.title} (section: ${part.id})`).join('\n')}`;
+    }
+  },
+  {
+    name: 'search_updates',
+    title: 'Search changelogs and news',
+    description: 'Find out when something in CatWeb was added, changed, fixed or announced, and what is new. Searches every post of the changelogs, news and sneak peeks from the CatWeb Discord. Without any argument it returns the newest posts.',
+    inputSchema: input({
+      query: text('What to look for, e.g. "attributes" or "scrolling frame". Leave it out to list posts by date'),
+      channel: { type: 'string', enum: ['all', 'changelogs', 'news', 'sneak-peeks'], default: 'all', description: 'changelogs: what each version changed. news: announcements. sneak-peeks: what was shown before its release' },
+      version: text('Only posts about this version, e.g. "2.19.0.0", or "2.19" for all of its versions'),
+      from: text('First day, as 2026-10-11, 2026-10 or 2026'),
+      to: text('Last day, written the same way. It is included'),
+      sort: { type: 'string', enum: ['best', 'newest', 'oldest'], description: 'best: the best match first, the default with a query. oldest: when something came up for the first time' },
+      limit: number('Most posts to return', 10)
+    }),
+    async run(site, { query = '', channel, version, from, to, sort, limit }) {
+      const [first, last] = [day('from', from), day('to', to)];
+      // A version in the query means the same. A day such as 24.12.2025 is none
+      const named = version ? null : /\bv\d+(?:\.[\dπ]+)+|\b(?!\d+\.\d+\.20\d\d\b)\d+(?:\.\d+){2,}/i.exec(query)?.[0];
+      const wanted = (version ?? named)?.trim().toLowerCase().replace(/^v(ersion)?[\s.-]*/, '').replace(/\.+$/, '');
+      if (version && !/^\d+(\.[\dπ]+)*$/.test(wanted)) throw new ToolError(`"version" has to look like "2.19.0.0" or "2.19", not "${version}"`);
+      // The changelogs say "Gradient" and "List Layout" for UIGradient and UIListLayout
+      const asked = query.replace(named ?? '', ' ').replace(/\bui(?=[a-z]{4})/gi, '').replace(/([a-z])(?=(?:Layout|Constraint)\b)/g, '$1 ');
+      // "What is new?" asks for no word in particular
+      const all = words(query).length ? !tellingWords(asked, UPDATE_FILLERS).length : !query.trim();
+      const order = sort ?? (all ? 'newest' : 'best');
+
+      const { data, entries } = await site.updates();
+      let found = entries.filter(({ post }) => (channel === 'all' || post.channel === channel)
+        && (!first || post.date >= first) && (!last || post.date.slice(0, last.length) <= last)
+        && (!wanted || versionsIn(post).some((item) => item === wanted || item.startsWith(`${wanted}.`))));
+      if (!all) {
+        const results = search(found, asked, { limit: Infinity, fillers: UPDATE_FILLERS });
+        const most = Math.max(...results.map((result) => result.found));
+        const best = results.filter((result) => (order === 'best' ? result.score >= results[0].score * WEAK : result.found === most)).map(({ entry }) => entry);
+        // Sorted by time, a post with one of the words would come before those with all of them
+        found = order === 'best' ? best : found.filter((entry) => best.includes(entry));
+      }
+      if (order === 'newest' || (all && order === 'best')) found.reverse();
+
+      const posts = [];
+      let length = 0;
+      for (const { post } of found.slice(0, limit)) {
+        length += JSON.stringify(post).length;
+        if (posts.length && length > MAX_LENGTH) break;
+        posts.push(post);
+      }
+      const newest = data.posts.findLast((post) => post.version);
+      return {
+        found: found.length,
+        ...(posts.length < found.length && { shown: posts.length }),
+        newest_version: `${newest?.version} (${newest?.date})`,
+        posts_until: data.until,
+        posts
+      };
     }
   },
   {
@@ -178,6 +248,23 @@ export const TOOLS = [
     }
   }
 ];
+
+/** Checks a day, a month or a year. */
+function day(name, value) {
+  if (value === undefined) return undefined;
+  const text = value.trim();
+  const full = `${text}-01-01`.slice(0, 10);
+  if (!/^\d{4}(-\d\d){0,2}$/.test(text) || new Date(`${full}T00:00Z`).toJSON()?.slice(0, 10) !== full) {
+    throw new ToolError(`"${name}" has to be a day such as "2026-10-11", a month such as "2026-10" or a year, not "${value}"`);
+  }
+  return text;
+}
+
+/** The versions a post is about, without the "v". News often name them in the middle of a sentence. */
+function versionsIn({ version, text }) {
+  const named = [...text.matchAll(/\b(?:v|version )(\d+(?:\.(?:\d+|π))+)/gi)].map((match) => match[1]);
+  return version ? [version.replace(/^v-?/, ''), ...named] : named;
+}
 
 function summary(data, template) {
   return {

@@ -16,7 +16,7 @@ export const PAGES = [
   { group: 'Build', id: 'Assets', slug: 'assets', icon: 'image', file: 'game/Assets.md', title: 'Assets and patterns', about: 'Icons, sounds and components to copy' },
   { group: 'Build', id: 'Code', slug: 'code', icon: 'code', file: 'docs/CODE.md', title: 'CatWeb Code', about: 'Scripts as text, for the Web Runner', catweb: true },
   { group: 'AI and tools', id: 'Agents', slug: 'agents', icon: 'info', file: 'AGENTS.md', title: 'Start for AI agents', about: 'The rules that matter, on one page' },
-  { group: 'AI and tools', id: 'MCP', slug: 'mcp', icon: 'terminal', file: 'mcp/README.md', title: 'MCP server', about: 'Connect the docs and templates to your AI app', weight: 0.4 },
+  { group: 'AI and tools', id: 'MCP', slug: 'mcp', icon: 'terminal', file: 'mcp/README.md', title: 'MCP server', about: 'Connect the docs, templates and changelogs to your AI app', weight: 0.4 },
   { group: 'AI and tools', id: 'AI_API', slug: 'ai-api', icon: 'json', file: 'docs/AI_API.md', title: 'Render API', about: 'Check and draw pages from code', weight: 0.4 },
   { group: 'More', id: 'Library', slug: 'add-a-template', icon: 'insert', file: 'library/README.md', title: 'Add a template', about: 'Share your own page or script', weight: 0.4 },
   { group: 'More', id: 'Changelog', slug: 'changelog', icon: 'restart', file: 'guild/changelogs.md', title: 'Changelog', about: 'What changed in each CatWeb version', kind: 'changelog', weight: 0.4 }

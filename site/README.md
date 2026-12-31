@@ -10,6 +10,7 @@
 | [`/asset-library/`](https://mailo037.github.io/catweb-docs/asset-library/) | Icons and sounds with their IDs                   |
 | `/mcp/catweb-mcp.tgz`                       | The [MCP server](../mcp/README.md), ready for npx                                |
 | `/mcp/index.json`                           | All sections and templates, for the search of the website and the MCP server     |
+| `/mcp/updates.json`                         | All posts of the changelogs, news and sneak peeks in [`guild/`](../guild/README.md), for the MCP server |
 | `/llms.txt`                                 | Overview for AI tools. Every document is there as `/docs/<name>.md` too          |
 
 ```bash
