@@ -287,6 +287,37 @@ describe('Writing code', () => {
         expect(await status()).toBe('');
       }
     });
+
+    works('3.10 leave a title once when an event goes and comes back', async () => {
+      const [title, first, second] = ['# Shop, version 3\n\n# when message:\n#     log("off")', '# starts\nwhen loaded:\n    a = 1', 'when page.go.pressed:\n    b = 2'];
+      const text = (...parts) => `${parts.join('\n\n')}\n`;
+      const hat = async () => page.click(await page.where('.wr-hat', 'When website loaded', { x: 0.12 }));
+      await openWith([]);
+      await write(text(title, first, second));
+      // Two changes in the blocks, and one of them is taken back
+      await mode('blocks');
+      await change('Set b to 2', 'text', '7');
+      await hat();
+      await page.keys('Delete');
+      await mode('code');
+      expect(await code()).toBe(text(title, second.replace('2', '7')));
+      await mode('blocks');
+      await undo();
+      await mode('code');
+      expect(await code()).toBe(text(title, first, second.replace('2', '7')));
+      // Cut, with a look at the code, and pasted: it stands behind the others now
+      await mode('blocks');
+      const event = await inApp((app) => { const { blocks } = app.editors; const [first] = app.store.index.node(app.scriptKey).content; blocks.select({ event: window.CatWeb.keyOf(first), from: null }); return first; });
+      await page.keys('Delete');
+      await mode('code');
+      await mode('blocks');
+      await inApp((app, copied) => app.editors.blocks.paste(JSON.stringify([copied])), event);
+      await mode('code');
+      expect(await code()).toBe(text(title, second.replace('2', '7'), first));
+      expect(await status()).toBe('');
+      await reload();
+      expect(await code()).toBe(text(title, second.replace('2', '7'), first));
+    });
   });
 
   describe('4. Undo', () => {
@@ -400,7 +431,35 @@ describe('Writing code', () => {
       expect(seen.slice(-2)).toEqual([none, both]);
     });
 
-    works('4.6 belongs to the JSON too', async () => {
+    works('4.6 goes back over several changes of the blocks at once, and brings everything again', async () => {
+      await openWith([loaded('e1', [set('x1', 'a', '1'), set('x2', 'b', '2')])]);
+      await end();
+      await page.type('    log("typed")');
+      await mode('blocks');
+      await change('Set a to 1', 'text', '5');
+      await change('Set b to 2', 'text', '7');
+      // Something else has changed in between, too
+      await inApp((app) => app.edit.set({ text: 'New' }, { keys: [window.CatWeb.keyOf(app.store.index.byAlias.get('title')[0])] }));
+      await mode('code');
+      await end();
+      await page.type('\nlog("later")  # a comment');
+      await settle();
+      const [all, seen] = [await code(), []];
+      const look = async () => seen.push(`${(await code()).replace(/\s+/g, ' ').trim()} / ${await values()}`);
+      for (const key of ['z', 'z', 'z', 'z', 'y', 'y', 'y', 'y']) {
+        await page.keys(`Control+${key}`);
+        await look();
+      }
+      const before = 'when loaded: a = 1 b = 2 / a=1 b=2';
+      const typed = 'when loaded: a = 1 b = 2 log("typed") / a=1 b=2 typed';
+      const both = 'when loaded: a = 5 b = 7 log("typed") / a=5 b=7 typed';
+      const later = 'when loaded: a = 5 b = 7 log("typed") log("later") # a comment / a=5 b=7 typed later';
+      seen.forEach((line, i) => expect(`${i} ${line}`).toBe(`${i} ${[both, typed, before, before, typed, both, later, later][i]}`));
+      expect(await code()).toBe(all);
+      expect(await inApp((app) => app.store.index.byAlias.get('title')[0].text)).toBe('New');
+    });
+
+    works('4.7 belongs to the JSON too', async () => {
       await load(layoutPage(), 'json');
       await inApp((app) => { const { editor } = app.editors.json; const at = editor.text.indexOf('Hello'); editor.select(at, at + 5); });
       const text = await inApp((app) => app.editors.json.editor.text);

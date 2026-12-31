@@ -551,6 +551,8 @@ export class BlockEditor {
   _drawSelection() {
     for (const el of this.space.querySelectorAll('.is-selected')) el.classList.remove('is-selected');
     if (!this.selected) return;
+    // Of a folded event nothing but the whole of it can be selected
+    if (this.selected.from !== null && this.folded.has(this.selected.event)) this.selected = { event: this.selected.event, from: null };
     const { event, from, to } = this.selected;
     const stack = this.stacks.get(event);
     if (!stack) return;
@@ -1360,7 +1362,7 @@ export class BlockEditor {
       }), source ? 'Move blocks' : 'Add a block');
     }
     // A folded event only shows that it has more blocks now
-    if (done) this.select(this.folded.has(target.event) ? { event: target.event, from: null } : { event: target.event, from: at, to: at + blocks.length });
+    if (done) this.select({ event: target.event, from: at, to: at + blocks.length });
   }
 
   /** @private The sidebar takes blocks to delete them, on phones the bar at the bottom. */

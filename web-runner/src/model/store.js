@@ -35,6 +35,15 @@ export class DocumentStore {
     return this._redo.length > 0;
   }
 
+  /** The documents "Undo" and "Redo" would bring. */
+  get undoDoc() {
+    return this._undo.at(-1)?.doc;
+  }
+
+  get redoDoc() {
+    return this._redo.at(-1)?.doc;
+  }
+
   /** What "Undo" and "Redo" would take back or repeat. */
   get undoLabel() {
     return this._undo.at(-1)?.label ?? '';

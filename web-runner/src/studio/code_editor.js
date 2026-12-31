@@ -274,7 +274,11 @@ export class CodeEditor {
       if (direction < 0 && store.doc !== doc && this._open === open) this.editor.history.restart();
       return;
     }
-    const isLast = direction < 0 ? store.canUndo && step.after === store.doc : store.canRedo && step.before === store.doc;
+    // Both go together where the step of the text is just one of the document. It can also stand for
+    // several changes in the blocks. Then the text goes alone, and what it says becomes the blocks.
+    const isLast = Boolean(step.before) && (direction < 0
+      ? step.after === store.doc && step.before === store.undoDoc
+      : step.before === store.doc && step.after === store.redoDoc);
     this.editor.go(direction);
     this._walking = isLast ? 'both' : 'text';
     if (isLast) store[command]();

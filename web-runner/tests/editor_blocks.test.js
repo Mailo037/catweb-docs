@@ -98,6 +98,17 @@ describe('Blocks and the console', () => {
       expect(await page.run(() => document.querySelector('.wr-hat.is-selected').textContent)).toContain('3 blocks');
       await page.drag(await page.where('.wr-palette-item', 'Wait', { x: 0.1 }), [x + 40, y - 10]);
       expect(await values()).toBe('0: | 1: 0(b) 18(b 1) 25 0(a) 3(1)');
+      // Pasted or brought back with Undo, they are in there, too. Nothing that can't be seen is selected or moved
+      const selected = () => page.run(() => [...document.querySelectorAll('.wr-blocks .is-selected')].map((el) => el.className.split(' ')[0]).join());
+      await inApp((app, copied) => app.editors.blocks.paste(JSON.stringify([copied])), log('x9', 'c'));
+      expect(await selected()).toBe('wr-hat');
+      const now = await values();
+      for (const keys of ['Alt+ArrowDown', 'Alt+ArrowUp', 'Control+z', 'Control+y', 'Alt+ArrowUp']) {
+        await page.keys(keys);
+        expect(await selected()).toBe('wr-hat');
+      }
+      expect(await values()).toBe(now);
+      expect(now).toContain('0(c)');
     });
 
     works('1.5 else belongs to the selected If', async () => {

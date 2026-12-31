@@ -742,6 +742,61 @@ describe('Code language', () => {
       const next = { ...written.script, content: [{ ...event, actions: [first, makeAction('11', undefined, ['b', '7'])] }] };
       for (const { text } of [updateCode(alike, written.base, next, options()), scriptToCode(next, options({ cache }))]) expect(text).toBe('# two\nwhen loaded:\n  a = 2\n  b = 7\n');
     });
+
+    test('7.9 events that share an ID are known by their blocks', () => {
+      const twins = { ...all.script, content: all.script.content.map((event) => ({ ...event, globalid: 'e' })) };
+      const { script: written, base: before } = codeToScript(three, twins, options());
+      const change = (work) => updateCode(three, before, { ...written, content: work(written.content) }, options()).text;
+      expect(change(([, b, c]) => [setTo(b, '7'), c])).toBe('# title\n\n# two\nwhen page.start.pressed:\n  b = 7\n\n# three\nwhen loaded:\n  c = 3\n');
+      expect(change(([a, b, c]) => [a, setTo(b, '7'), setTo(c, '8')])).toBe(three.replace('b = 2', 'b = 7').replace('c = 3', 'c = 8'));
+    });
+
+    test('7.10 the comments of an event that comes back stand there once', () => {
+      const code = '# title\n\n# when message:\n#   log(1)\n\n# right above\nwhen loaded:\n  a = 1\n\nwhen page.start.pressed:\n  b = 2\n\n# behind\nwhen loaded:\n  c = 3\n# below\n\n# off\n';
+      const cache = new SourceCache();
+      const { script: written, base: before } = codeToScript(code, { class: 'script', globalid: 's1', content: [] }, options({ cache }));
+      const [a, b, c] = written.content;
+      const goes = (text, was, content) => updateCode(text, was, { ...written, content }, options({ cache }));
+      for (const left of [[b, c], [a, c], [a, b], [c], [a], []]) {
+        const without = goes(code, before, left);
+        expect(goes(without.text, without.base, [a, b, c]).text.match(/^#.*$/gm).sort()).toEqual(code.match(/^#.*$/gm).sort());
+        if (left.length > 1) expect(goes(without.text, without.base, [a, b, c]).text).toBe(code);
+      }
+      // Where somebody has moved a comment, it stays
+      const without = goes(code, before, [b, c]);
+      const moved = `${without.text.replace('# title\n\n', '')}\n# title\n`;
+      expect(goes(moved, without.base, [a, b, c]).text).toBe(`${code.replace('# title\n\n', '')}\n# title\n`);
+      // A copy of an event leaves the title of the script where it is
+      const copy = (event, i) => ({ ...event, globalid: `copy${i}`, actions: event.actions.map((action, j) => ({ ...action, globalid: `copy${i}-${j}` })) });
+      expect(goes(code, before, [a, b, c, copy(a, 1)]).text).toBe(`${code.trimEnd()}\n\n# right above\nwhen loaded:\n  a = 1\n`);
+      expect(scriptToCode({ ...written, content: [b, c, copy(a, 1)] }, options({ cache })).text).toBe(`${code.replace('# right above\nwhen loaded:\n  a = 1\n\n', '').trimEnd()}\n\n# right above\nwhen loaded:\n  a = 1\n`);
+      // A copy of the whole script has everything
+      expect(scriptToCode({ ...written, globalid: 's2', content: [a, b, c].map(copy) }, options({ cache })).text).toBe(code);
+    });
+
+    test('7.11 taking the blocks leaves the comments beside the event as they are now', () => {
+      const mistake = three.replace('b = 2', 'b = 2 +').replace('# title', '# new title\n\n# when message:\n#   log(1)').replace('# one\nwhen loaded:\n  a = 1  # first', '# when loaded:\n#   a = 1');
+      const answered = (code, change) => mergeAll(code, change, { prefer: 'blocks' }).text;
+      expect(answered(mistake, ([a, b, c]) => [a, setTo(b, '7'), c])).toBe(mistake.replace('b = 2 +', 'b = 7'));
+      const last = three.replace('c = 3', 'c = 3 +').replace(/$/, '# below\n\n# off\n');
+      expect(answered(last, ([a, b, c]) => [a, b, setTo(c, '7')])).toBe(last.replace('c = 3 +', 'c = 7'));
+      // The event is gone in the code, its comments may be gone or not
+      const without = three.replace('# one\nwhen loaded:\n  a = 1  # first\n\n', '');
+      expect(answered(without, ([a, b, c]) => [setTo(a, '7'), b, c])).toBe('# one\nwhen loaded:\n  a = 7  # first\n\n# title\n\n# two\nwhen page.start.pressed:\n  b = 2\n\n# three\nwhen loaded:\n  c = 3\n');
+    });
+
+    test('7.12 a line of a text is no event, however it starts', () => {
+      const written = codeToScript('when loaded:\n  a = """Hello\nwhen you are ready"""\n\nwhen page.start.pressed:\n  b = 2\n', { class: 'script', globalid: 's1', content: [] }, options());
+      const [first, second] = written.script.content;
+      const code = 'when loaded:\n  a = """Hello\nwhen you are ready"""\n  c = 1 +\n\nwhen page.start.pressed:\n  b = 2\n';
+      const next = { ...written.script, content: [setTo(first, '7'), second] };
+      expect(updateCode(code, written.base, next, options({ prefer: 'blocks' })).text).toBe('when loaded:\n  a = 7\n\nwhen page.start.pressed:\n  b = 2\n');
+      // But one that has swallowed the next event is no text
+      const open = 'when loaded:\n  a = """Hello\n\nwhen page.start.pressed:\n  b = """two"""\n';
+      const both = codeToScript(open.replace('Hello', 'Hello"""'), { class: 'script', globalid: 's1', content: [] }, options());
+      const changed = { ...both.script, content: [setTo(both.script.content[0], '7'), both.script.content[1]] };
+      expect(updateCode(open, both.base, changed, options({ prefer: 'blocks' })).text).toBe(open.replace('"""Hello', '7'));
+    });
   });
 
   describe('8. Suggestions and steps', () => {

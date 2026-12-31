@@ -93,25 +93,42 @@ export function noteBehind(text, pos) {
 }
 
 /**
- * The comments in the text of an event that stay when the event goes. One right above it goes
- * along. Others are apart from it, such as the title of a script or code that is switched off.
+ * An event and the comments beside it. Together the parts are the whole text again.
  * @param {string} text - One of the pieces of cutEvents()
- * @returns {{ above: string, below: string }}
+ * @returns {{ above: string, own: string, event: string, below: string }} `own` is the comment
+ *   right above the event. The event is empty when there is nothing but comments
  */
-export function notesApart(text) {
-  const lines = text.split('\n');
+export function splitNotes(text) {
+  const lines = text.match(/[^\n]*\n|[^\n]+/g) ?? [''];
   const isNote = (line) => /^\s*(#|$)/.test(line);
   const indent = (line) => line.length - line.trimStart().length;
-  const part = (from, to) => lines.slice(from, to).join('\n').replace(/^(?:\s*\n)+/, '').trimEnd();
+  const part = (from, to) => lines.slice(from, to).join('');
   let from = lines.findIndex((line) => !isNote(line));
-  if (from < 0) return { above: part(0), below: '' };
+  if (from < 0) return { above: text, own: '', event: '', below: '' };
   // Comments on the way out of the event are further left than its lines
   const first = lines.slice(from + 1).find((line) => line.trim()) ?? '';
   const inner = indent(first) || 1;
   let to = lines.length;
   while (to > from + 1 && isNote(lines[to - 1]) && !(lines[to - 1].trim() && indent(lines[to - 1]) >= inner)) to--;
+  const start = from;
   while (from && lines[from - 1].trim()) from--;
-  return { above: part(0, from), below: part(to) };
+  return { above: part(0, from), own: part(from, start), event: part(start, to), below: part(to) };
+}
+
+/** Another event between the same comments. */
+export const joinNotes = ({ above, own, below }, event) => [above + own + event.trimEnd(), below.trimEnd()].filter(Boolean).join('\n');
+
+const tidy = (note) => note.replace(/^(?:\s*\n)+/, '').trimEnd();
+
+/**
+ * The comments that stay when the event goes. The one right above it goes along. Others are
+ * apart from it, such as the title of a script or code that is switched off.
+ * @param {string} text - One of the pieces of cutEvents()
+ * @returns {{ above: string, below: string }}
+ */
+export function notesApart(text) {
+  const { above, below } = splitNotes(text);
+  return { above: tidy(above), below: tidy(below) };
 }
 
 /* ============================================================
@@ -308,13 +325,14 @@ export class SourceCache {
    */
   textsOf(script, events, index) {
     const keys = this.keysOf(script, events, index);
+    const own = placeOf(script, index) + MARK;
     const left = this._textsIn(script, index).filter(([key, source]) => !source.gone && !keys.includes(key));
     // Events without an ID that have changed in the blocks
     const isLoose = (key) => key.includes(MARK + MARK);
     const changed = events.filter((_, i) => isLoose(keys[i]) && !this.sources.has(keys[i]) && !this.plain.has(keys[i]));
     const found = mostAlike(left.filter(([key]) => isLoose(key)).map(([, source]) => source), changed);
     const textOf = new Map([...found].map(([source, event]) => [event, source]));
-    const texts = events.map((event, i) => textOf.get(event) ?? this._find(keys[i], event));
+    const texts = events.map((event, i) => textOf.get(event) ?? this._find(keys[i], event, own));
     const notes = left.map(([, source]) => source).filter((source) => !texts.includes(source)).map((source) => notesApart(source.text));
     const all = (side) => notes.map((note) => note[side]).filter(Boolean).join('\n\n');
     return { texts, above: all('above'), below: all('below') };
@@ -326,15 +344,22 @@ export class SourceCache {
     return [...this.sources].filter(([key]) => key.startsWith(own));
   }
 
-  /** @private */
-  _find(key, event) {
+  /** @private `place` is what the keys of the same script begin with. */
+  _find(key, event, place) {
     const does = hashOf(event);
     const own = this.sources.get(key);
     // Something else can have got these IDs since then
     if (own) return own.hash === does || !actionsOf(event).length || !own.ids.length || actionsOf(event).some((action) => own.ids.includes(markOf(action))) ? own : null;
     if (this.plain.has(key)) return null;
-    const equal = [...this.sources.values()].filter((source) => source.hash === does);
-    return equal.find((source) => !source.gone) ?? equal[0] ?? this._findElsewhere(key, event, does);
+    const equal = [...this.sources].filter(([, source]) => source.hash === does);
+    if (!equal.length) return this._findElsewhere(key, event, does);
+    const here = equal.filter(([other]) => other.startsWith(place)).map(([, source]) => source);
+    const isThere = (source) => !source.gone;
+    if (!here.length) return (equal.find(([, source]) => isThere(source)) ?? equal[0])[1];
+    // A copy in the same script. The title of the script and what else is apart stays with the first one
+    const source = here.find(isThere) ?? here[0];
+    const { own: note, event: code } = splitNotes(source.text);
+    return { ...source, text: (note + code).trimEnd() };
   }
 
   /** @private Only where every ID is the same. Small events that do the same are in many sites. */
