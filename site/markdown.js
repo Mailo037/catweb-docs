@@ -1,9 +1,8 @@
 /** Markdown to HTML and to searchable sections. Headings get the same anchors as on GitHub. */
 import path from 'node:path';
 import { Marked } from 'marked';
-import { iconSvg } from './icons.js';
-
-export const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
+import { codeHtml, escapeHtml } from './code.js';
+import { icon } from './icon.js';
 
 const CALLOUTS = { NOTE: 'Note', TIP: 'Tip', IMPORTANT: 'Important', WARNING: 'Warning', CAUTION: 'Caution' };
 
@@ -21,20 +20,13 @@ function inlineText(tokens = []) {
     .join('').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 }
 
-/** Colours keys, strings and numbers of a JSON example. Works on incomplete JSON too. */
-function highlightJson(code) {
-  return code.replace(/("(?:[^"\\\n]|\\.)*")(\s*:)?|(-?\b\d+(?:\.\d+)?\b|\b(?:true|false|null)\b)|[&<>"]/g, (match, string, colon, number) => {
-    if (string) return `<span class="${colon ? 'c-key' : 'c-string'}">${escapeHtml(string)}</span>${colon ?? ''}`;
-    return number ? `<span class="c-number">${number}</span>` : escapeHtml(match);
-  });
-}
-
 /**
  * @param {string} source - Markdown
- * @param {{ link?: (href: string) => string }} [options] - `link` turns the target of a link into a web address
+ * @param {{ link?: (href: string) => string, catweb?: boolean }} [options] - `link` turns the target of a link into a web
+ *   address. With `catweb`, examples marked as Python are CatWeb Code: GitHub has colours for the one and not for the other
  * @returns {{ html: string, headings: object[], sections: object[], title: string }}
  */
-export function renderMarkdown(source, { link = (href) => href } = {}) {
+export function renderMarkdown(source, { link = (href) => href, catweb = false } = {}) {
   const used = new Map();
   const headings = [];
   const marked = new Marked({
@@ -45,7 +37,7 @@ export function renderMarkdown(source, { link = (href) => href } = {}) {
       heading(token) {
         const { id } = token;
         if (token.depth === 1) return `<h1 id="${id}">${this.parser.parseInline(token.tokens)}</h1>\n`;
-        return `<h${token.depth} id="${id}">${this.parser.parseInline(token.tokens)}<a class="anchor" href="#${id}" title="Link to this section" aria-hidden="true" tabindex="-1">${iconSvg('link', 16)}</a></h${token.depth}>\n`;
+        return `<h${token.depth} id="${id}">${this.parser.parseInline(token.tokens)}<a class="anchor" href="#${id}" title="Link to this section" aria-hidden="true" tabindex="-1">${icon('link', 16)}</a></h${token.depth}>\n`;
       },
       link({ href, title, tokens }) {
         const target = link(href);
@@ -56,7 +48,7 @@ export function renderMarkdown(source, { link = (href) => href } = {}) {
       image: ({ text }) => escapeHtml(text),
       code({ text, lang }) {
         const name = (lang ?? '').split(/\s/)[0];
-        return `<div class="code"><button class="icon-btn" type="button" data-copy aria-label="Copy">${iconSvg('copy')}</button><pre><code>${name === 'json' || name === 'jsonc' ? highlightJson(text) : escapeHtml(text)}</code></pre></div>\n`;
+        return codeHtml(text, catweb && name === 'python' ? 'catweb' : name);
       },
       blockquote({ tokens }) {
         const body = this.parser.parse(tokens);

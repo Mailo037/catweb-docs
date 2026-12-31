@@ -1,76 +1,85 @@
-/** Filters, menus and copy buttons of the template library. */
-import { copy, fetchText, openMenu } from './ui.js';
+/** Filters, menus and copy buttons of the templates. */
+import { contextMenu, openMenu } from '../../web-runner/src/ui/menu.js';
+import { copyCode, copyJson, pageItems } from './menus.js';
+import { placeFind, toTop } from './window.js';
 
-const copyFile = (url) => copy(fetchText(url), 'JSON copied. Import it in CatWeb');
+const words = (text) => text.toLowerCase().split(/\s+/).filter(Boolean);
 
 // One template
-for (const button of document.querySelectorAll('[data-copy-file]')) button.addEventListener('click', () => copyFile(button.dataset.copyFile));
-for (const button of document.querySelectorAll('[data-copy-text]')) button.addEventListener('click', () => copy(button.dataset.copyText, 'Upload code copied'));
+for (const button of document.querySelectorAll('[data-copy-file]')) button.addEventListener('click', () => copyJson(button.dataset.copyFile));
+for (const button of document.querySelectorAll('[data-copy-text]')) button.addEventListener('click', () => copyCode(button.dataset.copyText));
+
+const all = document.getElementById('all');
+if (all) {
+  const input = document.querySelector('#find input');
+  const rows = [...all.querySelectorAll('a')];
+  input.addEventListener('input', () => {
+    const wanted = words(input.value);
+    for (const row of rows) row.hidden = !wanted.every((word) => row.textContent.toLowerCase().includes(word));
+    all.lastElementChild.hidden = rows.some((row) => !row.hidden);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') rows.find((row) => !row.hidden)?.click();
+  });
+}
 
 // All templates
 const cards = document.getElementById('cards');
 if (cards) {
-  const filter = document.getElementById('filter');
-  const filters = document.querySelector('.filters');
+  const input = placeFind(document.querySelector('.page-head'));
+  const count = document.getElementById('count');
   const empty = document.getElementById('empty');
-  const buttons = [...document.querySelectorAll('[data-category][aria-pressed]')];
+  const choices = [...document.querySelectorAll('[data-group]')];
   const items = [...cards.children];
-  const state = new URLSearchParams(location.search);
-  let category = state.get('kind') ?? '';
+  const query = new URLSearchParams(location.search);
+  const known = (group, value) => (choices.some(({ dataset }) => dataset.group === group && dataset.value === value) ? value : '');
+  const chosen = { kind: known('kind', query.get('kind') ?? ''), tag: known('tag', query.get('tag') ?? '') };
+  input.value = query.get('q') ?? '';
 
   const update = () => {
-    const terms = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const wanted = words(input.value);
     let shown = 0;
     for (const item of items) {
-      const fits = (!category || item.dataset.category === category) && terms.every((term) => item.dataset.text.includes(term));
+      const { kind, tags, find } = item.dataset;
+      const fits = (!chosen.kind || kind === chosen.kind) && (!chosen.tag || tags.split(' ').includes(chosen.tag)) && wanted.every((word) => find.includes(word));
       item.classList.toggle('is-new', fits && item.hidden);
       item.hidden = !fits;
       shown += fits;
     }
     empty.hidden = shown > 0;
-    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.category === category));
-    const query = new URLSearchParams();
-    if (filter.value.trim()) query.set('q', filter.value.trim());
-    if (category) query.set('kind', category);
-    history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}`);
+    count.textContent = shown;
+    for (const button of choices) button.setAttribute('aria-pressed', String(chosen[button.dataset.group] === button.dataset.value));
+    const next = new URLSearchParams(Object.entries({ q: input.value.trim(), ...chosen }).filter(([, value]) => value));
+    history.replaceState(history.state, '', `${location.pathname}${next.size ? `?${next}` : ''}`);
   };
-
-  /** Someone chose something: the results start at the top again. */
   const change = () => {
     update();
-    const above = cards.getBoundingClientRect().top - filters.getBoundingClientRect().bottom;
-    if (above < 0) scrollBy(0, above);
+    toTop();
   };
 
-  if (!buttons.some((button) => button.dataset.category === category)) category = '';
-  filter.value = state.get('q') ?? '';
-  filter.addEventListener('input', change);
-  for (const button of buttons) button.addEventListener('click', () => { category = button.dataset.category; change(); });
-  document.getElementById('reset').addEventListener('click', () => { category = ''; filter.value = ''; change(); filter.focus(); });
-  if (filter.value || category) update();
+  input.addEventListener('input', change);
+  for (const button of choices) {
+    button.addEventListener('click', () => {
+      const { group, value } = button.dataset;
+      chosen[group] = group === 'tag' && chosen.tag === value ? '' : value;
+      change();
+    });
+  }
+  document.getElementById('reset').addEventListener('click', () => {
+    Object.assign(chosen, { kind: '', tag: '' });
+    input.value = '';
+    change();
+    input.focus();
+  });
+  update();
 
-  const icons = JSON.parse(document.getElementById('icons').textContent);
-  const menuFor = (item, at, opener) => {
-    const { slug, code } = item.dataset;
-    openMenu(at, [
-      ...('json' in item.dataset ? [
-        { label: 'Open in Web Runner', icon: icons.play, href: `../?url=library/${slug}/content.json` },
-        { label: 'Copy JSON', icon: icons.copy, run: () => copyFile(`${slug}/content.json`) }
-      ] : []),
-      ...(code ? [{ label: 'Copy upload code', icon: icons.copy, run: () => copy(code, 'Upload code copied') }] : []),
-      { label: 'Copy link', icon: icons.link, run: () => copy(new URL(`${slug}/`, location.href.split(/[?#]/)[0]).href, 'Link copied') }
-    ], opener);
-  };
-  cards.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-more]');
-    if (!button) return;
-    const { left, bottom } = button.getBoundingClientRect();
-    menuFor(button.closest('li'), { x: left, y: bottom + 4 }, button);
+  const menuOf = (item) => pageItems(item.dataset, new URL(item.querySelector('a').getAttribute('href'), location.href.split(/[?#]/)[0]).href);
+  cards.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-more]');
+    if (button) openMenu(button, menuOf(button.closest('li')), { title: button.closest('li').querySelector('b').textContent });
   });
-  cards.addEventListener('contextmenu', (event) => {
-    const item = event.target.closest('li');
-    if (!item) return;
-    event.preventDefault();
-    menuFor(item, { x: event.clientX, y: event.clientY }, item.querySelector('[data-more]'));
-  });
+  contextMenu(cards, (e) => {
+    const item = e.target.closest('li');
+    return item && menuOf(item);
+  }, (e) => e.target.closest('li').querySelector('b').textContent);
 }

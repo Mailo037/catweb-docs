@@ -16,11 +16,6 @@ const page = (file) => fs.readFileSync(path.join(out, file), 'utf8');
 
 before(() => {
   out = fs.mkdtempSync(path.join(os.tmpdir(), 'catweb-site-'));
-  fs.mkdirSync(path.join(out, 'docs'));
-  fs.writeFileSync(path.join(out, 'docs/ICONS.md'), 'from the Web Runner');
-  fs.writeFileSync(path.join(out, 'index.html'), 'the Web Runner');
-  // deploy.yml copies this folder as it is
-  if (fs.existsSync('asset-library')) fs.cpSync('asset-library', path.join(out, 'asset-library'), { recursive: true });
   built = buildSite(out);
 });
 after(() => fs.rmSync(out, { recursive: true, force: true }));
@@ -29,9 +24,33 @@ test('links between the documents lead somewhere', () => {
   assert.deepEqual(built.problems, []);
 });
 
-test('files that are there already stay', () => {
-  assert.equal(page('index.html'), 'the Web Runner');
-  assert.equal(page('docs/ICONS.md'), 'from the Web Runner');
+test('the Web Runner is the start page, unchanged', () => {
+  for (const file of ['index.html', 'bundle.js', 'css/tokens.css']) assert.equal(page(file), fs.readFileSync(`web-runner/${file}`, 'utf8'));
+});
+
+test('the scripts of the website find each other and the parts of the Web Runner', () => {
+  const missing = [];
+  const seen = new Set();
+  const follow = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const [, address] of page(file).matchAll(/^import .*?'(\.[^']+)';$/gm)) {
+      const target = path.posix.join(path.posix.dirname(file), address);
+      if (fs.existsSync(path.join(out, target))) follow(target);
+      else missing.push(`${file}: ${address}`);
+    }
+  };
+  for (const file of ['site.js', 'gallery.js', 'assets.js']) follow(`site/${file}`);
+  assert.deepEqual(missing, []);
+  assert.ok(seen.has('src/ui/menu.js'));
+});
+
+test('every page wears the styles of the Web Runner', () => {
+  for (const file of ['docs/index.html', 'docs/mcp.html', 'library/index.html', 'library/archemysrbx/index.html', 'asset-library/index.html']) {
+    for (const name of ['tokens', 'base', 'studio']) assert.match(page(file), new RegExp(`<link rel="stylesheet" href="[./]+css/${name}\\.css">`), file);
+  }
+  const own = page('site/site.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.deepEqual(own.match(/#[0-9a-f]{3,8}\b(?![\w-]*[ ,.:>{])|\b(?:rgb|hsl|oklch)a?\(/gi) ?? [], [], 'colours belong into web-runner/css/tokens.css');
 });
 
 test('every address in the pages exists', () => {
@@ -40,7 +59,7 @@ test('every address in the pages exists', () => {
     for (const entry of fs.readdirSync(path.join(out, folder), { withFileTypes: true })) {
       const file = path.posix.join(folder, entry.name);
       if (entry.isDirectory()) visit(file);
-      else if (entry.name.endsWith('.html') && file !== 'index.html' && !file.startsWith('asset-library/')) {
+      else if (entry.name.endsWith('.html') && file !== 'index.html') {
         for (const [, address] of page(file).matchAll(/ (?:href|src)="([^"#]+)/g)) {
           if (/^(https?|mailto):/.test(address)) continue;
           const target = path.posix.join(path.posix.dirname(file), decodeURIComponent(address.split('?')[0].replace(/&amp;/g, '&')));
@@ -60,9 +79,9 @@ test('every address in the pages exists', () => {
 test('every template has a card, a page and its unchanged files', () => {
   const gallery = page('library/index.html');
   const templates = loadLibrary().map((entry) => entry.template);
-  assert.equal(gallery.match(/<li data-slug=/g).length, templates.length);
+  assert.equal(gallery.match(/<li class="wr-card" data-slug=/g).length, templates.length);
   for (const { slug, hasJson } of templates) {
-    assert.match(page(`library/${slug}/index.html`), /<h1>/);
+    assert.match(page(`library/${slug}/index.html`), /<h1[ >]/);
     if (hasJson) assert.equal(page(`library/${slug}/content.json`), fs.readFileSync(`library/${slug}/content.json`, 'utf8'));
   }
 });
@@ -92,7 +111,7 @@ test('Markdown: anchors as on GitHub, HTML is shown as text', () => {
   assert.doesNotMatch(html, /<script|<any|javascript:|data:/);
   assert.match(html, /&lt;any&gt;/);
   assert.match(html, /<aside class="callout is-note"><strong>Note<\/strong><p>Hi<\/p>/);
-  assert.match(html, /<span class="c-key">&quot;a&quot;<\/span>: <span class="c-string">&quot;&lt;b&gt;&quot;<\/span>/);
+  assert.match(html, /<span class="is-property">&quot;a&quot;<\/span>: <span class="is-string">&quot;&lt;b&gt;&quot;<\/span>/);
   const tricky = '<img/src=x onerror=alert(1)>';
   assert.doesNotMatch(renderMarkdown(`## <kbd>${tricky}</kbd>\n\nPress <kbd>${tricky}</kbd>\n\n| a |\n|---|\n| <code>${tricky} |\n`).html, /<img/);
   assert.equal(renderMarkdown('<!-- note --> Text').html.trim(), 'Text');

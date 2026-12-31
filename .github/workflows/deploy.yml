@@ -29,22 +29,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Prepare Site Directory
-        run: |
-          mkdir -p _site
-          cp -r web-runner/* _site/
-          mkdir -p _site/skills/catweb/examples
-          cp -r skills/catweb/examples/* _site/skills/catweb/examples/ 2>/dev/null || true
-          mkdir -p _site/tools/test_fixtures
-          cp -r tools/test_fixtures/* _site/tools/test_fixtures/ 2>/dev/null || true
-          cp -r asset-library _site/asset-library
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Build docs, template library and MCP files
+      - name: Build the website
         run: |
           npm ci
           npm run build:site

@@ -1,22 +1,36 @@
 /**
- * Builds the website: the docs, the template gallery and the files of the MCP server.
+ * Builds the whole website: the Web Runner, the docs, the templates, the icons and sounds, and the
+ * files of the MCP server.
  *
  *   npm run build:site            into _site/
  *   node site/build.js some/dir
  *
- * It only adds files, so it can write into a folder that already holds the Web Runner.
+ * All pages use the styles and parts of the Web Runner, which lies at the root of the website.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LIBRARY_DIR, isFile, loadLibrary } from '../tools/library.js';
-import { docPage, docsHome, galleryPage, templatePage } from './layout.js';
+import { scriptsOf } from './code.js';
+import { assetsPage, docPage, docsHome, galleryPage, templatePage } from './layout.js';
 import { changelogToMarkdown, decode, renderMarkdown, repoTarget } from './markdown.js';
 import { PAGES, REPO_URL, SITE_URL } from './pages.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INDEX_FORMAT = 1;
+/** What the website gets as it is: [from, to] */
+const COPIES = [
+  ...['index.html', 'bundle.js', 'favicon.svg', 'css', 'fonts', 'src'].map((name) => [`web-runner/${name}`, name]),
+  ['asset-library', 'asset-library'],
+  ['site/assets', 'site'],
+  ['mcp/search.js', 'site/search.js'],
+  // Pages people open in the Web Runner with ?url=
+  ['skills/catweb/examples', 'skills/catweb/examples'],
+  ['tools/test_fixtures', 'tools/test_fixtures']
+];
+/** The scripts of the website find the parts of the Web Runner at other addresses than in the repository. */
+const ADDRESSES = [['../../web-runner/', '../'], ['../../mcp/search.js', './search.js']];
 
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const exists = (file) => fs.existsSync(path.join(ROOT, file));
@@ -44,11 +58,14 @@ function packServer(out) {
  */
 export function buildSite(out) {
   const write = writer(out);
+  for (const [from, to] of COPIES) fs.cpSync(path.join(ROOT, from), path.join(out, to), { recursive: true });
+  for (const name of fs.readdirSync(path.join(out, 'site')).filter((file) => file.endsWith('.js'))) {
+    write(`site/${name}`, ADDRESSES.reduce((text, [from, to]) => text.replaceAll(from, to), fs.readFileSync(path.join(out, 'site', name), 'utf8')));
+  }
   const problems = [];
   const pages = PAGES.filter((page) => exists(page.file));
   const templates = loadLibrary().map((entry) => entry.template);
   const pageOf = new Map(pages.map((page) => [page.file, page]));
-  const extra = exists('asset-library/index.html') ? [['assets', 'asset-library/', 'Icons and sounds']] : [];
   const anchors = new Map();
   const wanted = [];
 
@@ -78,28 +95,32 @@ export function buildSite(out) {
   // Docs
   const docs = pages.map((page) => {
     const source = page.kind === 'changelog' ? changelogToMarkdown(read(page.file)) : read(page.file);
-    const rendered = renderMarkdown(source, { link: linkFrom(page.file, '../') });
+    const rendered = renderMarkdown(source, { link: linkFrom(page.file, '../'), catweb: page.catweb });
     anchors.set(page.file, new Set(rendered.headings.map((heading) => heading.id)));
     for (const match of rendered.html.matchAll(/ href="#([^"]+)"/g)) wanted.push({ from: page.file, page: page.file, hash: match[1] });
     write(`docs/${page.slug}.md`, source);
     return { page, rendered };
   });
-  for (const { page, rendered } of docs) write(`docs/${page.slug}.html`, docPage({ page, pages, rendered, extra }));
+  for (const { page, rendered } of docs) write(`docs/${page.slug}.html`, docPage({ page, pages, rendered }));
   const catwebVersion = /\*\*Current Version:\*\* (v[\d.]+)/.exec(read('game/CatDocs.md'))?.[1] ?? '';
-  write('docs/index.html', docsHome({ pages, catwebVersion, templates: templates.length, extra }));
+  const [icons, sounds] = ['icons', 'sounds'].map((name) => JSON.parse(read(`asset-library/${name}.json`)).length);
+  const counts = { templates: templates.length, icons, sounds };
+  write('docs/index.html', docsHome({ pages, catwebVersion, counts }));
+  write('asset-library/index.html', assetsPage({ counts }));
 
   // Templates
   const pictureFirst = [...templates].sort((a, b) => b.hasPreview - a.hasPreview);
-  write('library/index.html', galleryPage({ templates: pictureFirst, extra }));
+  write('library/index.html', galleryPage({ templates: pictureFirst }));
   for (const template of templates) {
     const folder = `library/${template.slug}`;
     const text = (source) => renderMarkdown(source, { link: linkFrom(`${folder}/info.md`, '../../') }).html;
     const credits = template.credits?.replace(/^# Credits\s*/, '');
     write(`${folder}/index.html`, templatePage({
       template,
+      templates,
+      scripts: template.hasJson ? scriptsOf(JSON.parse(read(`${folder}/content.json`))) : [],
       descriptionHtml: text(template.description),
-      creditsHtml: credits ? text(credits).replace(/<(\/?)h2/g, '<$1h3').replace(/<a class="anchor".*?<\/a>/g, '') : '',
-      extra
+      creditsHtml: credits ? text(credits).replace(/<(\/?)h2/g, '<$1h3').replace(/<a class="anchor".*?<\/a>/g, '') : ''
     }));
     for (const name of ['info.md', 'content.json', 'credits.md', 'preview.webp']) {
       const file = path.join(LIBRARY_DIR, template.slug, name);
@@ -150,8 +171,6 @@ ${pages.map((page) => `- [${page.title}](${SITE_URL}docs/${page.slug}.md): ${pag
 - [Web Runner](${SITE_URL}): opens a page with ?url=library/<slug>/content.json
 `);
 
-  fs.cpSync(path.join(ROOT, 'site/assets'), path.join(out, 'site'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'mcp/search.js'), path.join(out, 'site/search.js'));
   return { problems, pages: pages.length, templates: templates.length };
 }
 
