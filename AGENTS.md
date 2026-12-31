@@ -19,6 +19,7 @@ This page is the short version. Read it first, then open the detailed docs only 
 | Find an icon or sound that isn't in there | [`asset-library/`](asset-library/README.md): search the category file for the name, take a "Preferred" icon if one fits, copy both IDs |
 | Save data across visits or share it between users | [`game/CatDocs.md`](game/CatDocs.md), "Persistent / Cross-User Data" |
 | Look up a game limit, property name or behaviour | [`game/CatDocs.md`](game/CatDocs.md) |
+| Find out when something was added or changed | [`guild/`](guild/README.md): search `changelogs.md` for the name CatWeb shows ("Outline", not `UIStroke`, [`game/CatDocs.md`](game/CatDocs.md) has both), or use `search_updates` of the [MCP server](mcp/README.md) |
 | Render or validate from code (URL, postMessage, HTTP) | [`docs/AI_API.md`](docs/AI_API.md) |
 | Change the Web Runner itself | [`web-runner/AGENTS.md`](web-runner/AGENTS.md) |
 | Read or write a script as code in the Web Runner | [`docs/CODE.md`](docs/CODE.md) |

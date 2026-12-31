@@ -16,6 +16,7 @@ import { scriptsOf } from './code.js';
 import { assetsPage, docPage, docsHome, galleryPage, templatePage } from './layout.js';
 import { changelogToMarkdown, decode, renderMarkdown, repoTarget } from './markdown.js';
 import { PAGES, REPO_URL, SITE_URL } from './pages.js';
+import { CHANNELS, collectUpdates } from './updates.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INDEX_FORMAT = 1;
@@ -153,6 +154,9 @@ export function buildSite(out) {
     }))
   }));
 
+  const updates = collectUpdates(CHANNELS.map((name) => JSON.parse(read(`guild/json/${name}.json`))));
+  write('mcp/updates.json', JSON.stringify({ format: INDEX_FORMAT, ...updates }));
+
   write('llms.txt', `# CatWeb Docs
 
 > CatWeb is a Roblox game where people build 2D websites. A page is one JSON file of UI elements and block scripts, never HTML, CSS, Lua or JavaScript. These docs describe CatWeb ${catwebVersion}.
@@ -160,6 +164,7 @@ export function buildSite(out) {
 ## Docs
 
 ${pages.map((page) => `- [${page.title}](${SITE_URL}docs/${page.slug}.md): ${page.about}`).join('\n')}
+- [All posts](${SITE_URL}mcp/updates.json): changelogs, news and sneak peeks from the CatWeb Discord with their dates, as JSON
 
 ## Templates
 
@@ -167,7 +172,7 @@ ${pages.map((page) => `- [${page.title}](${SITE_URL}docs/${page.slug}.md): ${pag
 
 ## Tools
 
-- [MCP server](${SITE_URL}docs/mcp.md): search the docs and templates from an AI app
+- [MCP server](${SITE_URL}docs/mcp.md): search the docs, the templates and these posts from an AI app
 - [Web Runner](${SITE_URL}): opens a page with ?url=library/<slug>/content.json
 `);
 

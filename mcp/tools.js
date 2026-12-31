@@ -1,25 +1,23 @@
 /** What the MCP server can do. Every tool only reads files of the website. */
 import { prepare, search } from './search.js';
+import { prepareUpdates, searchUpdates } from './update_search.js';
 
 export const DEFAULT_SITE = 'https://mailo037.github.io/catweb-docs/';
-/** The layout of mcp/index.json this version can read. */
+/** The layout of mcp/index.json and mcp/updates.json this version can read. */
 export const INDEX_FORMAT = 1;
 
 const INDEX_AGE = 60 * 60 * 1000;
 const TIMEOUT = 20_000;
 /** AI apps cut long answers off, so anything longer is offered in parts. */
 const MAX_LENGTH = 60_000;
-
 /** A mistake the AI can fix, such as a wrong name. It gets the message as the answer. */
 export class ToolError extends Error {}
 
-/** Loads the files of the website and keeps the index for an hour. */
+/** Loads the files of the website and keeps what it searches for an hour. */
 export class Site {
   constructor(url = DEFAULT_SITE) {
     this.url = url.endsWith('/') ? url : `${url}/`;
-    this.loaded = null;
-    this.loading = null;
-    this.nextLoad = 0;
+    this.kept = new Map();
   }
 
   async text(path) {
@@ -34,26 +32,38 @@ export class Site {
     return response.text();
   }
 
-  /** The index. Requests that come in while it loads share one download. */
-  async index() {
-    if (this.loaded && Date.now() < this.nextLoad) return this.loaded;
-    this.loading ??= this.load().finally(() => { this.loading = null; });
-    return this.loading;
+  /** The docs and templates. */
+  index() {
+    return this.keep('mcp/index.json', prepare);
   }
 
-  async load() {
+  /** The posts of the CatWeb Discord. */
+  updates() {
+    return this.keep('mcp/updates.json', prepareUpdates);
+  }
+
+  /** Requests that come in while a file loads share one download. */
+  async keep(path, toEntries) {
+    if (!this.kept.has(path)) this.kept.set(path, { loaded: null, loading: null, nextLoad: 0 });
+    const file = this.kept.get(path);
+    if (file.loaded && Date.now() < file.nextLoad) return file.loaded;
+    file.loading ??= this.load(path, toEntries, file).finally(() => { file.loading = null; });
+    return file.loading;
+  }
+
+  async load(path, toEntries, file) {
     try {
-      const data = JSON.parse(await this.text('mcp/index.json'));
+      const data = JSON.parse(await this.text(path));
       if (data.format !== INDEX_FORMAT) {
         throw new ToolError(`This catweb-mcp is too old for the website. Update it as described on ${this.url}docs/mcp.html`);
       }
-      this.loaded = { data, entries: prepare(data), at: Date.now() };
-      this.nextLoad = Date.now() + INDEX_AGE;
+      file.loaded = { data, entries: toEntries(data), at: Date.now() };
+      file.nextLoad = Date.now() + INDEX_AGE;
     } catch (error) {
-      if (!this.loaded) throw error;
-      this.nextLoad = Date.now() + INDEX_AGE / 2; // offline: go on with what we have, try again later
+      if (!file.loaded) throw error;
+      file.nextLoad = Date.now() + INDEX_AGE / 2; // offline: go on with what we have, try again later
     }
-    return this.loaded;
+    return file.loaded;
   }
 }
 
@@ -95,6 +105,46 @@ export const TOOLS = [
       const whole = parts.map((part) => part.text).join('');
       if (whole.length <= MAX_LENGTH) return whole;
       return `${doc.title} is too long for one answer. Ask for one of its sections:\n\n${parts.map((part) => `${'  '.repeat(Math.max(0, part.level - 1))}- ${part.title} (section: ${part.id})`).join('\n')}`;
+    }
+  },
+  {
+    name: 'search_updates',
+    title: 'Search changelogs and news',
+    description: 'Find out when something in CatWeb was added, changed, fixed or announced, and what is new. Searches every post of the changelogs, news and sneak peeks from the CatWeb Discord. Without any argument it returns the newest posts.',
+    inputSchema: input({
+      query: text('What to look for, by the name CatWeb shows, e.g. "attributes" or "image button". Put days, months and years into from and to, not here. Leave it out to list the newest posts'),
+      channel: { type: 'string', enum: ['all', 'changelogs', 'news', 'sneak-peeks'], default: 'all', description: 'changelogs: what each version changed. news: announcements. sneak-peeks: what was shown before its release' },
+      version: text('Only posts about this version, e.g. "2.19.0.0", or "2.19" for all of its versions. Sneak peeks rarely name one: use from and to with the weeks before it came out'),
+      from: text('First day, as 2026-10-11, 2026-10 or 2026'),
+      to: text('Last day, written the same way. It is included'),
+      sort: { type: 'string', enum: ['best', 'newest', 'oldest'], description: 'Chosen from the question when left out. oldest: for when something was added. The first post can also be a sneak peek or a later fix, so check what it says. newest: for the latest change to something. best: the best match first' },
+      limit: number('Most posts to return', 10)
+    }),
+    async run(site, { query, channel, version, from, to, sort, limit }) {
+      const [first, last] = [day('from', from), day('to', to)];
+      if (first && last && first.slice(0, last.length) > last) throw new ToolError(`"from" (${first}) is after "to" (${last})`);
+      const number = version?.trim().toLowerCase().replace(/^v(?:ersion)?[\s.-]*/, '');
+      if (version && !/^\d+(\.[\dπ]+)*$/.test(number)) throw new ToolError(`"version" has to look like "2.19.0.0" or "2.19", not "${version}"`);
+
+      const { data, entries } = await site.updates();
+      const { posts: found, searched, note } = searchUpdates(entries, { query, channel: channel === 'all' ? undefined : channel, version: number, from: first, to: last, sort });
+      const posts = [];
+      let length = 0;
+      for (const post of found.slice(0, limit)) {
+        length += JSON.stringify(post).length;
+        if (posts.length && length > MAX_LENGTH) break;
+        posts.push(post);
+      }
+      const newest = data.posts.findLast((post) => post.version);
+      return {
+        found: found.length,
+        ...(posts.length < found.length && { shown: posts.length }),
+        searched,
+        ...(note && { note }),
+        newest_version: `${newest?.version} (${newest?.date})`,
+        posts_until: data.until,
+        posts
+      };
     }
   },
   {
@@ -178,6 +228,18 @@ export const TOOLS = [
     }
   }
 ];
+
+/** Checks a day, a month or a year. */
+function day(name, value) {
+  if (value === undefined) return undefined;
+  const text = value.trim();
+  const full = `${text}-01-01`.slice(0, 10);
+  if (!/^\d{4}(-\d\d){0,2}$/.test(text) || new Date(`${full}T00:00Z`).toJSON()?.slice(0, 10) !== full) {
+    throw new ToolError(`"${name}" has to be a day such as "2026-10-11", a month such as "2026-10" or a year, not "${value}"`);
+  }
+  return text;
+}
+
 
 function summary(data, template) {
   return {

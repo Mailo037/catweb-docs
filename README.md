@@ -18,7 +18,7 @@ Everything you need to know about building in **CatWeb** (Roblox) — the Roblox
 4. [Assets & Patterns - Icons, sounds, reusable components & string decoder](game/Assets.md)
    - [Asset library - 6,873 labelled icons and 2,406 UI sounds by ID](asset-library/README.md) ([browse with previews](https://mailo037.github.io/catweb-docs/asset-library/))
 5. [AI Agent API & Headless Render Protocol](docs/AI_API.md) — How AI models can validate and render via GitHub Pages
-6. [Documents regarding CatWeb development and the Discord group](guild/)
+6. [Changelogs, news and sneak peeks from the CatWeb Discord](guild/README.md) — When something came out
 7. [CatWeb Code - Scripts as text, for the Web Runner](docs/CODE.md)
 
 
@@ -29,7 +29,7 @@ If you are asked to make a site with CatWeb in the context, assume a CatWeb JSON
 ## Templates, website and MCP server
 
 - [`library/`](library/): 81 ready-made pages, games, components and scripts from the community, with their authors. Look through them in the [gallery](https://mailo037.github.io/catweb-docs/library/), or [add your own](library/README.md#add-your-own).
-- [`mcp/`](mcp/): lets Claude, Cursor and other AI apps search the docs and the templates. It runs on your computer and reads everything from the website, so there is no server to host:
+- [`mcp/`](mcp/): lets Claude, Cursor and other AI apps search the docs, the templates and the changelogs. It runs on your computer and reads everything from the website, so there is no server to host:
   ```bash
   claude mcp add --scope user catweb -- npx -y --allow-remote=root https://mailo037.github.io/catweb-docs/mcp/catweb-mcp.tgz
   ```

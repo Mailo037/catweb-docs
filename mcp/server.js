@@ -19,7 +19,7 @@ const CACHE = { ttlMs: 3_600_000, cacheScope: 'public' };
 const serverInfo = { name: 'catweb-mcp', title: 'CatWeb docs and templates', version };
 const capabilities = { tools: {} };
 const instructions = 'Docs and templates for CatWeb, the Roblox game where pages are one JSON file of UI elements and block scripts. '
-  + 'Use search first, then get_doc with a section, or get_template. Read get_doc "Agents" before you write CatWeb JSON for the first time.';
+  + 'Use search first, then get_doc with a section, or get_template. Use search_updates for when something was added or changed. Read get_doc "Agents" before you write CatWeb JSON for the first time.';
 
 class RpcError extends Error {
   constructor(code, message, data) {

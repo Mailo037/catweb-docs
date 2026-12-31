@@ -1,7 +1,7 @@
 {
   "name": "catweb-mcp",
-  "version": "1.0.0",
-  "description": "MCP server for CatWeb: lets AI apps search the docs and the template library.",
+  "version": "1.1.0",
+  "description": "MCP server for CatWeb: lets AI apps search the docs, the template library and the changelogs.",
   "type": "module",
   "bin": {
     "catweb-mcp": "server.js"
@@ -10,6 +10,7 @@
     "server.js",
     "tools.js",
     "search.js",
+    "update_search.js",
     "README.md"
   ],
   "engines": {

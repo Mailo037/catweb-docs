@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Marked } from 'marked';
 import { codeHtml, escapeHtml } from './code.js';
 import { icon } from './icon.js';
+import { RELEASE } from './updates.js';
 
 const CALLOUTS = { NOTE: 'Note', TIP: 'Tip', IMPORTANT: 'Important', WARNING: 'Warning', CAUTION: 'Caution' };
 
@@ -122,7 +123,7 @@ export function changelogToMarkdown(source) {
       .replace(/^-# /gm, '')
       .trim();
     if (!body) continue;
-    const version = /^(?:\*\*\s*|@Original Tester version )(v[-\d.π]+)(?:\s*\*\*| released)[ \t]*(.*)\n?/.exec(body);
+    const version = RELEASE.exec(body);
     const date = new Date(Date.UTC(Number(parts[i + 2]), Number(parts[i + 1]) - 1, Number(parts[i])))
       .toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     const title = version ? version[1] : date;

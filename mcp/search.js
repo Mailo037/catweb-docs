@@ -6,7 +6,7 @@
 const MAX_SNIPPET = 220;
 
 /** Words of a question that say nothing about its subject. Only left out when others remain. */
-const FILLERS = new Set('a an and are as at be by can catweb could do does for from have how i if in is it its make me my need of on or should so that the then there this to use want was way what when where which who why will with would you your'.split(' '));
+export const FILLERS = new Set('a an and are as at be by can catweb could did do does for from have how i if in is it its make me my need of on or should so that the then there this to use want was way were what when where which who why will with would you your'.split(' '));
 /** Everyday words, and what the docs call it. */
 const SAME = {
   animate: 'tween', animation: 'tween', move: 'tween',
@@ -24,9 +24,14 @@ export function words(text) {
   return text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
 }
 
+/** "What's" is "what": the rest would be searched for as a word of its own. */
+export function withoutEndings(query) {
+  return query.replace(/['’](?:s|re|ve|d|ll|t|m)\b/gi, '');
+}
+
 /** The words of a query that are searched for. */
 export function searchTerms(query) {
-  const all = [...new Set(words(query))];
+  const all = [...new Set(words(withoutEndings(query)))];
   const telling = all.filter((word) => !FILLERS.has(word));
   return telling.length ? telling : all;
 }
