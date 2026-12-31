@@ -85,8 +85,13 @@ export function withRoots(doc, roots) {
 
 export const isSite = (doc) => Boolean(doc) && !Array.isArray(doc) && !doc.class;
 export const isScript = (node) => node?.class === 'script';
-/** The events of a script. Broken documents have anything in there. */
-export const eventsOf = (script) => (Array.isArray(script?.content) ? script.content : []);
+const isBlock = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+/** What is a block in a list. Broken documents have anything in there. */
+const blocksIn = (list) => (!Array.isArray(list) ? [] : list.every(isBlock) ? list : list.filter(isBlock));
+/** The events of a script. */
+export const eventsOf = (script) => blocksIn(script?.content);
+/** The blocks of an event. Use this wherever a place in the list counts, not `event.actions`. */
+export const actionsOf = (event) => blocksIn(event?.actions);
 export const isModifier = (node) => isModifierClass(String(node?.class ?? ''));
 /** Has it a place, a size and a layer? Folders only hold others, and the import refuses such keys on them. */
 export const hasPlace = (node) => Boolean(node) && typeof node === 'object' && !isModifier(node) && !isScript(node) && node.class !== 'Folder';
@@ -374,7 +379,7 @@ const FINDS_BY_NAME = new Set(['98', '99', '100']);
 
 /** Does a script look elements up by their names while it runs? Then copies have to keep them. */
 export function findsByName(doc) {
-  return new DocumentIndex(doc).scripts.some((script) => eventsOf(script).some((event) => Array.isArray(event?.actions) && event.actions.some((action) => FINDS_BY_NAME.has(String(action?.id)))));
+  return new DocumentIndex(doc).scripts.some((script) => eventsOf(script).some((event) => actionsOf(event).some((action) => FINDS_BY_NAME.has(String(action.id)))));
 }
 
 /** Scripts that mention an element, with the events and number of blocks that do. */
@@ -384,7 +389,7 @@ export function usesOf(doc, id) {
   for (const script of new DocumentIndex(doc).scripts) {
     for (const event of eventsOf(script)) {
       const listens = mentions(event, id);
-      const blocks = (Array.isArray(event?.actions) ? event.actions : []).filter((action) => mentions(action, id)).length;
+      const blocks = actionsOf(event).filter((action) => mentions(action, id)).length;
       if (listens || blocks) uses.push({ script, event, listens, blocks });
     }
   }

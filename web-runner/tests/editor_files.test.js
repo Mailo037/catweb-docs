@@ -395,6 +395,18 @@ describe('Opening, keeping and pasting', () => {
       await load(site('Odd', odd[0]));
       expect(await page.run(() => { const el = document.querySelector('.cw-text-align-x-center.cw-text-align-y-center'); return el && getComputedStyle(el).textAlign; })).toBe('center');
     });
+
+    works('2.15 whatever isn’t a block in a script stops neither view, and is not counted', async () => {
+      const log = (globalid, value) => ({ id: '0', globalid, text: ['Log', { value, t: 'string', l: 'any' }] });
+      const event = (globalid, actions) => ({ id: '0', globalid, text: ['When website loaded...'], x: '4800', y: '4800', width: '350', actions });
+      await load(site('Odd', { class: 'script', globalid: 's', alias: 'main', content: [null, 5, 'x', [], event('e1', [null, log('a1', 'one'), 7, log('a2', 'two')]), {}, event('e2', 'x')] }));
+      for (const mode of ['blocks', 'code', 'blocks', 'page']) await inApp((app, name) => app.setMode(name), mode);
+      await inApp((app) => app.setMode('code'));
+      expect((await page.run(() => document.querySelector('.wr-code textarea').value)).split('\n').slice(0, 3)).toEqual(['when loaded:', '    log("one")', '    log("two")']);
+      await load(site('Odd', { class: 'script', globalid: 's', alias: 'main', content: [null, event('e1', [null, log('a1', 'one'), 7, log('a2', 'two')])] }), 'blocks');
+      await inApp((app) => { app.editors.blocks.select({ event: window.CatWeb.keyOf(app.store.index.scripts[0].content.find((one) => one?.id)), from: 1 }); app.editors.blocks.remove(); });
+      expect(await inApp((app) => app.store.index.scripts[0].content.map((one) => one.actions.map((block) => block.globalid)))).toEqual([['a1']]);
+    });
   });
 
   describe('3. Pasting and dropping', () => {

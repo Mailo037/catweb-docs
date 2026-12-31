@@ -136,7 +136,7 @@ export class BlockEditor {
     this.key = scriptKey;
     this._script = script;
     this._drawnNames = this._names.text;
-    const events = eventsOf(script).filter((event) => event && typeof event === 'object');
+    const events = eventsOf(script);
     const keys = new Set(events.map(keyOf));
     for (const [key, stack] of this.stacks) {
       if (keys.has(key)) continue;
@@ -167,7 +167,7 @@ export class BlockEditor {
     else this.space.append(el);
     this.stacks.set(key, { ...old, event, el });
     this._where.set(event, { event: key, index: null });
-    actionsOf(event).forEach((action, index) => { if (action && typeof action === 'object') this._where.set(action, { event: key, index }); });
+    actionsOf(event).forEach((action, index) => this._where.set(action, { event: key, index }));
   }
 
   /** @private */
@@ -372,7 +372,7 @@ export class BlockEditor {
   }
 
   eventOf(key) {
-    return eventsOf(this.script).find((event) => event && typeof event === 'object' && keyOf(event) === key) ?? null;
+    return eventsOf(this.script).find((event) => keyOf(event) === key) ?? null;
   }
 
   /**
@@ -380,7 +380,7 @@ export class BlockEditor {
    * edits have moved it, and when it is gone there is none.
    */
   at({ event: eventKey, index, key }) {
-    const is = (block) => block && typeof block === 'object' && keyOf(block) === key;
+    const is = (block) => keyOf(block) === key;
     const event = key === undefined || index === null ? this.eventOf(eventKey) : eventsOf(this.script).find((one) => actionsOf(one).some(is));
     if (!event) return null;
     const at = key === undefined || index === null ? index : actionsOf(event).findIndex(is);
@@ -475,7 +475,7 @@ export class BlockEditor {
     for (const [block, message] of this._problems ?? []) add(block, message);
     if (!this._marks.size) return;
     for (const { event } of this.stacks.values()) {
-      for (const block of [event, ...actionsOf(event)]) if (block && typeof block === 'object' && this._marks.has(keyOf(block))) add(block, this._marks.get(keyOf(block)));
+      for (const block of [event, ...actionsOf(event)]) if (this._marks.has(keyOf(block))) add(block, this._marks.get(keyOf(block)));
     }
   }
 
@@ -511,7 +511,7 @@ export class BlockEditor {
     for (const [key, { event }] of this.stacks) {
       const from = actionsOf(event).findIndex(has);
       if (from < 0) continue;
-      const { nodes, at } = listOf(placedTree(event.actions), from);
+      const { nodes, at } = listOf(placedTree(actionsOf(event)), from);
       let last = at;
       while (nodes[last + 1] && has(nodes[last + 1].action)) last++;
       return { event: key, from, to: nodes[last].last };
@@ -571,7 +571,7 @@ export class BlockEditor {
 
   /** @private Replaces one event, or takes it out with null. */
   _change(key, next, label, options) {
-    return this._commit(eventsOf(this.script).flatMap((event) => (event && typeof event === 'object' && keyOf(event) === key ? (next ? [next] : []) : [event])), label, options);
+    return this._commit(eventsOf(this.script).flatMap((event) => (keyOf(event) !== key ? [event] : next ? [next] : [])), label, options);
   }
 
   /** @private */
@@ -817,7 +817,7 @@ export class BlockEditor {
     const event = this.eventOf(key);
     const { last } = findNode(placedTree(actionsOf(event)), index);
     const next = unwrapBlock(event, index);
-    const to = last - (event.actions.length - next.actions.length);
+    const to = last - (actionsOf(event).length - next.actions.length);
     if (this._change(key, next, 'Take out of a block')) this.select(to > index ? { event: key, from: index, to } : null);
   }
 
@@ -825,7 +825,7 @@ export class BlockEditor {
   _toggleElse(key, node) {
     const event = this.eventOf(key);
     if (!this._change(key, toggleElse(event, node.index, this._ids()), node.otherwise ? 'Remove else' : 'Add else')) return;
-    if (node.otherwise) this._tellDeleted(countBlocks(event.actions.slice(node.elseIndex, node.last)));
+    if (node.otherwise) this._tellDeleted(countBlocks(actionsOf(event).slice(node.elseIndex, node.last)));
   }
 
   duplicate() {

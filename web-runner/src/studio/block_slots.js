@@ -3,7 +3,7 @@
  * that can be picked.
  */
 
-import { isModifier, isScript, keyOf, nameOf, newId } from '../model/document.js';
+import { actionsOf, isModifier, isScript, keyOf, nameOf, newId } from '../model/document.js';
 import { classOf } from '../model/element_schema.js';
 import { baseClass, propertyNames } from '../properties.js';
 import {
@@ -252,7 +252,7 @@ export class SlotEditor {
       if (event) {
         for (const name of GIVEN[event.id] ?? []) add(name, false, 'From this event');
         for (const param of paramsOf(event)) add(`l!${param}`, false, 'From this event');
-        if ((event.actions ?? []).some((action) => String(action?.id) === '113')) for (const name of ['l!index', 'l!value']) add(name, false, 'From this event');
+        if (actionsOf(event).some((action) => String(action.id) === '113')) for (const name of ['l!index', 'l!value']) add(name, false, 'From this event');
         for (const [name, { table }] of variablesOf([{ content: [event] }])) if (name.startsWith('l!')) add(name, table, 'From this event');
       }
     }

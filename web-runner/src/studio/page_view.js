@@ -10,7 +10,6 @@ import { baseClass } from '../properties.js';
 import { CatWebRuntime } from '../runtime.js';
 import { normalizeCatWeb } from '../parser.js';
 import { isModifier, isScript, keyOf, rootsOf } from '../model/document.js';
-import { actionsOf } from '../scripting/code_printer.js';
 
 /** Keys that don't change how the page looks. */
 const SILENT = new Set(['globalid', 'children', 'content', 'attributes', 'enabled']);
@@ -253,7 +252,7 @@ export class PageView {
     script.content.forEach((event, i) => {
       if (!link(event, live.content[i])) return;
       this._events.set(event, live.content[i]);
-      actionsOf(event).forEach((action, j) => link(action, live.content[i].actions?.[j]));
+      if (Array.isArray(event.actions)) event.actions.forEach((action, j) => link(action, live.content[i].actions?.[j]));
     });
   }
 

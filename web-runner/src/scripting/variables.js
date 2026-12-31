@@ -13,7 +13,7 @@ const REFERENCE = /\{(?!\s*-?[\d.]+\s*,)((?:[lo]!)?[^{}.,\s]+)(?:\.[^{}]*)?\}/g;
 const headOf = (name) => /^(?:[^.{}]|\{[^{}]*\})*/.exec(bareName(name))[0];
 const isObject = (value) => Boolean(value) && typeof value === 'object';
 /** An event and its blocks. */
-const blocksOf = (event) => [event, ...actionsOf(event)].filter(isObject);
+const blocksOf = (event) => [event, ...actionsOf(event)];
 
 /** "{score}" and "score" are the same name. One that is put together, "item{i}", keeps its braces. */
 export function bareName(text) {
@@ -195,9 +195,8 @@ export function numberVariables(scripts) {
     kept,
     scripts: scripts.map((script) => patched(script, {
       content: eventsOf(script).map((event) => {
-        if (!isObject(event)) return event;
         const next = renamedIn(event, names);
-        const actions = actionsOf(event).map((action) => (isObject(action) ? renamedIn(action, names) : action));
+        const actions = actionsOf(event).map((action) => renamedIn(action, names));
         const whole = Array.isArray(event.actions) ? patched(next, { actions }) : next;
         return Array.isArray(event.variable_overrides) ? withParams(whole, (param) => names.get(localName(param))?.slice(2) ?? param) : whole;
       })
@@ -218,7 +217,7 @@ export function renameParam(event, p, name) {
   const next = withParams(event, (old, i) => (i === p ? name : old));
   const [old, wanted, ...others] = [paramsOf(event)[p], name, ...paramsOf(event).filter((_, i) => i !== p)].map(localName);
   const before = actionsOf(event);
-  const renamed = (from, to) => before.map((action) => (isObject(action) ? renamedIn(action, new Map([[from, to]])) : action));
+  const renamed = (from, to) => before.map((action) => renamedIn(action, new Map([[from, to]])));
   const uses = (local) => renamed(local, `${local}_`).some((action, i) => action !== before[i]);
   // When nothing in the function means this parameter, nothing has to follow it
   if (old === 'l!' || old === wanted || others.includes(old) || !uses(old)) return next;
@@ -228,7 +227,7 @@ export function renameParam(event, p, name) {
 
 const functionName = (event) => String(slotsOf(event)[0]?.value ?? '');
 /** Does a script have another function with one of these names? */
-const hasOther = (script, definition, names) => eventsOf(script).some((event) => event !== definition && String(event?.id) === FUNCTION_ID && names.includes(functionName(event)));
+const hasOther = (script, definition, names) => eventsOf(script).some((event) => event !== definition && String(event.id) === FUNCTION_ID && names.includes(functionName(event)));
 
 /**
  * Changes a function and its calls. A script uses its own functions first and then those of the
@@ -244,17 +243,17 @@ function editFunction(scripts, definition, names, change, changeCall) {
   const home = scripts.find((script) => eventsOf(script).includes(definition));
   // "o!" functions belong to their script
   const isShared = !names.some((name) => /^o!/.test(name)) && !scripts.some((script) => hasOther(script, definition, names));
-  const old = functionName(definition);
+  const called = functionName(definition);
   const contents = new Map();
   for (const script of scripts) {
     const isSure = script === home ? !hasOther(home, definition, names) : isShared;
-    const visit = (block) => (slotsOf(block).some((slot) => slotKind(block, slot) === 'function' && String(slot.value ?? '') === old) ? changeCall(block, isSure, script) : block);
+    const visit = (block) => (slotsOf(block).some((slot) => slotKind(block, slot) === 'function' && String(slot.value ?? '') === called) ? changeCall(block, isSure, script) : block);
     const before = eventsOf(script);
     const after = before.map((event) => {
-      if (!isObject(event)) return event;
       const next = event === definition ? change(event) : event;
-      const actions = actionsOf(event).map((action) => (isObject(action) ? visit(action) : action));
-      return actions.some((action, i) => action !== event.actions[i]) ? patched(next, { actions }) : next;
+      const old = actionsOf(event);
+      const actions = old.map(visit);
+      return actions.some((action, i) => action !== old[i]) ? patched(next, { actions }) : next;
     });
     if (after.some((event, i) => event !== before[i])) contents.set(script, after);
   }

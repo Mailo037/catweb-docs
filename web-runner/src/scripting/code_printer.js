@@ -17,9 +17,9 @@ import {
   ElementNames, Scope, isIdentifier, paramsOf, propertyToCode, quote, textToCode, valueToCode, variableToCode
 } from './code_names.js';
 import { compileActions, compileCode, functionCode } from './code_compiler.js';
-import { DocumentIndex } from '../model/document.js';
+import { DocumentIndex, actionsOf } from '../model/document.js';
 
-export { paramsOf };
+export { actionsOf, paramsOf };
 
 const COMMAND_OF = byId(COMMANDS);
 const METHOD_OF = byId(METHODS);
@@ -101,8 +101,6 @@ export function eventKey(event) {
   const values = valuesOf(event, true);
   return JSON.stringify([id, values ?? event?.text, paramsOf(event)]);
 }
-
-export const actionsOf = (event) => (Array.isArray(event?.actions) ? event.actions : []);
 
 const sameActions = (a, b) => Boolean(a) && a.length === b.length && a.every((action, i) => actionKey(action) === actionKey(b[i]));
 

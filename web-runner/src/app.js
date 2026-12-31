@@ -6,7 +6,7 @@
  */
 
 import { hasUrlPayload, initAiProtocol } from './api_protocol.js';
-import { documentName, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } from './model/document.js';
+import { actionsOf, documentName, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } from './model/document.js';
 import { classOf, holdsChildren, relativesOf } from './model/element_schema.js';
 import { findJsonError } from './model/json_errors.js';
 import { nodeAtPath, repair } from './model/repair.js';
@@ -729,7 +729,7 @@ export class CatWebRunnerApp {
       this._blocks = new Map();
       for (const script of this.store.index.scripts) {
         for (const event of eventsOf(script)) {
-          for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) if (block && typeof block === 'object') this._blocks.set(keyOf(block), { block, script, event });
+          for (const block of [event, ...actionsOf(event)]) this._blocks.set(keyOf(block), { block, script, event });
         }
       }
     }

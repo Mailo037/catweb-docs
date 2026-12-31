@@ -3,7 +3,7 @@
  */
 
 import { layoutKind, layoutOf, placedBy } from '../model/arrange.js';
-import { eventsOf, isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } from '../model/document.js';
+import { actionsOf, eventsOf, isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } from '../model/document.js';
 import {
   changesForClass, classOf, fieldOf, FONTS, holdsChildren, imageChanges, keysOf, MODIFIERS, relativesOf, SITE_FIELDS, valueOf
 } from '../model/element_schema.js';
@@ -11,7 +11,6 @@ import { num, parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2T
 import { baseClass } from '../properties.js';
 import { hexToRgb } from '../script_values.js';
 import { EVENT_BY_ID, labelOf } from '../scripting/blocks.js';
-import { actionsOf } from '../scripting/code_printer.js';
 import { parseColorSequence, parseNumberSequence } from '../styling.js';
 import { h, icon, perFrame, storage } from '../ui/dom.js';
 import { openColorPicker } from '../ui/color_picker.js';
@@ -669,7 +668,7 @@ export class PropertiesPanel {
         h('button.wr-btn', { onclick: () => studio.openScript(key, 'blocks') }, icon('blocks'), 'Blocks'),
         h('button.wr-btn', { onclick: () => studio.openScript(key, 'code') }, icon('code'), 'Code')));
     if (events.length) {
-      this._section('Events', events.slice(0, 80).filter((event) => event && typeof event === 'object').map((event) => this._eventRow(node, event, String(event.id) === '6' ? 'function' : 'event', String(actionsOf(event).length))));
+      this._section('Events', events.slice(0, 80).map((event) => this._eventRow(node, event, String(event.id) === '6' ? 'function' : 'event', String(actionsOf(event).length))));
     }
   }
 

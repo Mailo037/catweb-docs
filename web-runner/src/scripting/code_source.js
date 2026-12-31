@@ -331,7 +331,7 @@ export class SourceCache {
     const does = hashOf(event);
     const own = this.sources.get(key);
     // Something else can have got these IDs since then
-    if (own) return own.hash === does || !event.actions?.length || !own.ids.length || event.actions.some((action) => own.ids.includes(markOf(action))) ? own : null;
+    if (own) return own.hash === does || !actionsOf(event).length || !own.ids.length || actionsOf(event).some((action) => own.ids.includes(markOf(action))) ? own : null;
     if (this.plain.has(key)) return null;
     const equal = [...this.sources.values()].filter((source) => source.hash === does);
     return equal.find((source) => !source.gone) ?? equal[0] ?? this._findElsewhere(key, event, does);

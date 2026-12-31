@@ -550,7 +550,7 @@ exports.decodeShareData = decodeShareData;
  */
 
 const { hasUrlPayload, initAiProtocol } = require('./api_protocol.js');
-const { documentName, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } = require('./model/document.js');
+const { actionsOf, documentName, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } = require('./model/document.js');
 const { classOf, holdsChildren, relativesOf } = require('./model/element_schema.js');
 const { findJsonError } = require('./model/json_errors.js');
 const { nodeAtPath, repair } = require('./model/repair.js');
@@ -1273,7 +1273,7 @@ class CatWebRunnerApp {
       this._blocks = new Map();
       for (const script of this.store.index.scripts) {
         for (const event of eventsOf(script)) {
-          for (const block of [event, ...(Array.isArray(event?.actions) ? event.actions : [])]) if (block && typeof block === 'object') this._blocks.set(keyOf(block), { block, script, event });
+          for (const block of [event, ...actionsOf(event)]) this._blocks.set(keyOf(block), { block, script, event });
         }
       }
     }
@@ -5109,8 +5109,13 @@ function withRoots(doc, roots) {
 
 const isSite = exports.isSite = (doc) => Boolean(doc) && !Array.isArray(doc) && !doc.class;
 const isScript = exports.isScript = (node) => node?.class === 'script';
-/** The events of a script. Broken documents have anything in there. */
-const eventsOf = exports.eventsOf = (script) => (Array.isArray(script?.content) ? script.content : []);
+const isBlock = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+/** What is a block in a list. Broken documents have anything in there. */
+const blocksIn = (list) => (!Array.isArray(list) ? [] : list.every(isBlock) ? list : list.filter(isBlock));
+/** The events of a script. */
+const eventsOf = exports.eventsOf = (script) => blocksIn(script?.content);
+/** The blocks of an event. Use this wherever a place in the list counts, not `event.actions`. */
+const actionsOf = exports.actionsOf = (event) => blocksIn(event?.actions);
 const isModifier = exports.isModifier = (node) => isModifierClass(String(node?.class ?? ''));
 /** Has it a place, a size and a layer? Folders only hold others, and the import refuses such keys on them. */
 const hasPlace = exports.hasPlace = (node) => Boolean(node) && typeof node === 'object' && !isModifier(node) && !isScript(node) && node.class !== 'Folder';
@@ -5398,7 +5403,7 @@ const FINDS_BY_NAME = new Set(['98', '99', '100']);
 
 /** Does a script look elements up by their names while it runs? Then copies have to keep them. */
 function findsByName(doc) {
-  return new DocumentIndex(doc).scripts.some((script) => eventsOf(script).some((event) => Array.isArray(event?.actions) && event.actions.some((action) => FINDS_BY_NAME.has(String(action?.id)))));
+  return new DocumentIndex(doc).scripts.some((script) => eventsOf(script).some((event) => actionsOf(event).some((action) => FINDS_BY_NAME.has(String(action.id)))));
 }
 
 /** Scripts that mention an element, with the events and number of blocks that do. */
@@ -5408,7 +5413,7 @@ function usesOf(doc, id) {
   for (const script of new DocumentIndex(doc).scripts) {
     for (const event of eventsOf(script)) {
       const listens = mentions(event, id);
-      const blocks = (Array.isArray(event?.actions) ? event.actions : []).filter((action) => mentions(action, id)).length;
+      const blocks = actionsOf(event).filter((action) => mentions(action, id)).length;
       if (listens || blocks) uses.push({ script, event, listens, blocks });
     }
   }
@@ -5445,6 +5450,7 @@ exports.DocumentIndex = DocumentIndex;
 exports.isSite = isSite;
 exports.isScript = isScript;
 exports.eventsOf = eventsOf;
+exports.actionsOf = actionsOf;
 exports.isModifier = isModifier;
 exports.hasPlace = hasPlace;
 
@@ -14808,8 +14814,9 @@ const {
   ElementNames, Scope, isIdentifier, paramsOf, propertyToCode, quote, textToCode, valueToCode, variableToCode
 } = require('./scripting/code_names.js');
 const { compileActions, compileCode, functionCode } = require('./scripting/code_compiler.js');
-const { DocumentIndex } = require('./model/document.js');
+const { DocumentIndex, actionsOf } = require('./model/document.js');
 
+exports.actionsOf = actionsOf;
 exports.paramsOf = paramsOf;
 
 const COMMAND_OF = byId(COMMANDS);
@@ -14892,8 +14899,6 @@ function eventKey(event) {
   const values = valuesOf(event, true);
   return JSON.stringify([id, values ?? event?.text, paramsOf(event)]);
 }
-
-const actionsOf = exports.actionsOf = (event) => (Array.isArray(event?.actions) ? event.actions : []);
 
 const sameActions = (a, b) => Boolean(a) && a.length === b.length && a.every((action, i) => actionKey(action) === actionKey(b[i]));
 
@@ -15253,7 +15258,6 @@ exports.eventKey = eventKey;
 exports.printEvent = printEvent;
 exports.Printer = Printer;
 exports.INDENT = INDENT;
-exports.actionsOf = actionsOf;
 
   },
 
@@ -15591,7 +15595,7 @@ class SourceCache {
     const does = hashOf(event);
     const own = this.sources.get(key);
     // Something else can have got these IDs since then
-    if (own) return own.hash === does || !event.actions?.length || !own.ids.length || event.actions.some((action) => own.ids.includes(markOf(action))) ? own : null;
+    if (own) return own.hash === does || !actionsOf(event).length || !own.ids.length || actionsOf(event).some((action) => own.ids.includes(markOf(action))) ? own : null;
     if (this.plain.has(key)) return null;
     const equal = [...this.sources.values()].filter((source) => source.hash === does);
     return equal.find((source) => !source.gone) ?? equal[0] ?? this._findElsewhere(key, event, does);
@@ -16156,7 +16160,7 @@ const REFERENCE = /\{(?!\s*-?[\d.]+\s*,)((?:[lo]!)?[^{}.,\s]+)(?:\.[^{}]*)?\}/g;
 const headOf = (name) => /^(?:[^.{}]|\{[^{}]*\})*/.exec(bareName(name))[0];
 const isObject = (value) => Boolean(value) && typeof value === 'object';
 /** An event and its blocks. */
-const blocksOf = (event) => [event, ...actionsOf(event)].filter(isObject);
+const blocksOf = (event) => [event, ...actionsOf(event)];
 
 /** "{score}" and "score" are the same name. One that is put together, "item{i}", keeps its braces. */
 function bareName(text) {
@@ -16338,9 +16342,8 @@ function numberVariables(scripts) {
     kept,
     scripts: scripts.map((script) => patched(script, {
       content: eventsOf(script).map((event) => {
-        if (!isObject(event)) return event;
         const next = renamedIn(event, names);
-        const actions = actionsOf(event).map((action) => (isObject(action) ? renamedIn(action, names) : action));
+        const actions = actionsOf(event).map((action) => renamedIn(action, names));
         const whole = Array.isArray(event.actions) ? patched(next, { actions }) : next;
         return Array.isArray(event.variable_overrides) ? withParams(whole, (param) => names.get(localName(param))?.slice(2) ?? param) : whole;
       })
@@ -16361,7 +16364,7 @@ function renameParam(event, p, name) {
   const next = withParams(event, (old, i) => (i === p ? name : old));
   const [old, wanted, ...others] = [paramsOf(event)[p], name, ...paramsOf(event).filter((_, i) => i !== p)].map(localName);
   const before = actionsOf(event);
-  const renamed = (from, to) => before.map((action) => (isObject(action) ? renamedIn(action, new Map([[from, to]])) : action));
+  const renamed = (from, to) => before.map((action) => renamedIn(action, new Map([[from, to]])));
   const uses = (local) => renamed(local, `${local}_`).some((action, i) => action !== before[i]);
   // When nothing in the function means this parameter, nothing has to follow it
   if (old === 'l!' || old === wanted || others.includes(old) || !uses(old)) return next;
@@ -16371,7 +16374,7 @@ function renameParam(event, p, name) {
 
 const functionName = (event) => String(slotsOf(event)[0]?.value ?? '');
 /** Does a script have another function with one of these names? */
-const hasOther = (script, definition, names) => eventsOf(script).some((event) => event !== definition && String(event?.id) === FUNCTION_ID && names.includes(functionName(event)));
+const hasOther = (script, definition, names) => eventsOf(script).some((event) => event !== definition && String(event.id) === FUNCTION_ID && names.includes(functionName(event)));
 
 /**
  * Changes a function and its calls. A script uses its own functions first and then those of the
@@ -16387,17 +16390,17 @@ function editFunction(scripts, definition, names, change, changeCall) {
   const home = scripts.find((script) => eventsOf(script).includes(definition));
   // "o!" functions belong to their script
   const isShared = !names.some((name) => /^o!/.test(name)) && !scripts.some((script) => hasOther(script, definition, names));
-  const old = functionName(definition);
+  const called = functionName(definition);
   const contents = new Map();
   for (const script of scripts) {
     const isSure = script === home ? !hasOther(home, definition, names) : isShared;
-    const visit = (block) => (slotsOf(block).some((slot) => slotKind(block, slot) === 'function' && String(slot.value ?? '') === old) ? changeCall(block, isSure, script) : block);
+    const visit = (block) => (slotsOf(block).some((slot) => slotKind(block, slot) === 'function' && String(slot.value ?? '') === called) ? changeCall(block, isSure, script) : block);
     const before = eventsOf(script);
     const after = before.map((event) => {
-      if (!isObject(event)) return event;
       const next = event === definition ? change(event) : event;
-      const actions = actionsOf(event).map((action) => (isObject(action) ? visit(action) : action));
-      return actions.some((action, i) => action !== event.actions[i]) ? patched(next, { actions }) : next;
+      const old = actionsOf(event);
+      const actions = old.map(visit);
+      return actions.some((action, i) => action !== old[i]) ? patched(next, { actions }) : next;
     });
     if (after.some((event, i) => event !== before[i])) contents.set(script, after);
   }
@@ -16605,7 +16608,7 @@ class BlockEditor {
     this.key = scriptKey;
     this._script = script;
     this._drawnNames = this._names.text;
-    const events = eventsOf(script).filter((event) => event && typeof event === 'object');
+    const events = eventsOf(script);
     const keys = new Set(events.map(keyOf));
     for (const [key, stack] of this.stacks) {
       if (keys.has(key)) continue;
@@ -16636,7 +16639,7 @@ class BlockEditor {
     else this.space.append(el);
     this.stacks.set(key, { ...old, event, el });
     this._where.set(event, { event: key, index: null });
-    actionsOf(event).forEach((action, index) => { if (action && typeof action === 'object') this._where.set(action, { event: key, index }); });
+    actionsOf(event).forEach((action, index) => this._where.set(action, { event: key, index }));
   }
 
   /** @private */
@@ -16841,7 +16844,7 @@ class BlockEditor {
   }
 
   eventOf(key) {
-    return eventsOf(this.script).find((event) => event && typeof event === 'object' && keyOf(event) === key) ?? null;
+    return eventsOf(this.script).find((event) => keyOf(event) === key) ?? null;
   }
 
   /**
@@ -16849,7 +16852,7 @@ class BlockEditor {
    * edits have moved it, and when it is gone there is none.
    */
   at({ event: eventKey, index, key }) {
-    const is = (block) => block && typeof block === 'object' && keyOf(block) === key;
+    const is = (block) => keyOf(block) === key;
     const event = key === undefined || index === null ? this.eventOf(eventKey) : eventsOf(this.script).find((one) => actionsOf(one).some(is));
     if (!event) return null;
     const at = key === undefined || index === null ? index : actionsOf(event).findIndex(is);
@@ -16944,7 +16947,7 @@ class BlockEditor {
     for (const [block, message] of this._problems ?? []) add(block, message);
     if (!this._marks.size) return;
     for (const { event } of this.stacks.values()) {
-      for (const block of [event, ...actionsOf(event)]) if (block && typeof block === 'object' && this._marks.has(keyOf(block))) add(block, this._marks.get(keyOf(block)));
+      for (const block of [event, ...actionsOf(event)]) if (this._marks.has(keyOf(block))) add(block, this._marks.get(keyOf(block)));
     }
   }
 
@@ -16980,7 +16983,7 @@ class BlockEditor {
     for (const [key, { event }] of this.stacks) {
       const from = actionsOf(event).findIndex(has);
       if (from < 0) continue;
-      const { nodes, at } = listOf(placedTree(event.actions), from);
+      const { nodes, at } = listOf(placedTree(actionsOf(event)), from);
       let last = at;
       while (nodes[last + 1] && has(nodes[last + 1].action)) last++;
       return { event: key, from, to: nodes[last].last };
@@ -17040,7 +17043,7 @@ class BlockEditor {
 
   /** @private Replaces one event, or takes it out with null. */
   _change(key, next, label, options) {
-    return this._commit(eventsOf(this.script).flatMap((event) => (event && typeof event === 'object' && keyOf(event) === key ? (next ? [next] : []) : [event])), label, options);
+    return this._commit(eventsOf(this.script).flatMap((event) => (keyOf(event) !== key ? [event] : next ? [next] : [])), label, options);
   }
 
   /** @private */
@@ -17286,7 +17289,7 @@ class BlockEditor {
     const event = this.eventOf(key);
     const { last } = findNode(placedTree(actionsOf(event)), index);
     const next = unwrapBlock(event, index);
-    const to = last - (event.actions.length - next.actions.length);
+    const to = last - (actionsOf(event).length - next.actions.length);
     if (this._change(key, next, 'Take out of a block')) this.select(to > index ? { event: key, from: index, to } : null);
   }
 
@@ -17294,7 +17297,7 @@ class BlockEditor {
   _toggleElse(key, node) {
     const event = this.eventOf(key);
     if (!this._change(key, toggleElse(event, node.index, this._ids()), node.otherwise ? 'Remove else' : 'Add else')) return;
-    if (node.otherwise) this._tellDeleted(countBlocks(event.actions.slice(node.elseIndex, node.last)));
+    if (node.otherwise) this._tellDeleted(countBlocks(actionsOf(event).slice(node.elseIndex, node.last)));
   }
 
   duplicate() {
@@ -18187,7 +18190,7 @@ exports.BlockPalette = BlockPalette;
  * that can be picked.
  */
 
-const { isModifier, isScript, keyOf, nameOf, newId } = require('./model/document.js');
+const { actionsOf, isModifier, isScript, keyOf, nameOf, newId } = require('./model/document.js');
 const { classOf } = require('./model/element_schema.js');
 const { baseClass, propertyNames } = require('./properties.js');
 const {
@@ -18436,7 +18439,7 @@ class SlotEditor {
       if (event) {
         for (const name of GIVEN[event.id] ?? []) add(name, false, 'From this event');
         for (const param of paramsOf(event)) add(`l!${param}`, false, 'From this event');
-        if ((event.actions ?? []).some((action) => String(action?.id) === '113')) for (const name of ['l!index', 'l!value']) add(name, false, 'From this event');
+        if (actionsOf(event).some((action) => String(action.id) === '113')) for (const name of ['l!index', 'l!value']) add(name, false, 'From this event');
         for (const [name, { table }] of variablesOf([{ content: [event] }])) if (name.startsWith('l!')) add(name, table, 'From this event');
       }
     }
@@ -21397,7 +21400,6 @@ const { baseClass } = require('./properties.js');
 const { CatWebRuntime } = require('./runtime.js');
 const { normalizeCatWeb } = require('./parser.js');
 const { isModifier, isScript, keyOf, rootsOf } = require('./model/document.js');
-const { actionsOf } = require('./scripting/code_printer.js');
 
 /** Keys that don't change how the page looks. */
 const SILENT = new Set(['globalid', 'children', 'content', 'attributes', 'enabled']);
@@ -21640,7 +21642,7 @@ class PageView {
     script.content.forEach((event, i) => {
       if (!link(event, live.content[i])) return;
       this._events.set(event, live.content[i]);
-      actionsOf(event).forEach((action, j) => link(action, live.content[i].actions?.[j]));
+      if (Array.isArray(event.actions)) event.actions.forEach((action, j) => link(action, live.content[i].actions?.[j]));
     });
   }
 
@@ -21700,7 +21702,7 @@ exports.PageView = PageView;
  */
 
 const { layoutKind, layoutOf, placedBy } = require('./model/arrange.js');
-const { eventsOf, isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } = require('./model/document.js');
+const { actionsOf, eventsOf, isModifier, isScript, isSite, keyOf, nameOf, patched, rootsOf, usesOf } = require('./model/document.js');
 const {
   changesForClass, classOf, fieldOf, FONTS, holdsChildren, imageChanges, keysOf, MODIFIERS, relativesOf, SITE_FIELDS, valueOf
 } = require('./model/element_schema.js');
@@ -21708,7 +21710,6 @@ const { num, parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2Te
 const { baseClass } = require('./properties.js');
 const { hexToRgb } = require('./script_values.js');
 const { EVENT_BY_ID, labelOf } = require('./scripting/blocks.js');
-const { actionsOf } = require('./scripting/code_printer.js');
 const { parseColorSequence, parseNumberSequence } = require('./styling.js');
 const { h, icon, perFrame, storage } = require('./ui/dom.js');
 const { openColorPicker } = require('./ui/color_picker.js');
@@ -22366,7 +22367,7 @@ class PropertiesPanel {
         h('button.wr-btn', { onclick: () => studio.openScript(key, 'blocks') }, icon('blocks'), 'Blocks'),
         h('button.wr-btn', { onclick: () => studio.openScript(key, 'code') }, icon('code'), 'Code')));
     if (events.length) {
-      this._section('Events', events.slice(0, 80).filter((event) => event && typeof event === 'object').map((event) => this._eventRow(node, event, String(event.id) === '6' ? 'function' : 'event', String(actionsOf(event).length))));
+      this._section('Events', events.slice(0, 80).map((event) => this._eventRow(node, event, String(event.id) === '6' ? 'function' : 'event', String(actionsOf(event).length))));
     }
   }
 
