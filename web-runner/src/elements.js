@@ -44,6 +44,7 @@ import {
   strokeToShadows
 } from './styling.js';
 import { resolveRobloxAsset } from './assets.js';
+import { robloxImage } from './roblox_images.js';
 import {
   DEFAULT_TEXT_COLOR,
   DEFAULT_TEXT_SIZE,
@@ -762,18 +763,30 @@ export function computeTextScaledFontSize(text, containerWidth, containerHeight,
  * IMAGES
  * ============================================================ */
 
+function pictureSize(node) {
+  if (node.scale_type === 'Fit') return 'contain';
+  if (node.scale_type === 'Crop') return 'cover';
+  if (node.scale_type !== 'Tile') return '100% 100%';
+  const size = parseUDim2(node.tile_size ?? '{1, 0},{1, 0}');
+  return `${formatUDimCss(size.scaleX, size.offsetX)} ${formatUDimCss(size.scaleY, size.offsetY)}`;
+}
+
 function updateImage(el, info) {
   const { node } = info;
   const id = node.image_id || node.image;
   const resolved = resolveRobloxAsset(id);
+  const wanted = String(id ?? '').startsWith('avatar:') ? String(id) : resolved.id;
+  const picture = robloxImage(wanted, () => { if (el.isConnected && elementInfo.get(el) === info) updateImage(el, info); });
   el.setAttribute?.('data-asset-type', resolved.type);
   if (node.scale_type) el.setAttribute?.('data-scale-type', node.scale_type);
   if (node.image_color) el.style.color = node.image_color;
 
   const alpha = 1 - Math.max(0, Math.min(1, parseFloat(node.image_transparency) || 0));
-  const kind = resolved.type === 'svg' ? 'icon' : 'badge';
+  const kind = picture ? 'picture' : resolved.type === 'svg' ? 'icon' : 'badge';
   // An image without an ID shows nothing in the game, so it shows nothing here either.
-  const content = String(id ?? '').trim() && resolved.content ? resolved.content : '';
+  // While the real one is on its way there is nothing either, so no placeholder flashes up.
+  const drawn = picture ? `<div class="cw-picture" style="--cw-picture:url(${picture})"></div>` : picture === undefined ? '' : resolved.content;
+  const content = String(id ?? '').trim() && drawn ? drawn : '';
   // The placeholder takes its alpha as a variable, see catweb-engine.css.
   const fade = kind === 'badge' ? `--cw-image-alpha:${alpha}` : `opacity:${alpha}`;
 
@@ -793,7 +806,14 @@ function updateImage(el, info) {
   const { imageEl } = info;
   if (!imageEl) return;
   info.imageKind = kind;
-  imageEl.className = `cw-image cw-image-${kind}`;
+  const tinted = kind === 'picture' && node.image_color && !/^#?f{6}$/i.test(node.image_color);
+  imageEl.className = `cw-image cw-image-${kind}${tinted ? ' cw-image-tinted' : ''}`;
+  if (kind === 'picture') {
+    imageEl.style.setProperty('--cw-picture-size', pictureSize(node));
+    imageEl.style.setProperty('--cw-picture-at', node.scale_type === 'Tile' ? '0 0' : 'center');
+    imageEl.style.setProperty('--cw-picture-repeat', node.scale_type === 'Tile' ? 'repeat' : 'no-repeat');
+    imageEl.style.imageRendering = node.resample_mode === 'Pixelated' ? 'pixelated' : '';
+  }
   imageEl.style.borderRadius = el.style.borderRadius || '';
   updateImageSize(info);
   imageEl.style.opacity = kind === 'badge' ? '' : String(alpha);

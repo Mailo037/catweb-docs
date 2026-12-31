@@ -22,7 +22,7 @@
     "test:visual": "node web-runner/tests/visual_elements.test.js",
     "test:examples": "node tools/validate_examples.js",
     "validate": "node tools/validate.js",
-    "serve": "npx --yes serve web-runner",
+    "serve": "node tools/serve.js",
     "api": "node tools/api_server.js"
   },
   "devDependencies": {

@@ -9,9 +9,9 @@ The whole website has this look. The [docs, the templates, the icons and the sou
 - **Feel:** a calm, compact workbench. The site and its blocks are the only colourful things on screen.
 - **Surface:** things stand out by a lighter fill (`--main-0` to `--main-4`), not by borders. Only what floats has a shadow: menus, dialogs, dragged blocks.
 - **Shape:** rounded and small. One radius for panels, menus and dialogs, one for controls and blocks, a full circle for dots and knobs.
-- **Colour:** neutral greys, one text colour at four strengths, one blue accent for the main button, the selection and the focus. Red only deletes. Amber only means "there is a problem".
+- **Colour:** neutral greys, one text colour at four strengths, one blue accent for the main button and the selection. Nothing has a ring because it has the focus: a field somebody writes in gets lighter. Red only deletes. Amber only means "there is a problem".
 - **Type:** Geist, 13 px. Weight 400, 500 for buttons and names, 600 for titles. Geist Mono only where code is. Sentence case everywhere.
-- **Motion:** 120 ms for hover and icons, 220 ms for panels, ease-out. Things fade and slide a little, nothing pops or bounces.
+- **Motion:** 120 ms for hover and icons, 220 ms for what opens slowly, 300 ms for sheets on phones, ease-out. Panels at the side and the sections in them come and go at once. Things fade and slide a little, nothing pops or bounces.
 - **Signature:** the cat. Two ears on every event block and the cat in the corner of the window. Nowhere else.
 - **Never:** uppercase labels, pills, gradients, borders around cards, a second accent, a line of text that only repeats its title.
 
@@ -37,7 +37,7 @@ All text has a contrast of 4.5 at least on the surface it lies on, in both theme
 
 | Token | Dark | Light | Only for |
 |---|---|---|---|
-| `--accent` | `#74abff` | `#1f5cc0` | Run, the selection, focus, links |
+| `--accent` | `#74abff` | `#1f5cc0` | Run, the selection, links |
 | `--danger` | `#ff7b72` | `#b02c24` | deleting, and lines of code that are wrong |
 | `--warn` | `#e8b562` | `#785005` | problems, missing values, warnings of scripts |
 
@@ -48,6 +48,7 @@ All text has a contrast of 4.5 at least on the surface it lies on, in both theme
 | Token | Value | Used for |
 |---|---|---|
 | `--radius` | 10 px | panels, dialogs, menus, toasts |
+| `--radius-sheet` | 16 px | sheets on phones: panels, menus, dialogs |
 | `--radius-sm` | 6 px | buttons, fields, rows, blocks, tags |
 | `50%` | | dots, knobs, handles |
 | `--round` | 99 px | see "Exceptions" |
@@ -67,13 +68,17 @@ All text has a contrast of 4.5 at least on the surface it lies on, in both theme
 
 ### Motion
 
-`--t-fast` 120 ms, `--t` 220 ms, `--ease` `cubic-bezier(0.22, 0.8, 0.24, 1)`. With "reduce motion" everything takes 80 ms and nothing grows or blurs.
+`--t-fast` 120 ms, `--t` 220 ms, `--t-sheet` 300 ms, `--ease` `cubic-bezier(0.22, 0.8, 0.24, 1)`. With "reduce motion" everything takes 80 ms and nothing grows or blurs.
 
-What takes the place of something else fades in with `enter()` of `src/ui/dom.js`: the other mode, another panel, the tabs of a dialog. Panels at the side slide out and give their space to the page. Nothing fades while somebody types or drags.
+What takes the place of something else fades in with `enter()` of `src/ui/dom.js`: the other mode, another panel, the tabs of a dialog. Panels at the side open and close without a transition, because everything beside them would be laid out again in every frame. Nothing fades while somebody types or drags.
+
+### Pressed and held
+
+What is pressed gets `--press`, a tint that works on any colour, and buttons and tiles shrink to `--press-scale` (96 %, 100 % with "reduce motion"). It shows at once and fades afterwards, so a short tap can be seen too. What a finger holds gets the accent (`.is-held`) after 140 ms, and keeps it until its menu is closed. Hover is only for devices that have one (`@media (hover: hover)`), or it would stay after a tap.
 
 ### Blocks
 
-A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightness and strength are the same for all of them, so no category is louder than another, and white text is readable on each. The lightness (`--block-l`) is 0.44 in the dark and 0.53 in the light theme, for events 0.5 in both. `--block` is the block, `--mark` the dot of the category in the palette, `--block-hover` and `--block-selected` what happens to its brightness.
+A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightness and strength are the same for all of them, so no category is louder than another, and white text is readable on each. The lightness (`--block-l`) is 0.44 in the dark and 0.53 in the light theme, for events 0.5 in both. `--block` is the block, `--mark` its icon in the palette, `--block-hover` and `--block-selected` what happens to its brightness.
 
 ## Base components
 
@@ -81,10 +86,12 @@ A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightn
 |---|---|---|
 | Button, icon button | `.wr-btn`, `.wr-icon-btn` | `is-main`, `is-danger`, `is-quiet` |
 | Fields | `src/ui/fields.js` | text, number (drag its letter to change it), switch, segments, list, color, anchor |
-| Menu, context menu, list to pick from | `src/ui/menu.js` | a sheet from the bottom on phones |
-| Dialog, confirmation, toast | `src/ui/dialog.js` | title, text and the buttons it needs |
+| Menu, context menu, list to pick from | `src/ui/menu.js` | a thin line between groups, a sheet from the bottom on phones |
+| Dialog, confirmation, toast | `src/ui/dialog.js` | title, text and the buttons it needs. A sheet from the bottom on phones |
+| Sheet | `src/ui/sheet.js` | `pullable()` gives it a grip: down closes it, and panels grow when they are pulled up |
 | Scroll frame | `src/ui/scroll_frame.js` | fades where there is more, thin scrollbar |
 | Color picker | `src/ui/color_picker.js` | shows the colours the site uses already |
+| Divider | `src/ui/divider.js` | the bar between two parts of the window: drag, arrow keys, a double click for the normal width |
 | Tooltip | `data-tip`, `data-keys` | on every button that is only an icon. Text that ends in "…" tells the rest by itself |
 | Row | `.wr-row` | layers, scripts, menus: one height, one inset |
 | Tabs | `.wr-tabs` | buttons with `role="tab"`, or links with `aria-current` when every tab is a page of its own |
@@ -93,15 +100,23 @@ A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightn
 
 - Everything that can be acted on has a menu on right click, on a long press and behind "…". It is the same menu.
 - Whatever can be undone happens at once. Whatever can't asks first, with a red button.
-- Panels on both sides can be closed, and the window remembers that. Up to 1000 px there is one of them beside the page at a time (`isNarrow()`), so the page stays the largest part.
-- Up to 760 px (`isPhone()`) the left panel is a drawer over the page, and the properties are a sheet from the bottom. The page moves into the space above the sheet, so every change can be seen. On a phone on its side they are beside the page. How many problems there are stands at the button of the console, because the title bar has only room for the name of the site.
-- Targets are at least 28 px, 40 px on touch. Where the drawing should stay small, an invisible `::after` makes the area larger. Slots inside of blocks are 36 px high, because blocks can be zoomed.
+- Panels on both sides and the preview can be closed and made wider, and the window remembers that. Something of the work in the middle is always left (`_applyWidths()`). A closed preview leaves a narrow button at the edge.
+- Every section of the properties is a card (`studio/property_cards.js`). Its title folds it at once, and moves it when it is dragged or held with a finger: to another place in the panel, or out of it, above the page. The order is one for all elements, and the menu of a title puts everything back.
+- Panels are moved by their head to the other side of the work (`_movePanel()` in `app.js`). What can be moved has the grip of dots and is made movable by `movable()` in `src/ui/hold.js`: at once with a mouse, after holding it with a finger. On a phone the panels are sheets, so only the sections move.
+- The code opens without a sidebar, because text needs the space. The commands are one press away in the bar at the left.
+- While something is dragged, the view of the blocks moves only after it was held at the edge for a moment (`EDGE_WAIT`), so nothing jumps when it passes the edge.
+- A layer opens where it can be changed: an element on the page with its properties, a script as blocks or code, and the layers stay open beside it. A double click on something with a text starts writing on the page, on other elements it is for the name.
+- The page fills its window at 100 %, and can be looked at in other sizes (`SCREENS` in `stage.js`). That never changes the document, and pictures for programs are always 1920 × 1080.
+- The view of the blocks never leaves them behind, and keeps showing the same when the window changes until somebody moves it.
+- Up to 1000 px only one panel is beside the page at a time (`isNarrow()`), so the page stays the largest part.
+- Up to 760 px (`isPhone()`) both panels are sheets above the bar at the bottom, which stays in reach and marks the open one. The left one covers the page, and above the properties the page moves into the space that is left, so every change can be seen. On a phone on its side the panels are beside the page. How many problems there are stands at the button of the console, because the title bar has only room for the name of the site.
+- Targets are at least 28 px, 40 px on touch, and 30 px in the properties, where many are below each other. Where the drawing should stay small, an invisible `::after` makes the area larger. Slots inside of blocks are 36 px high, because blocks can be zoomed.
 - Keys belong to the button that was reached with the keyboard. After a click on a button they still work on the page, except for Delete and Backspace: from the properties they never delete the element.
 - When a part of the window is drawn again, the same control has the focus again (`_focusAgain()` in the properties). When a button goes away, the nearest one that is left gets it (`passFocus()`).
 - What is wrong is said where it is, inside of the window: notes in the code stay in sight when a long line is scrolled, and so do the line numbers. Where there is no room beside the lines, only the line somebody writes in shows its note. The head of the code names the line and the reason.
 - A menu stays open above the keyboard of a phone. What floats is placed inside of `visibleArea()`.
 - A disabled button stays where it is. An empty section is not shown at all.
-- Texts say what happens, in plain words: "Copy for CatWeb", not "Export".
+- Texts say what happens, in plain words. "Export" is only the button that holds all ways out: "Copy for CatWeb", a file, a link, a picture, the JSON.
 
 ## Exceptions
 

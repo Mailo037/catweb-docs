@@ -40,7 +40,7 @@ export class BlockPalette {
       }
       this.sections.set(cat, section);
       this.body.append(section);
-      this.tabs.append(h('button', { role: 'tab', data: { cat }, 'data-tip': CATEGORIES[cat].name, 'data-tip-side': 'right', 'aria-label': CATEGORIES[cat].name, onclick: () => this.jump(cat) }, h('span')));
+      this.tabs.append(h('button', { role: 'tab', data: { cat }, 'data-tip': CATEGORIES[cat].name, 'data-tip-side': 'right', 'aria-label': CATEGORIES[cat].name, onclick: () => this.jump(cat) }, icon(CATEGORIES[cat].icon, 16)));
     }
     this.body.append(this.none);
     this.el = h('div.wr-panel-body', null, h('div.wr-search.wr-panel-search', null, icon('search', 16), this.search),

@@ -740,7 +740,7 @@ describe('Opening, keeping and pasting', () => {
         await inApp((app) => app.store.commit({ ...app.store.doc, title: 'Changed' }));
         expect(await page.run(() => location.search)).toBe('');
         await page.until(() => window.__CATWEB_APP__.links.library);
-        expect(await inApp((app) => [app.links, app.appMenu().filter(Boolean).map((item) => item.label).includes('Template gallery')])).toEqual([{ docs: 'https://github.com/Mailo037/catweb-docs', library: 'library/', 'asset-library': null }, true]);
+        expect(await inApp((app) => [app.links, app.appMenu().find((item) => item.label === 'Help').items().filter(Boolean).map((item) => item.label).includes('Template gallery')])).toEqual([{ docs: 'https://github.com/Mailo037/catweb-docs', library: 'library/', 'asset-library': null }, true]);
       } finally {
         await visit();
         server.closeAllConnections?.();

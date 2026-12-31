@@ -8,23 +8,23 @@
 import { patched } from '../model/document.js';
 
 export const CATEGORIES = {
-  events:     { name: 'Events' },
-  logic:      { name: 'Logic' },
-  loops:      { name: 'Loops' },
-  variables:  { name: 'Variables' },
-  looks:      { name: 'Looks' },
-  functions:  { name: 'Functions' },
-  tables:     { name: 'Tables' },
-  strings:    { name: 'Text' },
-  input:      { name: 'Input' },
-  audio:      { name: 'Sound' },
-  navigation: { name: 'Navigation' },
-  hierarchy:  { name: 'Hierarchy' },
-  cookies:    { name: 'Cookies' },
-  network:    { name: 'Network' },
-  time:       { name: 'Time' },
-  color:      { name: 'Color' },
-  console:    { name: 'Console' }
+  events:     { name: 'Events', icon: 'event' },
+  logic:      { name: 'Logic', icon: 'logic' },
+  loops:      { name: 'Loops', icon: 'loop' },
+  variables:  { name: 'Variables', icon: 'variable' },
+  looks:      { name: 'Looks', icon: 'brush' },
+  functions:  { name: 'Functions', icon: 'function' },
+  tables:     { name: 'Tables', icon: 'grid' },
+  strings:    { name: 'Text', icon: 'text' },
+  input:      { name: 'Input', icon: 'keyboard' },
+  audio:      { name: 'Sound', icon: 'sound' },
+  navigation: { name: 'Navigation', icon: 'site' },
+  hierarchy:  { name: 'Hierarchy', icon: 'tree' },
+  cookies:    { name: 'Cookies', icon: 'cookie' },
+  network:    { name: 'Network', icon: 'network' },
+  time:       { name: 'Time', icon: 'clock' },
+  color:      { name: 'Color', icon: 'eyedropper' },
+  console:    { name: 'Console', icon: 'terminal' }
 };
 
 const slot = (value, t, l, extra) => ({ value, t, ...(l ? { l } : {}), ...extra });

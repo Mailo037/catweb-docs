@@ -20,6 +20,12 @@ import { SlotEditor } from './block_slots.js';
 
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
 const MARGIN = 28;
+/** So much of the blocks stays in the view */
+const IN_SIGHT = 72;
+/** How near to the edge the view starts to move while something is dragged, after how long (ms), and how fast (px/s) */
+const EDGE = 24;
+const EDGE_WAIT = 350;
+const EDGE_SPEED = 420;
 const GAP = 24;
 const WIDTH = 350;
 /** How far (in stage pixels) a block may be from a place to snap to it. */
@@ -57,11 +63,13 @@ export class BlockEditor {
     this.space = h('div.wr-blocks-space');
     this.viewport = h('div.wr-blocks', { tabindex: '0', role: 'application', 'aria-label': 'Blocks' }, this.space);
     this.zoomLabel = h('button.wr-zoom-value', { 'data-tip': 'Zoom', 'data-tip-side': 'top', onclick: () => openMenu(this.zoomLabel, [
-      { label: 'Show everything', keys: '0', action: () => this.showAll() }, 'line',
+      { label: 'Show everything', icon: 'fit', keys: '0', action: () => this.showAll() },
+      { label: 'Normal size', icon: 'reset', keys: 'N', action: () => this.showNormal() }, 'line',
       ...[0.5, 0.8, 1, 1.5, 2].map((zoom) => ({ label: `${zoom * 100}%`, checked: this.view.scale === zoom, action: () => this.zoomTo(zoom) }))
     ], { align: 'end', title: 'Zoom' }) });
     const button = (name, tip, keys, onclick) => h('button.wr-icon-btn', { 'data-tip': tip, 'data-keys': keys, 'data-tip-side': 'top', 'aria-label': tip, onclick }, icon(name));
-    this.bar = h('div.wr-stage-bar', null, button('minus', 'Zoom out', '-', () => this.step(-1)), this.zoomLabel, button('plus', 'Zoom in', 'Plus', () => this.step(1)));
+    this.bar = h('div.wr-stage-bar', null, button('minus', 'Zoom out', '-', () => this.step(-1)), this.zoomLabel, button('plus', 'Zoom in', 'Plus', () => this.step(1)),
+      button('fit', 'Show everything', '0', () => this.showAll()), button('reset', 'Normal size', 'N', () => this.showNormal()));
     this.empty = h('div.wr-blocks-empty', { hidden: true });
     this.tidy = button('grid', 'Tidy up', null, () => this.tidyUp());
     this.tidy.dataset.tipSide = 'bottom';
@@ -90,7 +98,10 @@ export class BlockEditor {
     for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => {
       if (this._touches.delete(e.pointerId) && this._pinching) this._pinching = this._spread();
     }, true);
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (this._waiting) this._firstLook(); }).observe(this.viewport);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
+      if (this._waiting) this._firstLook();
+      else if (this.key !== null && this.stacks.size) this._keepLook();
+    }).observe(this.viewport);
   }
 
   /* ============================================================
@@ -251,15 +262,42 @@ export class BlockEditor {
     const first = [...this.stacks.values()].sort((a, b) => a.y + a.x / 4 - b.y - b.x / 4)[0];
     this.views.set(this.key, fits >= 0.8 ? { x: MARGIN - box.x * scale, y: MARGIN - box.y * scale, scale } : { x: MARGIN - first.x * scale, y: MARGIN - first.y * scale, scale });
     this._applyView();
+    this._looksLike('_firstLook');
+  }
+
+  /** @private Until somebody moves the view, it goes on showing the same when the window changes. */
+  _looksLike(look) {
+    const { x, y, scale } = this.view;
+    this.view.look = { name: look, x, y, scale };
+  }
+
+  /** @private */
+  _keepLook() {
+    const { look, x, y, scale } = this.view;
+    if (this._carrying || !this.viewport.clientWidth) return;
+    if (look && look.x === x && look.y === y && look.scale === scale) this[look.name]();
+    else this._applyView();
   }
 
   /** @private */
   _applyView() {
+    this._keepInSight();
     const { x, y, scale } = this.view;
     this.space.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${scale})`;
     this.viewport.style.setProperty('--dots', `${24 * scale}px`);
     this.viewport.style.backgroundPosition = `${x}px ${y}px`;
     this.zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+  }
+
+  /** @private The view ends where only a part of the blocks can be seen, so they never get lost. */
+  _keepInSight() {
+    const box = this._bounds();
+    const { clientWidth: width, clientHeight: height } = this.viewport;
+    if (!box || !width || !Number.isFinite(box.x + box.y + box.width + box.height)) return;
+    const { view } = this;
+    const { scale } = view;
+    view.x = Math.max(IN_SIGHT - (box.x + box.width) * scale, Math.min(width - IN_SIGHT - box.x * scale, view.x));
+    view.y = Math.max(IN_SIGHT - (box.y + box.height) * scale, Math.min(height - IN_SIGHT - box.y * scale, view.y));
   }
 
   zoomTo(scale, at = null) {
@@ -286,6 +324,18 @@ export class BlockEditor {
     const scale = Math.max(0.15, Math.min(1, (width - 2 * MARGIN) / box.width, (height - 2 * MARGIN) / box.height));
     Object.assign(this.view, { scale, x: (width - box.width * scale) / 2 - box.x * scale, y: MARGIN - box.y * scale });
     this._applyView();
+    this._looksLike('showAll');
+  }
+
+  /** Back to 100 %, at the block that is selected or at the first ones. */
+  showNormal() {
+    const [first] = [...this.stacks.values()].sort((a, b) => a.y + a.x / 4 - b.y - b.x / 4);
+    if (!first) return;
+    Object.assign(this.view, { scale: 1, x: MARGIN - first.x, y: MARGIN - first.y });
+    this._applyView();
+    const chosen = this.selected && this.elementOf({ event: this.selected.event, index: this.selected.from });
+    if (chosen) this.show(chosen);
+    else this._looksLike('showNormal');
   }
 
   /** Moves the view so that an element of a block can be seen. */
@@ -1378,22 +1428,33 @@ export class BlockEditor {
     return rect.width > 0 && getComputedStyle(area).visibility !== 'hidden' && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
   }
 
-  /** @private Moves the view while something is dragged to its edge. */
+  /** @private Moves the view while something is held at its edge: after a moment, slowly, and as fast on every screen. */
   _autoPan() {
     let at = null;
     let frame = 0;
+    let before = 0;
+    let since = null;
     const auto = { x: this.view.x, y: this.view.y, follow: null, point: (e) => { at = { x: e.clientX, y: e.clientY }; }, stop: () => cancelAnimationFrame(frame) };
-    const loop = () => {
+    const loop = (now) => {
       frame = requestAnimationFrame(loop);
+      const passed = Math.min(50, now - before);
+      before = now;
       if (!at) return;
       const rect = this.viewport.getBoundingClientRect();
-      if (at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom) return;
-      const push = (near) => (near < 36 ? (36 - near) / 4 : 0);
+      const outside = at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom;
+      const push = (near) => (outside || near >= EDGE ? 0 : EDGE - near);
       const dx = push(at.x - rect.left) - push(rect.right - at.x);
       const dy = push(at.y - rect.top) - push(rect.bottom - at.y);
-      if (!dx && !dy) return;
-      this.view.x += dx;
-      this.view.y += dy;
+      if (!dx && !dy) {
+        since = null;
+        return;
+      }
+      // Whatever only passes the edge, on the way in or to a place beside it, moves nothing
+      since ??= now;
+      if (now - since < EDGE_WAIT) return;
+      const pace = Math.min(1, (now - since - EDGE_WAIT) / 400) * EDGE_SPEED * passed / 1000 / EDGE;
+      this.view.x += dx * pace;
+      this.view.y += dy * pace;
       this._applyView();
       auto.follow?.();
     };
@@ -1535,6 +1596,7 @@ export class BlockEditor {
       return true;
     }
     if (key === '0') this.showAll();
+    else if (key === 'n') this.showNormal();
     else if (key === '+' || key === '=') this.step(1);
     else if (key === '-') this.step(-1);
     else if (key === ' ') this.panning = true;

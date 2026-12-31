@@ -1,9 +1,10 @@
 /**
- * Dialogs and short messages.
+ * Dialogs, which are sheets from the bottom on phones, and short messages.
  */
 
-import { enter, h, icon, leave } from './dom.js';
+import { enter, h, icon, isPhone, leave, visibleArea } from './dom.js';
 import { scrollFrame } from './scroll_frame.js';
+import { pullable } from './sheet.js';
 
 let open = null;
 
@@ -48,13 +49,17 @@ export function openDialog({ title, body, buttons = [], width = 420, onclose }) 
       }
     }
   };
+  // A keyboard that lies on top of the window doesn't cover the sheet
+  const place = () => shade.style.setProperty('--covered', `${innerHeight - visibleArea().bottom}px`);
   const dialog = {
     box,
     close() {
       if (open !== dialog) return;
       open = null;
       document.removeEventListener('keydown', onKey);
-      leave(shade);
+      globalThis.visualViewport?.removeEventListener('resize', place);
+      if (isPhone()) leave(box, 'sheet', 180);
+      leave(shade, 'fade', isPhone() ? 180 : 140);
       returnTo?.focus?.({ preventScroll: true });
       onclose?.();
     }
@@ -63,9 +68,12 @@ export function openDialog({ title, body, buttons = [], width = 420, onclose }) 
   // Not on the box: after a click on a text nothing in it has the focus. A menu above it gets the key first
   document.addEventListener('keydown', onKey);
   document.body.append(shade);
+  place();
+  globalThis.visualViewport?.addEventListener('resize', place);
+  pullable(box, { close: () => dialog.close() });
   scrollFrame(content);
   enter(shade, 'fade');
-  enter(box, 'grow', 200);
+  enter(box, isPhone() ? 'sheet' : 'grow', isPhone() ? 260 : 200);
   (box.querySelector('[data-focus]') ?? box.querySelector('footer .is-main, footer .is-danger') ?? box.querySelector('header button')).focus({ preventScroll: true });
   return dialog;
 }

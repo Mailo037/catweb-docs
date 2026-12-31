@@ -9,6 +9,7 @@ import { hasUrlPayload, initAiProtocol } from './api_protocol.js';
 import { actionsOf, documentName, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } from './model/document.js';
 import { classOf, holdsChildren, relativesOf } from './model/element_schema.js';
 import { findJsonError } from './model/json_errors.js';
+import { robloxImage } from './roblox_images.js';
 import { nodeAtPath, repair } from './model/repair.js';
 import { PRELOADED_SAMPLES } from './model/samples.js';
 import { DocumentStore } from './model/store.js';
@@ -38,6 +39,9 @@ import { restsIn, takeTyped } from './ui/fields.js';
 import { copyText, debounce, enter, h, icon, isNarrow, isPhone, isTyping, perFrame, storage, swapIcon, track } from './ui/dom.js';
 import { confirm, dialogOpen, toast } from './ui/dialog.js';
 import { closeMenus, contextMenu, menuOpen, openMenu } from './ui/menu.js';
+import { divider } from './ui/divider.js';
+import { movable } from './ui/hold.js';
+import { pullable } from './ui/sheet.js';
 import { initTooltips } from './ui/tooltip.js';
 import { validateCatWeb } from './validator.js';
 
@@ -45,6 +49,8 @@ export { PRELOADED_SAMPLES };
 
 /** localStorage key of the window. */
 const WINDOW = 'catweb-runner:window';
+/** Parts of the window that can be made wider: [variable, least, most] */
+const WIDTHS = { leftWidth: ['--left', 190, 520], rightWidth: ['--right', 230, 560], previewWidth: ['--preview', 240, 2400] };
 
 const MODES = { page: 'Page', blocks: 'Blocks', code: 'Code', json: 'JSON' };
 const MODE_ICONS = { page: 'page', blocks: 'blocks', code: 'code', json: 'json' };
@@ -76,9 +82,9 @@ export class CatWebRunnerApp {
     this.validationResult = null;
     this.currentFormat = 'site';
     this.audioEnabled = true;
-    this._window = { sidebar: true, properties: true, preview: true, theme: 'system', ...readJson(WINDOW) };
+    this._window = { sidebar: true, codeSidebar: false, properties: true, preview: true, theme: 'system', ...readJson(WINDOW) };
     /** The one panel beside the work in a narrow window. */
-    this._sideOf = { page: 'right', blocks: 'left', code: 'left', json: 'left' };
+    this._sideOf = { page: 'right', blocks: 'left', code: null, json: null };
     /** Controls that have the focus because they were clicked. */
     this._clicked = new WeakSet();
     /** Should the scripts run? */
@@ -144,6 +150,7 @@ export class CatWebRunnerApp {
     contextMenu(this.top, (e) => (e.target.closest('.wr-doc') ? this.documentMenu() : this.appMenu()), 'Web Runner');
     contextMenu(this.rail, () => this.appMenu(), 'Web Runner');
     this.setMode('page');
+    this.stage.setScreen(this._window.screen);
     this._findPages();
     initAiProtocol(this);
     // A document in the address is loaded by the protocol instead
@@ -190,37 +197,39 @@ export class CatWebRunnerApp {
     this.problemButton = h('button.wr-btn.is-problems', { hidden: true, 'data-tip': 'Problems', 'data-keys': 'D', onclick: () => this.dock.toggle('problems') }, icon('problems'), h('span'));
     this.runButton = h('button.wr-btn.is-main.wr-run', { 'data-keys': 'Mod+Enter', 'data-tip': 'Run', onclick: () => this.toggleRun() }, icon('play'), h('span', null, 'Run'));
     this.moreButton = button('more', 'More', '', () => openMenu(this.moreButton, this.appMenu(), { align: 'end', title: 'Web Runner' }));
+    this.exportButton = h('button.wr-btn.wr-export', { 'data-tip': 'Copy, save or share', 'aria-haspopup': 'menu', onclick: () => openMenu(this.exportButton, this.exportMenu(), { align: 'end', title: 'Export' }) }, icon('upload'), h('span', null, 'Export'));
     this.sideButton = h('button.wr-icon-btn.wr-side-button', { 'data-keys': 'Mod+Shift+B', onclick: () => this._setSide('right') });
     this.top = h('header.wr-top', null,
       h('div.wr-top-side', null,
         h('span.wr-logo', { role: 'img', 'aria-label': 'CatWeb Web Runner' }, icon('logo', 24)), this.titleButton),
       h('div.wr-tabs.wr-modes', { role: 'tablist' }, this.tabs),
-      h('div.wr-top-side.is-end', null, this.undoButton, this.redoButton, this.problemButton, this.runButton, this.sideButton, this.moreButton));
+      h('div.wr-top-side.is-end', null, this.undoButton, this.redoButton, this.problemButton, this.exportButton, this.runButton, this.sideButton, this.moreButton));
 
     this.railButtons = Object.entries(PANELS).map(([id, [name, shape]]) => h('button.wr-icon-btn', {
-      data: { panel: id }, 'data-tip': name, 'data-tip-side': 'right', 'aria-label': name, onclick: () => this.openPanel(id, true)
-    }, icon(shape, 20)));
+      data: { panel: id }, onclick: () => this.openPanel(id, true)
+    }, icon(shape, 20), h('span', null, name)));
     this.sidebarButton = h('button.wr-icon-btn', { 'data-keys': 'Mod+B', 'data-tip-side': 'right', onclick: () => this.toggleSidebar() });
-    this.consoleButton = h('button.wr-icon-btn', { 'aria-pressed': 'false', 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', 'aria-label': 'Console', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span.wr-badge', { hidden: true }));
-    this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.railButtons, h('span.wr-rail-gap'), this.consoleButton,
-      h('button.wr-icon-btn', { 'data-tip': 'Shortcuts', 'data-keys': '?', 'data-tip-side': 'right', 'aria-label': 'Shortcuts', onclick: () => openShortcuts() }, icon('help', 20)), this.sidebarButton);
+    this.consoleButton = h('button.wr-icon-btn', { 'aria-pressed': 'false', 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Console'), h('span.wr-badge', { hidden: true }));
+    this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.railButtons, h('span.wr-rail-gap'), this.consoleButton, this.sidebarButton);
 
     this.sideTitle = h('h2');
     this.sideBody = h('div.wr-side-content');
-    this.sidebar = h('aside.wr-side.is-left', { 'aria-label': 'Sidebar' }, h('header.wr-side-head', null, this.sideTitle,
-      h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.toggleSidebar(false) }, icon('x'))), this.sideBody);
+    this.sidebar = h('aside.wr-side.is-left', { 'aria-label': 'Sidebar' }, h('header.wr-side-head', null, icon('grip', 16), this.sideTitle,
+      h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'Mod+B', 'aria-label': 'Close', onclick: () => this.toggleSidebar(false) }, icon('x'))), this.sideBody);
     this.editorBox = h('section.wr-editor', { 'aria-label': 'Editor' });
-    this.divider = h('div.wr-divider', { role: 'separator', 'aria-label': 'Width of the preview' });
-    this.divider.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      const start = this.stage.el.offsetWidth;
-      track(e, {
-        move: (event, dx) => this.main.style.setProperty('--preview', `${Math.max(240, Math.min(this.main.clientWidth - 420, start - dx))}px`),
-        end: () => { this._window.previewWidth = this.main.style.getPropertyValue('--preview'); this._saveWindow(); }
-      });
+    const bar = (part, name, label, el) => divider({
+      side: () => this._placeOf(name), label, width: () => el().offsetWidth, change: (width) => this._setWidth(part, width), done: () => this._saveWindow()
     });
-    if (this._window.previewWidth) requestAnimationFrame(() => this.main.style.setProperty('--preview', this._window.previewWidth));
-    this.main = h('main.wr-main', null, this.rail, this.sidebar, h('div.wr-center', null, h('div.wr-work', null, this.editorBox, this.divider, this.stage.el), this.dock.el), this.properties.el);
+    this.dividers = {
+      left: bar('leftWidth', 'sidebar', 'Width of the sidebar', () => this.sidebar),
+      preview: bar('previewWidth', 'preview', 'Width of the preview', () => this.stage.el),
+      right: bar('rightWidth', 'properties', 'Width of the properties', () => this.properties.el)
+    };
+    this.dividers.left.classList.add('is-left');
+    this.dividers.right.classList.add('is-right');
+    this.reopenButton = h('button.wr-reopen', { 'data-tip': 'Show the preview', 'data-keys': 'Mod+Shift+B', 'data-tip-side': 'left', 'aria-label': 'Show the preview', onclick: () => this.togglePreview(true) }, icon('panel-right', 16), h('span', null, 'Preview'));
+    this.work = h('div.wr-work', null, this.editorBox, this.dividers.preview, this.stage.el, this.reopenButton);
+    this.main = h('main.wr-main', null, this.rail, this.sidebar, this.dividers.left, h('div.wr-center', null, this.work, this.dock.el), this.dividers.right, this.properties.el, this.properties.cards.layer);
     this.phoneBar = h('nav.wr-phone-bar', { 'aria-label': 'Panels' },
       Object.entries(PANELS).map(([id, [name, shape]]) => h('button', { data: { panel: id }, onclick: () => this.openPanel(id, true) }, icon(shape, 20), h('span', null, name))),
       h('button', { data: { panel: 'properties' }, onclick: () => this.toggleProperties() }, icon('edit', 20), h('span', null, 'Edit')),
@@ -230,6 +239,98 @@ export class CatWebRunnerApp {
     this.dropHint = h('div.wr-drop-hint', { hidden: true }, icon('open', 28), h('b', null, 'Drop a CatWeb file here'), h('span', null, 'A whole site or a snippet'));
     this.app = h('div.wr-app', { id: 'appContainer' }, this.top, this.main, this.phoneBar, this.shade, this.dropHint);
     this.root.append(this.app);
+    const free = (e) => !isPhone() && !e.target.closest('button, input, .wr-select');
+    movable(this.sidebar.querySelector('header'), { when: free, begin: (e, threshold) => this._movePanel(e, threshold, 'sidebar') });
+    movable(this.properties.head, { when: free, begin: (e, threshold) => this._movePanel(e, threshold, 'properties') });
+    const windowBar = this.stage.el.querySelector('.wr-window-bar');
+    windowBar.prepend(icon('grip', 16));
+    movable(windowBar, { when: (e) => free(e) && this.mode !== 'page', begin: (e, threshold) => this._movePanel(e, threshold, 'preview') });
+    pullable(this.sidebar, { grows: true, close: () => this.toggleSidebar(false) });
+    pullable(this.properties.el, { grows: true, close: () => this.toggleProperties(false) });
+  }
+
+  /** @private On which side of the work a panel is: the sidebar on the left and the others on the right, until they are moved. */
+  _placeOf(panel) {
+    return this._window.places?.[panel] ?? (panel === 'sidebar' ? 'left' : 'right');
+  }
+
+  /** @param {'sidebar'|'properties'|'preview'} panel @param {'left'|'right'} side */
+  placePanel(panel, side) {
+    this._window.places = { ...this._window.places, [panel]: side };
+    this._saveWindow();
+    this._resized();
+  }
+
+  /** Everything where and as wide as it was in the beginning. */
+  resetLayout() {
+    for (const key of ['places', ...Object.keys(WIDTHS)]) delete this._window[key];
+    this._saveWindow();
+    this.properties.cards.reset();
+    this._resized();
+  }
+
+  /** @private The panel follows the pointer, and the side where it would go is marked. */
+  _movePanel(down, threshold, panel) {
+    const el = { sidebar: this.sidebar, properties: this.properties.el, preview: this.stage.el }[panel];
+    const name = { sidebar: this.sideTitle.textContent, properties: 'Properties', preview: 'Preview' }[panel];
+    let ghost = null;
+    let mark = null;
+    let side = this._placeOf(panel);
+    const lift = () => {
+      if (ghost) return;
+      ghost = h('div.wr-card-ghost.wr-panel-ghost', { style: { left: `${down.clientX - 20}px`, top: `${down.clientY - 16}px` } }, icon('grip', 16), name);
+      mark = h('div.wr-panel-mark', { class: `is-${side}`, style: { width: `${el.offsetWidth}px` } });
+      document.body.append(ghost);
+      this.main.append(mark);
+      el.classList.add('is-lifted');
+    };
+    if (!threshold) lift();
+    track(down, {
+      threshold,
+      start: lift,
+      move: (e) => {
+        ghost.style.left = `${e.clientX - 20}px`;
+        ghost.style.top = `${e.clientY - 16}px`;
+        const box = this.main.getBoundingClientRect();
+        side = e.clientX < box.left + box.width / 2 ? 'left' : 'right';
+        mark.className = `wr-panel-mark is-${side}`;
+      },
+      end: (e, moved, cancelled) => {
+        ghost?.remove();
+        mark?.remove();
+        el.classList.remove('is-lifted');
+        if (moved && !cancelled && side !== this._placeOf(panel)) this.placePanel(panel, side);
+      }
+    });
+  }
+
+  /** @private @param {'leftWidth'|'rightWidth'|'previewWidth'} part */
+  _setWidth(part, width) {
+    if (width === null) delete this._window[part];
+    else this._window[part] = width;
+    this._applyWidths();
+    // What is kept is what can be seen, so that the bar follows at once when it is dragged back
+    if (width !== null) this._window[part] = Number.parseFloat(this.app.style.getPropertyValue(WIDTHS[part][0])) || width;
+  }
+
+  /** @private The work in the middle always keeps some space, however wide the panels were in another window. */
+  _applyWidths() {
+    if (isPhone()) return;
+    const beside = { leftWidth: this.properties.el, rightWidth: this.sidebar };
+    for (const [part, [name, least, most]] of Object.entries(WIDTHS)) {
+      const wanted = Number.parseFloat(this._window[part]);
+      const room = part === 'previewWidth' ? this.work.clientWidth - 320 : this.main.clientWidth - 64 - 340 - beside[part].offsetWidth;
+      if (wanted) this.app.style.setProperty(name, `${Math.round(Math.max(least, Math.min(most, room, wanted)))}px`);
+      else this.app.style.removeProperty(name);
+    }
+  }
+
+  /** Shows the page as another screen has it, and remembers that. */
+  setScreen(screen) {
+    this.stage.setScreen(screen);
+    const { id, width, height } = this.stage.screen;
+    this._window.screen = id === 'own' ? { id, width, height } : { id };
+    this._saveWindow();
   }
 
   /** @private */
@@ -308,7 +409,8 @@ export class CatWebRunnerApp {
       const id = button.dataset.panel;
       if (id === 'console') continue;
       if (id === 'insert') button.hidden = !insert;
-      button.setAttribute('aria-pressed', String(id === this.panel && this._sidebarOpen()));
+      const { left, right } = this._sides();
+      button.setAttribute('aria-pressed', String(id === 'properties' ? right : left && id === this.panel));
     }
     const panel = this.panel === 'insert' ? insert : this.panels[this.panel];
     this.sideTitle.textContent = this.panel === 'insert' ? { page: 'Insert', blocks: 'Blocks', code: 'Commands' }[this.mode] : PANELS[this.panel][0];
@@ -329,19 +431,26 @@ export class CatWebRunnerApp {
     const { classList } = this.app;
     if (isPhone()) return { left: classList.contains('has-drawer'), right: classList.contains('has-properties') };
     if (isNarrow()) return { left: this._sideOf[this.mode] === 'left', right: this._sideOf[this.mode] === 'right' };
-    return { left: this._window.sidebar, right: this._window[this.mode === 'page' ? 'properties' : 'preview'] };
+    return { left: this._window[this._leftKey], right: this._window[this.mode === 'page' ? 'properties' : 'preview'] };
+  }
+
+  /** @private Text needs no list beside it, so there the sidebar is closed until somebody opens it. */
+  get _leftKey() {
+    return this.mode === 'code' || this.mode === 'json' ? 'codeSidebar' : 'sidebar';
   }
 
   /** @private @param {'left'|'right'} side */
   _setSide(side, open = !this._sides()[side]) {
     if (isPhone()) {
+      // A sheet opens at its normal height, however high it was before
+      if (open && !this._sides()[side]) (side === 'left' ? this.sidebar : this.properties.el).classList.remove('is-tall');
       this.app.classList.toggle('has-drawer', side === 'left' && open);
       this.app.classList.toggle('has-properties', side === 'right' && open);
     } else if (isNarrow()) {
       // There is only space for one of them
       if (open || this._sides()[side]) this._sideOf[this.mode] = open ? side : null;
     } else {
-      this._window[side === 'left' ? 'sidebar' : this.mode === 'page' ? 'properties' : 'preview'] = open;
+      this._window[side === 'left' ? this._leftKey : this.mode === 'page' ? 'properties' : 'preview'] = open;
       this._saveWindow();
     }
     this._showSides();
@@ -353,6 +462,9 @@ export class CatWebRunnerApp {
     const { left, right } = this._sides();
     const page = this.mode === 'page';
     this.app.classList.toggle('no-sidebar', !left);
+    this.app.classList.toggle('sidebar-right', this._placeOf('sidebar') === 'right');
+    this.app.classList.toggle('properties-left', this._placeOf('properties') === 'left');
+    this.app.classList.toggle('preview-left', this._placeOf('preview') === 'left');
     this.app.classList.toggle('no-properties', page && !right);
     this.app.classList.toggle('no-preview', !page && !right);
     const show = (button, open, name, shape, size) => {
@@ -360,8 +472,9 @@ export class CatWebRunnerApp {
       button.setAttribute('aria-label', button.dataset.tip);
       swapIcon(button, open ? `${shape}-on` : shape, size);
     };
-    show(this.sidebarButton, left, 'sidebar', 'panel-left', 20);
-    show(this.sideButton, right, page ? 'properties' : 'preview', 'panel-right', 18);
+    show(this.sidebarButton, left, 'sidebar', `panel-${this._placeOf('sidebar')}`, 20);
+    show(this.sideButton, right, page ? 'properties' : 'preview', `panel-${this._placeOf(page ? 'properties' : 'preview')}`, 18);
+    this._applyWidths();
   }
 
   _sidebarOpen() {
@@ -378,7 +491,10 @@ export class CatWebRunnerApp {
   }
 
   togglePreview(open) {
+    const focused = document.activeElement;
     this._setSide('right', open);
+    if (focused === this.stage.closeButton) this.passFocus(this.reopenButton, focused);
+    else if (focused === this.reopenButton) this.passFocus(this.stage.closeButton, focused);
   }
 
   /** @private */
@@ -391,6 +507,7 @@ export class CatWebRunnerApp {
   _resized() {
     this._showSides();
     this._showPanel();
+    this.properties.cards.place();
     if (this.stage.zoom === 'fit') this.stage.setZoom('fit');
   }
 
@@ -413,6 +530,7 @@ export class CatWebRunnerApp {
     if (!doc) return;
     const name = documentName(doc);
     this.titleButton.firstElementChild.textContent = name;
+    this.stage.setFavicon(robloxImage(String(doc.favicon ?? ''), () => this._chrome()));
     document.title = `${name} – CatWeb Web Runner`;
     const focused = document.activeElement;
     this.undoButton.disabled = !this.store.canUndo;
@@ -756,6 +874,40 @@ export class CatWebRunnerApp {
     if (isPhone()) this._closeDrawers();
   }
 
+  /**
+   * Somebody chose a layer to work on it, so it opens where that is possible: a script as blocks
+   * or code, an element on the page with its properties. The layers stay open beside it.
+   * @param {boolean} [twice] - A double click: the text can be written right away
+   * @returns {boolean} False when a double click has nothing to open
+   */
+  openLayer(key, twice = false) {
+    const node = this.store.index.node(key);
+    if (!node) return false;
+    const script = isScript(node);
+    // The JSON shows every element by itself
+    if (this.mode === 'json' && !twice) return true;
+    const mode = script ? (this.mode === 'code' ? 'code' : 'blocks') : 'page';
+    if (this.mode !== mode) {
+      this._panelOf[mode] = 'layers';
+      this._sideOf[mode] = 'left';
+    }
+    if (script) {
+      if (this.mode !== mode || this.scriptKey !== key) this.openScript(key, mode);
+      return true;
+    }
+    if (this.mode !== mode) {
+      this.setMode(mode);
+      this.selection.set([key], 'layers');
+    }
+    if (isPhone()) {
+      if (!twice) this._setSide('right', true);
+    } else if (twice && !isNarrow()) this.toggleProperties(true);
+    if (!twice) return true;
+    if (!this.stage.canWrite(key)) return false;
+    this.setSelecting(true);
+    return this.stage.editText(key);
+  }
+
   /** Opens the script at an event or one of its blocks. */
   openEvent(key, event, action = null) {
     this.openScript(key);
@@ -859,13 +1011,20 @@ export class CatWebRunnerApp {
       { label: 'Examples', icon: 'layers', action: () => openStart(this, 'examples') },
       { label: 'Open a file', icon: 'open', action: () => this.documents.pickFile() },
       'line',
+      { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); this.toggleProperties(true); } }
+    ];
+  }
+
+  /** Every way out of the app, and the text of the site itself. */
+  exportMenu() {
+    return [
       { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.documents.copyForGame() },
       namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.documents.copyForGame({ numbers: true }) },
       { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.documents.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
       { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this.documents.fileName) },
       'line',
-      { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); this.toggleProperties(true); } }
+      { label: 'Edit the JSON', icon: 'json', keys: '4', action: () => this.setMode('json') }
     ];
   }
 
@@ -882,7 +1041,6 @@ export class CatWebRunnerApp {
 
   appMenu() {
     const { store } = this;
-    const preview = this._sides().right;
     return [
       // The bar of a phone has no space for them
       ...(isPhone() ? [
@@ -891,15 +1049,15 @@ export class CatWebRunnerApp {
         'line'
       ] : []),
       { label: this.audioEnabled ? 'Turn the sound off' : 'Turn the sound on', icon: this.audioEnabled ? 'sound' : 'sound-off', keys: 'M', action: () => this.toggleAudio() },
-      { label: 'Run from the start', icon: 'restart', keys: 'R', action: () => this.restart() },
-      this.mode !== 'page' && !isPhone() && { label: preview ? 'Hide the preview' : 'Show the preview', icon: 'eye', keys: 'Mod+Shift+B', action: () => this.togglePreview() },
-      'line',
       { label: 'Theme', icon: document.documentElement.dataset.theme === 'light' ? 'sun' : 'moon', items: ['system', 'dark', 'light'].map((theme) => ({ label: { system: 'Like the system', dark: 'Dark', light: 'Light' }[theme], checked: this._window.theme === theme, action: () => this.setTheme(theme) })) },
+      !isPhone() && (this._window.places || this.properties.cards.isChanged) && { label: 'Everything back in its place', icon: 'reset', action: () => this.resetLayout() },
       { label: 'Shortcuts', icon: 'keyboard', keys: '?', action: () => openShortcuts() },
-      { label: 'Use it from a script', icon: 'terminal', action: () => openAutomation() },
-      this.links.library && { label: 'Template gallery', icon: 'grid', action: () => window.open(this.links.library, '_blank', 'noopener') },
-      this.links['asset-library'] && { label: 'Icons and sounds', icon: 'image', action: () => window.open(this.links['asset-library'], '_blank', 'noopener') },
-      { label: 'CatWeb Docs', icon: 'external', action: () => window.open(this.links.docs, '_blank', 'noopener') }
+      { label: 'Help', icon: 'help', items: () => [
+        { label: 'CatWeb Docs', icon: 'external', action: () => window.open(this.links.docs, '_blank', 'noopener') },
+        this.links.library && { label: 'Template gallery', icon: 'grid', action: () => window.open(this.links.library, '_blank', 'noopener') },
+        this.links['asset-library'] && { label: 'Icons and sounds', icon: 'image', action: () => window.open(this.links['asset-library'], '_blank', 'noopener') },
+        { label: 'Use it from a script', icon: 'terminal', action: () => openAutomation() }
+      ] }
     ];
   }
 
@@ -1045,7 +1203,7 @@ export class CatWebRunnerApp {
     const control = e.target.closest?.(CONTROLS);
     if (!mod && control && CONTROL_KEYS.includes(e.key) && !this._clicked.has(control)) return;
     // In the properties somebody may mean what they have just changed there, and not the whole element
-    if (['Delete', 'Backspace'].includes(e.key) && this.properties.el.contains(control)) return;
+    if (['Delete', 'Backspace'].includes(e.key) && this.properties.holds(control)) return;
     // A page that listens for a key gets it, and not the button that was clicked before
     if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) {
       if (control) e.preventDefault();

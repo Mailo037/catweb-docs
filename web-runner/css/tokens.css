@@ -84,6 +84,7 @@
   /* On phones: the bar at the bottom, and the sheet with the properties above it */
   --phone-bar: calc(56px + env(safe-area-inset-bottom));
   --sheet: 62dvh;
+  --radius-sheet: 16px;
 
   --font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "Geist Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
@@ -98,6 +99,11 @@
   --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
   --t-fast: 120ms;
   --t: 220ms;
+  /* Sheets on phones have a longer way to go */
+  --t-sheet: 300ms;
+  /* What a button does under a finger or the mouse: a tint on top of any colour, and a little smaller */
+  --press: inset 0 0 0 100vmax rgb(var(--ink) / 0.14);
+  --press-scale: 0.96;
 
   --shade: rgb(0 0 0 / 0.55);
   --float: 0 12px 32px rgb(0 0 0 / 0.45);
@@ -201,5 +207,7 @@
   :root {
     --t-fast: 80ms;
     --t: 80ms;
+    --t-sheet: 80ms;
+    --press-scale: 1;
   }
 }

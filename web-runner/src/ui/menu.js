@@ -7,8 +7,12 @@
 
 import { enter, fill, h, icon, isPhone, keyLabel, leave, visibleArea } from './dom.js';
 import { scrollFrame } from './scroll_frame.js';
+import { pullable } from './sheet.js';
 
 const LONG_PRESS = 480;
+/** Until then a finger may only want to tap or scroll. After it, what is held shows that its menu comes */
+const HOLD_SHOWS = 140;
+const HOLDABLE = '.wr-row, .wr-card, .wr-tile, .wr-doc';
 /** What has a menu of the browser that people need: paste, spelling and so on. */
 const TEXT = 'input, textarea, [contenteditable="true"]';
 let openMenus = [];
@@ -39,7 +43,7 @@ export function openMenu(at, items, options = {}) {
   const rows = [];
   for (const item of clean) {
     if (item === 'line') {
-      list.append(h('div.wr-menu-line'));
+      list.append(h('div.wr-menu-line', { role: 'separator' }));
       continue;
     }
     const row = h('button.wr-menu-item', {
@@ -124,6 +128,7 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
     enter(shade, 'fade');
   }
   document.body.append(box);
+  if (sheet) pullable(box, { close: closeMenus });
   scrollFrame(content);
   if (width) box.style.width = `${width}px`;
 
@@ -200,10 +205,18 @@ export function openPopover(at, content, options = {}) {
 export function contextMenu(el, items, title) {
   let timer = 0;
   let from = null;
+  let showing = 0;
+  let held = null;
+  const letGo = () => {
+    clearTimeout(showing);
+    held?.classList.remove('is-held');
+    held = null;
+  };
   const open = (e, x, y) => {
     const list = items(e);
     if (!list?.length) return false;
-    openMenu({ x, y }, list, { title: typeof title === 'function' ? title(e) : title });
+    // What is held stays marked while its menu is open
+    openMenu({ x, y }, list, { title: typeof title === 'function' ? title(e) : title, onclose: letGo });
     return true;
   };
   el.addEventListener('contextmenu', (e) => {
@@ -221,6 +234,16 @@ export function contextMenu(el, items, title) {
     if (e.pointerType !== 'touch' || e.target.closest?.(TEXT)) return;
     from = { x: e.clientX, y: e.clientY };
     clearTimeout(timer);
+    letGo();
+    const holds = e.target.closest?.(HOLDABLE);
+    if (holds && el.contains(holds)) {
+      showing = setTimeout(() => {
+        // The inner one of two lists was first
+        if (document.querySelector('.is-held')) return;
+        held = holds;
+        held.classList.add('is-held');
+      }, HOLD_SHOWS);
+    }
     timer = setTimeout(() => {
       // A list in a panel that has a menu too: the inner one was first
       if (!from || openMenus.length || !open(e, from.x, from.y)) return;
@@ -233,6 +256,7 @@ export function contextMenu(el, items, title) {
   const cancel = () => {
     clearTimeout(timer);
     from = null;
+    if (!openMenus.length) letGo();
   };
   el.addEventListener('pointermove', (e) => {
     if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) cancel();

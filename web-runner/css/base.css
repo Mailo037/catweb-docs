@@ -13,7 +13,7 @@ body {
 }
 
 button, input, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
-button { border: 0; padding: 0; background: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
+button { border: 0; padding: 0; background: none; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 button:disabled { cursor: default; opacity: 0.4; }
 h1, h2, h3, p { margin: 0; font-weight: 400; }
 a { color: var(--accent); text-underline-offset: 3px; }
@@ -21,9 +21,8 @@ a { color: var(--accent); text-underline-offset: 3px; }
 :is(a[class*="wr-"], .wr-tabs a, .wr-card a) { text-decoration: none; }
 [hidden] { display: none !important; }
 
-:focus { outline: none; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-input:focus-visible, textarea:focus-visible { outline-offset: -1px; }
+/* No rings: a field somebody writes in gets lighter instead */
+:is(:focus, :focus-visible) { outline: none; }
 
 html.is-scrubbing, html.is-scrubbing * { cursor: ew-resize !important; }
 
@@ -39,23 +38,23 @@ kbd { font: 400 var(--fs-s)/1 var(--font); color: var(--text-3); }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: var(--control); padding: 0 var(--s-3); border-radius: var(--radius-sm);
   background: var(--main-3); color: var(--text); font-weight: 500; white-space: nowrap;
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast);
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast), scale var(--t-fast) var(--ease);
 }
 .wr-btn:has(> .wr-icon:first-child) { padding-left: var(--s-2); }
-.wr-btn:hover:not(:disabled) { background: var(--main-4); }
+@media (hover: hover) { .wr-btn:hover:not(:disabled) { background: var(--main-4); } }
 .wr-btn.is-main { background: var(--accent); color: var(--accent-ink); }
-.wr-btn.is-main:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+@media (hover: hover) { .wr-btn.is-main:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); } }
 .wr-btn.is-danger { background: var(--danger-soft); color: var(--danger); }
-.wr-btn.is-danger:hover:not(:disabled) { background: var(--danger-hover); }
+@media (hover: hover) { .wr-btn.is-danger:hover:not(:disabled) { background: var(--danger-hover); } }
 .wr-btn.is-quiet { background: none; color: var(--text-2); }
-.wr-btn.is-quiet:hover:not(:disabled) { background: var(--main-3); color: var(--text); }
+@media (hover: hover) { .wr-btn.is-quiet:hover:not(:disabled) { background: var(--main-3); color: var(--text); } }
 
 .wr-icon-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: var(--control); height: var(--control); border-radius: var(--radius-sm); color: var(--text-2);
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast);
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast), scale var(--t-fast) var(--ease);
 }
-.wr-icon-btn:hover:not(:disabled) { background: var(--main-3); color: var(--text); }
+@media (hover: hover) { .wr-icon-btn:hover:not(:disabled) { background: var(--main-3); color: var(--text); } }
 .wr-icon-btn[aria-pressed="true"] { background: var(--main-3); color: var(--text); }
 
 /* Text fields */
@@ -65,7 +64,7 @@ kbd { font: 400 var(--fs-s)/1 var(--font); color: var(--text-3); }
   transition: background-color var(--t-fast) var(--ease);
 }
 textarea.wr-input { display: block; height: auto; min-height: var(--control); padding: 7px var(--s-2); line-height: 1.4; resize: none; }
-.wr-input:hover { background: var(--main-3); }
+@media (hover: hover) { .wr-input:hover { background: var(--main-3); } }
 .wr-input::placeholder, .wr-number-input::placeholder { color: var(--text-3); opacity: 1; }
 .is-mono { font-family: var(--mono); font-size: var(--fs-s); }
 
@@ -73,13 +72,12 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
   display: flex; align-items: center; min-width: 0; height: var(--control); border-radius: var(--radius-sm); background: var(--main-2);
   transition: background-color var(--t-fast) var(--ease);
 }
-.wr-number:hover { background: var(--main-3); }
-.wr-number:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
+@media (hover: hover) { .wr-number:hover { background: var(--main-3); } }
+.wr-input:focus, .wr-number:focus-within { background: var(--main-3); }
 .wr-number-label { flex: none; padding: 0 2px 0 var(--s-2); line-height: var(--control); color: var(--text-3); cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: none; }
-.wr-number-label:hover { color: var(--text); }
+@media (hover: hover) { .wr-number-label:hover { color: var(--text); } }
 .wr-number-input { flex: 1; width: 0; min-width: 0; height: 100%; padding: 0 var(--s-2) 0 4px; border: 0; background: none; font-variant-numeric: tabular-nums; }
 .wr-number.no-label .wr-number-input { padding-left: var(--s-2); }
-.wr-number-input:focus-visible { outline: none; }
 
 /* Choices */
 .wr-select {
@@ -87,7 +85,7 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
   border-radius: var(--radius-sm); background: var(--main-2); text-align: left;
   transition: background-color var(--t-fast) var(--ease);
 }
-.wr-select:hover { background: var(--main-3); }
+@media (hover: hover) { .wr-select:hover { background: var(--main-3); } }
 .wr-select > span:not(.wr-icon, .wr-swatch-chip) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-select > .wr-icon { color: var(--text-3); }
 .wr-select .is-empty { color: var(--text-3); }
@@ -104,7 +102,7 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
   flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; border-radius: var(--radius-sm); color: var(--text-3);
   overflow: hidden; white-space: nowrap; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
-.wr-segmented button:hover { color: var(--text); }
+@media (hover: hover) { .wr-segmented button:hover { color: var(--text); } }
 .wr-segmented button[aria-pressed="true"] { background: var(--main-4); color: var(--text); }
 /* A finger can press the whole height, only the fill keeps its distance */
 @media (pointer: coarse) {
@@ -115,7 +113,7 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
 .wr-anchor { display: grid; grid-template-columns: repeat(3, 1fr); width: 64px; height: 64px; padding: 4px; border-radius: var(--radius-sm); background: var(--main-2); }
 .wr-anchor button { display: grid; place-items: center; }
 .wr-anchor button::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--text-4); transition: background-color var(--t-fast), transform var(--t-fast) var(--ease); }
-.wr-anchor button:hover::before { background: var(--text); }
+@media (hover: hover) { .wr-anchor button:hover::before { background: var(--text); } }
 .wr-anchor button[aria-pressed="true"]::before { background: var(--accent); transform: scale(2.2); }
 
 /* Colours */
@@ -143,7 +141,7 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
 .wr-color-row .wr-input:nth-of-type(2) { flex: 0 0 54px; }
 .wr-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(24px, 1fr)); gap: 6px; }
 .wr-swatch { aspect-ratio: 1; border-radius: var(--radius-sm); background: var(--color); box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.14); transition: transform var(--t-fast) var(--ease); }
-.wr-swatch:hover { transform: scale(1.12); }
+@media (hover: hover) { .wr-swatch:hover { transform: scale(1.12); } }
 @media (pointer: coarse) {
   .wr-color { gap: 20px; }
   .wr-color-strip { height: 20px; }
@@ -178,7 +176,9 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
 .wr-menu-item.is-danger:focus { background: var(--danger-soft); }
 .wr-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .wr-menu-label small { display: block; color: var(--text-3); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; }
-.wr-menu-line { height: var(--s-2); }
+/* Between two groups, as wide as the text and icons of the items */
+.wr-menu-line { flex: none; height: 1px; margin: 4px var(--s-2); background: var(--main-4); }
+.wr-menu.is-sheet .wr-menu-line { margin: 4px var(--s-3); }
 .wr-menu-head { padding: var(--s-3) var(--s-2) 4px; color: var(--text-3); font-size: var(--fs-s); }
 .wr-menu-head:first-child { padding-top: 6px; }
 .wr-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--mark, var(--text-3)); }
@@ -192,15 +192,24 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
 .wr-empty-line { padding: var(--s-4) var(--s-2); color: var(--text-3); text-align: center; }
 
 .wr-menu.is-sheet {
-  left: 8px !important; right: 8px; bottom: calc(8px + max(env(safe-area-inset-bottom), var(--covered, 0px))); top: auto !important; width: auto !important; max-width: none; max-height: min(70vh, 100vh - var(--covered, 0px) - 16px);
+  left: 8px !important; right: 8px; bottom: calc(8px + max(env(safe-area-inset-bottom), var(--covered, 0px))); top: auto !important; width: auto !important; max-width: none; max-height: min(70vh, 100vh - var(--covered, 0px) - 16px); border-radius: var(--radius-sheet);
 }
-.wr-menu.is-sheet .wr-menu-item { min-height: 46px; padding: 8px var(--s-3); font-size: var(--fs-l); }
+.wr-menu.is-sheet .wr-menu-item { min-height: var(--control); padding: 4px var(--s-3); font-size: var(--fs-l); }
 .wr-menu.is-sheet .wr-picker { max-height: 66vh; }
 .wr-menu.is-sheet kbd { display: none; }
-.wr-menu-title { padding: var(--s-3) var(--s-4) 4px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-menu.is-sheet .wr-menu-list { padding: 4px 6px 6px; }
+.wr-menu.is-sheet .wr-menu-item { border-radius: var(--radius); }
+.wr-menu-title { flex: none; padding: 0 var(--s-4) var(--s-2); color: var(--text-2); font-weight: 600; touch-action: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-shade { position: fixed; inset: 0; z-index: 999; background: var(--shade); }
 /* Under the colours the page has to be seen as it is */
 .wr-shade.is-clear { background: none; }
+
+/* The grip of a sheet. Only phones have sheets */
+.wr-grip { display: none; }
+@media (max-width: 760px) {
+  .wr-grip { display: grid; place-items: center; flex: none; height: 20px; touch-action: none; cursor: grab; }
+  .wr-grip::before { content: ""; width: 36px; height: 4px; border-radius: var(--round); background: var(--text-3); }
+}
 
 /* Dialogs */
 .wr-shade.is-dialog { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: var(--s-4); }
@@ -211,6 +220,13 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
 .wr-dialog-body p { color: var(--text-2); }
 .wr-dialog > footer { display: flex; justify-content: flex-end; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); }
 
+@media (max-width: 760px) {
+  .wr-shade.is-dialog { place-items: end center; padding: 8px 8px calc(8px + max(env(safe-area-inset-bottom), var(--covered, 0px))); }
+  .wr-dialog { width: 100% !important; border-radius: var(--radius-sheet); }
+  .wr-dialog > header { padding-top: 0; touch-action: none; }
+  .wr-dialog > footer .wr-btn { flex: 1; height: 44px; }
+}
+
 /* Messages */
 .wr-toast {
   position: fixed; z-index: 1100; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: var(--s-2);
@@ -218,7 +234,7 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
 }
 .wr-toast.is-problem .wr-icon { color: var(--warn); }
 .wr-toast .wr-btn { margin: -2px -6px -2px 4px; color: var(--accent); pointer-events: auto; }
-.wr-toast .wr-btn:hover:not(:disabled) { background: var(--main-4); color: var(--text); }
+@media (hover: hover) { .wr-toast .wr-btn:hover:not(:disabled) { background: var(--main-4); color: var(--text); } }
 @media (max-width: 760px) { .wr-toast { bottom: calc(var(--phone-bar) + var(--s-2)); } }
 
 .wr-tooltip {
@@ -243,7 +259,7 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
   display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 0 6px; border-radius: var(--radius-sm); color: var(--text-2); text-align: left;
   transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
-.wr-row:hover { background: var(--main-2); color: var(--text); }
+@media (hover: hover) { .wr-row:hover { background: var(--main-2); color: var(--text); } }
 .wr-row.is-selected { background: var(--main-3); color: var(--text); }
 .wr-row > .wr-icon { color: var(--text-3); }
 .wr-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -258,3 +274,11 @@ textarea.wr-input { display: block; height: auto; min-height: var(--control); pa
 .wr-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-8) var(--s-4); color: var(--text-3); text-align: center; text-wrap: balance; }
 .wr-empty > .wr-icon { color: var(--text-4); }
 .wr-empty .wr-btn { margin-top: var(--s-2); }
+
+/* Pressed and held. It shows at once and fades afterwards, so that a short tap can be seen too */
+:is(.wr-btn, .wr-icon-btn, .wr-select, .wr-menu-item, .wr-tile, .wr-segmented button, .wr-tabs button, .wr-tabs a, .wr-phone-bar button):active:not(:disabled),
+:is(.wr-row, .wr-card, .wr-doc, .wr-script-picker, .wr-prop-title):active:not(:has(:is(.wr-icon-btn, input):active)) { box-shadow: var(--press); }
+:is(.wr-btn, .wr-icon-btn, .wr-tile):active:not(:disabled) { scale: var(--press-scale); transition-duration: 0s; }
+/* A finger that stays opens the menu of this one. The colour stays until the menu is closed */
+.is-held:is(.wr-row, .wr-card, .wr-tile, .wr-doc) { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); }
+@media (pointer: coarse) { :is(.wr-row, .wr-card, .wr-card a, .wr-tile) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }

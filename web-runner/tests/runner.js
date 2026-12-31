@@ -43,6 +43,7 @@ const SUITES = [
   'editor_build',
   'editor_code',
   'editor_files',
+  'editor_images',
   'editor_look'
 ];
 

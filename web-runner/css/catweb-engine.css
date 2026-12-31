@@ -259,7 +259,21 @@ textarea.cw-text-input {
   height: 100%;
 }
 
-/* Placeholder for Roblox images, which a browser can't load. It fills the element's box but
+/* A picture of Roblox. Its color is multiplied with the one of the element, and the picture
+   is its own mask, so that what is see-through stays that way. */
+.cw-picture {
+  width: 100%;
+  height: 100%;
+  background: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);
+}
+
+.cw-image-tinted > .cw-picture {
+  background-color: currentColor;
+  background-blend-mode: multiply;
+  mask: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);
+}
+
+/* Placeholder for Roblox images that could not be loaded. It fills the element's box but
    stays see-through, because the real picture often is; on large images the label moves
    into the corner so that it doesn't cover the page. */
 .cw-image-badge {

@@ -20,8 +20,15 @@ import {
 import { contextMenu, openMenu } from '../ui/menu.js';
 import { scrollFrame } from '../ui/scroll_frame.js';
 import { toast } from '../ui/dialog.js';
+import { robloxImage } from '../roblox_images.js';
+import { openIconPicker } from './icon_picker.js';
+import { PropertyCards } from './property_cards.js';
 
 const FOLDED = 'catweb-runner:folded';
+const SECTION_ICONS = {
+  Layout: 'ratio', Text: 'text', Image: 'image', Link: 'link', Product: 'coin', Item: 'shirt', Input: 'textbox', Scrolling: 'scroll', Fill: 'brush', More: 'more',
+  Content: 'list-layout', Effects: 'shadow', Behavior: 'event', Attributes: 'attribute', 'Other keys': 'json', Script: 'script', Events: 'event', General: 'site', Contents: 'layers'
+};
 const ALIGNMENTS = [['left', 'align-left'], ['center', 'align-center'], ['right', 'align-right'], ['top', 'align-top'], ['middle', 'align-middle'], ['bottom', 'align-bottom']];
 /** How many letters the options of a choice may have together to stand next to each other. */
 const SEGMENT_LETTERS = 20;
@@ -41,11 +48,16 @@ export class PropertiesPanel {
     this.body = h('div.wr-props');
     this.head = h('header.wr-props-head');
     this.el = h('aside.wr-side.is-right', { 'aria-label': 'Properties' }, this.head, scrollFrame(this.body));
-    contextMenu(this.el, (e) => {
+    this.cards = new PropertyCards(this.el, this.body, { show: () => { if (!studio._sides().right) studio.toggleProperties(true); } });
+    const menuOf = (e) => {
+      const section = e.target.closest('.wr-prop-title')?.parentElement.dataset.name;
+      // A finger that holds a title is about to move the section
+      if (section) return e.type === 'pointerdown' ? null : this.cards.menu(section);
       // A finger that holds one of these is about to drag it
       if (e.type === 'pointerdown' && e.target.closest('.wr-number-label, .wr-stops')) return null;
       return this.nodes?.length ? studio.elementMenu() : studio.siteMenu();
-    }, () => (this.nodes?.length === 1 ? nameOf(this.nodes[0]) : null));
+    };
+    for (const el of [this.el, this.cards.layer]) contextMenu(el, menuOf, () => (this.nodes?.length === 1 ? nameOf(this.nodes[0]) : null));
     this._sync = [];
     this._shape = '';
     this.refresh = perFrame(() => this._refresh());
@@ -86,8 +98,9 @@ export class PropertiesPanel {
     const scroll = this.body.scrollTop;
     const focus = this._focusPlace();
     this._sync = [];
-    this.head.textContent = '';
+    this.head.replaceChildren(icon('grip', 16));
     this.body.textContent = '';
+    this.cards.clear();
     if (!this.nodes.length) this._site();
     else {
       this._header();
@@ -96,20 +109,31 @@ export class PropertiesPanel {
       else if (this.nodes.some(isScript)) this.body.append(h('p.wr-hint', null, 'Scripts and elements have no properties in common.'));
       else this._element();
     }
-    this.head.append(h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.studio.toggleProperties(false) }, icon('x')));
+    this.head.querySelector(':scope > .wr-icon-btn').after(h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.studio.toggleProperties(false) }, icon('x')));
+    this.cards.place();
     this.body.scrollTop = scroll;
     if (focus) this._focusAgain(focus);
   }
 
+  /** Is this one of its controls, wherever its section is? */
+  holds(el) {
+    return this.el.contains(el) || this.cards.layer.contains(el);
+  }
+
+  /** @private */
+  _all(selector) {
+    return [this.el, this.cards.layer].flatMap((part) => [...part.querySelectorAll(selector)]);
+  }
+
   /** @private Controls with this name in a section of the panel, or beside the sections. */
   _controls(name, section) {
-    return [...this.el.querySelectorAll('button, input, textarea')].filter((el) => controlName(el) === name && sectionName(el) === section);
+    return this._all('button, input, textarea').filter((el) => controlName(el) === name && sectionName(el) === section);
   }
 
   /** @private Which control has the focus, in words that still fit after the panel was built again. */
   _focusPlace() {
     const el = document.activeElement;
-    if (!this.el.contains(el)) return null;
+    if (!this.holds(el)) return null;
     const name = controlName(el);
     const section = sectionName(el);
     return { el, name, section, number: this._controls(name, section).indexOf(el) };
@@ -122,7 +146,7 @@ export class PropertiesPanel {
    */
   _focusAgain({ el, name, section, number }) {
     const alike = this._controls(name, section);
-    const titles = [...this.body.querySelectorAll('.wr-prop-title')];
+    const titles = this._all('.wr-prop-title');
     const next = alike[number] ?? alike.at(-1) ?? titles.find((title) => sectionName(title) === section) ?? titles[0] ?? this.head.querySelector('button');
     this.studio.passFocus(next, el);
   }
@@ -141,16 +165,16 @@ export class PropertiesPanel {
   /** @private */
   _section(name, ...content) {
     const open = !this.folded.has(name);
-    const section = h('section.wr-prop-section', { class: open ? '' : 'is-folded' },
+    const section = h('section.wr-prop-section', { class: open ? '' : 'is-folded', data: { name } },
       h('button.wr-prop-title', { 'aria-expanded': String(open), onclick: (e) => {
         const folds = section.classList.toggle('is-folded');
         e.currentTarget.setAttribute('aria-expanded', String(!folds));
         if (folds) this.folded.add(name);
         else this.folded.delete(name);
         storage.set(FOLDED, JSON.stringify([...this.folded]));
-      } }, h('span', null, name), icon('chevron-down', 16)),
+      } }, icon(SECTION_ICONS[name] ?? 'frame', 16), h('span', null, name), icon('chevron-down', 16)),
       h('div.wr-prop-list', null, content));
-    this.body.append(section);
+    this.cards.add(name, section);
     return section;
   }
 
@@ -352,16 +376,32 @@ export class PropertiesPanel {
   /** @private */
   _image(nodes, key) {
     const read = () => this._common(nodes, (node) => String(valueOf(node, key)));
-    const field = textField({
-      value: read(), label: 'Image ID', placeholder: 'Image ID', clean: (text) => text.replace(/^.*?(\d{4,}).*$/s, '$1').replace(/\D/g, ''),
-      onchange: (text) => this._set(nodes, imageChanges(text, key), 'Change the image', key), ondone: () => this._done()
-    });
+    const { field, look } = this._picture('Image ID', read, (text) => this._set(nodes, imageChanges(text, key), 'Change the image', key));
     const open = h('button.wr-icon-btn', { 'data-tip': 'Open on Roblox', 'aria-label': 'Open on Roblox', onclick: () => {
       const id = read();
       if (id) globalThis.open(`https://create.roblox.com/store/asset/${id}`, '_blank', 'noopener');
       else toast('There is no image yet');
     } }, icon('external', 16));
-    return h('div.wr-prop-line', null, this._bind(field, read), open);
+    return h('div.wr-prop-line', null, look, field, open);
+  }
+
+  /** @private The picture, which opens the list of icons, and the field with its ID. */
+  _picture(label, read, set) {
+    const field = textField({
+      value: read(), label, placeholder: 'Image ID', clean: (text) => text.replace(/^.*?(\d{4,}).*$/s, '$1').replace(/\D/g, ''),
+      onchange: set, ondone: () => this._done()
+    });
+    const look = h('button.wr-picture', { 'data-tip': 'Choose a picture', 'aria-label': 'Choose a picture', onclick: () => openIconPicker({ value: read(), onpick: (id) => { set(id); this._done(); } }) });
+    let last;
+    const show = () => {
+      const picture = robloxImage(read(), show) || null;
+      if (picture === last) return;
+      last = picture;
+      look.replaceChildren(picture ? h('img', { src: picture, alt: '', draggable: false }) : icon('image', 16));
+    };
+    show();
+    this._sync.push(show);
+    return { field: this._bind(field, read), look };
   }
 
   /** @private */
@@ -413,7 +453,7 @@ export class PropertiesPanel {
     const relatives = relativesOf(String(first.class));
     if (relatives.length) {
       const names = Object.fromEntries(relatives.map((cls) => [cls, classOf({ class: cls }).name]));
-      this.body.append(h('div.wr-prop-list.is-first', null, this._row('Kind', this._bind(selectField({
+      this.head.append(h('div.wr-props-kind', null, this._row('Kind', this._bind(selectField({
         value: String(first.class), options: relatives, names, label: 'Kind',
         onchange: (cls) => studio.edit.setEach((node) => changesForClass(node, cls), { keys: [keyOf(first)], label: 'Change the kind' })
       }), () => String(this._fresh([first])[0].class)))));
@@ -692,11 +732,8 @@ export class PropertiesPanel {
       };
       const read = (key) => () => String(studio.store.doc?.[key] ?? SITE_FIELDS[key].fallback);
       const id = (key) => {
-        const field = textField({
-          value: read(key)(), label: SITE_FIELDS[key].label, placeholder: 'Image ID', clean: (text) => text.replace(/^.*?(\d{4,}).*$/s, '$1').replace(/\D/g, ''),
-          onchange: (text) => set(key, text), ondone: () => this._done()
-        });
-        return this._row(SITE_FIELDS[key].label, this._bind(field, read(key)));
+        const { field, look } = this._picture(SITE_FIELDS[key].label, read(key), (text) => set(key, text));
+        return this._row(SITE_FIELDS[key].label, h('div.wr-prop-line', null, look, field));
       };
       const swatch = swatchField({
         value: read('background')(), label: 'Background',
@@ -707,7 +744,7 @@ export class PropertiesPanel {
         this._row('Title', this._bind(textField({ value: read('title')(), label: 'Title', placeholder: 'Untitled', onchange: (text) => set('title', text), ondone: () => this._done() }), read('title'))),
         this._row('Background', swatch.el), id('favicon'), id('thumbnail_id'));
     } else {
-      this.body.append(h('p.wr-hint', null, 'A snippet has no title and no background. Turn it into a site to publish it on its own.'),
+      this._section('General', h('p.wr-hint', null, 'A snippet has no title and no background. Turn it into a site to publish it on its own.'),
         h('div.wr-prop-buttons', null, h('button.wr-btn', { onclick: () => studio.turnIntoSite() }, icon('site'), 'Turn into a site')));
     }
     const counts = () => {

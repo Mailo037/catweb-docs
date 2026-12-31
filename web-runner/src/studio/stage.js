@@ -2,7 +2,7 @@
  * The stage: the window with the page, zooming, and the layer above it for selecting,
  * moving and resizing elements.
  *
- * "Page pixels" are pixels of the 1920 × 1080 page, "stage pixels" are what is on screen.
+ * "Page pixels" are pixels of the page (1920 × 1080, or another screen), "stage pixels" are what is on screen.
  */
 
 import { getElementNode, getChildHost, measureElement } from '../elements.js';
@@ -12,11 +12,20 @@ import { asDrawn, layoutOf, placedBy, reorder, shownOrder } from '../model/arran
 import { DocumentIndex, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } from '../model/document.js';
 import { classOf, holdsChildren } from '../model/element_schema.js';
 import { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, turned, udim2Text } from '../model/geometry.js';
-import { enter, h, icon, isTouch, isTyping, leave, perFrame, track } from '../ui/dom.js';
+import { enter, h, icon, isPhone, isTouch, isTyping, leave, perFrame, track } from '../ui/dom.js';
 import { contextMenu, openMenu } from '../ui/menu.js';
+import { openScreenSize } from './dialogs.js';
 
-export const PAGE_WIDTH = 1920;
-export const PAGE_HEIGHT = 1080;
+/** The screens a page can be tried on. "fill" is as large as the space for the page, at 100 %. */
+export const SCREENS = [
+  { id: 'desktop', label: 'Desktop', icon: 'desktop', width: 1920, height: 1080 },
+  { id: 'laptop', label: 'Laptop', icon: 'desktop', width: 1366, height: 768 },
+  { id: 'tablet', label: 'Tablet', icon: 'tablet', width: 1024, height: 768 },
+  { id: 'phone', label: 'Phone', icon: 'phone', width: 390, height: 844 },
+  { id: 'phone-wide', label: 'Phone on its side', icon: 'phone-wide', width: 844, height: 390 }
+];
+/** Smallest and largest side of a page */
+const SIDE = [200, 4096];
 /** Height of the bar above the page in stage pixels: it doesn't shrink with the page. */
 export const BAR_HEIGHT = 32;
 const ZOOMS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
@@ -33,6 +42,8 @@ export class Stage {
     this.studio = studio;
     this.zoom = 'fit';
     this.scale = 1;
+    /** The screen the page is drawn for: { id, width, height } */
+    this.screen = SCREENS[0];
     this.selecting = false;
     /** While somebody chooses an element for something else */
     this.picking = null;
@@ -51,7 +62,11 @@ export class Stage {
     this.reload = h('button.wr-icon-btn', { 'data-tip': 'Run from the start', 'data-keys': 'R', 'aria-label': 'Run from the start', onclick: () => this.studio.restart() }, icon('restart', 16));
     this.canvas = h('div', { id: 'previewCanvas', style: { width: '100%', height: '100%', position: 'relative' } });
     this.canvasStage = h('div.wr-canvas', { id: 'canvasStage' }, this.canvas);
-    this.window = h('div.wr-window', { id: 'browserWindow' }, h('div.wr-window-bar', null, this.favicon, this.title, this.url, this.reload), h('div.wr-canvas-box', null, this.canvasStage));
+    this.screenIcon = h('span.wr-screen-icon', null, icon('desktop', 16));
+    this.screenLabel = h('span.wr-screen-size');
+    this.screenButton = h('button.wr-screen', { 'aria-haspopup': 'menu', 'data-tip': 'Size of the screen', onclick: () => this._screenMenu() }, this.screenIcon, this.screenLabel, icon('chevron-down', 14));
+    this.closeButton = h('button.wr-icon-btn.wr-stage-close', { 'data-tip': 'Hide the preview', 'data-keys': 'Mod+Shift+B', 'aria-label': 'Hide the preview', onclick: () => this.studio.togglePreview(false) }, icon('x', 16));
+    this.window = h('div.wr-window', { id: 'browserWindow' }, h('div.wr-window-bar', null, this.favicon, this.title, this.url, this.screenButton, this.reload, this.closeButton), h('div.wr-canvas-box', null, this.canvasStage));
     this.overlay = h('div.wr-overlay', { hidden: true });
     this.marks = h('div.wr-marks');
     this.wrapper = h('div.wr-page', null, this.window, this.marks, this.overlay);
@@ -63,7 +78,8 @@ export class Stage {
     this.bar = h('div.wr-stage-bar', null, this.selectButton,
       h('button.wr-icon-btn', { 'data-tip': 'Zoom out', 'data-keys': '-', 'data-tip-side': 'top', 'aria-label': 'Zoom out', onclick: () => this.step(-1) }, icon('minus')),
       this.zoomLabel,
-      h('button.wr-icon-btn', { 'data-tip': 'Zoom in', 'data-keys': 'Plus', 'data-tip-side': 'top', 'aria-label': 'Zoom in', onclick: () => this.step(1) }, icon('plus')));
+      h('button.wr-icon-btn', { 'data-tip': 'Zoom in', 'data-keys': 'Plus', 'data-tip-side': 'top', 'aria-label': 'Zoom in', onclick: () => this.step(1) }, icon('plus')),
+      h('button.wr-icon-btn', { 'data-tip': 'Fit the window', 'data-keys': '0', 'data-tip-side': 'top', 'aria-label': 'Fit the window', onclick: () => this.setZoom('fit') }, icon('fit')));
     this.note = h('div.wr-stage-note', { hidden: true });
     this.el = h('section.wr-stage', { 'aria-label': 'Page' }, this.area, this.note, this.bar);
 
@@ -119,17 +135,23 @@ export class Stage {
     const height = this.area.clientHeight || 700;
     this.zoom = zoom === 'fit' ? 'fit' : parseFloat(zoom) || 1;
     const margin = Math.min(MARGIN, width * 0.03);
-    this.scale = this.zoom === 'fit' ? Math.max(0.05, Math.min((width - 2 * margin) / PAGE_WIDTH, (height - 2 * margin - BAR_HEIGHT) / PAGE_HEIGHT)) : this.zoom;
+    // Above the sheet of a phone the page gets smaller, but stays the same
+    const covered = isPhone() && this.studio.app?.classList.contains('has-properties');
+    if (this.screen.id === 'fill' && this.area.clientWidth && !covered) this._sizePage(width - 2 * margin, height - 2 * margin - BAR_HEIGHT);
+    const page = this.screen;
+    this.scale = this.zoom === 'fit' ? Math.max(0.05, Math.min((width - 2 * margin) / page.width, (height - 2 * margin - BAR_HEIGHT) / page.height)) : this.zoom;
+    // Its size is a whole number, so it could be off by a hair
+    if (this.zoom === 'fit' && page.id === 'fill' && Math.abs(this.scale - 1) < 0.02) this.scale = 1;
 
     // The point under the pointer stays where it is
     const rect = this.area.getBoundingClientRect?.() ?? { left: 0, top: 0 };
     const point = at ?? { x: rect.left + width / 2, y: rect.top + height / 2 };
-    const page = this.canvas.getBoundingClientRect?.() ?? { left: 0, top: 0 };
-    const inPage = { x: (point.x - page.left) / before, y: (point.y - page.top) / before };
+    const old = this.canvas.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+    const inPage = { x: (point.x - old.left) / before, y: (point.y - old.top) / before };
 
     this.area.classList.toggle('is-fit', this.zoom === 'fit');
-    this.wrapper.style.width = `${Math.round(PAGE_WIDTH * this.scale)}px`;
-    this.wrapper.style.height = `${Math.round(PAGE_HEIGHT * this.scale) + BAR_HEIGHT}px`;
+    this.wrapper.style.width = `${Math.round(page.width * this.scale)}px`;
+    this.wrapper.style.height = `${Math.round(page.height * this.scale) + BAR_HEIGHT}px`;
     this.canvasStage.style.transform = `scale(${this.scale})`;
     this.zoomLabel.textContent = `${Math.round(this.scale * 100)}%`;
     if (this.zoom !== 'fit' && before !== this.scale) {
@@ -138,6 +160,39 @@ export class Stage {
       this.area.scrollTop += now.top + inPage.y * this.scale - point.y;
     }
     this.refresh();
+  }
+
+  /** @private */
+  _sizePage(width, height) {
+    const side = (value) => Math.round(Math.max(SIDE[0], Math.min(SIDE[1], value)));
+    this.screen = { ...this.screen, width: side(width), height: side(height) };
+    Object.assign(this.canvasStage.style, { width: `${this.screen.width}px`, height: `${this.screen.height}px` });
+    this.screenLabel.textContent = `${this.screen.width} × ${this.screen.height}`;
+  }
+
+  /**
+   * Draws the page for another screen. That is only about looking at it: the document stays as it is.
+   * @param {{ id: string, width?: number, height?: number }|null} screen - One of SCREENS, "fill", or "own" with a size
+   */
+  setScreen(screen) {
+    const known = SCREENS.find(({ id }) => id === screen?.id);
+    const own = screen?.id === 'own' && screen.width > 0 && screen.height > 0;
+    this.screen = known ?? (own ? { id: 'own', width: screen.width, height: screen.height } : { id: 'fill', width: this.screen.width, height: this.screen.height });
+    this._sizePage(this.screen.width, this.screen.height);
+    this.screenIcon.replaceChildren(icon(this.screen.id === 'fill' ? 'fit' : this.screen.icon ?? 'desktop', 16));
+    this.setZoom('fit');
+  }
+
+  /** @private */
+  _screenMenu() {
+    const { studio, screen } = this;
+    openMenu(this.screenButton, [
+      { label: 'Fill this window', icon: 'fit', hint: 'As large as the space here', checked: screen.id === 'fill', action: () => studio.setScreen({ id: 'fill' }) },
+      'line',
+      ...SCREENS.map(({ id, label, icon: shape, width, height }) => ({ label, icon: shape, hint: `${width} × ${height}`, checked: screen.id === id, action: () => studio.setScreen({ id }) })),
+      'line',
+      { label: 'Own size…', icon: 'edit', checked: screen.id === 'own', action: () => openScreenSize(screen, ({ width, height }) => studio.setScreen({ id: 'own', width, height })) }
+    ], { align: 'end', title: 'Size of the screen' });
   }
 
   step(direction) {
@@ -209,6 +264,13 @@ export class Stage {
   setTitle(title, url) {
     this.title.textContent = title;
     if (url !== undefined) this.url.textContent = url;
+  }
+
+  /** @param {string|null|undefined} picture - A data URL */
+  setFavicon(picture = null) {
+    if (picture === this._favicon) return;
+    this._favicon = picture;
+    this.favicon.replaceChildren(picture ? h('img', { src: picture, alt: '', width: 16, height: 16, draggable: false }) : icon('site', 16));
   }
 
   setNote(...content) {
@@ -285,7 +347,7 @@ export class Stage {
     const { index } = this.studio.store;
     while (key !== null && index.node(key)?.class === 'Folder') key = index.places.get(key).parent;
     const el = key === null ? this.canvas : this.studio.view.elementOf(key);
-    if (!el) return { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, angle: 0 };
+    if (!el) return { x: 0, y: 0, width: this.screen.width, height: this.screen.height, angle: 0 };
     const host = key === null ? el : getChildHost(el);
     const box = measureElement(host, this.canvas);
     const width = host.clientWidth || box.width;
@@ -346,7 +408,7 @@ export class Stage {
     const width = size.scaleX * parent.width + size.offsetX;
     const height = size.scaleY * parent.height + size.offsetY;
     const top = Math.max(0, -parent.y);
-    const visible = Math.min(parent.height, PAGE_HEIGHT) || PAGE_HEIGHT;
+    const visible = Math.min(parent.height, this.screen.height) || this.screen.height;
     let x = Math.max(0, (parent.width - width) / 2);
     let y = Math.max(0, top + (visible - height) / 2);
     const taken = new Set(this.studio.store.index.childrenOf(parentKey).map((other) => other?.position));
@@ -767,7 +829,7 @@ export class Stage {
 
   /** @private */
   _drawDrop({ parentKey, line }) {
-    const box = parentKey === null ? { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT } : this.boxOf(parentKey);
+    const box = parentKey === null ? { x: 0, y: 0, width: this.screen.width, height: this.screen.height } : this.boxOf(parentKey);
     if (box) this.marks.append(this._frame(box, 'is-target'));
     if (line) {
       const at = this._toStage(line);
@@ -968,6 +1030,12 @@ export class Stage {
     this.marks.append(h('div.wr-value', { style: { left: `${point.x * this.scale + 14}px`, top: `${point.y * this.scale + 14}px` } }, text));
   }
 
+  /** Does it have a text that can be written on the page? */
+  canWrite(key) {
+    const node = this.studio.store.index.node(key);
+    return Boolean(node && this.studio.view.elementOf(key)?.getClientRects().length) && ['TextLabel', 'TextButton', 'TextBox'].includes(baseClass(node));
+  }
+
   /* ============================================================
    * TEXT
    * ============================================================ */
@@ -976,7 +1044,7 @@ export class Stage {
   editText(key) {
     const { store, selection } = this.studio;
     const node = store.index.node(key);
-    if (!node || !['TextLabel', 'TextButton', 'TextBox'].includes(baseClass(node))) return false;
+    if (!this.canWrite(key)) return false;
     selection.set([key]);
     const el = this.studio.view.elementOf(key);
     if (!el) return false;

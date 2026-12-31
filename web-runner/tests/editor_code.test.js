@@ -29,7 +29,8 @@ const write = async (text) => {
 };
 const end = () => page.keys('Control+End');
 const mode = async (name) => {
-  await page.click(`[data-mode="${name}"]`);
+  if (name === 'json') await inApp((app) => app.setMode('json'));
+  else await page.click(`[data-mode="${name}"]`);
   if (name === 'code') await page.click('.wr-code');
 };
 const status = () => page.run(() => document.querySelector('.wr-editor-status').textContent);

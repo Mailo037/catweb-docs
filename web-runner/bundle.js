@@ -9,7 +9,7 @@
   'use strict';
 
   // Image export puts the engine stylesheet into the picture (api_protocol.js).
-  const CATWEB_ENGINE_CSS = ".cw-node {\n  position: absolute;\n  z-index: 1;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  box-sizing: border-box;\n  color: inherit;\n  display: block;\n  user-select: none;\n  -webkit-user-select: none;\n  pointer-events: none;\n}\n.cw-textbutton,\n.cw-imagebutton,\n.cw-textbox,\n.cw-scrollingframe,\n.cw-node.cw-listens,\n.cw-inspect-mode .cw-node {\n  pointer-events: auto;\n}\n.cw-scrollingframe {\n  overflow: hidden auto;\n  scrollbar-width: auto;\n  scrollbar-color: auto;\n  --cw-scrollbar-size: 12px;\n  --cw-scrollbar-color: rgba(0, 0, 0, 0.6);\n}\n.cw-scrollingframe::-webkit-scrollbar {\n  width: var(--cw-scrollbar-size);\n  height: var(--cw-scrollbar-size);\n}\n.cw-scrollingframe::-webkit-scrollbar-track,\n.cw-scrollingframe::-webkit-scrollbar-corner {\n  background: transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb {\n  background-color: var(--cw-scrollbar-color);\n  border-radius: 999px;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:hover,\n.cw-scrollingframe::-webkit-scrollbar-thumb:active {\n  background-color: var(--cw-scrollbar-color);\n}\n.cw-press-target {\n  touch-action: none;\n}\n.cw-scrollingframe.cw-press-target,\n.cw-scrollingframe .cw-press-target {\n  touch-action: auto;\n}\n@supports not selector(::-webkit-scrollbar) {\n  .cw-scrollingframe {\n    scrollbar-color: var(--cw-scrollbar-color) transparent;\n  }\n}\n.cw-scroll-canvas {\n  position: relative;\n  box-sizing: border-box;\n  min-width: 100%;\n  min-height: 100%;\n}\n.cw-text-element {\n  display: flex;\n  font-size: 14px;\n}\n.cw-text {\n  flex: none;\n  min-width: 0;\n  font-size: 0.82em;\n  line-height: 1.22;\n  white-space: pre;\n}\n.cw-text-align-x-left   { justify-content: flex-start; text-align: left; }\n.cw-text-align-x-center { justify-content: center;     text-align: center; }\n.cw-text-align-x-right  { justify-content: flex-end;   text-align: right; }\n.cw-text-align-y-top    { align-items: flex-start; }\n.cw-text-align-y-center { align-items: center; }\n.cw-text-align-y-bottom { align-items: flex-end; }\n.cw-text-wrap {\n  flex: 0 1 auto;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n[data-text-scaled] > .cw-text-wrap {\n  overflow-wrap: normal;\n}\n.cw-text-split {\n  word-break: break-all;\n}\n.cw-text-truncate {\n  flex: 0 1 auto;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.cw-text-clamp {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 1;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n.cw-text-float {\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 50%;\n  transform: translateY(-50%);\n}\n.cw-text-align-y-top > .cw-text-float {\n  top: 0;\n  transform: none;\n}\n.cw-text-align-y-bottom > .cw-text-float {\n  top: auto;\n  bottom: 0;\n  transform: none;\n}\n.cw-text-gradient {\n  -webkit-background-clip: text;\n  background-clip: text;\n  -webkit-text-fill-color: transparent;\n}\n.cw-text-input {\n  flex: 1 1 auto;\n  width: 100%;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: inherit;\n  font-family: inherit;\n  font-weight: inherit;\n  font-style: inherit;\n  text-align: inherit;\n  letter-spacing: inherit;\n  user-select: text;\n  -webkit-user-select: text;\n}\ntextarea.cw-text-input {\n  align-self: stretch;\n  height: 100%;\n  resize: none;\n  white-space: pre-wrap;\n}\n.cw-text-input::placeholder {\n  color: var(--cw-placeholder, #b2b2b2);\n  opacity: 1;\n}\n.cw-auto-color::before {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  background: #000000;\n  opacity: 0;\n  pointer-events: none;\n}\n.cw-auto-color:hover::before {\n  opacity: calc(var(--cw-press, 0.3) * 0.5);\n  border-radius: inherit; \n}\n.cw-auto-color:active::before {\n  opacity: var(--cw-press, 0.3);\n}\n.cw-imagebutton.cw-auto-color:hover > .cw-image {\n  filter: brightness(0.85);\n}\n.cw-imagebutton.cw-auto-color:active > .cw-image {\n  filter: brightness(0.7);\n}\n.cw-image {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  pointer-events: none;\n}\n.cw-image > svg {\n  display: block;\n  width: 100%;\n  height: 100%;\n}\n.cw-image-badge {\n  --cw-image-alpha: 1;\n  background: rgba(45, 45, 50, calc(0.5 * var(--cw-image-alpha)));\n}\n.cw-image-badge > svg {\n  opacity: calc(0.75 * var(--cw-image-alpha));\n}\n.cw-image-large > svg {\n  position: absolute;\n  top: 8px;\n  left: 8px;\n  width: 110px;\n  height: 110px;\n  opacity: calc(0.55 * var(--cw-image-alpha));\n}\n.cw-stroke-ring {\n  position: absolute;\n  pointer-events: none;\n  box-sizing: border-box;\n  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);\n  -webkit-mask-composite: xor;\n  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);\n}";
+  const CATWEB_ENGINE_CSS = ".cw-node {\n  position: absolute;\n  z-index: 1;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  box-sizing: border-box;\n  color: inherit;\n  display: block;\n  user-select: none;\n  -webkit-user-select: none;\n  pointer-events: none;\n}\n.cw-textbutton,\n.cw-imagebutton,\n.cw-textbox,\n.cw-scrollingframe,\n.cw-node.cw-listens,\n.cw-inspect-mode .cw-node {\n  pointer-events: auto;\n}\n.cw-scrollingframe {\n  overflow: hidden auto;\n  scrollbar-width: auto;\n  scrollbar-color: auto;\n  --cw-scrollbar-size: 12px;\n  --cw-scrollbar-color: rgba(0, 0, 0, 0.6);\n}\n.cw-scrollingframe::-webkit-scrollbar {\n  width: var(--cw-scrollbar-size);\n  height: var(--cw-scrollbar-size);\n}\n.cw-scrollingframe::-webkit-scrollbar-track,\n.cw-scrollingframe::-webkit-scrollbar-corner {\n  background: transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb {\n  background-color: var(--cw-scrollbar-color);\n  border-radius: 999px;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:hover,\n.cw-scrollingframe::-webkit-scrollbar-thumb:active {\n  background-color: var(--cw-scrollbar-color);\n}\n.cw-press-target {\n  touch-action: none;\n}\n.cw-scrollingframe.cw-press-target,\n.cw-scrollingframe .cw-press-target {\n  touch-action: auto;\n}\n@supports not selector(::-webkit-scrollbar) {\n  .cw-scrollingframe {\n    scrollbar-color: var(--cw-scrollbar-color) transparent;\n  }\n}\n.cw-scroll-canvas {\n  position: relative;\n  box-sizing: border-box;\n  min-width: 100%;\n  min-height: 100%;\n}\n.cw-text-element {\n  display: flex;\n  font-size: 14px;\n}\n.cw-text {\n  flex: none;\n  min-width: 0;\n  font-size: 0.82em;\n  line-height: 1.22;\n  white-space: pre;\n}\n.cw-text-align-x-left   { justify-content: flex-start; text-align: left; }\n.cw-text-align-x-center { justify-content: center;     text-align: center; }\n.cw-text-align-x-right  { justify-content: flex-end;   text-align: right; }\n.cw-text-align-y-top    { align-items: flex-start; }\n.cw-text-align-y-center { align-items: center; }\n.cw-text-align-y-bottom { align-items: flex-end; }\n.cw-text-wrap {\n  flex: 0 1 auto;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n[data-text-scaled] > .cw-text-wrap {\n  overflow-wrap: normal;\n}\n.cw-text-split {\n  word-break: break-all;\n}\n.cw-text-truncate {\n  flex: 0 1 auto;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.cw-text-clamp {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 1;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n.cw-text-float {\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 50%;\n  transform: translateY(-50%);\n}\n.cw-text-align-y-top > .cw-text-float {\n  top: 0;\n  transform: none;\n}\n.cw-text-align-y-bottom > .cw-text-float {\n  top: auto;\n  bottom: 0;\n  transform: none;\n}\n.cw-text-gradient {\n  -webkit-background-clip: text;\n  background-clip: text;\n  -webkit-text-fill-color: transparent;\n}\n.cw-text-input {\n  flex: 1 1 auto;\n  width: 100%;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: inherit;\n  font-family: inherit;\n  font-weight: inherit;\n  font-style: inherit;\n  text-align: inherit;\n  letter-spacing: inherit;\n  user-select: text;\n  -webkit-user-select: text;\n}\ntextarea.cw-text-input {\n  align-self: stretch;\n  height: 100%;\n  resize: none;\n  white-space: pre-wrap;\n}\n.cw-text-input::placeholder {\n  color: var(--cw-placeholder, #b2b2b2);\n  opacity: 1;\n}\n.cw-auto-color::before {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  background: #000000;\n  opacity: 0;\n  pointer-events: none;\n}\n.cw-auto-color:hover::before {\n  opacity: calc(var(--cw-press, 0.3) * 0.5);\n  border-radius: inherit; \n}\n.cw-auto-color:active::before {\n  opacity: var(--cw-press, 0.3);\n}\n.cw-imagebutton.cw-auto-color:hover > .cw-image {\n  filter: brightness(0.85);\n}\n.cw-imagebutton.cw-auto-color:active > .cw-image {\n  filter: brightness(0.7);\n}\n.cw-image {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  pointer-events: none;\n}\n.cw-image > svg {\n  display: block;\n  width: 100%;\n  height: 100%;\n}\n.cw-picture {\n  width: 100%;\n  height: 100%;\n  background: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);\n}\n.cw-image-tinted > .cw-picture {\n  background-color: currentColor;\n  background-blend-mode: multiply;\n  mask: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);\n}\n.cw-image-badge {\n  --cw-image-alpha: 1;\n  background: rgba(45, 45, 50, calc(0.5 * var(--cw-image-alpha)));\n}\n.cw-image-badge > svg {\n  opacity: calc(0.75 * var(--cw-image-alpha));\n}\n.cw-image-large > svg {\n  position: absolute;\n  top: 8px;\n  left: 8px;\n  width: 110px;\n  height: 110px;\n  opacity: calc(0.55 * var(--cw-image-alpha));\n}\n.cw-stroke-ring {\n  position: absolute;\n  pointer-events: none;\n  box-sizing: border-box;\n  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);\n  -webkit-mask-composite: xor;\n  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);\n}";
 
   const installedModules = {};
 
@@ -97,6 +97,7 @@ exports.VALID_VALUES = VALID_VALUES;
  * Zero external dependencies.
  */
 
+const { imagesLoaded } = require('./roblox_images.js');
 const { validateCatWeb } = require('./validator.js');
 
 const CANVAS_WIDTH = 1920;
@@ -184,22 +185,26 @@ function rasterize(svgDataUrl, width, height) {
  * @param {object} [options={}]
  * @param {number} [options.width=1920] - The page is scaled to this size
  * @param {number} [options.height=1080]
+ * @param {{ width: number, height: number }} [options.page] - Size of the page itself, when it isn't 1920x1080
  * @param {string} [options.format='png'] - 'png' or 'svg'
  * @returns {Promise<{ mime: string, dataUrl: string, width: number, height: number }>}
  */
 async function captureCanvasImage(canvasElement, options = {}) {
-  const width = options.width || CANVAS_WIDTH;
-  const height = options.height || CANVAS_HEIGHT;
+  const page = options.page ?? { width: CANVAS_WIDTH, height: CANVAS_HEIGHT };
+  const width = options.width || page.width;
+  const height = options.height || page.height;
   const format = options.format || 'png';
 
   if (!canvasElement) {
     throw new Error('No canvas element provided for image capture.');
   }
 
+  await imagesLoaded();
+
   // A snippet has no background of its own; the stage around it carries the colour.
   const background = canvasElement.style?.backgroundColor || canvasElement.parentElement?.style?.backgroundColor || '#0f0f11';
   const pageStyle = [
-    `width:${CANVAS_WIDTH}px`, `height:${CANVAS_HEIGHT}px`, 'position:relative', 'overflow:hidden',
+    `width:${page.width}px`, `height:${page.height}px`, 'position:relative', 'overflow:hidden',
     `background-color:${background}`,
     ...['backgroundImage', 'display', 'containerType', 'flexDirection', 'justifyContent', 'alignItems', 'alignContent',
       'justifyItems', 'gap', 'flexWrap', 'isolation', 'gridTemplateColumns', 'gridTemplateRows', 'gridAutoRows', 'gridAutoColumns',
@@ -209,10 +214,10 @@ async function captureCanvasImage(canvasElement, options = {}) {
   ].join(';');
 
   const svgData = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}" style="background:${escapeXml(background)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${page.width} ${page.height}" style="background:${escapeXml(background)}">`,
     `<style>*{box-sizing:border-box}\n${escapeXml(engineCss())}</style>`,
     `<rect width="100%" height="100%" fill="${escapeXml(background)}"/>`,
-    `<foreignObject width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}">`,
+    `<foreignObject width="${page.width}" height="${page.height}">`,
     `<div xmlns="http://www.w3.org/1999/xhtml" style="${escapeXml(pageStyle)}">${serializePage(canvasElement)}</div>`,
     '</foreignObject></svg>'
   ].join('\n').replace(NOT_IN_XML, '');
@@ -316,8 +321,12 @@ async function renderRequest(jsonPayload, appInstance, options) {
     return result;
   }
 
-  // 3. Render in Web Runner Application
+  // 3. Render in Web Runner Application, on the standard screen whatever somebody looks at here
+  const stage = appInstance?.stage;
+  const screen = stage?.screen;
+  const another = Boolean(screen && screen.id !== 'desktop');
   try {
+    if (another) stage.setScreen(null);
     if (appInstance && typeof appInstance.loadDocument === 'function') {
       // What a program has drawn doesn't take the place of what the person here has saved
       const opened = appInstance.loadDocument(parsedJson, { fromUrl: options.fromUrl, remembered: Boolean(options.fromUrl), sure: options.fromUrl });
@@ -359,6 +368,8 @@ async function renderRequest(jsonPayload, appInstance, options) {
     };
     if (typeof window !== 'undefined') window.__CATWEB_RESULT__ = result;
     return result;
+  } finally {
+    if (another) stage.setScreen(screen);
   }
 }
 
@@ -373,7 +384,7 @@ function initAiProtocol(appInstance) {
   // 1. Expose public programmatic API
   window.CatWebAPI = {
     render: (json, opts) => handleAiRenderRequest(json, appInstance, pictureOptions(opts)),
-    captureImage: (opts) => captureCanvasImage(appInstance.previewCanvas, opts),
+    captureImage: (opts) => captureCanvasImage(appInstance.previewCanvas, { page: appInstance.stage?.screen, ...opts }),
     validate: (json) => validateCatWeb(json)
   };
 
@@ -553,6 +564,7 @@ const { hasUrlPayload, initAiProtocol } = require('./api_protocol.js');
 const { actionsOf, documentName, eventsOf, insertNodes, isModifier, isScript, isSite, keyOf, nameOf, newId, patched, reconcile, replaceNode, rootsOf } = require('./model/document.js');
 const { classOf, holdsChildren, relativesOf } = require('./model/element_schema.js');
 const { findJsonError } = require('./model/json_errors.js');
+const { robloxImage } = require('./roblox_images.js');
 const { nodeAtPath, repair } = require('./model/repair.js');
 const { PRELOADED_SAMPLES } = require('./model/samples.js');
 const { DocumentStore } = require('./model/store.js');
@@ -582,6 +594,9 @@ const { restsIn, takeTyped } = require('./ui/fields.js');
 const { copyText, debounce, enter, h, icon, isNarrow, isPhone, isTyping, perFrame, storage, swapIcon, track } = require('./ui/dom.js');
 const { confirm, dialogOpen, toast } = require('./ui/dialog.js');
 const { closeMenus, contextMenu, menuOpen, openMenu } = require('./ui/menu.js');
+const { divider } = require('./ui/divider.js');
+const { movable } = require('./ui/hold.js');
+const { pullable } = require('./ui/sheet.js');
 const { initTooltips } = require('./ui/tooltip.js');
 const { validateCatWeb } = require('./validator.js');
 
@@ -589,6 +604,8 @@ exports.PRELOADED_SAMPLES = PRELOADED_SAMPLES;
 
 /** localStorage key of the window. */
 const WINDOW = 'catweb-runner:window';
+/** Parts of the window that can be made wider: [variable, least, most] */
+const WIDTHS = { leftWidth: ['--left', 190, 520], rightWidth: ['--right', 230, 560], previewWidth: ['--preview', 240, 2400] };
 
 const MODES = { page: 'Page', blocks: 'Blocks', code: 'Code', json: 'JSON' };
 const MODE_ICONS = { page: 'page', blocks: 'blocks', code: 'code', json: 'json' };
@@ -620,9 +637,9 @@ class CatWebRunnerApp {
     this.validationResult = null;
     this.currentFormat = 'site';
     this.audioEnabled = true;
-    this._window = { sidebar: true, properties: true, preview: true, theme: 'system', ...readJson(WINDOW) };
+    this._window = { sidebar: true, codeSidebar: false, properties: true, preview: true, theme: 'system', ...readJson(WINDOW) };
     /** The one panel beside the work in a narrow window. */
-    this._sideOf = { page: 'right', blocks: 'left', code: 'left', json: 'left' };
+    this._sideOf = { page: 'right', blocks: 'left', code: null, json: null };
     /** Controls that have the focus because they were clicked. */
     this._clicked = new WeakSet();
     /** Should the scripts run? */
@@ -688,6 +705,7 @@ class CatWebRunnerApp {
     contextMenu(this.top, (e) => (e.target.closest('.wr-doc') ? this.documentMenu() : this.appMenu()), 'Web Runner');
     contextMenu(this.rail, () => this.appMenu(), 'Web Runner');
     this.setMode('page');
+    this.stage.setScreen(this._window.screen);
     this._findPages();
     initAiProtocol(this);
     // A document in the address is loaded by the protocol instead
@@ -734,37 +752,39 @@ class CatWebRunnerApp {
     this.problemButton = h('button.wr-btn.is-problems', { hidden: true, 'data-tip': 'Problems', 'data-keys': 'D', onclick: () => this.dock.toggle('problems') }, icon('problems'), h('span'));
     this.runButton = h('button.wr-btn.is-main.wr-run', { 'data-keys': 'Mod+Enter', 'data-tip': 'Run', onclick: () => this.toggleRun() }, icon('play'), h('span', null, 'Run'));
     this.moreButton = button('more', 'More', '', () => openMenu(this.moreButton, this.appMenu(), { align: 'end', title: 'Web Runner' }));
+    this.exportButton = h('button.wr-btn.wr-export', { 'data-tip': 'Copy, save or share', 'aria-haspopup': 'menu', onclick: () => openMenu(this.exportButton, this.exportMenu(), { align: 'end', title: 'Export' }) }, icon('upload'), h('span', null, 'Export'));
     this.sideButton = h('button.wr-icon-btn.wr-side-button', { 'data-keys': 'Mod+Shift+B', onclick: () => this._setSide('right') });
     this.top = h('header.wr-top', null,
       h('div.wr-top-side', null,
         h('span.wr-logo', { role: 'img', 'aria-label': 'CatWeb Web Runner' }, icon('logo', 24)), this.titleButton),
       h('div.wr-tabs.wr-modes', { role: 'tablist' }, this.tabs),
-      h('div.wr-top-side.is-end', null, this.undoButton, this.redoButton, this.problemButton, this.runButton, this.sideButton, this.moreButton));
+      h('div.wr-top-side.is-end', null, this.undoButton, this.redoButton, this.problemButton, this.exportButton, this.runButton, this.sideButton, this.moreButton));
 
     this.railButtons = Object.entries(PANELS).map(([id, [name, shape]]) => h('button.wr-icon-btn', {
-      data: { panel: id }, 'data-tip': name, 'data-tip-side': 'right', 'aria-label': name, onclick: () => this.openPanel(id, true)
-    }, icon(shape, 20)));
+      data: { panel: id }, onclick: () => this.openPanel(id, true)
+    }, icon(shape, 20), h('span', null, name)));
     this.sidebarButton = h('button.wr-icon-btn', { 'data-keys': 'Mod+B', 'data-tip-side': 'right', onclick: () => this.toggleSidebar() });
-    this.consoleButton = h('button.wr-icon-btn', { 'aria-pressed': 'false', 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', 'aria-label': 'Console', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span.wr-badge', { hidden: true }));
-    this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.railButtons, h('span.wr-rail-gap'), this.consoleButton,
-      h('button.wr-icon-btn', { 'data-tip': 'Shortcuts', 'data-keys': '?', 'data-tip-side': 'right', 'aria-label': 'Shortcuts', onclick: () => openShortcuts() }, icon('help', 20)), this.sidebarButton);
+    this.consoleButton = h('button.wr-icon-btn', { 'aria-pressed': 'false', 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Console'), h('span.wr-badge', { hidden: true }));
+    this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.railButtons, h('span.wr-rail-gap'), this.consoleButton, this.sidebarButton);
 
     this.sideTitle = h('h2');
     this.sideBody = h('div.wr-side-content');
-    this.sidebar = h('aside.wr-side.is-left', { 'aria-label': 'Sidebar' }, h('header.wr-side-head', null, this.sideTitle,
-      h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.toggleSidebar(false) }, icon('x'))), this.sideBody);
+    this.sidebar = h('aside.wr-side.is-left', { 'aria-label': 'Sidebar' }, h('header.wr-side-head', null, icon('grip', 16), this.sideTitle,
+      h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'Mod+B', 'aria-label': 'Close', onclick: () => this.toggleSidebar(false) }, icon('x'))), this.sideBody);
     this.editorBox = h('section.wr-editor', { 'aria-label': 'Editor' });
-    this.divider = h('div.wr-divider', { role: 'separator', 'aria-label': 'Width of the preview' });
-    this.divider.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      const start = this.stage.el.offsetWidth;
-      track(e, {
-        move: (event, dx) => this.main.style.setProperty('--preview', `${Math.max(240, Math.min(this.main.clientWidth - 420, start - dx))}px`),
-        end: () => { this._window.previewWidth = this.main.style.getPropertyValue('--preview'); this._saveWindow(); }
-      });
+    const bar = (part, name, label, el) => divider({
+      side: () => this._placeOf(name), label, width: () => el().offsetWidth, change: (width) => this._setWidth(part, width), done: () => this._saveWindow()
     });
-    if (this._window.previewWidth) requestAnimationFrame(() => this.main.style.setProperty('--preview', this._window.previewWidth));
-    this.main = h('main.wr-main', null, this.rail, this.sidebar, h('div.wr-center', null, h('div.wr-work', null, this.editorBox, this.divider, this.stage.el), this.dock.el), this.properties.el);
+    this.dividers = {
+      left: bar('leftWidth', 'sidebar', 'Width of the sidebar', () => this.sidebar),
+      preview: bar('previewWidth', 'preview', 'Width of the preview', () => this.stage.el),
+      right: bar('rightWidth', 'properties', 'Width of the properties', () => this.properties.el)
+    };
+    this.dividers.left.classList.add('is-left');
+    this.dividers.right.classList.add('is-right');
+    this.reopenButton = h('button.wr-reopen', { 'data-tip': 'Show the preview', 'data-keys': 'Mod+Shift+B', 'data-tip-side': 'left', 'aria-label': 'Show the preview', onclick: () => this.togglePreview(true) }, icon('panel-right', 16), h('span', null, 'Preview'));
+    this.work = h('div.wr-work', null, this.editorBox, this.dividers.preview, this.stage.el, this.reopenButton);
+    this.main = h('main.wr-main', null, this.rail, this.sidebar, this.dividers.left, h('div.wr-center', null, this.work, this.dock.el), this.dividers.right, this.properties.el, this.properties.cards.layer);
     this.phoneBar = h('nav.wr-phone-bar', { 'aria-label': 'Panels' },
       Object.entries(PANELS).map(([id, [name, shape]]) => h('button', { data: { panel: id }, onclick: () => this.openPanel(id, true) }, icon(shape, 20), h('span', null, name))),
       h('button', { data: { panel: 'properties' }, onclick: () => this.toggleProperties() }, icon('edit', 20), h('span', null, 'Edit')),
@@ -774,6 +794,98 @@ class CatWebRunnerApp {
     this.dropHint = h('div.wr-drop-hint', { hidden: true }, icon('open', 28), h('b', null, 'Drop a CatWeb file here'), h('span', null, 'A whole site or a snippet'));
     this.app = h('div.wr-app', { id: 'appContainer' }, this.top, this.main, this.phoneBar, this.shade, this.dropHint);
     this.root.append(this.app);
+    const free = (e) => !isPhone() && !e.target.closest('button, input, .wr-select');
+    movable(this.sidebar.querySelector('header'), { when: free, begin: (e, threshold) => this._movePanel(e, threshold, 'sidebar') });
+    movable(this.properties.head, { when: free, begin: (e, threshold) => this._movePanel(e, threshold, 'properties') });
+    const windowBar = this.stage.el.querySelector('.wr-window-bar');
+    windowBar.prepend(icon('grip', 16));
+    movable(windowBar, { when: (e) => free(e) && this.mode !== 'page', begin: (e, threshold) => this._movePanel(e, threshold, 'preview') });
+    pullable(this.sidebar, { grows: true, close: () => this.toggleSidebar(false) });
+    pullable(this.properties.el, { grows: true, close: () => this.toggleProperties(false) });
+  }
+
+  /** @private On which side of the work a panel is: the sidebar on the left and the others on the right, until they are moved. */
+  _placeOf(panel) {
+    return this._window.places?.[panel] ?? (panel === 'sidebar' ? 'left' : 'right');
+  }
+
+  /** @param {'sidebar'|'properties'|'preview'} panel @param {'left'|'right'} side */
+  placePanel(panel, side) {
+    this._window.places = { ...this._window.places, [panel]: side };
+    this._saveWindow();
+    this._resized();
+  }
+
+  /** Everything where and as wide as it was in the beginning. */
+  resetLayout() {
+    for (const key of ['places', ...Object.keys(WIDTHS)]) delete this._window[key];
+    this._saveWindow();
+    this.properties.cards.reset();
+    this._resized();
+  }
+
+  /** @private The panel follows the pointer, and the side where it would go is marked. */
+  _movePanel(down, threshold, panel) {
+    const el = { sidebar: this.sidebar, properties: this.properties.el, preview: this.stage.el }[panel];
+    const name = { sidebar: this.sideTitle.textContent, properties: 'Properties', preview: 'Preview' }[panel];
+    let ghost = null;
+    let mark = null;
+    let side = this._placeOf(panel);
+    const lift = () => {
+      if (ghost) return;
+      ghost = h('div.wr-card-ghost.wr-panel-ghost', { style: { left: `${down.clientX - 20}px`, top: `${down.clientY - 16}px` } }, icon('grip', 16), name);
+      mark = h('div.wr-panel-mark', { class: `is-${side}`, style: { width: `${el.offsetWidth}px` } });
+      document.body.append(ghost);
+      this.main.append(mark);
+      el.classList.add('is-lifted');
+    };
+    if (!threshold) lift();
+    track(down, {
+      threshold,
+      start: lift,
+      move: (e) => {
+        ghost.style.left = `${e.clientX - 20}px`;
+        ghost.style.top = `${e.clientY - 16}px`;
+        const box = this.main.getBoundingClientRect();
+        side = e.clientX < box.left + box.width / 2 ? 'left' : 'right';
+        mark.className = `wr-panel-mark is-${side}`;
+      },
+      end: (e, moved, cancelled) => {
+        ghost?.remove();
+        mark?.remove();
+        el.classList.remove('is-lifted');
+        if (moved && !cancelled && side !== this._placeOf(panel)) this.placePanel(panel, side);
+      }
+    });
+  }
+
+  /** @private @param {'leftWidth'|'rightWidth'|'previewWidth'} part */
+  _setWidth(part, width) {
+    if (width === null) delete this._window[part];
+    else this._window[part] = width;
+    this._applyWidths();
+    // What is kept is what can be seen, so that the bar follows at once when it is dragged back
+    if (width !== null) this._window[part] = Number.parseFloat(this.app.style.getPropertyValue(WIDTHS[part][0])) || width;
+  }
+
+  /** @private The work in the middle always keeps some space, however wide the panels were in another window. */
+  _applyWidths() {
+    if (isPhone()) return;
+    const beside = { leftWidth: this.properties.el, rightWidth: this.sidebar };
+    for (const [part, [name, least, most]] of Object.entries(WIDTHS)) {
+      const wanted = Number.parseFloat(this._window[part]);
+      const room = part === 'previewWidth' ? this.work.clientWidth - 320 : this.main.clientWidth - 64 - 340 - beside[part].offsetWidth;
+      if (wanted) this.app.style.setProperty(name, `${Math.round(Math.max(least, Math.min(most, room, wanted)))}px`);
+      else this.app.style.removeProperty(name);
+    }
+  }
+
+  /** Shows the page as another screen has it, and remembers that. */
+  setScreen(screen) {
+    this.stage.setScreen(screen);
+    const { id, width, height } = this.stage.screen;
+    this._window.screen = id === 'own' ? { id, width, height } : { id };
+    this._saveWindow();
   }
 
   /** @private */
@@ -852,7 +964,8 @@ class CatWebRunnerApp {
       const id = button.dataset.panel;
       if (id === 'console') continue;
       if (id === 'insert') button.hidden = !insert;
-      button.setAttribute('aria-pressed', String(id === this.panel && this._sidebarOpen()));
+      const { left, right } = this._sides();
+      button.setAttribute('aria-pressed', String(id === 'properties' ? right : left && id === this.panel));
     }
     const panel = this.panel === 'insert' ? insert : this.panels[this.panel];
     this.sideTitle.textContent = this.panel === 'insert' ? { page: 'Insert', blocks: 'Blocks', code: 'Commands' }[this.mode] : PANELS[this.panel][0];
@@ -873,19 +986,26 @@ class CatWebRunnerApp {
     const { classList } = this.app;
     if (isPhone()) return { left: classList.contains('has-drawer'), right: classList.contains('has-properties') };
     if (isNarrow()) return { left: this._sideOf[this.mode] === 'left', right: this._sideOf[this.mode] === 'right' };
-    return { left: this._window.sidebar, right: this._window[this.mode === 'page' ? 'properties' : 'preview'] };
+    return { left: this._window[this._leftKey], right: this._window[this.mode === 'page' ? 'properties' : 'preview'] };
+  }
+
+  /** @private Text needs no list beside it, so there the sidebar is closed until somebody opens it. */
+  get _leftKey() {
+    return this.mode === 'code' || this.mode === 'json' ? 'codeSidebar' : 'sidebar';
   }
 
   /** @private @param {'left'|'right'} side */
   _setSide(side, open = !this._sides()[side]) {
     if (isPhone()) {
+      // A sheet opens at its normal height, however high it was before
+      if (open && !this._sides()[side]) (side === 'left' ? this.sidebar : this.properties.el).classList.remove('is-tall');
       this.app.classList.toggle('has-drawer', side === 'left' && open);
       this.app.classList.toggle('has-properties', side === 'right' && open);
     } else if (isNarrow()) {
       // There is only space for one of them
       if (open || this._sides()[side]) this._sideOf[this.mode] = open ? side : null;
     } else {
-      this._window[side === 'left' ? 'sidebar' : this.mode === 'page' ? 'properties' : 'preview'] = open;
+      this._window[side === 'left' ? this._leftKey : this.mode === 'page' ? 'properties' : 'preview'] = open;
       this._saveWindow();
     }
     this._showSides();
@@ -897,6 +1017,9 @@ class CatWebRunnerApp {
     const { left, right } = this._sides();
     const page = this.mode === 'page';
     this.app.classList.toggle('no-sidebar', !left);
+    this.app.classList.toggle('sidebar-right', this._placeOf('sidebar') === 'right');
+    this.app.classList.toggle('properties-left', this._placeOf('properties') === 'left');
+    this.app.classList.toggle('preview-left', this._placeOf('preview') === 'left');
     this.app.classList.toggle('no-properties', page && !right);
     this.app.classList.toggle('no-preview', !page && !right);
     const show = (button, open, name, shape, size) => {
@@ -904,8 +1027,9 @@ class CatWebRunnerApp {
       button.setAttribute('aria-label', button.dataset.tip);
       swapIcon(button, open ? `${shape}-on` : shape, size);
     };
-    show(this.sidebarButton, left, 'sidebar', 'panel-left', 20);
-    show(this.sideButton, right, page ? 'properties' : 'preview', 'panel-right', 18);
+    show(this.sidebarButton, left, 'sidebar', `panel-${this._placeOf('sidebar')}`, 20);
+    show(this.sideButton, right, page ? 'properties' : 'preview', `panel-${this._placeOf(page ? 'properties' : 'preview')}`, 18);
+    this._applyWidths();
   }
 
   _sidebarOpen() {
@@ -922,7 +1046,10 @@ class CatWebRunnerApp {
   }
 
   togglePreview(open) {
+    const focused = document.activeElement;
     this._setSide('right', open);
+    if (focused === this.stage.closeButton) this.passFocus(this.reopenButton, focused);
+    else if (focused === this.reopenButton) this.passFocus(this.stage.closeButton, focused);
   }
 
   /** @private */
@@ -935,6 +1062,7 @@ class CatWebRunnerApp {
   _resized() {
     this._showSides();
     this._showPanel();
+    this.properties.cards.place();
     if (this.stage.zoom === 'fit') this.stage.setZoom('fit');
   }
 
@@ -957,6 +1085,7 @@ class CatWebRunnerApp {
     if (!doc) return;
     const name = documentName(doc);
     this.titleButton.firstElementChild.textContent = name;
+    this.stage.setFavicon(robloxImage(String(doc.favicon ?? ''), () => this._chrome()));
     document.title = `${name} – CatWeb Web Runner`;
     const focused = document.activeElement;
     this.undoButton.disabled = !this.store.canUndo;
@@ -1300,6 +1429,40 @@ class CatWebRunnerApp {
     if (isPhone()) this._closeDrawers();
   }
 
+  /**
+   * Somebody chose a layer to work on it, so it opens where that is possible: a script as blocks
+   * or code, an element on the page with its properties. The layers stay open beside it.
+   * @param {boolean} [twice] - A double click: the text can be written right away
+   * @returns {boolean} False when a double click has nothing to open
+   */
+  openLayer(key, twice = false) {
+    const node = this.store.index.node(key);
+    if (!node) return false;
+    const script = isScript(node);
+    // The JSON shows every element by itself
+    if (this.mode === 'json' && !twice) return true;
+    const mode = script ? (this.mode === 'code' ? 'code' : 'blocks') : 'page';
+    if (this.mode !== mode) {
+      this._panelOf[mode] = 'layers';
+      this._sideOf[mode] = 'left';
+    }
+    if (script) {
+      if (this.mode !== mode || this.scriptKey !== key) this.openScript(key, mode);
+      return true;
+    }
+    if (this.mode !== mode) {
+      this.setMode(mode);
+      this.selection.set([key], 'layers');
+    }
+    if (isPhone()) {
+      if (!twice) this._setSide('right', true);
+    } else if (twice && !isNarrow()) this.toggleProperties(true);
+    if (!twice) return true;
+    if (!this.stage.canWrite(key)) return false;
+    this.setSelecting(true);
+    return this.stage.editText(key);
+  }
+
   /** Opens the script at an event or one of its blocks. */
   openEvent(key, event, action = null) {
     this.openScript(key);
@@ -1403,13 +1566,20 @@ class CatWebRunnerApp {
       { label: 'Examples', icon: 'layers', action: () => openStart(this, 'examples') },
       { label: 'Open a file', icon: 'open', action: () => this.documents.pickFile() },
       'line',
+      { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); this.toggleProperties(true); } }
+    ];
+  }
+
+  /** Every way out of the app, and the text of the site itself. */
+  exportMenu() {
+    return [
       { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.documents.copyForGame() },
       namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.documents.copyForGame({ numbers: true }) },
       { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.documents.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
       { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this.documents.fileName) },
       'line',
-      { label: site ? 'Site settings' : 'Snippet', icon: 'site', action: () => { this.setMode('page'); this.selection.clear(); this.toggleProperties(true); } }
+      { label: 'Edit the JSON', icon: 'json', keys: '4', action: () => this.setMode('json') }
     ];
   }
 
@@ -1426,7 +1596,6 @@ class CatWebRunnerApp {
 
   appMenu() {
     const { store } = this;
-    const preview = this._sides().right;
     return [
       // The bar of a phone has no space for them
       ...(isPhone() ? [
@@ -1435,15 +1604,15 @@ class CatWebRunnerApp {
         'line'
       ] : []),
       { label: this.audioEnabled ? 'Turn the sound off' : 'Turn the sound on', icon: this.audioEnabled ? 'sound' : 'sound-off', keys: 'M', action: () => this.toggleAudio() },
-      { label: 'Run from the start', icon: 'restart', keys: 'R', action: () => this.restart() },
-      this.mode !== 'page' && !isPhone() && { label: preview ? 'Hide the preview' : 'Show the preview', icon: 'eye', keys: 'Mod+Shift+B', action: () => this.togglePreview() },
-      'line',
       { label: 'Theme', icon: document.documentElement.dataset.theme === 'light' ? 'sun' : 'moon', items: ['system', 'dark', 'light'].map((theme) => ({ label: { system: 'Like the system', dark: 'Dark', light: 'Light' }[theme], checked: this._window.theme === theme, action: () => this.setTheme(theme) })) },
+      !isPhone() && (this._window.places || this.properties.cards.isChanged) && { label: 'Everything back in its place', icon: 'reset', action: () => this.resetLayout() },
       { label: 'Shortcuts', icon: 'keyboard', keys: '?', action: () => openShortcuts() },
-      { label: 'Use it from a script', icon: 'terminal', action: () => openAutomation() },
-      this.links.library && { label: 'Template gallery', icon: 'grid', action: () => window.open(this.links.library, '_blank', 'noopener') },
-      this.links['asset-library'] && { label: 'Icons and sounds', icon: 'image', action: () => window.open(this.links['asset-library'], '_blank', 'noopener') },
-      { label: 'CatWeb Docs', icon: 'external', action: () => window.open(this.links.docs, '_blank', 'noopener') }
+      { label: 'Help', icon: 'help', items: () => [
+        { label: 'CatWeb Docs', icon: 'external', action: () => window.open(this.links.docs, '_blank', 'noopener') },
+        this.links.library && { label: 'Template gallery', icon: 'grid', action: () => window.open(this.links.library, '_blank', 'noopener') },
+        this.links['asset-library'] && { label: 'Icons and sounds', icon: 'image', action: () => window.open(this.links['asset-library'], '_blank', 'noopener') },
+        { label: 'Use it from a script', icon: 'terminal', action: () => openAutomation() }
+      ] }
     ];
   }
 
@@ -1589,7 +1758,7 @@ class CatWebRunnerApp {
     const control = e.target.closest?.(CONTROLS);
     if (!mod && control && CONTROL_KEYS.includes(e.key) && !this._clicked.has(control)) return;
     // In the properties somebody may mean what they have just changed there, and not the whole element
-    if (['Delete', 'Backspace'].includes(e.key) && this.properties.el.contains(control)) return;
+    if (['Delete', 'Backspace'].includes(e.key) && this.properties.holds(control)) return;
     // A page that listens for a key gets it, and not the button that was clicked before
     if (!mod && this.view.running && !this.stage.selecting && this.runtime?.listensForKey?.(e)) {
       if (control) e.preventDefault();
@@ -2873,6 +3042,7 @@ const {
   strokeToShadows
 } = require('./styling.js');
 const { resolveRobloxAsset } = require('./assets.js');
+const { robloxImage } = require('./roblox_images.js');
 const {
   DEFAULT_TEXT_COLOR,
   DEFAULT_TEXT_SIZE,
@@ -3592,18 +3762,30 @@ function computeTextScaledFontSize(text, containerWidth, containerHeight, option
  * IMAGES
  * ============================================================ */
 
+function pictureSize(node) {
+  if (node.scale_type === 'Fit') return 'contain';
+  if (node.scale_type === 'Crop') return 'cover';
+  if (node.scale_type !== 'Tile') return '100% 100%';
+  const size = parseUDim2(node.tile_size ?? '{1, 0},{1, 0}');
+  return `${formatUDimCss(size.scaleX, size.offsetX)} ${formatUDimCss(size.scaleY, size.offsetY)}`;
+}
+
 function updateImage(el, info) {
   const { node } = info;
   const id = node.image_id || node.image;
   const resolved = resolveRobloxAsset(id);
+  const wanted = String(id ?? '').startsWith('avatar:') ? String(id) : resolved.id;
+  const picture = robloxImage(wanted, () => { if (el.isConnected && elementInfo.get(el) === info) updateImage(el, info); });
   el.setAttribute?.('data-asset-type', resolved.type);
   if (node.scale_type) el.setAttribute?.('data-scale-type', node.scale_type);
   if (node.image_color) el.style.color = node.image_color;
 
   const alpha = 1 - Math.max(0, Math.min(1, parseFloat(node.image_transparency) || 0));
-  const kind = resolved.type === 'svg' ? 'icon' : 'badge';
+  const kind = picture ? 'picture' : resolved.type === 'svg' ? 'icon' : 'badge';
   // An image without an ID shows nothing in the game, so it shows nothing here either.
-  const content = String(id ?? '').trim() && resolved.content ? resolved.content : '';
+  // While the real one is on its way there is nothing either, so no placeholder flashes up.
+  const drawn = picture ? `<div class="cw-picture" style="--cw-picture:url(${picture})"></div>` : picture === undefined ? '' : resolved.content;
+  const content = String(id ?? '').trim() && drawn ? drawn : '';
   // The placeholder takes its alpha as a variable, see catweb-engine.css.
   const fade = kind === 'badge' ? `--cw-image-alpha:${alpha}` : `opacity:${alpha}`;
 
@@ -3623,7 +3805,14 @@ function updateImage(el, info) {
   const { imageEl } = info;
   if (!imageEl) return;
   info.imageKind = kind;
-  imageEl.className = `cw-image cw-image-${kind}`;
+  const tinted = kind === 'picture' && node.image_color && !/^#?f{6}$/i.test(node.image_color);
+  imageEl.className = `cw-image cw-image-${kind}${tinted ? ' cw-image-tinted' : ''}`;
+  if (kind === 'picture') {
+    imageEl.style.setProperty('--cw-picture-size', pictureSize(node));
+    imageEl.style.setProperty('--cw-picture-at', node.scale_type === 'Tile' ? '0 0' : 'center');
+    imageEl.style.setProperty('--cw-picture-repeat', node.scale_type === 'Tile' ? 'repeat' : 'no-repeat');
+    imageEl.style.imageRendering = node.resample_mode === 'Pixelated' ? 'pixelated' : '';
+  }
   imageEl.style.borderRadius = el.style.borderRadius || '';
   updateImageSize(info);
   imageEl.style.opacity = kind === 'badge' ? '' : String(alpha);
@@ -7628,6 +7817,147 @@ exports.propertyNames = propertyNames;
 
   },
 
+  './roblox_images.js': function(module, exports, require) {
+/**
+ * The real pictures of Roblox: images, icons and avatars.
+ *
+ * Roblox tells every program where the picture of an ID is, but browsers may only ask from
+ * its own pages. So the server the app comes from asks (`tools/serve.js`). Where there is
+ * none, as on a static host, the icons of the asset library are cut out of its previews.
+ * Without both, and in Node, the caller draws a placeholder.
+ */
+
+/** Together in one question, and how long to wait for more of them (ms) */
+const AT_ONCE = 50;
+const WAIT = 30;
+/** How the pictures lie in a file of asset-library/previews */
+const ICON_SHEET = exports.ICON_SHEET = { columns: 20, count: 400, cell: 64 };
+
+/** ID or "avatar:" and the ID of a user → data URL, or null when there is none */
+const known = new Map();
+/** Who wants to know when a picture is there */
+const waiting = new Map();
+let asked = [];
+let timer = 0;
+let running = 0;
+let hasServer = true;
+let library = null;
+let places = null;
+
+const online = () => typeof location !== 'undefined' && /^https?:$/.test(location.protocol ?? '') && typeof fetch === 'function';
+
+/**
+ * @param {string} id - Digits, or "avatar:" with digits
+ * @param {() => void} [done] - Called once when the answer is there
+ * @returns {string|null|undefined} The picture as a data URL, null when there is none, undefined while it loads
+ */
+function robloxImage(id, done) {
+  if (!online() || !/^(avatar:)?\d{1,20}$/.test(id)) return null;
+  if (known.has(id)) return known.get(id);
+  if (!waiting.has(id)) {
+    waiting.set(id, new Set());
+    asked.push(id);
+    timer ||= setTimeout(ask, WAIT);
+  }
+  if (done) waiting.get(id).add(done);
+  return undefined;
+}
+
+/** Waits until every picture is there, but not longer than `most` milliseconds. */
+async function imagesLoaded(most = 5000) {
+  const end = Date.now() + most;
+  while ((asked.length || running) && Date.now() < end) await new Promise((done) => setTimeout(done, 25));
+}
+
+async function ask() {
+  timer = 0;
+  const ids = asked.splice(0, AT_ONCE);
+  if (asked.length) timer = setTimeout(ask, WAIT);
+  running++;
+  try {
+    const places = await fromServer(ids);
+    await Promise.all(ids.map(async (id) => settle(id, (places[id] && await read(places[id])) || await fromLibrary(id))));
+  } finally {
+    running--;
+  }
+}
+
+function settle(id, picture) {
+  known.set(id, picture);
+  const all = waiting.get(id) ?? [];
+  waiting.delete(id);
+  for (const done of all) done();
+}
+
+/** Where the pictures are: { id: address } */
+async function fromServer(ids) {
+  if (!hasServer) return {};
+  try {
+    const answer = await fetch(`roblox/images?ids=${ids.map(encodeURIComponent).join(',')}`);
+    if (answer.status === 404) hasServer = false;
+    return answer.ok ? await answer.json() : {};
+  } catch {
+    return {};
+  }
+}
+
+/** As text, so that the picture is also part of a picture of the page. */
+async function read(address) {
+  try {
+    const answer = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!answer.ok) return null;
+    const blob = await answer.blob();
+    if (!/^image\//i.test(blob.type)) return null;
+    return await new Promise((done, fail) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result);
+      reader.onerror = fail;
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** All icons of the asset library, or none where it isn't published next to the app. */
+function iconLibrary() {
+  if (!online()) return Promise.resolve([]);
+  library ??= fetch('asset-library/icons.json').then((answer) => (answer.ok ? answer.json() : [])).catch(() => { library = null; return []; });
+  return library;
+}
+
+/** The file with the picture of an icon */
+const iconFile = exports.iconFile = (place) => `asset-library/previews/icons-${String(Math.floor(place / ICON_SHEET.count)).padStart(2, '0')}.webp`;
+
+async function fromLibrary(id) {
+  places ??= iconLibrary().then((icons) => new Map(icons.map((item) => [item.id, item.p])));
+  const SHEET = ICON_SHEET;
+  const place = (await places).get(id);
+  if (place === undefined) return null;
+  try {
+    const sheet = new Image();
+    sheet.src = iconFile(place);
+    await sheet.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = SHEET.cell;
+    canvas.height = SHEET.cell;
+    const at = place % SHEET.count;
+    canvas.getContext('2d').drawImage(sheet, (at % SHEET.columns) * SHEET.cell, Math.floor(at / SHEET.columns) * SHEET.cell, SHEET.cell, SHEET.cell, 0, 0, SHEET.cell, SHEET.cell);
+    return canvas.toDataURL();
+  } catch {
+    return null;
+  }
+}
+
+/* Module Exports */
+exports.robloxImage = robloxImage;
+exports.imagesLoaded = imagesLoaded;
+exports.iconLibrary = iconLibrary;
+exports.ICON_SHEET = ICON_SHEET;
+exports.iconFile = iconFile;
+
+  },
+
   './runtime.js': function(module, exports, require) {
 /**
  * CatWeb Interactive Scripting Engine
@@ -10578,23 +10908,23 @@ exports.isKnown = isKnown;
 const { patched } = require('./model/document.js');
 
 const CATEGORIES = exports.CATEGORIES = {
-  events:     { name: 'Events' },
-  logic:      { name: 'Logic' },
-  loops:      { name: 'Loops' },
-  variables:  { name: 'Variables' },
-  looks:      { name: 'Looks' },
-  functions:  { name: 'Functions' },
-  tables:     { name: 'Tables' },
-  strings:    { name: 'Text' },
-  input:      { name: 'Input' },
-  audio:      { name: 'Sound' },
-  navigation: { name: 'Navigation' },
-  hierarchy:  { name: 'Hierarchy' },
-  cookies:    { name: 'Cookies' },
-  network:    { name: 'Network' },
-  time:       { name: 'Time' },
-  color:      { name: 'Color' },
-  console:    { name: 'Console' }
+  events:     { name: 'Events', icon: 'event' },
+  logic:      { name: 'Logic', icon: 'logic' },
+  loops:      { name: 'Loops', icon: 'loop' },
+  variables:  { name: 'Variables', icon: 'variable' },
+  looks:      { name: 'Looks', icon: 'brush' },
+  functions:  { name: 'Functions', icon: 'function' },
+  tables:     { name: 'Tables', icon: 'grid' },
+  strings:    { name: 'Text', icon: 'text' },
+  input:      { name: 'Input', icon: 'keyboard' },
+  audio:      { name: 'Sound', icon: 'sound' },
+  navigation: { name: 'Navigation', icon: 'site' },
+  hierarchy:  { name: 'Hierarchy', icon: 'tree' },
+  cookies:    { name: 'Cookies', icon: 'cookie' },
+  network:    { name: 'Network', icon: 'network' },
+  time:       { name: 'Time', icon: 'clock' },
+  color:      { name: 'Color', icon: 'eyedropper' },
+  console:    { name: 'Console', icon: 'terminal' }
 };
 
 const slot = (value, t, l, extra) => ({ value, t, ...(l ? { l } : {}), ...extra });
@@ -16602,6 +16932,12 @@ const { SlotEditor } = require('./studio/block_slots.js');
 
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
 const MARGIN = 28;
+/** So much of the blocks stays in the view */
+const IN_SIGHT = 72;
+/** How near to the edge the view starts to move while something is dragged, after how long (ms), and how fast (px/s) */
+const EDGE = 24;
+const EDGE_WAIT = 350;
+const EDGE_SPEED = 420;
 const GAP = 24;
 const WIDTH = 350;
 /** How far (in stage pixels) a block may be from a place to snap to it. */
@@ -16639,11 +16975,13 @@ class BlockEditor {
     this.space = h('div.wr-blocks-space');
     this.viewport = h('div.wr-blocks', { tabindex: '0', role: 'application', 'aria-label': 'Blocks' }, this.space);
     this.zoomLabel = h('button.wr-zoom-value', { 'data-tip': 'Zoom', 'data-tip-side': 'top', onclick: () => openMenu(this.zoomLabel, [
-      { label: 'Show everything', keys: '0', action: () => this.showAll() }, 'line',
+      { label: 'Show everything', icon: 'fit', keys: '0', action: () => this.showAll() },
+      { label: 'Normal size', icon: 'reset', keys: 'N', action: () => this.showNormal() }, 'line',
       ...[0.5, 0.8, 1, 1.5, 2].map((zoom) => ({ label: `${zoom * 100}%`, checked: this.view.scale === zoom, action: () => this.zoomTo(zoom) }))
     ], { align: 'end', title: 'Zoom' }) });
     const button = (name, tip, keys, onclick) => h('button.wr-icon-btn', { 'data-tip': tip, 'data-keys': keys, 'data-tip-side': 'top', 'aria-label': tip, onclick }, icon(name));
-    this.bar = h('div.wr-stage-bar', null, button('minus', 'Zoom out', '-', () => this.step(-1)), this.zoomLabel, button('plus', 'Zoom in', 'Plus', () => this.step(1)));
+    this.bar = h('div.wr-stage-bar', null, button('minus', 'Zoom out', '-', () => this.step(-1)), this.zoomLabel, button('plus', 'Zoom in', 'Plus', () => this.step(1)),
+      button('fit', 'Show everything', '0', () => this.showAll()), button('reset', 'Normal size', 'N', () => this.showNormal()));
     this.empty = h('div.wr-blocks-empty', { hidden: true });
     this.tidy = button('grid', 'Tidy up', null, () => this.tidyUp());
     this.tidy.dataset.tipSide = 'bottom';
@@ -16672,7 +17010,10 @@ class BlockEditor {
     for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => {
       if (this._touches.delete(e.pointerId) && this._pinching) this._pinching = this._spread();
     }, true);
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (this._waiting) this._firstLook(); }).observe(this.viewport);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
+      if (this._waiting) this._firstLook();
+      else if (this.key !== null && this.stacks.size) this._keepLook();
+    }).observe(this.viewport);
   }
 
   /* ============================================================
@@ -16833,15 +17174,42 @@ class BlockEditor {
     const first = [...this.stacks.values()].sort((a, b) => a.y + a.x / 4 - b.y - b.x / 4)[0];
     this.views.set(this.key, fits >= 0.8 ? { x: MARGIN - box.x * scale, y: MARGIN - box.y * scale, scale } : { x: MARGIN - first.x * scale, y: MARGIN - first.y * scale, scale });
     this._applyView();
+    this._looksLike('_firstLook');
+  }
+
+  /** @private Until somebody moves the view, it goes on showing the same when the window changes. */
+  _looksLike(look) {
+    const { x, y, scale } = this.view;
+    this.view.look = { name: look, x, y, scale };
+  }
+
+  /** @private */
+  _keepLook() {
+    const { look, x, y, scale } = this.view;
+    if (this._carrying || !this.viewport.clientWidth) return;
+    if (look && look.x === x && look.y === y && look.scale === scale) this[look.name]();
+    else this._applyView();
   }
 
   /** @private */
   _applyView() {
+    this._keepInSight();
     const { x, y, scale } = this.view;
     this.space.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${scale})`;
     this.viewport.style.setProperty('--dots', `${24 * scale}px`);
     this.viewport.style.backgroundPosition = `${x}px ${y}px`;
     this.zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+  }
+
+  /** @private The view ends where only a part of the blocks can be seen, so they never get lost. */
+  _keepInSight() {
+    const box = this._bounds();
+    const { clientWidth: width, clientHeight: height } = this.viewport;
+    if (!box || !width || !Number.isFinite(box.x + box.y + box.width + box.height)) return;
+    const { view } = this;
+    const { scale } = view;
+    view.x = Math.max(IN_SIGHT - (box.x + box.width) * scale, Math.min(width - IN_SIGHT - box.x * scale, view.x));
+    view.y = Math.max(IN_SIGHT - (box.y + box.height) * scale, Math.min(height - IN_SIGHT - box.y * scale, view.y));
   }
 
   zoomTo(scale, at = null) {
@@ -16868,6 +17236,18 @@ class BlockEditor {
     const scale = Math.max(0.15, Math.min(1, (width - 2 * MARGIN) / box.width, (height - 2 * MARGIN) / box.height));
     Object.assign(this.view, { scale, x: (width - box.width * scale) / 2 - box.x * scale, y: MARGIN - box.y * scale });
     this._applyView();
+    this._looksLike('showAll');
+  }
+
+  /** Back to 100 %, at the block that is selected or at the first ones. */
+  showNormal() {
+    const [first] = [...this.stacks.values()].sort((a, b) => a.y + a.x / 4 - b.y - b.x / 4);
+    if (!first) return;
+    Object.assign(this.view, { scale: 1, x: MARGIN - first.x, y: MARGIN - first.y });
+    this._applyView();
+    const chosen = this.selected && this.elementOf({ event: this.selected.event, index: this.selected.from });
+    if (chosen) this.show(chosen);
+    else this._looksLike('showNormal');
   }
 
   /** Moves the view so that an element of a block can be seen. */
@@ -17960,22 +18340,33 @@ class BlockEditor {
     return rect.width > 0 && getComputedStyle(area).visibility !== 'hidden' && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
   }
 
-  /** @private Moves the view while something is dragged to its edge. */
+  /** @private Moves the view while something is held at its edge: after a moment, slowly, and as fast on every screen. */
   _autoPan() {
     let at = null;
     let frame = 0;
+    let before = 0;
+    let since = null;
     const auto = { x: this.view.x, y: this.view.y, follow: null, point: (e) => { at = { x: e.clientX, y: e.clientY }; }, stop: () => cancelAnimationFrame(frame) };
-    const loop = () => {
+    const loop = (now) => {
       frame = requestAnimationFrame(loop);
+      const passed = Math.min(50, now - before);
+      before = now;
       if (!at) return;
       const rect = this.viewport.getBoundingClientRect();
-      if (at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom) return;
-      const push = (near) => (near < 36 ? (36 - near) / 4 : 0);
+      const outside = at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom;
+      const push = (near) => (outside || near >= EDGE ? 0 : EDGE - near);
       const dx = push(at.x - rect.left) - push(rect.right - at.x);
       const dy = push(at.y - rect.top) - push(rect.bottom - at.y);
-      if (!dx && !dy) return;
-      this.view.x += dx;
-      this.view.y += dy;
+      if (!dx && !dy) {
+        since = null;
+        return;
+      }
+      // Whatever only passes the edge, on the way in or to a place beside it, moves nothing
+      since ??= now;
+      if (now - since < EDGE_WAIT) return;
+      const pace = Math.min(1, (now - since - EDGE_WAIT) / 400) * EDGE_SPEED * passed / 1000 / EDGE;
+      this.view.x += dx * pace;
+      this.view.y += dy * pace;
       this._applyView();
       auto.follow?.();
     };
@@ -18117,6 +18508,7 @@ class BlockEditor {
       return true;
     }
     if (key === '0') this.showAll();
+    else if (key === 'n') this.showNormal();
     else if (key === '+' || key === '=') this.step(1);
     else if (key === '-') this.step(-1);
     else if (key === ' ') this.panning = true;
@@ -18212,7 +18604,7 @@ class BlockPalette {
       }
       this.sections.set(cat, section);
       this.body.append(section);
-      this.tabs.append(h('button', { role: 'tab', data: { cat }, 'data-tip': CATEGORIES[cat].name, 'data-tip-side': 'right', 'aria-label': CATEGORIES[cat].name, onclick: () => this.jump(cat) }, h('span')));
+      this.tabs.append(h('button', { role: 'tab', data: { cat }, 'data-tip': CATEGORIES[cat].name, 'data-tip-side': 'right', 'aria-label': CATEGORIES[cat].name, onclick: () => this.jump(cat) }, icon(CATEGORIES[cat].icon, 16)));
     }
     this.body.append(this.none);
     this.el = h('div.wr-panel-body', null, h('div.wr-search.wr-panel-search', null, icon('search', 16), this.search),
@@ -19640,7 +20032,7 @@ async function copyShareLink(studio) {
 async function exportPicture(studio, name) {
   toast('Drawing the picture…');
   try {
-    const { dataUrl, mime } = await captureCanvasImage(studio.previewCanvas);
+    const { dataUrl, mime } = await captureCanvasImage(studio.previewCanvas, { page: studio.stage.screen });
     saveFile(`${name}.${mime === 'image/png' ? 'png' : 'svg'}`, dataUrl);
     toast('Picture saved');
   } catch (err) {
@@ -19653,13 +20045,34 @@ const SHORTCUTS = [
     ['Undo', 'Mod+Z'], ['Redo', 'Mod+Shift+Z'], ['Save as a file', 'Mod+S'], ['Run or stop', 'Mod+Enter'], ['Run from the start', 'R'], ['Hide the panel on the left', 'Mod+B'], ['Hide the panel on the right', 'Mod+Shift+B'],
     ['Page, blocks, code, JSON', '1 – 4'], ['Console', 'C'], ['Problems', 'D'], ['Sound', 'M'], ['Copy a link', 'S']
   ]],
+  ['Code', [['Suggestions', 'Mod+Space'], ['Comment', 'Mod+/'], ['Move lines in or out', 'Tab']]],
   ['Page', [
     ['Select or use the page', 'V'], ['Move by 1 or 10 pixels', '← → ↑ ↓'], ['Duplicate', 'Mod+D'], ['Put into a frame', 'Mod+G'], ['Take out of the frame', 'Mod+Shift+G'], ['Forward, backward', '] ['],
     ['Select what is around it', 'Escape'], ['Into another frame while dragging', 'Mod'], ['Without snapping', 'Alt'], ['Zoom', '+ − 0'], ['Move the view', 'Space']
   ]],
-  ['Blocks', [['Find a block', 'Mod+F'], ['Drag one block without those below', 'Shift'], ['Duplicate', 'Mod+D'], ['Show everything', '0']]],
-  ['Code', [['Suggestions', 'Mod+Space'], ['Comment', 'Mod+/'], ['Move lines in or out', 'Tab']]]
+  ['Blocks', [['Find a block', 'Mod+F'], ['Drag one block without those below', 'Shift'], ['Duplicate', 'Mod+D'], ['Show everything', '0'], ['Normal size', 'N']]]
 ];
+
+/** Asks for the size of a screen. */
+function openScreenSize({ width, height }, done) {
+  const field = (label, value, focus) => h('input.wr-input', { type: 'number', min: 200, max: 4096, value: String(value), 'aria-label': label, 'data-focus': focus });
+  const fields = [field('Width', width, true), field('Height', height)];
+  const apply = () => {
+    const [w, height2] = fields.map((input) => Math.round(Number(input.value)));
+    if (w > 0 && height2 > 0) done({ width: w, height: height2 });
+  };
+  const dialog = openDialog({
+    title: 'Size of the screen', width: 320,
+    body: h('div.wr-screen-fields', null, fields.map((input) => h('label', null, h('span', null, input.getAttribute('aria-label')), input))),
+    buttons: [{ label: 'Cancel' }, { label: 'Apply', kind: 'main', action: apply }]
+  });
+  for (const input of fields) input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    dialog.close();
+    apply();
+  });
+}
 
 function openShortcuts() {
   const label = (keys) => (/^(Mod|Shift|Alt)/.test(keys) || keys === 'Escape' ? keyLabel(keys.replace('Escape', 'Esc')) : keys);
@@ -19689,6 +20102,7 @@ function openAutomation() {
 exports.openStart = openStart;
 exports.copyShareLink = copyShareLink;
 exports.exportPicture = exportPicture;
+exports.openScreenSize = openScreenSize;
 exports.openShortcuts = openShortcuts;
 exports.openAutomation = openAutomation;
 
@@ -20921,6 +21335,85 @@ exports.Editing = Editing;
 
   },
 
+  './studio/icon_picker.js': function(module, exports, require) {
+/**
+ * Picks a picture out of the asset library, so nobody has to look for IDs.
+ */
+
+const { ICON_SHEET, iconFile, iconLibrary } = require('./roblox_images.js');
+const { openDialog } = require('./ui/dialog.js');
+const { h, icon, isTouch } = require('./ui/dom.js');
+
+/** So many are added whenever the end of the list comes into view */
+const PART = 120;
+
+/** Those with all the words, the ones whose name fits best first */
+function findIcons(icons, text) {
+  const words = text.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  if (!words.length) return [...icons.filter((item) => item.preferred), ...icons.filter((item) => !item.preferred)];
+  const name = words.join('-');
+  const found = [];
+  for (const item of icons) {
+    const all = `${item.name} ${item.category} ${item.style} ${item.title} ${(item.tags ?? []).join(' ')}`.toLowerCase();
+    if (!words.every((word) => all.includes(word))) continue;
+    const fits = item.name === name ? 0 : item.name.startsWith(name) ? 2 : item.name.includes(name) ? 4 : 6;
+    found.push([fits + (item.preferred ? 0 : 1), item]);
+  }
+  return found.sort((a, b) => a[0] - b[0]).map(([, item]) => item);
+}
+
+/** @param {{ value: string, onpick: (id: string) => void }} options */
+async function openIconPicker({ value, onpick }) {
+  const list = h('div.wr-icons');
+  const end = h('span.wr-icons-end');
+  const none = h('p.wr-hint', null, 'Loading…');
+  const search = h('input.wr-input', { type: 'search', placeholder: 'Find an icon, like home or star', 'aria-label': 'Find an icon', autocomplete: 'off', spellcheck: 'false' });
+  const scroller = h('div.wr-icons-scroll', null, none, list, end);
+  let icons = [];
+  let found = [];
+  let shown = 0;
+  const watch = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) more(); }, { root: scroller, rootMargin: '300px' });
+  const dialog = openDialog({ title: 'Choose a picture', width: 620, body: [h('div.wr-search', null, icon('search', 16), search), scroller], onclose: () => watch.disconnect() });
+  dialog.box.classList.add('is-icons');
+
+  function more() {
+    const part = found.slice(shown, shown + PART);
+    shown += part.length;
+    list.append(...part.map((item) => {
+      const { columns, count } = ICON_SHEET;
+      const at = item.p % count;
+      const rows = count / columns;
+      return h('button.wr-icon-tile', {
+        class: `${item.tone === 'dark' ? 'is-dark' : ''} ${item.id === value ? 'is-on' : ''}`, title: item.name.replaceAll('-', ' '), 'aria-label': item.name.replaceAll('-', ' '),
+        onclick: () => { dialog.close(); onpick(item.id); }
+      }, h('span', { style: { backgroundImage: `url(${iconFile(item.p)})`, backgroundSize: `${columns * 100}% ${rows * 100}%`, backgroundPosition: `${(at % columns) / (columns - 1) * 100}% ${Math.floor(at / columns) / (rows - 1) * 100}%` } }));
+    }));
+    // The observer only tells about changes, so it has to look again when the end is still in view
+    watch.unobserve(end);
+    if (shown < found.length) watch.observe(end);
+  }
+  const show = () => {
+    found = findIcons(icons, search.value);
+    shown = 0;
+    list.replaceChildren();
+    scroller.scrollTop = 0;
+    none.hidden = found.length > 0;
+    none.textContent = icons.length ? 'No icon with this name. You can also paste the ID of any Roblox picture into the field.' : 'The icons are only there when the app runs on a server. Paste the ID of a Roblox picture into the field instead.';
+    more();
+  };
+  search.addEventListener('input', () => { if (icons.length) show(); });
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') list.firstElementChild?.click(); });
+  if (!isTouch()) search.focus();
+  icons = await iconLibrary();
+  if (dialog.box.isConnected) show();
+}
+
+/* Module Exports */
+exports.findIcons = findIcons;
+exports.openIconPicker = openIconPicker;
+
+  },
+
   './studio/insert.js': function(module, exports, require) {
 /**
  * The list of things to insert. A click puts one next to the selected element, dragging puts
@@ -21341,7 +21834,8 @@ class LayersPanel {
       // The first press drew the rows again, so the event is about the list and not about a row
       const target = document.elementFromPoint(e.clientX, e.clientY);
       const row = target && this._rowAt({ target });
-      if (row && !target.closest('button')) this.rename(row.key);
+      if (!row || target.closest('button') || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!studio.openLayer(row.key, true)) this.rename(row.key);
     });
     this.list.addEventListener('pointerover', (e) => studio.stage.point(this._rowAt(e)?.key ?? null));
     this.list.addEventListener('pointerleave', () => studio.stage.point(null));
@@ -21484,18 +21978,27 @@ class LayersPanel {
       } else if (e.ctrlKey || e.metaKey) selection.toggle(row.key, 'layers');
       else selection.set([row.key], 'layers');
     };
+    // A plain press is for working on it, the others put a selection together
+    const open = () => { if (!e.shiftKey && !e.ctrlKey && !e.metaKey) this.studio.openLayer(row.key); };
     if (e.pointerType === 'touch') {
-      track(e, { threshold: 8, end: (event, moved, cancelled) => { if (!moved && !cancelled) pick(); } });
+      track(e, { threshold: 8, end: (event, moved, cancelled) => {
+        if (moved || cancelled) return;
+        pick();
+        open();
+      } });
       return;
     }
     const was = selection.has(row.key);
     if (!was) pick();
-    this._drag(e, was ? pick : null);
+    this._drag(e, () => {
+      if (was) pick();
+      open();
+    });
   }
 
   /**
    * @private Dragging rows moves elements in the tree.
-   * @param {Function|null} tap - When it wasn't a drag. A row that was selected could have become one of many
+   * @param {Function} tap - When it wasn't a drag
    */
   _drag(e, tap) {
     const { store, edit, stage } = this.studio;
@@ -21529,7 +22032,7 @@ class LayersPanel {
       end: (event, moved, cancelled) => {
         line?.remove();
         if (!moved) {
-          if (!cancelled) tap?.();
+          if (!cancelled) tap();
           return;
         }
         if (!target || cancelled) return;
@@ -21961,8 +22464,15 @@ const {
 const { contextMenu, openMenu } = require('./ui/menu.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
 const { toast } = require('./ui/dialog.js');
+const { robloxImage } = require('./roblox_images.js');
+const { openIconPicker } = require('./studio/icon_picker.js');
+const { PropertyCards } = require('./studio/property_cards.js');
 
 const FOLDED = 'catweb-runner:folded';
+const SECTION_ICONS = {
+  Layout: 'ratio', Text: 'text', Image: 'image', Link: 'link', Product: 'coin', Item: 'shirt', Input: 'textbox', Scrolling: 'scroll', Fill: 'brush', More: 'more',
+  Content: 'list-layout', Effects: 'shadow', Behavior: 'event', Attributes: 'attribute', 'Other keys': 'json', Script: 'script', Events: 'event', General: 'site', Contents: 'layers'
+};
 const ALIGNMENTS = [['left', 'align-left'], ['center', 'align-center'], ['right', 'align-right'], ['top', 'align-top'], ['middle', 'align-middle'], ['bottom', 'align-bottom']];
 /** How many letters the options of a choice may have together to stand next to each other. */
 const SEGMENT_LETTERS = 20;
@@ -21982,11 +22492,16 @@ class PropertiesPanel {
     this.body = h('div.wr-props');
     this.head = h('header.wr-props-head');
     this.el = h('aside.wr-side.is-right', { 'aria-label': 'Properties' }, this.head, scrollFrame(this.body));
-    contextMenu(this.el, (e) => {
+    this.cards = new PropertyCards(this.el, this.body, { show: () => { if (!studio._sides().right) studio.toggleProperties(true); } });
+    const menuOf = (e) => {
+      const section = e.target.closest('.wr-prop-title')?.parentElement.dataset.name;
+      // A finger that holds a title is about to move the section
+      if (section) return e.type === 'pointerdown' ? null : this.cards.menu(section);
       // A finger that holds one of these is about to drag it
       if (e.type === 'pointerdown' && e.target.closest('.wr-number-label, .wr-stops')) return null;
       return this.nodes?.length ? studio.elementMenu() : studio.siteMenu();
-    }, () => (this.nodes?.length === 1 ? nameOf(this.nodes[0]) : null));
+    };
+    for (const el of [this.el, this.cards.layer]) contextMenu(el, menuOf, () => (this.nodes?.length === 1 ? nameOf(this.nodes[0]) : null));
     this._sync = [];
     this._shape = '';
     this.refresh = perFrame(() => this._refresh());
@@ -22027,8 +22542,9 @@ class PropertiesPanel {
     const scroll = this.body.scrollTop;
     const focus = this._focusPlace();
     this._sync = [];
-    this.head.textContent = '';
+    this.head.replaceChildren(icon('grip', 16));
     this.body.textContent = '';
+    this.cards.clear();
     if (!this.nodes.length) this._site();
     else {
       this._header();
@@ -22037,20 +22553,31 @@ class PropertiesPanel {
       else if (this.nodes.some(isScript)) this.body.append(h('p.wr-hint', null, 'Scripts and elements have no properties in common.'));
       else this._element();
     }
-    this.head.append(h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.studio.toggleProperties(false) }, icon('x')));
+    this.head.querySelector(':scope > .wr-icon-btn').after(h('button.wr-icon-btn.wr-phone-only', { 'aria-label': 'Close', onclick: () => this.studio.toggleProperties(false) }, icon('x')));
+    this.cards.place();
     this.body.scrollTop = scroll;
     if (focus) this._focusAgain(focus);
   }
 
+  /** Is this one of its controls, wherever its section is? */
+  holds(el) {
+    return this.el.contains(el) || this.cards.layer.contains(el);
+  }
+
+  /** @private */
+  _all(selector) {
+    return [this.el, this.cards.layer].flatMap((part) => [...part.querySelectorAll(selector)]);
+  }
+
   /** @private Controls with this name in a section of the panel, or beside the sections. */
   _controls(name, section) {
-    return [...this.el.querySelectorAll('button, input, textarea')].filter((el) => controlName(el) === name && sectionName(el) === section);
+    return this._all('button, input, textarea').filter((el) => controlName(el) === name && sectionName(el) === section);
   }
 
   /** @private Which control has the focus, in words that still fit after the panel was built again. */
   _focusPlace() {
     const el = document.activeElement;
-    if (!this.el.contains(el)) return null;
+    if (!this.holds(el)) return null;
     const name = controlName(el);
     const section = sectionName(el);
     return { el, name, section, number: this._controls(name, section).indexOf(el) };
@@ -22063,7 +22590,7 @@ class PropertiesPanel {
    */
   _focusAgain({ el, name, section, number }) {
     const alike = this._controls(name, section);
-    const titles = [...this.body.querySelectorAll('.wr-prop-title')];
+    const titles = this._all('.wr-prop-title');
     const next = alike[number] ?? alike.at(-1) ?? titles.find((title) => sectionName(title) === section) ?? titles[0] ?? this.head.querySelector('button');
     this.studio.passFocus(next, el);
   }
@@ -22082,16 +22609,16 @@ class PropertiesPanel {
   /** @private */
   _section(name, ...content) {
     const open = !this.folded.has(name);
-    const section = h('section.wr-prop-section', { class: open ? '' : 'is-folded' },
+    const section = h('section.wr-prop-section', { class: open ? '' : 'is-folded', data: { name } },
       h('button.wr-prop-title', { 'aria-expanded': String(open), onclick: (e) => {
         const folds = section.classList.toggle('is-folded');
         e.currentTarget.setAttribute('aria-expanded', String(!folds));
         if (folds) this.folded.add(name);
         else this.folded.delete(name);
         storage.set(FOLDED, JSON.stringify([...this.folded]));
-      } }, h('span', null, name), icon('chevron-down', 16)),
+      } }, icon(SECTION_ICONS[name] ?? 'frame', 16), h('span', null, name), icon('chevron-down', 16)),
       h('div.wr-prop-list', null, content));
-    this.body.append(section);
+    this.cards.add(name, section);
     return section;
   }
 
@@ -22293,16 +22820,32 @@ class PropertiesPanel {
   /** @private */
   _image(nodes, key) {
     const read = () => this._common(nodes, (node) => String(valueOf(node, key)));
-    const field = textField({
-      value: read(), label: 'Image ID', placeholder: 'Image ID', clean: (text) => text.replace(/^.*?(\d{4,}).*$/s, '$1').replace(/\D/g, ''),
-      onchange: (text) => this._set(nodes, imageChanges(text, key), 'Change the image', key), ondone: () => this._done()
-    });
+    const { field, look } = this._picture('Image ID', read, (text) => this._set(nodes, imageChanges(text, key), 'Change the image', key));
     const open = h('button.wr-icon-btn', { 'data-tip': 'Open on Roblox', 'aria-label': 'Open on Roblox', onclick: () => {
       const id = read();
       if (id) globalThis.open(`https://create.roblox.com/store/asset/${id}`, '_blank', 'noopener');
       else toast('There is no image yet');
     } }, icon('external', 16));
-    return h('div.wr-prop-line', null, this._bind(field, read), open);
+    return h('div.wr-prop-line', null, look, field, open);
+  }
+
+  /** @private The picture, which opens the list of icons, and the field with its ID. */
+  _picture(label, read, set) {
+    const field = textField({
+      value: read(), label, placeholder: 'Image ID', clean: (text) => text.replace(/^.*?(\d{4,}).*$/s, '$1').replace(/\D/g, ''),
+      onchange: set, ondone: () => this._done()
+    });
+    const look = h('button.wr-picture', { 'data-tip': 'Choose a picture', 'aria-label': 'Choose a picture', onclick: () => openIconPicker({ value: read(), onpick: (id) => { set(id); this._done(); } }) });
+    let last;
+    const show = () => {
+      const picture = robloxImage(read(), show) || null;
+      if (picture === last) return;
+      last = picture;
+      look.replaceChildren(picture ? h('img', { src: picture, alt: '', draggable: false }) : icon('image', 16));
+    };
+    show();
+    this._sync.push(show);
+    return { field: this._bind(field, read), look };
   }
 
   /** @private */
@@ -22354,7 +22897,7 @@ class PropertiesPanel {
     const relatives = relativesOf(String(first.class));
     if (relatives.length) {
       const names = Object.fromEntries(relatives.map((cls) => [cls, classOf({ class: cls }).name]));
-      this.body.append(h('div.wr-prop-list.is-first', null, this._row('Kind', this._bind(selectField({
+      this.head.append(h('div.wr-props-kind', null, this._row('Kind', this._bind(selectField({
         value: String(first.class), options: relatives, names, label: 'Kind',
         onchange: (cls) => studio.edit.setEach((node) => changesForClass(node, cls), { keys: [keyOf(first)], label: 'Change the kind' })
       }), () => String(this._fresh([first])[0].class)))));
@@ -22633,11 +23176,8 @@ class PropertiesPanel {
       };
       const read = (key) => () => String(studio.store.doc?.[key] ?? SITE_FIELDS[key].fallback);
       const id = (key) => {
-        const field = textField({
-          value: read(key)(), label: SITE_FIELDS[key].label, placeholder: 'Image ID', clean: (text) => text.replace(/^.*?(\d{4,}).*$/s, '$1').replace(/\D/g, ''),
-          onchange: (text) => set(key, text), ondone: () => this._done()
-        });
-        return this._row(SITE_FIELDS[key].label, this._bind(field, read(key)));
+        const { field, look } = this._picture(SITE_FIELDS[key].label, read(key), (text) => set(key, text));
+        return this._row(SITE_FIELDS[key].label, h('div.wr-prop-line', null, look, field));
       };
       const swatch = swatchField({
         value: read('background')(), label: 'Background',
@@ -22648,7 +23188,7 @@ class PropertiesPanel {
         this._row('Title', this._bind(textField({ value: read('title')(), label: 'Title', placeholder: 'Untitled', onchange: (text) => set('title', text), ondone: () => this._done() }), read('title'))),
         this._row('Background', swatch.el), id('favicon'), id('thumbnail_id'));
     } else {
-      this.body.append(h('p.wr-hint', null, 'A snippet has no title and no background. Turn it into a site to publish it on its own.'),
+      this._section('General', h('p.wr-hint', null, 'A snippet has no title and no background. Turn it into a site to publish it on its own.'),
         h('div.wr-prop-buttons', null, h('button.wr-btn', { onclick: () => studio.turnIntoSite() }, icon('site'), 'Turn into a site')));
     }
     const counts = () => {
@@ -22701,6 +23241,216 @@ function eventLabel(event, index) {
 /* Module Exports */
 exports.eventLabel = eventLabel;
 exports.PropertiesPanel = PropertiesPanel;
+
+  },
+
+  './studio/property_cards.js': function(module, exports, require) {
+/**
+ * Where the sections of the properties are: in the panel, in any order, or somewhere above
+ * the page. Their titles are what they are dragged by, with a finger after holding them.
+ */
+
+const { enter, h, icon, isPhone, storage, track } = require('./ui/dom.js');
+const { movable } = require('./ui/hold.js');
+
+const KEPT = 'catweb-runner:cards';
+/** With a mouse it can be taken everywhere where nothing else is pressed */
+const EMPTY = '.wr-prop-section, .wr-prop-list, .wr-prop, .wr-prop-label, .wr-hint';
+/** Something of a loose section can always be reached. */
+const IN_SIGHT = 80;
+
+/** Both lists in one: the first keeps its order, and what only the second one has stays behind what was before it. */
+function weave(first, second) {
+  const all = [...first];
+  second.forEach((name, i) => {
+    if (!all.includes(name)) all.splice(i ? all.indexOf(second[i - 1]) + 1 : 0, 0, name);
+  });
+  return all;
+}
+
+function read() {
+  try {
+    const { order, loose } = JSON.parse(storage.get(KEPT)) ?? {};
+    const places = Object.entries(loose ?? {}).filter(([, at]) => Number.isFinite(at?.x) && Number.isFinite(at?.y));
+    return { order: Array.isArray(order) ? order.map(String) : [], loose: new Map(places) };
+  } catch {
+    return { order: [], loose: new Map() };
+  }
+}
+
+class PropertyCards {
+  /**
+   * @param {HTMLElement} panel - A section that is dropped here goes into the list
+   * @param {HTMLElement} body - The list
+   * @param {{ show: () => void }} options - Opens the panel
+   */
+  constructor(panel, body, { show }) {
+    Object.assign(this, { panel, body, show });
+    /** The sections above the page. It fills the window, but only they take the pointer. */
+    this.layer = h('div.wr-loose', { 'aria-label': 'Loose properties' });
+    Object.assign(this, read());
+    this.sections = new Map();
+  }
+
+  get isChanged() { return this.order.length > 0 || this.loose.size > 0; }
+
+  /** Forgets the sections of the selection before. */
+  clear() {
+    this.sections.clear();
+    this.layer.textContent = '';
+  }
+
+  add(name, section) {
+    this.sections.set(name, section);
+    section.append(h('button.wr-icon-btn.wr-card-dock', { 'data-tip': 'Back into the panel', 'aria-label': 'Back into the panel', onclick: () => this.dock(name) }, icon('panel-right', 16)));
+    const title = section.querySelector('.wr-prop-title');
+    title.prepend(icon('grip', 16));
+    movable(section, {
+      when: (e) => title.contains(e.target) || (e.pointerType !== 'touch' && e.target.matches(EMPTY)),
+      begin: (e, threshold) => this._drag(e, name, threshold)
+    });
+  }
+
+  /** Puts every section where it belongs. */
+  place() {
+    const names = weave(this.order, [...this.sections.keys()]).filter((name) => this.sections.has(name));
+    const loose = (name) => !isPhone() && this.loose.has(name);
+    const put = (parent, sections) => sections.forEach((section, i) => {
+      const before = i ? sections[i - 1].nextElementSibling : parent.querySelector(':scope > .wr-prop-section, :scope > .wr-hint');
+      if (section.parentElement !== parent || (before !== section && (i > 0 || before))) parent.insertBefore(section, before);
+    });
+    put(this.body, names.filter((name) => !loose(name)).map((name) => this.sections.get(name)));
+    put(this.layer, names.filter(loose).map((name) => this.sections.get(name)));
+    const { clientWidth, clientHeight } = this.layer;
+    for (const name of names) {
+      const { style, classList } = this.sections.get(name);
+      const at = loose(name) ? this.loose.get(name) : null;
+      classList.toggle('is-loose', Boolean(at));
+      style.left = at ? `${Math.max(0, Math.min((clientWidth || Infinity) - IN_SIGHT, at.x))}px` : '';
+      // A long one scrolls inside of what is left below it
+      style.maxHeight = at ? `calc(100% - ${Math.max(0, Math.min((clientHeight || Infinity) - IN_SIGHT, at.y))}px)` : '';
+      style.top = at ? `${Math.max(0, Math.min((clientHeight || Infinity) - IN_SIGHT, at.y))}px` : '';
+    }
+  }
+
+  /** Back into the list, where it was before. */
+  dock(name) {
+    this.loose.delete(name);
+    this._keep();
+    this.show();
+  }
+
+  /** Takes a section out of the panel. @param {{ x: number, y: number }} at - In the layer */
+  float(name, at) {
+    this.loose.delete(name);
+    this.loose.set(name, { x: Math.round(at.x), y: Math.round(at.y) });
+    this._keep();
+  }
+
+  /** @param {string|null} before - The section it goes in front of, or null for the end */
+  move(name, before) {
+    this.loose.delete(name);
+    const shown = weave(this.order, [...this.sections.keys()]).filter((one) => this.sections.has(one));
+    const next = shown.filter((one) => one !== name);
+    next.splice(before === null ? next.length : next.indexOf(before), 0, name);
+    this.order = weave(next, this.order);
+    this._keep();
+  }
+
+  reset() {
+    this.order = [];
+    this.loose.clear();
+    this._keep();
+    this.show();
+  }
+
+  /** @private */
+  _keep() {
+    storage.set(KEPT, JSON.stringify({ order: this.order, loose: Object.fromEntries(this.loose) }));
+    this.place();
+  }
+
+  /** What can be done with a section. */
+  menu(name) {
+    const docked = [...this.body.querySelectorAll(':scope > .wr-prop-section')].map((el) => el.dataset.name);
+    const at = docked.indexOf(name);
+    const rect = this.sections.get(name)?.getBoundingClientRect();
+    const base = this.layer.getBoundingClientRect();
+    return [
+      at > 0 && { label: 'Move up', icon: 'arrow-up', action: () => this.move(name, docked[at - 1]) },
+      at >= 0 && at < docked.length - 1 && { label: 'Move down', icon: 'arrow-down', action: () => this.move(name, docked[at + 2] ?? null) },
+      at >= 0 && !isPhone() && { label: 'Put it over the page', icon: 'front', action: () => this.float(name, { x: rect.left - base.left > rect.width + 16 ? rect.left - base.left - rect.width - 16 : rect.right - base.left + 16, y: rect.top - base.top }) },
+      at < 0 && { label: 'Back into the panel', icon: 'panel-right', action: () => this.dock(name) },
+      'line',
+      { label: 'Everything as it was', icon: 'reset', disabled: !this.isChanged, action: () => this.reset() }
+    ];
+  }
+
+  /* ---------------- dragging ---------------- */
+
+  /** @private */
+  _drag(down, name, threshold) {
+    const section = () => this.sections.get(name);
+    const rect = section().getBoundingClientRect();
+    const grab = { x: down.clientX - rect.left, y: down.clientY - rect.top };
+    let ghost = null;
+    let line = null;
+    let target;
+    const lift = () => {
+      if (ghost) return;
+      ghost = h('div.wr-card-ghost', { style: { width: `${rect.width}px`, left: `${rect.left}px`, top: `${rect.top}px` } }, section().querySelector('.wr-prop-title').cloneNode(true));
+      line = h('div.wr-card-line', { hidden: true });
+      document.body.append(ghost);
+      this.body.append(line);
+      section().classList.add('is-lifted');
+    };
+    if (!threshold) lift();
+    track(down, {
+      threshold,
+      start: lift,
+      move: (e) => {
+        ghost.style.left = `${e.clientX - grab.x}px`;
+        ghost.style.top = `${e.clientY - grab.y}px`;
+        target = this._target(e, name);
+        line.hidden = target?.before === undefined;
+        if (!line.hidden) line.style.top = `${target.y}px`;
+      },
+      end: (e, moved, cancelled) => {
+        ghost?.remove();
+        line?.remove();
+        section()?.classList.remove('is-lifted');
+        if (!moved || cancelled || !target || !section()) return;
+        if (target.before !== undefined) this.move(name, target.before);
+        else {
+          const base = this.layer.getBoundingClientRect();
+          this.float(name, { x: e.clientX - grab.x - base.left, y: e.clientY - grab.y - base.top });
+        }
+        enter(section());
+      }
+    });
+  }
+
+  /** @private Between which sections it would go, or a free place above the page. */
+  _target(e, name) {
+    const panel = this.panel.getBoundingClientRect();
+    const over = panel.width > 0 && e.clientX > panel.left - 12 && e.clientX < panel.right + 12;
+    if (!over && !isPhone()) return {};
+    const frame = this.body.getBoundingClientRect();
+    if (e.clientY < frame.top + 28) this.body.scrollTop -= 8;
+    else if (e.clientY > frame.bottom - 28) this.body.scrollTop += 8;
+    const inList = (y) => y - frame.top + this.body.scrollTop;
+    const docked = [...this.body.querySelectorAll(':scope > .wr-prop-section')];
+    const next = docked.find((el) => { const box = el.getBoundingClientRect(); return e.clientY < box.top + box.height / 2; });
+    const last = docked.at(-1)?.getBoundingClientRect();
+    const y = next ? inList(next.getBoundingClientRect().top) - 5 : last ? inList(last.bottom) + 3 : 0;
+    // In front of itself is where it is already
+    return { before: next ? (next.dataset.name === name ? docked[docked.indexOf(next) + 1]?.dataset.name ?? null : next.dataset.name) : null, y };
+  }
+}
+
+/* Module Exports */
+exports.weave = weave;
+exports.PropertyCards = PropertyCards;
 
   },
 
@@ -22859,7 +23609,7 @@ exports.Selection = Selection;
  * The stage: the window with the page, zooming, and the layer above it for selecting,
  * moving and resizing elements.
  *
- * "Page pixels" are pixels of the 1920 × 1080 page, "stage pixels" are what is on screen.
+ * "Page pixels" are pixels of the page (1920 × 1080, or another screen), "stage pixels" are what is on screen.
  */
 
 const { getElementNode, getChildHost, measureElement } = require('./elements.js');
@@ -22869,11 +23619,20 @@ const { asDrawn, layoutOf, placedBy, reorder, shownOrder } = require('./model/ar
 const { DocumentIndex, hasPlace, insertNodes, isModifier, isScript, keyOf, moveNodes, nameOf, setProps } = require('./model/document.js');
 const { classOf, holdsChildren } = require('./model/element_schema.js');
 const { growAxis, parseUDim2, parseVector2, readSize, sizeChanges, turned, udim2Text } = require('./model/geometry.js');
-const { enter, h, icon, isTouch, isTyping, leave, perFrame, track } = require('./ui/dom.js');
+const { enter, h, icon, isPhone, isTouch, isTyping, leave, perFrame, track } = require('./ui/dom.js');
 const { contextMenu, openMenu } = require('./ui/menu.js');
+const { openScreenSize } = require('./studio/dialogs.js');
 
-const PAGE_WIDTH = exports.PAGE_WIDTH = 1920;
-const PAGE_HEIGHT = exports.PAGE_HEIGHT = 1080;
+/** The screens a page can be tried on. "fill" is as large as the space for the page, at 100 %. */
+const SCREENS = exports.SCREENS = [
+  { id: 'desktop', label: 'Desktop', icon: 'desktop', width: 1920, height: 1080 },
+  { id: 'laptop', label: 'Laptop', icon: 'desktop', width: 1366, height: 768 },
+  { id: 'tablet', label: 'Tablet', icon: 'tablet', width: 1024, height: 768 },
+  { id: 'phone', label: 'Phone', icon: 'phone', width: 390, height: 844 },
+  { id: 'phone-wide', label: 'Phone on its side', icon: 'phone-wide', width: 844, height: 390 }
+];
+/** Smallest and largest side of a page */
+const SIDE = [200, 4096];
 /** Height of the bar above the page in stage pixels: it doesn't shrink with the page. */
 const BAR_HEIGHT = exports.BAR_HEIGHT = 32;
 const ZOOMS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
@@ -22890,6 +23649,8 @@ class Stage {
     this.studio = studio;
     this.zoom = 'fit';
     this.scale = 1;
+    /** The screen the page is drawn for: { id, width, height } */
+    this.screen = SCREENS[0];
     this.selecting = false;
     /** While somebody chooses an element for something else */
     this.picking = null;
@@ -22908,7 +23669,11 @@ class Stage {
     this.reload = h('button.wr-icon-btn', { 'data-tip': 'Run from the start', 'data-keys': 'R', 'aria-label': 'Run from the start', onclick: () => this.studio.restart() }, icon('restart', 16));
     this.canvas = h('div', { id: 'previewCanvas', style: { width: '100%', height: '100%', position: 'relative' } });
     this.canvasStage = h('div.wr-canvas', { id: 'canvasStage' }, this.canvas);
-    this.window = h('div.wr-window', { id: 'browserWindow' }, h('div.wr-window-bar', null, this.favicon, this.title, this.url, this.reload), h('div.wr-canvas-box', null, this.canvasStage));
+    this.screenIcon = h('span.wr-screen-icon', null, icon('desktop', 16));
+    this.screenLabel = h('span.wr-screen-size');
+    this.screenButton = h('button.wr-screen', { 'aria-haspopup': 'menu', 'data-tip': 'Size of the screen', onclick: () => this._screenMenu() }, this.screenIcon, this.screenLabel, icon('chevron-down', 14));
+    this.closeButton = h('button.wr-icon-btn.wr-stage-close', { 'data-tip': 'Hide the preview', 'data-keys': 'Mod+Shift+B', 'aria-label': 'Hide the preview', onclick: () => this.studio.togglePreview(false) }, icon('x', 16));
+    this.window = h('div.wr-window', { id: 'browserWindow' }, h('div.wr-window-bar', null, this.favicon, this.title, this.url, this.screenButton, this.reload, this.closeButton), h('div.wr-canvas-box', null, this.canvasStage));
     this.overlay = h('div.wr-overlay', { hidden: true });
     this.marks = h('div.wr-marks');
     this.wrapper = h('div.wr-page', null, this.window, this.marks, this.overlay);
@@ -22920,7 +23685,8 @@ class Stage {
     this.bar = h('div.wr-stage-bar', null, this.selectButton,
       h('button.wr-icon-btn', { 'data-tip': 'Zoom out', 'data-keys': '-', 'data-tip-side': 'top', 'aria-label': 'Zoom out', onclick: () => this.step(-1) }, icon('minus')),
       this.zoomLabel,
-      h('button.wr-icon-btn', { 'data-tip': 'Zoom in', 'data-keys': 'Plus', 'data-tip-side': 'top', 'aria-label': 'Zoom in', onclick: () => this.step(1) }, icon('plus')));
+      h('button.wr-icon-btn', { 'data-tip': 'Zoom in', 'data-keys': 'Plus', 'data-tip-side': 'top', 'aria-label': 'Zoom in', onclick: () => this.step(1) }, icon('plus')),
+      h('button.wr-icon-btn', { 'data-tip': 'Fit the window', 'data-keys': '0', 'data-tip-side': 'top', 'aria-label': 'Fit the window', onclick: () => this.setZoom('fit') }, icon('fit')));
     this.note = h('div.wr-stage-note', { hidden: true });
     this.el = h('section.wr-stage', { 'aria-label': 'Page' }, this.area, this.note, this.bar);
 
@@ -22976,17 +23742,23 @@ class Stage {
     const height = this.area.clientHeight || 700;
     this.zoom = zoom === 'fit' ? 'fit' : parseFloat(zoom) || 1;
     const margin = Math.min(MARGIN, width * 0.03);
-    this.scale = this.zoom === 'fit' ? Math.max(0.05, Math.min((width - 2 * margin) / PAGE_WIDTH, (height - 2 * margin - BAR_HEIGHT) / PAGE_HEIGHT)) : this.zoom;
+    // Above the sheet of a phone the page gets smaller, but stays the same
+    const covered = isPhone() && this.studio.app?.classList.contains('has-properties');
+    if (this.screen.id === 'fill' && this.area.clientWidth && !covered) this._sizePage(width - 2 * margin, height - 2 * margin - BAR_HEIGHT);
+    const page = this.screen;
+    this.scale = this.zoom === 'fit' ? Math.max(0.05, Math.min((width - 2 * margin) / page.width, (height - 2 * margin - BAR_HEIGHT) / page.height)) : this.zoom;
+    // Its size is a whole number, so it could be off by a hair
+    if (this.zoom === 'fit' && page.id === 'fill' && Math.abs(this.scale - 1) < 0.02) this.scale = 1;
 
     // The point under the pointer stays where it is
     const rect = this.area.getBoundingClientRect?.() ?? { left: 0, top: 0 };
     const point = at ?? { x: rect.left + width / 2, y: rect.top + height / 2 };
-    const page = this.canvas.getBoundingClientRect?.() ?? { left: 0, top: 0 };
-    const inPage = { x: (point.x - page.left) / before, y: (point.y - page.top) / before };
+    const old = this.canvas.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+    const inPage = { x: (point.x - old.left) / before, y: (point.y - old.top) / before };
 
     this.area.classList.toggle('is-fit', this.zoom === 'fit');
-    this.wrapper.style.width = `${Math.round(PAGE_WIDTH * this.scale)}px`;
-    this.wrapper.style.height = `${Math.round(PAGE_HEIGHT * this.scale) + BAR_HEIGHT}px`;
+    this.wrapper.style.width = `${Math.round(page.width * this.scale)}px`;
+    this.wrapper.style.height = `${Math.round(page.height * this.scale) + BAR_HEIGHT}px`;
     this.canvasStage.style.transform = `scale(${this.scale})`;
     this.zoomLabel.textContent = `${Math.round(this.scale * 100)}%`;
     if (this.zoom !== 'fit' && before !== this.scale) {
@@ -22995,6 +23767,39 @@ class Stage {
       this.area.scrollTop += now.top + inPage.y * this.scale - point.y;
     }
     this.refresh();
+  }
+
+  /** @private */
+  _sizePage(width, height) {
+    const side = (value) => Math.round(Math.max(SIDE[0], Math.min(SIDE[1], value)));
+    this.screen = { ...this.screen, width: side(width), height: side(height) };
+    Object.assign(this.canvasStage.style, { width: `${this.screen.width}px`, height: `${this.screen.height}px` });
+    this.screenLabel.textContent = `${this.screen.width} × ${this.screen.height}`;
+  }
+
+  /**
+   * Draws the page for another screen. That is only about looking at it: the document stays as it is.
+   * @param {{ id: string, width?: number, height?: number }|null} screen - One of SCREENS, "fill", or "own" with a size
+   */
+  setScreen(screen) {
+    const known = SCREENS.find(({ id }) => id === screen?.id);
+    const own = screen?.id === 'own' && screen.width > 0 && screen.height > 0;
+    this.screen = known ?? (own ? { id: 'own', width: screen.width, height: screen.height } : { id: 'fill', width: this.screen.width, height: this.screen.height });
+    this._sizePage(this.screen.width, this.screen.height);
+    this.screenIcon.replaceChildren(icon(this.screen.id === 'fill' ? 'fit' : this.screen.icon ?? 'desktop', 16));
+    this.setZoom('fit');
+  }
+
+  /** @private */
+  _screenMenu() {
+    const { studio, screen } = this;
+    openMenu(this.screenButton, [
+      { label: 'Fill this window', icon: 'fit', hint: 'As large as the space here', checked: screen.id === 'fill', action: () => studio.setScreen({ id: 'fill' }) },
+      'line',
+      ...SCREENS.map(({ id, label, icon: shape, width, height }) => ({ label, icon: shape, hint: `${width} × ${height}`, checked: screen.id === id, action: () => studio.setScreen({ id }) })),
+      'line',
+      { label: 'Own size…', icon: 'edit', checked: screen.id === 'own', action: () => openScreenSize(screen, ({ width, height }) => studio.setScreen({ id: 'own', width, height })) }
+    ], { align: 'end', title: 'Size of the screen' });
   }
 
   step(direction) {
@@ -23066,6 +23871,13 @@ class Stage {
   setTitle(title, url) {
     this.title.textContent = title;
     if (url !== undefined) this.url.textContent = url;
+  }
+
+  /** @param {string|null|undefined} picture - A data URL */
+  setFavicon(picture = null) {
+    if (picture === this._favicon) return;
+    this._favicon = picture;
+    this.favicon.replaceChildren(picture ? h('img', { src: picture, alt: '', width: 16, height: 16, draggable: false }) : icon('site', 16));
   }
 
   setNote(...content) {
@@ -23142,7 +23954,7 @@ class Stage {
     const { index } = this.studio.store;
     while (key !== null && index.node(key)?.class === 'Folder') key = index.places.get(key).parent;
     const el = key === null ? this.canvas : this.studio.view.elementOf(key);
-    if (!el) return { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, angle: 0 };
+    if (!el) return { x: 0, y: 0, width: this.screen.width, height: this.screen.height, angle: 0 };
     const host = key === null ? el : getChildHost(el);
     const box = measureElement(host, this.canvas);
     const width = host.clientWidth || box.width;
@@ -23203,7 +24015,7 @@ class Stage {
     const width = size.scaleX * parent.width + size.offsetX;
     const height = size.scaleY * parent.height + size.offsetY;
     const top = Math.max(0, -parent.y);
-    const visible = Math.min(parent.height, PAGE_HEIGHT) || PAGE_HEIGHT;
+    const visible = Math.min(parent.height, this.screen.height) || this.screen.height;
     let x = Math.max(0, (parent.width - width) / 2);
     let y = Math.max(0, top + (visible - height) / 2);
     const taken = new Set(this.studio.store.index.childrenOf(parentKey).map((other) => other?.position));
@@ -23624,7 +24436,7 @@ class Stage {
 
   /** @private */
   _drawDrop({ parentKey, line }) {
-    const box = parentKey === null ? { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT } : this.boxOf(parentKey);
+    const box = parentKey === null ? { x: 0, y: 0, width: this.screen.width, height: this.screen.height } : this.boxOf(parentKey);
     if (box) this.marks.append(this._frame(box, 'is-target'));
     if (line) {
       const at = this._toStage(line);
@@ -23825,6 +24637,12 @@ class Stage {
     this.marks.append(h('div.wr-value', { style: { left: `${point.x * this.scale + 14}px`, top: `${point.y * this.scale + 14}px` } }, text));
   }
 
+  /** Does it have a text that can be written on the page? */
+  canWrite(key) {
+    const node = this.studio.store.index.node(key);
+    return Boolean(node && this.studio.view.elementOf(key)?.getClientRects().length) && ['TextLabel', 'TextButton', 'TextBox'].includes(baseClass(node));
+  }
+
   /* ============================================================
    * TEXT
    * ============================================================ */
@@ -23833,7 +24651,7 @@ class Stage {
   editText(key) {
     const { store, selection } = this.studio;
     const node = store.index.node(key);
-    if (!node || !['TextLabel', 'TextButton', 'TextBox'].includes(baseClass(node))) return false;
+    if (!this.canWrite(key)) return false;
     selection.set([key]);
     const el = this.studio.view.elementOf(key);
     if (!el) return false;
@@ -23942,8 +24760,7 @@ function cursorFor(x, y, angle) {
 
 /* Module Exports */
 exports.Stage = Stage;
-exports.PAGE_WIDTH = PAGE_WIDTH;
-exports.PAGE_HEIGHT = PAGE_HEIGHT;
+exports.SCREENS = SCREENS;
 exports.BAR_HEIGHT = BAR_HEIGHT;
 
   },
@@ -25184,11 +26001,12 @@ exports.openColorPicker = openColorPicker;
 
   './ui/dialog.js': function(module, exports, require) {
 /**
- * Dialogs and short messages.
+ * Dialogs, which are sheets from the bottom on phones, and short messages.
  */
 
-const { enter, h, icon, leave } = require('./ui/dom.js');
+const { enter, h, icon, isPhone, leave, visibleArea } = require('./ui/dom.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
+const { pullable } = require('./ui/sheet.js');
 
 let open = null;
 
@@ -25233,13 +26051,17 @@ function openDialog({ title, body, buttons = [], width = 420, onclose }) {
       }
     }
   };
+  // A keyboard that lies on top of the window doesn't cover the sheet
+  const place = () => shade.style.setProperty('--covered', `${innerHeight - visibleArea().bottom}px`);
   const dialog = {
     box,
     close() {
       if (open !== dialog) return;
       open = null;
       document.removeEventListener('keydown', onKey);
-      leave(shade);
+      globalThis.visualViewport?.removeEventListener('resize', place);
+      if (isPhone()) leave(box, 'sheet', 180);
+      leave(shade, 'fade', isPhone() ? 180 : 140);
       returnTo?.focus?.({ preventScroll: true });
       onclose?.();
     }
@@ -25248,9 +26070,12 @@ function openDialog({ title, body, buttons = [], width = 420, onclose }) {
   // Not on the box: after a click on a text nothing in it has the focus. A menu above it gets the key first
   document.addEventListener('keydown', onKey);
   document.body.append(shade);
+  place();
+  globalThis.visualViewport?.addEventListener('resize', place);
+  pullable(box, { close: () => dialog.close() });
   scrollFrame(content);
   enter(shade, 'fade');
-  enter(box, 'grow', 200);
+  enter(box, isPhone() ? 'sheet' : 'grow', isPhone() ? 260 : 200);
   (box.querySelector('[data-focus]') ?? box.querySelector('footer .is-main, footer .is-danger') ?? box.querySelector('header button')).focus({ preventScroll: true });
   return dialog;
 }
@@ -25304,6 +26129,65 @@ exports.openDialog = openDialog;
 exports.confirm = confirm;
 exports.toast = toast;
 exports.dialogOpen = dialogOpen;
+
+  },
+
+  './ui/divider.js': function(module, exports, require) {
+/**
+ * The bar between two parts of the window. Dragging it changes the width of one of them, a
+ * double click brings the normal width back, and with the focus the arrow keys move it.
+ */
+
+const { h, track } = require('./ui/dom.js');
+
+const STEP = 16;
+
+/**
+ * @param {object} options
+ * @param {string} options.label - What gets wider or narrower
+ * @param {() => 'left'|'right'} options.side - On which side of the bar that is now
+ * @param {() => number} options.width - How wide it is now
+ * @param {(width: number|null) => void} options.change - Null is the normal width. It keeps to the limits itself
+ * @param {() => void} options.done - The new width stays
+ */
+function divider({ label, side, width, change, done }) {
+  const sign = () => (side() === 'left' ? 1 : -1);
+  const el = h('div.wr-divider', { role: 'separator', 'aria-orientation': 'vertical', 'aria-label': label, tabindex: '0' });
+  const reset = () => { change(null); done(); };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const start = width();
+    const { classList } = document.documentElement;
+    classList.add('is-resizing');
+    el.classList.add('is-active');
+    track(e, {
+      threshold: 2,
+      move: (event, dx) => change(start + sign() * dx),
+      end: (event, moved, cancelled) => {
+        classList.remove('is-resizing');
+        el.classList.remove('is-active');
+        if (!moved) return;
+        if (cancelled) change(start);
+        done();
+      }
+    });
+  });
+  el.addEventListener('dblclick', reset);
+  el.addEventListener('keydown', (e) => {
+    const steps = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (steps) change(width() + sign() * steps * STEP);
+    else if (e.key !== 'Enter') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (steps) done();
+    else reset();
+  });
+  return el;
+}
+
+/* Module Exports */
+exports.divider = divider;
 
   },
 
@@ -26111,6 +26995,64 @@ exports.takeTyped = takeTyped;
 
   },
 
+  './ui/hold.js': function(module, exports, require) {
+/**
+ * Something that is moved by dragging it: at once with a mouse, and with a finger after
+ * holding it, because before that the finger scrolls.
+ */
+
+/** How long a finger holds it (ms) */
+const HOLD = 320;
+
+/**
+ * @param {HTMLElement} el
+ * @param {object} options
+ * @param {(e: PointerEvent) => boolean} [options.when] - Can it be moved by this?
+ * @param {(e: PointerEvent, threshold: number) => void} options.begin - Follows the pointer from here on
+ */
+function movable(el, { when = () => true, begin }) {
+  let held = false;
+  // The system would open a menu under the finger that holds it
+  el.addEventListener('contextmenu', (e) => { if (held) { e.preventDefault(); e.stopPropagation(); } });
+  el.addEventListener('touchmove', (e) => { if (held) e.preventDefault(); }, { passive: false });
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !when(e)) return;
+    if (e.pointerType !== 'touch') {
+      begin(e, 5);
+      return;
+    }
+    const stop = () => {
+      clearTimeout(timer);
+      for (const type of ['pointermove', 'pointerup', 'pointercancel']) removeEventListener(type, check);
+    };
+    const check = (event) => {
+      if (event.pointerId === e.pointerId && (event.type !== 'pointermove' || Math.hypot(event.clientX - e.clientX, event.clientY - e.clientY) > 8)) stop();
+    };
+    const timer = setTimeout(() => {
+      stop();
+      if (!el.isConnected) return;
+      held = true;
+      navigator.vibrate?.(8);
+      begin(e, 0);
+      // Letting go without having moved it must not press it
+      const swallow = (event) => event.stopImmediatePropagation();
+      el.addEventListener('click', swallow, { capture: true });
+      const end = () => {
+        held = false;
+        for (const type of ['pointerup', 'pointercancel']) removeEventListener(type, end);
+        setTimeout(() => el.removeEventListener('click', swallow, { capture: true }), 60);
+      };
+      for (const type of ['pointerup', 'pointercancel']) addEventListener(type, end);
+    }, HOLD);
+    for (const type of ['pointermove', 'pointerup', 'pointercancel']) addEventListener(type, check);
+  });
+}
+
+/* Module Exports */
+exports.movable = movable;
+
+  },
+
   './ui/icons.js': function(module, exports, require) {
 /**
  * The icons of the Web Runner. Drawn on a 24 px grid with one stroke width and round ends;
@@ -26196,6 +27138,22 @@ const ICONS = {
   attribute: ['M11.5 4.8H7a2.2 2.2 0 0 0-2.2 2.2v4.5c0 .6.2 1.1.6 1.5l6 6a2.2 2.2 0 0 0 3 0l4.6-4.6a2.2 2.2 0 0 0 0-3l-6-6a2.2 2.2 0 0 0-1.5-.6z', 'M8.7 7.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z'],
   convert: ['M5 9.5h12.5M14 6l3.5 3.5L14 13M19 15.5H6.5M10 12l-3.5 3.5L10 19'],
 
+
+  // Block categories
+  logic: ['M12 19.5v-5M12 14.5L6.8 9.3M12 14.5l5.2-5.2M5 11.5V7.5h4M19 11.5V7.5h-4'],
+  loop: ['M15 4l3 3-3 3M18 7H8.5A3.5 3.5 0 0 0 5 10.5V12M9 20l-3-3 3-3M6 17h9.5a3.5 3.5 0 0 0 3.5-3.5V12'],
+  brush: ['M9.8 13.2l7.4-7.9a1.6 1.6 0 0 1 2.3 2.2l-7.6 7.7M9 13a3 3 0 0 1 2.9 3c0 2-1.7 3.2-3.6 3.2-1.5 0-3-.5-3.8-1.5 1.3-.2 1.6-1 1.7-1.9A3 3 0 0 1 9 13z'],
+  tree: ['M8 4.5h3A1.5 1.5 0 0 1 12.5 6v1A1.5 1.5 0 0 1 11 8.5H6.5A1.5 1.5 0 0 1 5 7V6a1.5 1.5 0 0 1 1.5-1.5zM8 8.5V16a1.5 1.5 0 0 0 1.5 1.5H13M8 12h5M14.5 10.3H18a1 1 0 0 1 1 1v1.4a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1v-1.4a1 1 0 0 1 1-1zM14.5 15.8H18a1 1 0 0 1 1 1v1.4a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1v-1.4a1 1 0 0 1 1-1z'],
+  cookie: ['M12.3 4a8 8 0 1 0 7.7 8.6 3 3 0 0 1-3.6-3.2A3.5 3.5 0 0 1 12.3 4z', 'M9 9a1.1 1.1 0 1 0 0 2.2A1.1 1.1 0 0 0 9 9zM9.7 14a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zM14.5 13.3a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z'],
+  network: ['M7.8 13.5a6 6 0 0 1 8.4 0M5 10.5a10 10 0 0 1 14 0', 'M12 15.7a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z'],
+  clock: ['M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM12 8v4.3l2.8 1.8'],
+
+  // Screens
+  desktop: ['M6.5 5h11A2.5 2.5 0 0 1 20 7.5v6a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 13.5v-6A2.5 2.5 0 0 1 6.5 5zM12 16v3.5M8.5 19.5h7'],
+  tablet: ['M6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-9A2.5 2.5 0 0 1 6.5 5zM17 11v2'],
+  phone: ['M9.5 4h5A2.5 2.5 0 0 1 17 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-5A2.5 2.5 0 0 1 7 17.5v-11A2.5 2.5 0 0 1 9.5 4zM11 17h2'],
+  'phone-wide': ['M6.5 7h11A2.5 2.5 0 0 1 20 9.5v5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 14.5v-5A2.5 2.5 0 0 1 6.5 7zM17 11v2'],
+
   // Elements
   frame: ['M7.5 5h9A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5v-9A2.5 2.5 0 0 1 7.5 5z'],
   text: ['M6 8V6.5A1.5 1.5 0 0 1 7.5 5h9A1.5 1.5 0 0 1 18 6.5V8M12 5v14M9.5 19h5'],
@@ -26270,8 +27228,12 @@ exports.iconNames = iconNames;
 
 const { enter, fill, h, icon, isPhone, keyLabel, leave, visibleArea } = require('./ui/dom.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
+const { pullable } = require('./ui/sheet.js');
 
 const LONG_PRESS = 480;
+/** Until then a finger may only want to tap or scroll. After it, what is held shows that its menu comes */
+const HOLD_SHOWS = 140;
+const HOLDABLE = '.wr-row, .wr-card, .wr-tile, .wr-doc';
 /** What has a menu of the browser that people need: paste, spelling and so on. */
 const TEXT = 'input, textarea, [contenteditable="true"]';
 let openMenus = [];
@@ -26302,7 +27264,7 @@ function openMenu(at, items, options = {}) {
   const rows = [];
   for (const item of clean) {
     if (item === 'line') {
-      list.append(h('div.wr-menu-line'));
+      list.append(h('div.wr-menu-line', { role: 'separator' }));
       continue;
     }
     const row = h('button.wr-menu-item', {
@@ -26387,6 +27349,7 @@ function popup(at, content, { title, align = 'start', side = 'below', width, onc
     enter(shade, 'fade');
   }
   document.body.append(box);
+  if (sheet) pullable(box, { close: closeMenus });
   scrollFrame(content);
   if (width) box.style.width = `${width}px`;
 
@@ -26463,10 +27426,18 @@ function openPopover(at, content, options = {}) {
 function contextMenu(el, items, title) {
   let timer = 0;
   let from = null;
+  let showing = 0;
+  let held = null;
+  const letGo = () => {
+    clearTimeout(showing);
+    held?.classList.remove('is-held');
+    held = null;
+  };
   const open = (e, x, y) => {
     const list = items(e);
     if (!list?.length) return false;
-    openMenu({ x, y }, list, { title: typeof title === 'function' ? title(e) : title });
+    // What is held stays marked while its menu is open
+    openMenu({ x, y }, list, { title: typeof title === 'function' ? title(e) : title, onclose: letGo });
     return true;
   };
   el.addEventListener('contextmenu', (e) => {
@@ -26484,6 +27455,16 @@ function contextMenu(el, items, title) {
     if (e.pointerType !== 'touch' || e.target.closest?.(TEXT)) return;
     from = { x: e.clientX, y: e.clientY };
     clearTimeout(timer);
+    letGo();
+    const holds = e.target.closest?.(HOLDABLE);
+    if (holds && el.contains(holds)) {
+      showing = setTimeout(() => {
+        // The inner one of two lists was first
+        if (document.querySelector('.is-held')) return;
+        held = holds;
+        held.classList.add('is-held');
+      }, HOLD_SHOWS);
+    }
     timer = setTimeout(() => {
       // A list in a panel that has a menu too: the inner one was first
       if (!from || openMenus.length || !open(e, from.x, from.y)) return;
@@ -26496,6 +27477,7 @@ function contextMenu(el, items, title) {
   const cancel = () => {
     clearTimeout(timer);
     from = null;
+    if (!openMenus.length) letGo();
   };
   el.addEventListener('pointermove', (e) => {
     if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) cancel();
@@ -26673,6 +27655,80 @@ function scrollFrame(el, { sideways = false } = {}) {
 
 /* Module Exports */
 exports.scrollFrame = scrollFrame;
+
+  },
+
+  './ui/sheet.js': function(module, exports, require) {
+/**
+ * Sheets from the bottom of a phone: a grip to pull at. Down closes the sheet, and one that can
+ * grow becomes as high as the window when it is pulled up.
+ */
+
+const { h, track } = require('./ui/dom.js');
+
+/** Where a finger can take a sheet: the grip and the title beside it. */
+const HANDLE = '.wr-grip, .wr-side-head, .wr-props-head, .wr-menu-title, .wr-dialog > header';
+/** What stays free above the highest sheet, as in `.is-tall`. */
+const GAP = 12;
+/** A flick goes on as far as it would have moved in this time, in ms. */
+const FLICK = 160;
+
+/**
+ * Gives a sheet its grip. Where the grip is not shown, nothing can be pulled.
+ *
+ * @param {HTMLElement} el
+ * @param {{ close: () => void, grows?: boolean }} options
+ */
+function pullable(el, { close, grows = false }) {
+  const grip = h('div.wr-grip', { 'aria-hidden': 'true' });
+  el.prepend(grip);
+  el.addEventListener('pointerdown', (down) => {
+    if (down.button || !grip.offsetParent || !down.target.closest?.(HANDLE) || down.target.closest('button, input, a')) return;
+    let from = 0;
+    let normal = 0;
+    let most = 0;
+    let last = { y: down.clientY, time: down.timeStamp };
+    let speed = 0;
+    track(down, {
+      start() {
+        from = el.offsetHeight;
+        el.style.transition = 'none';
+        most = grows ? el.getBoundingClientRect().bottom - GAP : from;
+        const tall = el.classList.contains('is-tall');
+        el.classList.remove('is-tall');
+        normal = el.offsetHeight;
+        el.classList.toggle('is-tall', tall);
+      },
+      move(e, dx, dy) {
+        const time = e.timeStamp - last.time;
+        if (time > 0) speed = (e.clientY - last.y) / time;
+        last = { y: e.clientY, time: e.timeStamp };
+        const height = Math.min(most, from - dy);
+        if (grows) el.style.height = `${Math.max(normal, height)}px`;
+        el.style.translate = `0 ${Math.max(0, normal - height)}px`;
+      },
+      end(e, moved, cancelled) {
+        if (!moved) return;
+        // A finger that has stopped before it lets go doesn't flick
+        if (e.timeStamp - last.time > 80) speed = 0;
+        const height = from - (last.y - down.clientY) - speed * FLICK;
+        const closes = !cancelled && height < normal * 0.65;
+        if (!cancelled) el.classList.toggle('is-tall', grows && height > (normal + most) / 2);
+        el.style.transition = '';
+        el.style.height = '';
+        // What is closed goes on from where it is
+        if (closes) close();
+        if (!closes || grows) el.style.translate = '';
+      }
+    });
+  });
+}
+
+// Safari on iPhones shows :active only on pages that listen to touches
+globalThis.document?.addEventListener('touchstart', () => {}, { passive: true });
+
+/* Module Exports */
+exports.pullable = pullable;
 
   },
 

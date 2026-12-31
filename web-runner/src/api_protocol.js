@@ -15,6 +15,7 @@
  * Zero external dependencies.
  */
 
+import { imagesLoaded } from './roblox_images.js';
 import { validateCatWeb } from './validator.js';
 
 const CANVAS_WIDTH = 1920;
@@ -102,22 +103,26 @@ function rasterize(svgDataUrl, width, height) {
  * @param {object} [options={}]
  * @param {number} [options.width=1920] - The page is scaled to this size
  * @param {number} [options.height=1080]
+ * @param {{ width: number, height: number }} [options.page] - Size of the page itself, when it isn't 1920x1080
  * @param {string} [options.format='png'] - 'png' or 'svg'
  * @returns {Promise<{ mime: string, dataUrl: string, width: number, height: number }>}
  */
 export async function captureCanvasImage(canvasElement, options = {}) {
-  const width = options.width || CANVAS_WIDTH;
-  const height = options.height || CANVAS_HEIGHT;
+  const page = options.page ?? { width: CANVAS_WIDTH, height: CANVAS_HEIGHT };
+  const width = options.width || page.width;
+  const height = options.height || page.height;
   const format = options.format || 'png';
 
   if (!canvasElement) {
     throw new Error('No canvas element provided for image capture.');
   }
 
+  await imagesLoaded();
+
   // A snippet has no background of its own; the stage around it carries the colour.
   const background = canvasElement.style?.backgroundColor || canvasElement.parentElement?.style?.backgroundColor || '#0f0f11';
   const pageStyle = [
-    `width:${CANVAS_WIDTH}px`, `height:${CANVAS_HEIGHT}px`, 'position:relative', 'overflow:hidden',
+    `width:${page.width}px`, `height:${page.height}px`, 'position:relative', 'overflow:hidden',
     `background-color:${background}`,
     ...['backgroundImage', 'display', 'containerType', 'flexDirection', 'justifyContent', 'alignItems', 'alignContent',
       'justifyItems', 'gap', 'flexWrap', 'isolation', 'gridTemplateColumns', 'gridTemplateRows', 'gridAutoRows', 'gridAutoColumns',
@@ -127,10 +132,10 @@ export async function captureCanvasImage(canvasElement, options = {}) {
   ].join(';');
 
   const svgData = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}" style="background:${escapeXml(background)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${page.width} ${page.height}" style="background:${escapeXml(background)}">`,
     `<style>*{box-sizing:border-box}\n${escapeXml(engineCss())}</style>`,
     `<rect width="100%" height="100%" fill="${escapeXml(background)}"/>`,
-    `<foreignObject width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}">`,
+    `<foreignObject width="${page.width}" height="${page.height}">`,
     `<div xmlns="http://www.w3.org/1999/xhtml" style="${escapeXml(pageStyle)}">${serializePage(canvasElement)}</div>`,
     '</foreignObject></svg>'
   ].join('\n').replace(NOT_IN_XML, '');
@@ -234,8 +239,12 @@ async function renderRequest(jsonPayload, appInstance, options) {
     return result;
   }
 
-  // 3. Render in Web Runner Application
+  // 3. Render in Web Runner Application, on the standard screen whatever somebody looks at here
+  const stage = appInstance?.stage;
+  const screen = stage?.screen;
+  const another = Boolean(screen && screen.id !== 'desktop');
   try {
+    if (another) stage.setScreen(null);
     if (appInstance && typeof appInstance.loadDocument === 'function') {
       // What a program has drawn doesn't take the place of what the person here has saved
       const opened = appInstance.loadDocument(parsedJson, { fromUrl: options.fromUrl, remembered: Boolean(options.fromUrl), sure: options.fromUrl });
@@ -277,6 +286,8 @@ async function renderRequest(jsonPayload, appInstance, options) {
     };
     if (typeof window !== 'undefined') window.__CATWEB_RESULT__ = result;
     return result;
+  } finally {
+    if (another) stage.setScreen(screen);
   }
 }
 
@@ -291,7 +302,7 @@ export function initAiProtocol(appInstance) {
   // 1. Expose public programmatic API
   window.CatWebAPI = {
     render: (json, opts) => handleAiRenderRequest(json, appInstance, pictureOptions(opts)),
-    captureImage: (opts) => captureCanvasImage(appInstance.previewCanvas, opts),
+    captureImage: (opts) => captureCanvasImage(appInstance.previewCanvas, { page: appInstance.stage?.screen, ...opts }),
     validate: (json) => validateCatWeb(json)
   };
 

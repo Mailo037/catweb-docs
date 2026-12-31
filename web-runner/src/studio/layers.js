@@ -39,7 +39,8 @@ export class LayersPanel {
       // The first press drew the rows again, so the event is about the list and not about a row
       const target = document.elementFromPoint(e.clientX, e.clientY);
       const row = target && this._rowAt({ target });
-      if (row && !target.closest('button')) this.rename(row.key);
+      if (!row || target.closest('button') || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!studio.openLayer(row.key, true)) this.rename(row.key);
     });
     this.list.addEventListener('pointerover', (e) => studio.stage.point(this._rowAt(e)?.key ?? null));
     this.list.addEventListener('pointerleave', () => studio.stage.point(null));
@@ -182,18 +183,27 @@ export class LayersPanel {
       } else if (e.ctrlKey || e.metaKey) selection.toggle(row.key, 'layers');
       else selection.set([row.key], 'layers');
     };
+    // A plain press is for working on it, the others put a selection together
+    const open = () => { if (!e.shiftKey && !e.ctrlKey && !e.metaKey) this.studio.openLayer(row.key); };
     if (e.pointerType === 'touch') {
-      track(e, { threshold: 8, end: (event, moved, cancelled) => { if (!moved && !cancelled) pick(); } });
+      track(e, { threshold: 8, end: (event, moved, cancelled) => {
+        if (moved || cancelled) return;
+        pick();
+        open();
+      } });
       return;
     }
     const was = selection.has(row.key);
     if (!was) pick();
-    this._drag(e, was ? pick : null);
+    this._drag(e, () => {
+      if (was) pick();
+      open();
+    });
   }
 
   /**
    * @private Dragging rows moves elements in the tree.
-   * @param {Function|null} tap - When it wasn't a drag. A row that was selected could have become one of many
+   * @param {Function} tap - When it wasn't a drag
    */
   _drag(e, tap) {
     const { store, edit, stage } = this.studio;
@@ -227,7 +237,7 @@ export class LayersPanel {
       end: (event, moved, cancelled) => {
         line?.remove();
         if (!moved) {
-          if (!cancelled) tap?.();
+          if (!cancelled) tap();
           return;
         }
         if (!target || cancelled) return;

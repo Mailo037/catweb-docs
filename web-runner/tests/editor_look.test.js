@@ -70,11 +70,13 @@ const smallTargets = () => page.run(() => {
       const top = document.elementFromPoint(x, y)?.closest(layers);
       if (top && !top.contains(el)) continue;
     }
+    // The properties are flatter, because there are many of them below each other
+    const least = el.closest('.wr-props, .wr-props-head') ? 28 : 39;
     if ([[-19.5, 0], [19.5, 0], [0, -19.5], [0, 19.5]].every(([dx, dy]) => hits(x + dx, y + dy))) continue;
     const reach = (dx, dy) => { let n = 0; while (n < 24 && hits(x + dx * (n + 0.5), y + dy * (n + 0.5))) n += 0.5; return n; };
     const width = reach(-1, 0) + reach(1, 0);
     const height = reach(0, -1) + reach(0, 1);
-    if (width < 39 || height < 39) small.push(`${el.className} "${(el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 24)}" ${width}x${height}`);
+    if (width < least || height < least) small.push(`${el.className} "${(el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 24)}" ${width}x${height}`);
   }
   return small;
 });
@@ -97,6 +99,7 @@ const COLORS = `{
     return (a + 0.05) / (b + 0.05);
   };
 }`;
+const width = (selector) => page.run((css) => Math.round(document.querySelector(css).getBoundingClientRect().width), selector);
 /** Text on the screen with less than 4.5 between it and what is behind it. */
 const weakText = () => page.run(() => {
   const weak = new Set();
@@ -153,6 +156,7 @@ describe('The look', () => {
       }
       for (const name of ['Shortcuts', 'Use it from a script']) {
         await page.tap('[aria-label="More"]');
+        if (name !== 'Shortcuts') await page.tap('.wr-menu-item', 'Help');
         await page.tap('.wr-menu-item', name);
         await fits();
         await closeDialog();
@@ -290,13 +294,17 @@ describe('The look', () => {
       expect(await inApp((app) => app.mode)).toBe('blocks');
     });
 
-    works('2.6 the layers show that they have the focus', async () => {
+    works('2.6 the layers get the focus, and nothing has a ring because of it', async () => {
       await load(layoutPage());
       await inApp((app) => app.openPanel('layers'));
       await page.click('.wr-tree-row', 'column');
       await page.click('.wr-panel-search input');
       await page.keys('Tab');
-      expect(await page.run(() => [document.activeElement.className.includes('wr-tree'), getComputedStyle(document.querySelector('.wr-tree-row.is-selected')).outlineStyle])).toEqual([true, 'solid']);
+      expect(await page.run(() => [document.activeElement.className.includes('wr-tree'), [...document.querySelectorAll('.wr-tree, .wr-tree-row')].some((el) => getComputedStyle(el).outlineStyle !== 'none')])).toEqual([true, false]);
+      for (let i = 0; i < 12; i++) {
+        await page.keys('Tab');
+        expect(await page.run(() => getComputedStyle(document.activeElement).outlineStyle)).toBe('none');
+      }
     });
 
     works('2.7 the Tab key goes past the text boxes of the page while it is edited', async () => {
@@ -345,7 +353,7 @@ describe('The look', () => {
         expect(await inApp((app) => app.store.index.byId.get('a1').attributes.length)).toBe(count);
       }
       expect(await use('[aria-label="Remove the attribute"]')).toBe('Remove the attribute in Attributes');
-      await focus('.wr-props [aria-label="Kind"]');
+      await focus('.wr-props-head [aria-label="Kind"]');
       await page.keys('Enter', 'ArrowDown', 'Enter');
       await page.frames();
       expect([await focused(), (await element('panel')).class]).toEqual(['Kind', 'ScrollingFrame']);
@@ -502,7 +510,7 @@ describe('The look', () => {
 
     works('3.5 puts messages above the bar of a phone', () => phone(async () => {
       await load(layoutPage());
-      await page.tap('.wr-doc');
+      await page.tap('.wr-export');
       await page.tap('.wr-menu-item', 'Copy a link');
       await still();
       const { x, right, bottom, height } = await box('.wr-toast');
@@ -645,6 +653,44 @@ describe('The look', () => {
       const [text, keep, show] = await page.run(() => [...document.querySelectorAll('.wr-editor-note :is(span, button)')].map((el) => el.getBoundingClientRect().toJSON()));
       expect([keep.top === show.top, show.left > keep.right, text.bottom <= keep.top, show.right < 360]).toEqual([true, true, true, true]);
       await page.click('.wr-editor-note button', 'Show the site');
+    }));
+
+    works('3.14 pulls the sheets of a phone up, down and away', () => phone(async () => {
+      await load(layoutPage());
+      await page.tap('.wr-phone-bar button', 'Layers');
+      await still();
+      const left = '.wr-side.is-left';
+      const bar = await box('.wr-phone-bar');
+      const normal = await box(left);
+      expect([normal.x, normal.right, normal.bottom]).toEqual([0, 390, bar.y]);
+      const pull = async (selector, dy) => {
+        const { x, width, y } = await box(`${selector} .wr-grip`);
+        await page.swipe([x + width / 2, y + 10], [x + width / 2, y + 10 + dy], { hold: 20 });
+        await still();
+        // Chrome takes a tap right after a swipe as the end of it
+        await new Promise((done) => setTimeout(done, 600));
+      };
+      await pull(left, 40);
+      expect((await box(left)).y).toBe(normal.y);
+      await pull(left, -260);
+      expect((await box(left)).y).toBe(12);
+      await pull(left, 260);
+      expect((await box(left)).y).toBe(normal.y);
+      // The bar stays in reach and shows which one is open
+      const pressed = () => page.run(() => [...document.querySelectorAll('.wr-phone-bar [aria-pressed="true"]')].map((el) => el.dataset.panel).join());
+      expect(await pressed()).toBe('layers');
+      await page.tap('.wr-phone-bar button', 'Edit');
+      await still();
+      expect([await pressed(), await shown(left)]).toEqual(['properties', false]);
+      await pull('.wr-side.is-right', 300);
+      expect([await pressed(), await shown('.wr-side.is-right')]).toEqual(['', false]);
+      await page.tap('[aria-label="More"]');
+      await still();
+      await pull('.wr-menu', 300);
+      await page.until(() => !document.querySelector('.wr-menu, .wr-shade'));
+      await start('New');
+      await pull('.wr-dialog', 400);
+      await page.until(() => !document.querySelector('.wr-dialog'));
     }));
   });
 
@@ -877,16 +923,22 @@ describe('The look', () => {
         await still();
       };
       await fades('opacity on wr-panel-body', (app) => app.openPanel('scripts'));
-      await fades('margin-left on wr-side', (app) => app.toggleSidebar(false));
-      await fades('margin-left on wr-side', (app) => app.toggleSidebar(true));
-      await fades('margin-right on wr-side', (app) => app.toggleProperties(false));
-      await fades('margin-right on wr-side', (app) => app.toggleProperties(true));
-      await fades('grid-template-rows on wr-prop-section', () => document.querySelector('.wr-prop-title').click());
-      await fades('grid-template-rows on wr-prop-section', () => document.querySelector('.wr-prop-title').click());
+      // Panels at the side come and go at once
+      const atOnce = async (selector, work, visible) => {
+        await inApp(work);
+        expect([await shown(selector), (await moving()).filter((one) => /wr-(side|stage|center)/.test(one))]).toEqual([visible, []]);
+        await still();
+      };
+      await atOnce('.wr-side.is-left', (app) => app.toggleSidebar(false), false);
+      await atOnce('.wr-side.is-left', (app) => app.toggleSidebar(true), true);
+      await atOnce('.wr-side.is-right', (app) => app.toggleProperties(false), false);
+      await atOnce('.wr-side.is-right', (app) => app.toggleProperties(true), true);
+      await atOnce('.wr-prop-section .wr-prop-list', () => document.querySelector('.wr-prop-title').click(), false);
+      await atOnce('.wr-prop-section .wr-prop-list', () => document.querySelector('.wr-prop-title').click(), true);
       await fades('opacity on wr-editor-pane', (app) => app.setMode('blocks'));
-      await fades('margin-right on wr-stage', (app) => app.togglePreview(false));
-      expect(await shown('.wr-stage')).toBe(false);
-      await fades('margin-right on wr-stage', (app) => app.togglePreview(true));
+      await still();
+      await atOnce('.wr-stage', (app) => app.togglePreview(false), false);
+      await atOnce('.wr-stage', (app) => app.togglePreview(true), true);
       await fades('opacity on wr-stage', (app) => app.setMode('page'));
       await start('New');
       await fades('opacity on wr-list', () => [...document.querySelectorAll('.wr-dialog .wr-tabs button')].at(-1).click());
@@ -933,7 +985,7 @@ describe('The look', () => {
         return labels;
       };
       expect(await first('.wr-top')).toContain('Shortcuts');
-      expect(await first('.wr-doc')).toContain('Copy a link');
+      expect(await first('.wr-doc')).toContain('Your sites');
       expect(await first('.wr-rail', { y: 0.5 })).toContain('Shortcuts');
       expect(await first('.wr-side.is-right header')).toContain('Copy a link');
       expect(await first('.wr-tree', { y: 0.9 })).toContain('Select everything');
@@ -948,11 +1000,15 @@ describe('The look', () => {
       await inApp((app) => app.openPanel('layers'));
       await still();
       const at = await page.where('.wr-tree-row', 'column');
-      await page.swipe(at, at, { hold: 540 });
+      const holding = page.swipe(at, at, { hold: 540 });
+      // What is held shows it before the menu opens
+      expect(await page.until(() => document.querySelector('.is-held')?.textContent.trim())).toBe('column');
+      await holding;
       expect(await selected()).toBe('column');
       expect(await menuLabels()).toContain('Rename');
       await page.keys('Escape');
       await page.until(() => !document.querySelector('.wr-menu'));
+      expect(await page.run(() => document.querySelectorAll('.is-held').length)).toBe(0);
       // Text has the menu of the system, and what is dragged has none
       const field = await page.where('.wr-panel-search input');
       await page.swipe(field, field, { hold: 540 });
@@ -1131,5 +1187,257 @@ describe('The look', () => {
       expect(await fades()).toBe(true);
       await ended();
     });
+  });
+
+  describe('9. Sections, export and only the code', () => {
+    const names = () => page.run(() => [...document.querySelectorAll('.wr-props > .wr-prop-section')].map((el) => el.dataset.name));
+    const loose = () => page.run(() => [...document.querySelectorAll('.wr-loose > .wr-prop-section')].map((el) => el.dataset.name));
+    const title = (name) => page.where(`.wr-prop-section[data-name="${name}"] > .wr-prop-title`);
+    const open = async () => {
+      await load(layoutPage());
+      await inApp((app) => { app.toggleProperties(true); app.properties.cards.reset(); app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a2'))]); });
+      await page.frames();
+    };
+
+    works('9.1 moves a section to another place in the panel, for every element', async () => {
+      await open();
+      const before = await names();
+      expect(before.slice(0, 3)).toEqual(['Layout', 'Text', 'Fill']);
+      const [x, y] = await title('Layout');
+      await page.drag(await title('Text'), [x, y - 6]);
+      await page.frames();
+      expect((await names()).slice(0, 3)).toEqual(['Text', 'Layout', 'Fill']);
+      expect((await names()).sort()).toEqual([...before].sort());
+      // An element without texts has the others in the same order, and nothing was folded
+      await inApp((app) => app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a1'))]));
+      await page.frames();
+      expect((await names())[0]).toBe('Layout');
+      expect(await page.run(() => document.querySelector('[data-name="Layout"]').classList.contains('is-folded'))).toBe(false);
+      await page.click(await title('Layout'), null, { button: 'right' });
+      await menu('Everything as it was');
+      await inApp((app) => app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a2'))]));
+      await page.frames();
+      expect(await names()).toEqual(before);
+    });
+
+    works('9.2 takes a section out and back, and it goes on working above the page', async () => {
+      await open();
+      const before = await names();
+      await page.drag(await title('Layout'), [620, 400]);
+      await page.frames();
+      expect([await loose(), (await names()).includes('Layout')]).toEqual([['Layout'], false]);
+      await inApp((app) => app.toggleProperties(false));
+      const field = await page.where('.wr-loose .wr-place .wr-number:nth-child(2) input');
+      await page.click(field);
+      await page.keys('Control+a');
+      await page.type('77');
+      await page.keys('Enter');
+      expect((await element('title')).position).toBe('{0, 77},{0, 20}');
+      expect(await loose()).toEqual(['Layout']);
+      await inApp((app) => app.setMode('code'));
+      expect(await shown('.wr-loose')).toBe(false);
+      await inApp((app) => app.setMode('page'));
+      await page.click('.wr-card-dock');
+      await page.frames();
+      expect([await loose(), await names(), await shown('.wr-side.is-right')]).toEqual([[], before, true]);
+    });
+
+    works('9.3 a finger holds a title to move it, and a tap folds it', () => tablet(async () => {
+      await open();
+      await still();
+      const [x, y] = await title('Layout');
+      const from = await title('Text');
+      const at = [from[0] - 40, from[1]];
+      await page.touch('touchStart', [at]);
+      await page.run(() => new Promise((done) => setTimeout(done, 450)));
+      for (let i = 1; i <= 6; i++) await page.touch('touchMove', [[at[0] + (x - at[0]) * i / 6, at[1] + (y - 6 - at[1]) * i / 6]]);
+      await page.touch('touchEnd');
+      await page.frames();
+      expect((await names()).slice(0, 2)).toEqual(['Text', 'Layout']);
+      expect(await menuLabels()).toEqual([]);
+      expect(await page.run(() => document.querySelectorAll('.wr-card-ghost, .wr-card-line, .is-lifted').length)).toBe(0);
+      const folded = () => page.run(() => document.querySelector('[data-name="Text"]').classList.contains('is-folded'));
+      await page.tap('.wr-prop-section[data-name="Text"] > .wr-prop-title');
+      expect(await folded()).toBe(true);
+      await page.tap('.wr-prop-section[data-name="Text"] > .wr-prop-title');
+      await inApp((app) => app.properties.cards.reset());
+    }));
+
+    works('9.7 a section can be taken at every empty place, and a panel be moved to the other side', async () => {
+      await open();
+      const x = (selector) => page.run((css) => Math.round(document.querySelector(css).getBoundingClientRect().left), selector);
+      const label = await page.where('.wr-prop-section[data-name="Layout"] .wr-prop-label');
+      await page.drag(label, [620, 400]);
+      await page.frames();
+      expect(await loose()).toEqual(['Layout']);
+      const work = async () => [await x('.wr-side.is-left') < await x('.wr-center'), await x('.wr-side.is-right') < await x('.wr-center')];
+      expect(await work()).toEqual([true, false]);
+      await page.drag(await page.where('.wr-side.is-left header h2'), [1300, 300]);
+      expect(await work()).toEqual([false, false]);
+      expect(await x('.wr-rail') > await x('.wr-side.is-left')).toBe(true);
+      await page.drag(await page.where('.wr-props-head > .wr-icon'), [100, 300]);
+      expect(await work()).toEqual([false, true]);
+      // The bar beside it makes it wider in the other direction
+      const before = await width('.wr-side.is-right');
+      const at = await page.where('.wr-main > .wr-divider.is-right');
+      await page.drag(at, [at[0] + 40, at[1]]);
+      expect(await width('.wr-side.is-right')).toBe(before + 40);
+      await inApp((app) => { app.setMode('blocks'); app.togglePreview(true); });
+      await page.drag(await page.where('.wr-window-bar > .wr-icon'), [100, 300]);
+      expect(await x('.wr-stage') < await x('.wr-editor')).toBe(true);
+      expect(await page.run(() => document.querySelectorAll('.wr-card-ghost, .wr-panel-mark, .is-lifted').length)).toBe(0);
+      await inApp((app) => app.setMode('page'));
+      await page.click('[aria-label="More"]');
+      await menu('Everything back in its place');
+      expect([await work(), await loose()]).toEqual([[true, false], []]);
+    });
+
+    works('9.4 has the JSON behind Export, and the way back in the tabs', async () => {
+      await load(layoutPage());
+      expect(await shown('[data-mode="json"]')).toBe(false);
+      await page.click('.wr-export');
+      expect(await menuLabels()).toEqual(['Copy for CatWeb', 'Save as a file', 'Copy a link', 'Save a picture', 'Edit the JSON']);
+      await menu('Edit the JSON');
+      expect([await inApp((app) => app.mode), await shown('.wr-modes [data-mode="json"]')]).toEqual(['json', true]);
+      await page.click('.wr-modes button', 'Page');
+      expect(await shown('.wr-modes [data-mode="json"]')).toBe(false);
+    });
+
+    works('9.5 the code has the window for itself', async () => {
+      await load(scriptPage());
+      await inApp((app) => { app.setMode('blocks'); app.toggleSidebar(true); app.setMode('code'); app.toggleSidebar(false); app.togglePreview(true); });
+      expect(await shown('.wr-side.is-left')).toBe(false);
+      await page.click('.wr-stage-close');
+      expect([await shown('.wr-side.is-left'), await shown('.wr-stage'), await width('.wr-editor') > 1250]).toEqual([false, false, true]);
+      await inApp((app) => app.openPanel('insert'));
+      expect(await shown('.wr-side.is-left')).toBe(true);
+      await page.click('.wr-side.is-left header [aria-label="Close"]');
+      expect(await shown('.wr-side.is-left')).toBe(false);
+      await inApp((app) => { app.togglePreview(true); app.setMode('blocks'); });
+      expect(await shown('.wr-side.is-left')).toBe(true);
+    });
+
+    works('9.6 the page fills its window until somebody wants another size', async () => {
+      await page.run(() => { const kept = JSON.parse(localStorage.getItem('catweb-runner:window')); delete kept.screen; localStorage.setItem('catweb-runner:window', JSON.stringify(kept)); });
+      await inApp((app) => app.stage.setScreen(undefined));
+      expect(await inApp((app) => [app.stage.screen.id, app.stage.scale])).toEqual(['fill', 1]);
+      await inApp((app) => app.setScreen({ id: 'desktop' }));
+    });
+  });
+
+  describe('8. Panels, screens and layers', () => {
+    const kept = () => page.run(() => JSON.parse(localStorage.getItem('catweb-runner:window')));
+    const pull = async (selector, dx) => {
+      const [x, y] = await page.where(selector);
+      await page.drag([x, y], [x + dx, y]);
+      await page.frames();
+    };
+
+    works('8.1 makes the panels wider and narrower, and a double click takes that back', async () => {
+      await load(layoutPage());
+      await inApp((app) => { app.openPanel('layers'); app.toggleProperties(true); });
+      expect([await width('.wr-side.is-left'), await width('.wr-side.is-right')]).toEqual([252, 292]);
+      await pull('.wr-divider.is-left', 100);
+      await pull('.wr-divider.is-right', -60);
+      expect([await width('.wr-side.is-left'), await width('.wr-side.is-right')]).toEqual([352, 352]);
+      expect([(await kept()).leftWidth, (await kept()).rightWidth]).toEqual([352, 352]);
+      // They stop where they would be of no use
+      await pull('.wr-divider.is-left', -340);
+      expect(await width('.wr-side.is-left')).toBe(190);
+      await page.run(() => document.querySelector('.wr-divider.is-left').focus());
+      await page.keys('ArrowRight');
+      expect(await width('.wr-side.is-left')).toBe(206);
+      for (const side of ['.is-left', '.is-right']) await page.doubleClick(await page.where(`.wr-divider${side}`));
+      expect([await width('.wr-side.is-left'), await width('.wr-side.is-right')]).toEqual([252, 292]);
+      expect((await kept()).leftWidth).toBe(undefined);
+    });
+
+    works('8.2 leaves space for the page in a window that got smaller', async () => {
+      await load(layoutPage());
+      await inApp((app) => { app._setWidth('leftWidth', 520); app._setWidth('rightWidth', 520); });
+      await page.resize(1040, 800);
+      await page.frames();
+      expect(await width('.wr-stage') >= 300).toBe(true);
+      await page.resize(1440, 900);
+      await inApp((app) => { app._setWidth('leftWidth', null); app._setWidth('rightWidth', null); app._saveWindow(); });
+    });
+
+    works('8.3 shows the page as other screens have it, and pictures for programs stay the same', async () => {
+      await load(layoutPage());
+      const size = () => page.run(() => { const el = document.querySelector('#previewCanvas'); return [el.clientWidth, el.clientHeight]; });
+      const pick = async (name) => { await page.click('.wr-screen'); await menu(name); await page.frames(); };
+      expect(await size()).toEqual([1920, 1080]);
+      await pick('Tablet');
+      expect(await size()).toEqual([1024, 768]);
+      expect((await kept()).screen).toEqual({ id: 'tablet' });
+      expect(await page.run(async () => { const { width: w, height: h } = await window.CatWebAPI.render([{ class: 'Frame', globalid: 'f1' }]); return [w, h]; })).toEqual([1920, 1080]);
+      expect(await size()).toEqual([1024, 768]);
+      await pick('Fill this window');
+      expect(await inApp((app) => app.stage.scale)).toBe(1);
+      const [wide] = await size();
+      await inApp((app) => app.toggleProperties(false));
+      await page.until((before) => document.querySelector('#previewCanvas').clientWidth > before, wide);
+      await inApp((app) => app.toggleProperties(true));
+      await pick('Own size');
+      await page.run(() => { const [w, h] = document.querySelectorAll('.wr-screen-fields input'); w.value = '600'; h.value = '500'; });
+      await page.click('.wr-dialog footer button', 'Apply');
+      expect(await size()).toEqual([600, 500]);
+      await pick('Desktop');
+      expect(await size()).toEqual([1920, 1080]);
+    });
+
+    works('8.4 closes the preview and opens it again where it was', async () => {
+      await load(scriptPage());
+      await inApp((app) => { app.setMode('code'); app.togglePreview(true); });
+      await still();
+      await page.click('.wr-stage-close');
+      expect([await shown('.wr-stage'), await shown('.wr-reopen')]).toEqual([false, true]);
+      await page.click('.wr-reopen');
+      expect([await shown('.wr-stage'), await shown('.wr-reopen')]).toEqual([true, false]);
+      await inApp((app) => app.setMode('page'));
+      expect(await shown('.wr-stage-close')).toBe(false);
+    });
+
+    works('8.5 keeps the blocks in sight and goes back to their normal size', async () => {
+      await load(scriptPage([loaded('e1', [log('x1', 'Hello')])]));
+      await inApp((app) => app.openScript(app.store.index.scripts.map(window.CatWeb.keyOf)[0], 'blocks'));
+      await still();
+      const inside = () => page.run(() => { const a = document.querySelector('.wr-stack').getBoundingClientRect(); const b = document.querySelector('.wr-blocks').getBoundingClientRect(); return a.right > b.left + 40 && a.left < b.right - 40 && a.bottom > b.top + 40 && a.top < b.bottom - 40; });
+      const start = await box('.wr-stack');
+      await inApp((app) => { const { blocks } = app.editors; blocks.view.x -= 9000; blocks.view.y += 9000; blocks._applyView(); });
+      expect(await inside()).toBe(true);
+      await inApp((app) => app.editors.blocks.zoomTo(2));
+      await page.click('.wr-blocks ~ .wr-stage-bar [aria-label="Normal size"]');
+      expect(await inApp((app) => app.editors.blocks.view.scale)).toBe(1);
+      expect(await box('.wr-stack')).toEqual(start);
+    });
+
+    works('8.6 opens a layer where it can be changed', async () => {
+      await load(scriptPage());
+      await inApp((app) => { app.setMode('page'); app.openPanel('layers'); });
+      const row = (name) => page.where('.wr-tree-row', name);
+      const state = () => inApp((app) => [app.mode, app.panel]);
+      await page.click(await row('logic'));
+      expect(await state()).toEqual(['blocks', 'layers']);
+      await page.click(await row('go'));
+      expect(await state()).toEqual(['page', 'layers']);
+      expect(await selected()).toBe('go');
+      expect(await shown('.wr-side.is-right')).toBe(true);
+      await page.doubleClick(await row('go'));
+      expect(await page.run(() => document.activeElement.className)).toContain('wr-text-edit');
+      await page.keys('Control+a');
+      await page.type('Written');
+      await page.keys('Control+Enter');
+      expect((await element('go')).text).toBe('Written');
+    });
+
+    works('8.7 opens the properties of a layer on a phone', () => phone(async () => {
+      await load(layoutPage());
+      await inApp((app) => app.openPanel('layers'));
+      await still();
+      await page.tap('.wr-tree-row', 'column');
+      await page.until(() => document.querySelector('.wr-app').classList.contains('has-properties'));
+      expect(await selected()).toBe('column');
+    }));
   });
 });

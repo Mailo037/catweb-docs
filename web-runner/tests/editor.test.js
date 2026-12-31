@@ -99,7 +99,7 @@ describe('The window', () => {
         { class: 'script', globalid: 'sc', alias: markup, content: [loaded('e1', [set('x1', markup, markup)])] }]);
       await inApp((app) => app.selection.set([app.store.index.places.keys().next().value]));
       for (const mode of ['page', 'blocks', 'code', 'json']) {
-        await page.click(`[data-mode="${mode}"]`);
+        await inApp((app, name) => app.setMode(name), mode);
         await page.frames();
       }
       expect(await page.run(() => [document.querySelectorAll('.wr-app img[src="x"]').length, window.hacked])).toEqual([0, null]);
@@ -243,7 +243,8 @@ describe('The window', () => {
       await page.drag(await row('go'), await row('title', 0.05));
       expect(await tree()).toBe('panel(go title) column(one two three)');
       await undo();
-      await page.doubleClick(await row('go'));
+      await page.click(await row('go'));
+      await page.keys('F2');
       await page.keys('Control+a');
       await page.type('start');
       await page.keys('Enter');
@@ -412,6 +413,7 @@ describe('The window', () => {
       await open();
       await page.click('.wr-code');
       await page.keys('Control+End');
+      await inApp((app) => app.openPanel('insert'));
       await page.click('.wr-side input[placeholder="Find a command"]');
       await page.type('random');
       await page.keys('Enter');

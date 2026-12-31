@@ -10,6 +10,7 @@ Build whole [CatWeb](https://www.roblox.com/games/16855862021) sites in your bro
 - Drag elements, layouts and whole components (navigation bar, hero, card, dialog, tabs, switch) onto the page.
 - Move, resize and sort right on the page. Lines show when things line up. Hold `Ctrl` to put something into another element, `Alt` to move freely.
 - Layers with search, renaming and drag and drop. Every property of CatWeb, with color picker, fonts, images and effects.
+- Arrange the window as you like: drag a panel by its dots to the other side, and a section of the properties to another place or above the page. **…** → **Everything back in its place** undoes that.
 - Undo for everything.
 
 ## Write the scripts
@@ -26,12 +27,13 @@ Build whole [CatWeb](https://www.roblox.com/games/16855862021) sites in your bro
 
 ## Take it with you
 
-- **Copy for CatWeb** puts the site on your clipboard for the import of the game. **Copy with numbered variables** also turns the names of variables into numbers, because Roblox can censor names.
+- Everything is behind **Export**. **Copy for CatWeb** puts the site on your clipboard for the import of the game. **Copy with numbered variables** also turns the names of variables into numbers, because Roblox can censor names.
 - Save a file, copy a link that opens your site for others, or save a picture.
+- You don't need the ID of an icon: click the small picture next to an image field and search for it by name.
 - Paste or drop JSON from the game to go on with an existing site.
 
 Works with mouse and keyboard and on a phone, in dark and in light. Press `?` for all shortcuts.
 
 ## What a browser can't show
 
-Pictures and sounds of Roblox can't be loaded outside of it. Images appear as a placeholder with their ID, sounds as a short tone. Purchases, messages to other sites and asset info are skipped with a note in the console. Always try the finished site in the game as well.
+Roblox hands out sounds only with a login, so they are a short tone. Pictures are the real ones when the app is started with `npm run serve`, which asks Roblox for them. On the website that works for the icons of the asset library, other pictures are a placeholder with their ID. Purchases, messages to other sites and asset info are skipped with a note in the console. Always try the finished site in the game as well.

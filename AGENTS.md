@@ -96,7 +96,7 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
    - **Run** (`Ctrl+Enter`) starts the page with its scripts, `R` starts it again.
    - **Blocks** (`2`) and **Code** (`3`) show the same script. Blocks light up while they run, and errors are marked on the block that caused them.
    - The **console** (`C`) shows `Log`/`Warn`/`Error` and runtime errors, and a second tab the variables while they change. **Problems** (`D`) lists what CatWeb would refuse and repairs what it can.
-   - **Copy for CatWeb** in the "…" menu copies the JSON to import. The JSON is also in the tab **JSON** (`4`).
+   - **Export** → **Copy for CatWeb** copies the JSON to import. **Edit the JSON** (`4`) in the same menu opens it as text.
 4. From code, render a PNG or get errors via [`docs/AI_API.md`](docs/AI_API.md).
 
 ### Fixing validator errors
@@ -128,4 +128,4 @@ The runner executes scripts in the browser so you can test logic before importin
 - **Functions** with arguments and return values, in the background and protected.
 - **Audio blocks** keep volume, speed, pause and position; what you hear is a short tone.
 
-Not simulated (skipped with a note in the Console): purchases and donations, messages to other sites, asset info. Roblox images can't be loaded in a browser: they show as a placeholder with their ID, avatars as a silhouette. A page that works in the runner can still hit Roblox limits or moderation in the game, so test there before publishing.
+Not simulated (skipped with a note in the Console): purchases and donations, messages to other sites, asset info. Roblox images and avatars are the real ones with `npm run serve`; on the live runner that works for the icons of the asset library, other images show as a placeholder with their ID. Sounds need a Roblox login, so they are a short tone. A page that works in the runner can still hit Roblox limits or moderation in the game, so test there before publishing.

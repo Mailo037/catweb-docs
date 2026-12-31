@@ -771,6 +771,24 @@ describe('Blocks and the console', () => {
   });
 
   describe('4. With a finger', () => {
+    works('4.0 the view stays where it is while something is dragged past its edge, and follows only when it is held there', async () => {
+      await load(scriptPage(), 'blocks');
+      await page.frames();
+      const view = () => inApp((app) => Math.round(app.editors.blocks.view.x));
+      const { left, right, top } = await page.run(() => { const { left, right, top } = document.querySelector('.wr-blocks').getBoundingClientRect(); return { left, right, top }; });
+      const before = await view();
+      await page.press(await page.where('.wr-palette-item', 'Wait'));
+      for (const x of [left - 5, left + 8, left + 200, right - 10, right - 200]) { await page.mouse('mouseMoved', [x, top + 300]); await page.frames(); }
+      expect(await view()).toBe(before);
+      await page.mouse('mouseMoved', [right - 8, top + 300]);
+      await page.until((x) => window.__CATWEB_APP__.editors.blocks.view.x < x - 10, before);
+      await page.keys('Escape');
+      await page.release();
+      const after = await view();
+      await page.frames();
+      expect(await view()).toBe(after);
+    });
+
     works('4.1 moves blocks into a folded event, removes a value and picks a variable as color', async () => {
       await page.resize(390, 844, { touch: true });
       try {

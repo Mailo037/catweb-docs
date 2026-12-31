@@ -133,7 +133,7 @@ export async function copyShareLink(studio) {
 export async function exportPicture(studio, name) {
   toast('Drawing the picture…');
   try {
-    const { dataUrl, mime } = await captureCanvasImage(studio.previewCanvas);
+    const { dataUrl, mime } = await captureCanvasImage(studio.previewCanvas, { page: studio.stage.screen });
     saveFile(`${name}.${mime === 'image/png' ? 'png' : 'svg'}`, dataUrl);
     toast('Picture saved');
   } catch (err) {
@@ -146,13 +146,34 @@ const SHORTCUTS = [
     ['Undo', 'Mod+Z'], ['Redo', 'Mod+Shift+Z'], ['Save as a file', 'Mod+S'], ['Run or stop', 'Mod+Enter'], ['Run from the start', 'R'], ['Hide the panel on the left', 'Mod+B'], ['Hide the panel on the right', 'Mod+Shift+B'],
     ['Page, blocks, code, JSON', '1 – 4'], ['Console', 'C'], ['Problems', 'D'], ['Sound', 'M'], ['Copy a link', 'S']
   ]],
+  ['Code', [['Suggestions', 'Mod+Space'], ['Comment', 'Mod+/'], ['Move lines in or out', 'Tab']]],
   ['Page', [
     ['Select or use the page', 'V'], ['Move by 1 or 10 pixels', '← → ↑ ↓'], ['Duplicate', 'Mod+D'], ['Put into a frame', 'Mod+G'], ['Take out of the frame', 'Mod+Shift+G'], ['Forward, backward', '] ['],
     ['Select what is around it', 'Escape'], ['Into another frame while dragging', 'Mod'], ['Without snapping', 'Alt'], ['Zoom', '+ − 0'], ['Move the view', 'Space']
   ]],
-  ['Blocks', [['Find a block', 'Mod+F'], ['Drag one block without those below', 'Shift'], ['Duplicate', 'Mod+D'], ['Show everything', '0']]],
-  ['Code', [['Suggestions', 'Mod+Space'], ['Comment', 'Mod+/'], ['Move lines in or out', 'Tab']]]
+  ['Blocks', [['Find a block', 'Mod+F'], ['Drag one block without those below', 'Shift'], ['Duplicate', 'Mod+D'], ['Show everything', '0'], ['Normal size', 'N']]]
 ];
+
+/** Asks for the size of a screen. */
+export function openScreenSize({ width, height }, done) {
+  const field = (label, value, focus) => h('input.wr-input', { type: 'number', min: 200, max: 4096, value: String(value), 'aria-label': label, 'data-focus': focus });
+  const fields = [field('Width', width, true), field('Height', height)];
+  const apply = () => {
+    const [w, height2] = fields.map((input) => Math.round(Number(input.value)));
+    if (w > 0 && height2 > 0) done({ width: w, height: height2 });
+  };
+  const dialog = openDialog({
+    title: 'Size of the screen', width: 320,
+    body: h('div.wr-screen-fields', null, fields.map((input) => h('label', null, h('span', null, input.getAttribute('aria-label')), input))),
+    buttons: [{ label: 'Cancel' }, { label: 'Apply', kind: 'main', action: apply }]
+  });
+  for (const input of fields) input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    dialog.close();
+    apply();
+  });
+}
 
 export function openShortcuts() {
   const label = (keys) => (/^(Mod|Shift|Alt)/.test(keys) || keys === 'Escape' ? keyLabel(keys.replace('Escape', 'Esc')) : keys);

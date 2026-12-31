@@ -20,6 +20,8 @@ export function useEditor() {
     page = browser.page;
     await page.open(INDEX);
     if (page.errors.length) throw new Error(page.errors.join('\n'));
+    // The places in the tests are the ones of a whole screen; without that the page fills its window
+    await page.run(() => window.__CATWEB_APP__.setScreen({ id: 'desktop' }));
   });
   afterAll(() => browser?.close());
 }

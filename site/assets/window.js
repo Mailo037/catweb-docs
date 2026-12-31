@@ -6,6 +6,7 @@ import { h, isNarrow, isPhone, isTyping, keyLabel, storage, swapIcon } from '../
 import { dialogOpen, openDialog } from '../../web-runner/src/ui/dialog.js';
 import { closeMenus, contextMenu, menuOpen, openMenu } from '../../web-runner/src/ui/menu.js';
 import { scrollFrame } from '../../web-runner/src/ui/scroll_frame.js';
+import { pullable } from '../../web-runner/src/ui/sheet.js';
 import { initTooltips } from '../../web-runner/src/ui/tooltip.js';
 import { pageItems } from './menus.js';
 
@@ -42,10 +43,11 @@ export function togglePanel(side, open = !isOpen(side)) {
   if (!panels[side]) return;
   if (isPhone()) {
     const opener = document.activeElement;
+    if (open && !isOpen(side)) panels[side].classList.remove('is-tall');
     app.classList.toggle('has-drawer', side === 'left' && open);
     app.classList.toggle('has-properties', side === 'right' && open);
-    // Behind the drawer nothing can be reached. The sheet leaves the page free
-    for (const el of app.children) if (el !== panels.left.parentElement) el.inert = isOpen('left') && !el.matches('.wr-side-shade');
+    // Behind the left sheet only the bar can be reached. The right one leaves the page free
+    for (const el of app.children) if (el !== panels.left.parentElement) el.inert = isOpen('left') && !el.matches('.wr-side-shade, .wr-phone-bar');
     for (const el of panels.left.parentElement.children) if (el !== panels.left) el.inert = isOpen('left');
     if (open) {
       panels[side].opener = opener;
@@ -146,6 +148,7 @@ export function initWindow({ search }) {
   initTooltips();
   showPanels();
   showTheme();
+  for (const [side, el] of Object.entries(panels)) if (el) pullable(el, { grows: true, close: () => togglePanel(side, false) });
   for (const el of document.querySelectorAll('[data-fade]')) scrollFrame(el);
   if (!isPhone()) scrollFrame(area);
 
