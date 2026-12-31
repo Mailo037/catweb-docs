@@ -1,26 +1,73 @@
 /**
  * CatWeb Interactive Scripting Engine
  *
- * Executes CatWeb JSONScript (see game/JSONScript.md) against the rendered DOM:
- *   - Events: 0 loaded, 1 pressed, 2 key pressed, 3 mouse enters, 5 mouse leaves,
- *     6 define function, 8 input submitted, 9 message received, 10 object changed,
- *     11 mouse down, 12 mouse up, 13 right clicked, 16 any key pressed.
- *   - Flat control flow: every If variant, else (112), Repeat (22), Repeat forever (23),
+ * Executes CatWeb JSONScript (see game/JSONScript.md) against the rendered page:
+ *   - Every event except purchases, including objects and scripts duplicated at runtime.
+ *   - Flat control flow: If variants, else (112), Repeat (22), Repeat forever (23),
  *     Iterate (113), Break (24) and end (25) are matched in a pre-pass, so blocks nest
  *     correctly without nested `actions` arrays.
  *   - Variable scopes: global {1}, object {o!1} (per script), local {l!1} (per run),
- *     plus table access {tbl.key} / {arr.1}.
+ *     plus table access {tbl.key} / {arr.1} and nested templates {arr.{i}}.
  *
- * Execution is synchronous until the first Wait, so callers that don't await still see
- * the result of everything before it. Actions the browser can't simulate (purchases,
- * cross-site messaging, …) are skipped and reported once through `onLog`.
+ * How a run is scheduled:
+ *   - It is synchronous until the first Wait, so callers that don't await still see the
+ *     result of everything before it.
+ *   - Waits end on a screen frame (see FrameClock in tween.js), like in the game.
+ *   - Long calculations give the browser a break every few milliseconds. Other scripts have
+ *     to wait during the first few breaks, so they don't see half-finished work. After that
+ *     they take turns, like in the game, which slows a script down after 400 blocks a frame.
+ *   - A Repeat forever without a Wait goes on once per frame, so it can't freeze the tab.
+ *
+ * What the browser can't do (purchases, network, asset info, …) is skipped and reported
+ * once through `onLog`.
  *
  * Zero external dependencies.
  */
 
-import { playSyntheticAudio, resolveRobloxAsset } from './assets.js';
-import { udim2ToCss } from './coordinates.js';
-import { applyBackgroundStyling, applyTextStyling } from './styling.js';
+import { cssEscape } from './dom.js';
+import { AudioPlayer } from './audio_player.js';
+import { getElementNode, getTextSize, measureElement, moveElement, refreshElement, renderElement } from './elements.js';
+import { isModifierClass, isVisualClass } from './layout.js';
+import { baseClass, findProperty } from './properties.js';
+import {
+  compare,
+  copyTable,
+  currentTable,
+  editArray,
+  formatDate,
+  formatValue,
+  getEntry,
+  hasMathFunction,
+  hexToRgb,
+  hsvToRgb,
+  keyMatches,
+  keyNames,
+  leadingEntries,
+  legacyOperator,
+  params,
+  parseTemplate,
+  parseTriple,
+  randomInt,
+  replaceTable,
+  rgbToHex,
+  rgbToHsv,
+  robloxKeyName,
+  roundHalfAway,
+  runMathFunction,
+  setEntry,
+  stripBraces,
+  tableEntries,
+  toHexColor,
+  toNumber,
+  toNumberIfNumeric,
+  truthy,
+  unescapeText
+} from './script_values.js';
+import { stripRichText } from './text.js';
+import { FrameClock, ease, interpolate } from './tween.js';
+import { isUDim, isUDim2 } from './coordinates.js';
+
+export { formatValue };
 
 /* ============================================================
  * BLOCK TABLES
@@ -31,8 +78,10 @@ const IF_IDS = new Set([
   '18', '19', '20', '21', '125', '126', '37', '38', '92', '93',
   '44', '45', '46', '47', '79', '80', '81', '82', '108', '103', '104', '105'
 ]);
-/** Loop blocks: also closed by `end` (25). */
-const LOOP_IDS = new Set(['22', '23', '113']);
+/** Loop blocks: also closed by `end` (25). 61 is the old Iterate with global variables. */
+const LOOP_IDS = new Set(['22', '23', '61', '113']);
+/** Run function, in background and protected; the first ID of each pair is deprecated. */
+const CALL_IDS = { 87: 'run', 132: 'run', 63: 'background', 133: 'background', 128: 'protected', 134: 'protected' };
 
 /** Events whose first parameter is the object they listen on. */
 const TARGETED_EVENTS = {
@@ -69,15 +118,15 @@ export const ACTION_NAMES = {
   '112': 'else', '113': 'Iterate', '114': 'Run math function', '115': 'Return',
   '117': 'Get URL', '119': 'Hex to RGB', '121': 'RGB to hex', '125': 'If greater or equal',
   '126': 'If lower or equal',
-  '7': 'Stop all audio', '35': 'Increase cookie', '51': 'Get username', '52': 'Get user ID',
-  '53': 'Get display name', '63': 'Run function in background', '67': 'Get query parameter',
+  '6': 'Set audio volume', '7': 'Stop all audio', '35': 'Increase cookie', '51': 'Get username', '52': 'Get user ID',
+  '53': 'Get display name', '61': 'Iterate', '63': 'Run function in background', '67': 'Get query parameter',
   '68': 'Get unix timestamp', '71': 'Format current date', '72': 'Format from unix',
   '73': 'Set volume', '74': 'Stop audio', '75': 'Pause audio', '76': 'Resume audio',
   '77': 'Set speed', '83': 'Get tick', '94': 'Set audio property', '95': 'Get audio property',
   '97': 'Get parent', '98': 'Find ancestor', '99': 'Find child', '100': 'Find descendant',
   '101': 'Get children', '102': 'Get descendants', '107': 'Set avatar image',
-  '116': 'Get server unix timestamp', '118': 'Get timezone', '120': 'Hex to HSV',
-  '122': 'HSV to hex', '123': 'Lerp color', '127': 'Get objects at position',
+  '86': 'Run math function', '116': 'Get server unix timestamp', '118': 'Get timezone', '120': 'Hex to HSV',
+  '122': 'HSV to hex', '123': 'Lerp color', '124': 'Comment', '127': 'Get objects at position',
   '128': 'Run function protected', '129': 'Get asset info', '130': 'Broadcast cross-site',
   '131': 'Set entry (function)', '132': 'Run function', '133': 'Run function in background',
   '134': 'Run function protected', '135': 'Set mouse icon', '138': 'Set attribute',
@@ -86,59 +135,86 @@ export const ACTION_NAMES = {
 
 export const EVENT_NAMES = {
   '0': 'When website loaded', '1': 'When button pressed', '2': 'When key pressed',
-  '3': 'When mouse enters', '5': 'When mouse leaves', '6': 'Define function',
+  '3': 'When mouse enters', '4': 'When global message received', '5': 'When mouse leaves', '6': 'Define function',
   '7': 'When avatar item bought', '8': 'When input submitted', '9': 'When message received',
   '10': 'When object changed', '11': 'When mouse down', '12': 'When mouse up',
   '13': 'When right clicked', '14': 'When cross-site message received',
   '15': 'When donation completed', '16': 'When any key pressed'
 };
 
-/** Script property names (Title Case) → JSON keys, for Get/Set/Tween. */
-const PROPERTY_KEYS = {
-  text: 'text', contenttext: 'text', textcolor: 'font_color', textcolor3: 'font_color',
-  fontcolor: 'font_color', backgroundcolor: 'background_color', backgroundcolor3: 'background_color',
-  visible: 'visible', position: 'position', size: 'size', rotation: 'rotation',
-  backgroundtransparency: 'background_transparency', transparency: 'background_transparency',
-  texttransparency: 'font_transparency', fonttransparency: 'font_transparency',
-  order: 'order', layoutorder: 'order', zindex: 'z_index', fontsize: 'font_size', textsize: 'font_size',
-  placeholder: 'placeholder', image: 'image_id', imagecolor: 'image_color',
-  imagetransparency: 'image_transparency', anchor: 'anchor', anchorpoint: 'anchor', tooltip: 'tooltip'
-};
+/** `globalid` scripts use for the site itself. */
+const PAGE_ID = 'Page';
 
-const TWEEN_EASINGS = {
-  linear: 'linear',
-  sine: { In: 'cubic-bezier(0.12, 0, 0.39, 0)', Out: 'cubic-bezier(0.61, 1, 0.88, 1)', InOut: 'cubic-bezier(0.37, 0, 0.63, 1)' },
-  quad: { In: 'cubic-bezier(0.11, 0, 0.5, 0)', Out: 'cubic-bezier(0.5, 1, 0.89, 1)', InOut: 'cubic-bezier(0.45, 0, 0.55, 1)' },
-  cubic: { In: 'cubic-bezier(0.32, 0, 0.67, 0)', Out: 'cubic-bezier(0.33, 1, 0.68, 1)', InOut: 'cubic-bezier(0.65, 0, 0.35, 1)' },
-  back: { In: 'cubic-bezier(0.36, 0, 0.66, -0.56)', Out: 'cubic-bezier(0.34, 1.56, 0.64, 1)', InOut: 'cubic-bezier(0.68, -0.6, 0.32, 1.6)' }
-};
+/** The older function blocks: calling a missing function is only a warning (compatibility mode). */
+const LENIENT_CALLS = new Set(['87', '63', '128']);
 
 const BREAK = { signal: 'break' };
 const STOP = { signal: 'stop' };
+/** What a block generator yields besides promises and calls ({ callee }), see _drive. */
+const SLICE = {}; // this frame's time is used up
+const TURN = {};  // a run started by this block is halfway through, it has to finish first
 
-/** Synchronous steps allowed before a Repeat loop must Wait, so a runaway loop can't freeze the tab. */
-const MAX_STEPS_WITHOUT_WAIT = 100000;
+/** Blocks between two looks at the clock, and how long scripts may work in one frame. */
+const STEPS_PER_CHECK = 250;
+const SLICE_MS = 12;
+/** Without a new frame (nothing waits or moves), a slice this old belongs to the past. */
+const STALE_SLICE_MS = 50;
+/** Rounds a loop with a Break may spin without a Wait before it is slowed to one per frame. */
+const MAX_FREE_ROUNDS = 100000;
+/** The mouse events of a touch come within this time after it. */
+const TOUCH_ECHO_MS = 700;
+/** CatWeb's cap for objects created with Duplicate. */
+const MAX_RUNTIME_OBJECTS = 2000;
+/** Calls inside each other without a Wait; more than that is a function without an end. */
+const MAX_CALL_DEPTH = 10000;
+/** Background functions that start themselves inside each other before the next frame has to come. */
+const MAX_BACKGROUND_DEPTH = 100;
+/** How often they may do so in all before they are slowed to one round per frame. */
+const MAX_BACKGROUND_RUNS = 10000;
+/** Frames in a row a long calculation may keep all other scripts waiting (a quarter of a second). */
+const MAX_EXCLUSIVE_SLICES = 15;
+/** "When object changed" events that cause each other without a Wait. */
+const MAX_CHANGE_DEPTH = 8;
 
-class ScriptError extends Error {}
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+class ScriptError extends Error {
+  constructor(message, action) {
+    super(message);
+    this.action = action;
+  }
+}
 
 /* ============================================================
  * RUNTIME
  * ============================================================ */
 
+/**
+ * State of one run, passed to every block:
+ *   script, event  nodes the block belongs to
+ *   locals         {l!…} variables
+ *   provided       values the event brought along, also readable without "l!"
+ *   run            shared by an event and the functions it calls (see newRun)
+ */
 export class CatWebRuntime {
   /**
-   * @param {object|Array} documentTree - CatWeb document (Full Site or Snippet array)
+   * @param {object|Array} documentTree - CatWeb document (Full Site or Snippet array).
+   *   Scripts change this object, so pass a copy if the original is still needed.
    * @param {HTMLElement} [domRoot] - Root DOM container where the tree is rendered
    * @param {object} [options]
    * @param {boolean} [options.audioEnabled=true]
-   * @param {(entry: {level: string, message: string, time: number, eventGid?: string, actionGid?: string, scriptGid?: string}) => void} [options.onLog]
+   * @param {(entry: {level: string, message: string, time: number, eventGid?: string, actionGid?: string, scriptGid?: string}, block: object|null) => void} [options.onLog] -
+   *   `block` is the action or event the entry is about. Many have no ID of their own, or share one
    * @param {(name: string, value: any, scope: string) => void} [options.onVariableChange]
    * @param {(action: object, event: object) => void} [options.onAction]
    * @param {(assetId: string) => void} [options.onAudio]
    * @param {(gid: string, prop: string, value: any) => void} [options.onPropertyChange]
+   * @param {(key: string, value: string) => void} [options.onPageChange] - Title, icon or background of the page
    * @param {(url: string) => void} [options.onRedirect]
    * @param {Map} [options.cookies] - Cookie jar; pass the same Map to keep cookies across reloads
    * @param {string} [options.url] - Value returned by "Get URL"
+   * @param {{id: number, name: string, displayName: string}} [options.user] - Local player
+   * @param {boolean} [options.darkTheme=true]
    */
   constructor(documentTree, domRoot = null, options = {}) {
     this.tree = documentTree;
@@ -147,32 +223,57 @@ export class CatWebRuntime {
       audioEnabled: true,
       logActions: false,
       url: 'catweb://site.rbx',
+      user: { id: 1, name: 'Player', displayName: 'Player' },
+      darkTheme: true,
       ...options
     };
 
     this.variables = new Map();          // global scope
     this.objectVariables = new Map();    // script globalid -> Map
     this.cookies = this.options.cookies instanceof Map ? this.options.cookies : new Map();
-    this.elementsByGlobalId = new Map();
-    this.parentByGlobalId = new Map();
+    this.elementsByGlobalId = new Map(); // elements, modifiers and scripts, "Page" for the site itself
     this.scripts = [];
-    this.functions = new Map();          // name -> { script, node }
-    this.scriptOfEvent = new Map();      // event node -> script node
+    this.functions = new Map();          // name -> { script, node }, first definition wins
     this.logs = [];
-    this.activeTimeouts = new Set();
-    this.domListeners = [];
+    this.domListeners = new Map();       // element -> [{ type, handler, options }]
     this.lastAudioPlayed = null;
     this.isRunning = false;
+    this.audio = new AudioPlayer({ isAudible: () => this.options.audioEnabled });
+    this.clock = new FrameClock();
 
-    this._generation = 0;
-    this._stepsWithoutWait = 0;
+    this._parents = new WeakMap();       // node -> parent node
+    this._scriptOfEvent = new WeakMap(); // event node -> script node
+    this._handlers = new Map();          // event id -> [{ script, event }], canvas order
+    this._ownFunctions = new WeakMap();  // script node -> Map(name -> function)
+    this._deadScripts = new WeakSet();
+    this._polledKeys = new Set();        // keys used by "If <key> down"
+    this._dom = new Map();               // globalid -> element
+    this._boundEvents = new WeakMap();   // element -> IDs of the events it reports
+    this._deadVariables = new WeakMap(); // script node -> its {o!…} variables
+    this._clones = new Map();            // globalid -> { source, scripts, uses, deleted }
+    this._liveClones = new Set();
+    this._dupCounter = 0;
+    this._tweens = new WeakMap();        // node -> Map(key -> frame callback)
+    this._templates = new Map();
+    this._jumpTables = new WeakMap();
     this._reported = new Set();
-    this._pressedKeys = new Set();
+    this._warned = new WeakMap();        // action -> what was already said about it
+    this._originals = new WeakMap();     // event or action of a duplicated script -> the one it was copied from
+    this._heldKeys = new Map();          // key code -> names of the key
+    this._touchedAt = -Infinity;
+    this._touchPath = null;              // what the last touch started on, from the inside out
     this._mouseButtons = new Set();
     this._cursor = { x: 0, y: 0 };
-    this._changeDepth = 0;
-    this._jumpTables = new WeakMap();
-    this._dupCounter = 0;
+    this._generation = 0;
+    this._paused = false;                // a run is stopped halfway, the others queue up
+    this._queue = [];
+    this._queueFront = 0;                // where runs belong that the paused one interrupted
+    this._flushing = false;
+    this._syncDepth = 0;
+    this._steps = 0;
+    this._sliceStart = 0;
+    this._sliceFrame = -1;
+    this._restarts = new Map();          // function node -> argument lists waiting for the next frame
 
     this._indexTree(documentTree);
   }
@@ -180,43 +281,61 @@ export class CatWebRuntime {
   /* ---------------- lifecycle ---------------- */
 
   /** @private */
-  _indexTree(root) {
-    const traverse = (node, parent) => {
-      if (!node || typeof node !== 'object') return;
-
-      if (node.globalid) {
-        this.elementsByGlobalId.set(node.globalid, node);
-        if (parent?.globalid) this.parentByGlobalId.set(node.globalid, parent.globalid);
-      }
-
-      if (node.class === 'script' && node.enabled !== 'false' && node.enabled !== false) {
-        this.scripts.push(node);
-        for (const block of (Array.isArray(node.content) ? node.content : [])) {
-          if (!block || typeof block !== 'object') continue;
-          this.scriptOfEvent.set(block, node);
-          if (String(block.id) === '6') {
-            const name = params(block)[0]?.value;
-            if (name !== undefined && !this.functions.has(String(name))) {
-              this.functions.set(String(name), { script: node, node: block });
-            }
-          }
-        }
-      }
-
-      if (Array.isArray(node.children)) for (const child of node.children) traverse(child, node);
-      if (Array.isArray(node.webcontent)) for (const child of node.webcontent) traverse(child, null);
+  _indexTree(doc) {
+    const roots = Array.isArray(doc) ? doc : (Array.isArray(doc?.webcontent) ? doc.webcontent : (doc?.class ? [doc] : []));
+    this.page = {
+      class: 'Page', globalid: PAGE_ID, alias: PAGE_ID, children: roots,
+      title: doc?.title, favicon: doc?.favicon, background_color: doc?.background
     };
+    this.elementsByGlobalId.set(PAGE_ID, this.page);
+    for (const node of roots) this._register(node, this.page);
+    this._sortHandlers();
+  }
 
-    if (Array.isArray(root)) {
-      for (const item of root) traverse(item, null);
-    } else {
-      traverse(root, null);
+  /** @private Indexes a node with everything inside it. */
+  _register(node, parent) {
+    if (!node || typeof node !== 'object') return;
+    this._parents.set(node, parent);
+    if (node.class === 'script') this._registerScript(node);
+    const gid = String(node.globalid || '');
+    if (gid && (node.class !== 'script' || !this.elementsByGlobalId.has(gid))) this.elementsByGlobalId.set(gid, node);
+    if (Array.isArray(node.children)) for (const child of node.children) this._register(child, node);
+  }
+
+  /** @private */
+  _registerScript(script) {
+    if (script.enabled === 'false' || script.enabled === false) return;
+    this.scripts.push(script);
+    const own = new Map();
+    this._ownFunctions.set(script, own);
+    for (const event of (Array.isArray(script.content) ? script.content : [])) {
+      if (!event || typeof event !== 'object') continue;
+      this._scriptOfEvent.set(event, script);
+      const id = String(event.id);
+      if (id === '6') {
+        const name = params(event)[0]?.value;
+        if (name === undefined) continue;
+        const fn = { script, node: event };
+        if (!own.has(String(name))) own.set(String(name), fn);
+        if (!this.functions.has(String(name)) && !String(name).startsWith('o!')) this.functions.set(String(name), fn);
+      } else {
+        if (!this._handlers.has(id)) this._handlers.set(id, []);
+        this._handlers.get(id).push({ script, event });
+      }
+      for (const act of (Array.isArray(event.actions) ? event.actions : [])) {
+        if (String(act?.id) === '82') this._polledKeys.add(params(act)[0]?.value);
+      }
     }
+  }
+
+  /** @private Events that fire together start in canvas order, closest to 5000,5000 first. */
+  _sortHandlers() {
+    for (const list of this._handlers.values()) list.sort((a, b) => distanceToCenter(a.event) - distanceToCenter(b.event));
   }
 
   /**
    * Attaches DOM listeners and fires "When website loaded" (event 0).
-   * @returns {Promise<void>}
+   * @returns {Promise<void>} Settles when every started event has ended
    */
   start() {
     this.isRunning = true;
@@ -224,13 +343,17 @@ export class CatWebRuntime {
     return this.triggerEvent(null, 0);
   }
 
-  /** Stops every running event, pending Wait and DOM listener. */
+  /** Stops every running event, pending Wait, tween, sound and DOM listener. */
   stop() {
     this.isRunning = false;
     this._generation++;
-    for (const tid of this.activeTimeouts) clearTimeout(tid);
-    this.activeTimeouts.clear();
+    this._paused = false;
+    for (const turn of this._queue.splice(0)) turn(); // each one notices that it is over
+    this.clock.stop();
+    this.audio.stopAll();
     this._unbindDomListeners();
+    this._heldKeys.clear();
+    this._mouseButtons.clear();
   }
 
   destroy() {
@@ -240,6 +363,8 @@ export class CatWebRuntime {
     this.elementsByGlobalId.clear();
     this.scripts = [];
     this.functions.clear();
+    this._handlers.clear();
+    this._dom.clear();
   }
 
   /* ---------------- variables ---------------- */
@@ -250,7 +375,7 @@ export class CatWebRuntime {
    */
   getVariable(varId) {
     const key = String(varId);
-    return this.variables.has(key) ? this.variables.get(key) : 0;
+    return this.variables.has(key) ? currentTable(this.variables.get(key)) : 0;
   }
 
   /**
@@ -270,81 +395,101 @@ export class CatWebRuntime {
    */
   listVariables() {
     const out = [];
-    for (const [name, value] of this.variables) out.push({ name, scope: 'global', value });
+    for (const [name, value] of this.variables) out.push({ name, scope: 'global', value: currentTable(value) });
     for (const [script, store] of this.objectVariables) {
-      for (const [name, value] of store) out.push({ name: `o!${name}`, scope: 'object', script, value });
+      for (const [name, value] of store) out.push({ name: `o!${name}`, scope: 'object', script, value: currentTable(value) });
     }
     return out;
   }
 
-  /** @private Returns [store, key] for a variable name like "1", "o!x" or "l!x". */
+  /** @private Returns [store, key, scope] for a variable name like "1", "o!x" or "l!x". */
   _scopeOf(name, ctx) {
-    const raw = stripBraces(String(name ?? ''));
-    if (raw.startsWith('o!')) {
+    if (name.startsWith('o!')) {
+      const dead = this._deadVariables.get(ctx?.script);
+      if (dead) return [dead, name.slice(2), 'object'];
       const sid = ctx?.script?.globalid ?? '';
       if (!this.objectVariables.has(sid)) this.objectVariables.set(sid, new Map());
-      return [this.objectVariables.get(sid), raw.slice(2), 'object'];
+      return [this.objectVariables.get(sid), name.slice(2), 'object'];
     }
-    if (raw.startsWith('l!')) {
-      return [ctx?.locals ?? new Map(), raw.slice(2), 'local'];
-    }
-    return [this.variables, raw, 'global'];
+    if (name.startsWith('l!')) return [ctx?.locals ?? new Map(), name.slice(2), 'local'];
+    return [this.variables, name, 'global'];
   }
 
-  /** @private Reads a variable (with table paths) → { found, value }. */
-  _lookup(name, ctx) {
+  /** @private Value of a variable or table entry ("tbl.a.1"); undefined when it doesn't exist. */
+  _get(name, ctx) {
     const raw = stripBraces(String(name ?? ''));
-    const [head, ...path] = splitPath(raw);
-    const [store, key] = this._scopeOf(head, ctx);
-    if (!store.has(key)) return { found: false, value: undefined };
-    let value = store.get(key);
-    for (const seg of path) {
-      if (Array.isArray(value)) {
-        value = value[Number(seg) - 1];
-      } else if (value && typeof value === 'object') {
-        value = value[seg];
-      } else {
-        return { found: false, value: undefined };
-      }
-      if (value === undefined) return { found: false, value: undefined };
+    const [store, key, scope] = this._scopeOf(raw, ctx);
+    if (store.has(key)) return currentTable(store.get(key));
+    if (key.includes('.')) {
+      const [head, ...path] = key.split('.');
+      let value = currentTable(store.get(head)) ?? (scope === 'global' ? ctx?.provided?.get(head) : undefined);
+      for (const segment of path) value = getEntry(value, segment);
+      return value;
     }
-    return { found: true, value };
-  }
-
-  /** @private */
-  _readVar(name, ctx) {
-    return this._lookup(name, ctx).value;
+    return scope === 'global' ? ctx?.provided?.get(key) : undefined;
   }
 
   /** @private */
   _writeVar(name, value, ctx) {
-    if (name === undefined || name === null || String(name).trim() === '') return;
-    const [store, key, scope] = this._scopeOf(name, ctx);
-    store.set(key, value);
-    if (scope === 'global') this.options.onVariableChange?.(key, value, scope);
-    else if (scope === 'object') this.options.onVariableChange?.(`o!${key}`, value, scope);
+    const raw = stripBraces(String(name ?? ''));
+    if (raw.trim() === '') return;
+    const [store, key, scope] = this._scopeOf(raw, ctx);
+    let target = key;
+    let result = value;
+    if (key.includes('.') && !store.has(key)) {
+      const [head, ...path] = key.split('.');
+      const table = currentTable(store.get(head));
+      if (table && typeof table === 'object') {
+        target = head;
+        result = setPath(table, path, value);
+      }
+    }
+    store.set(target, result);
+    if (scope !== 'local') this.options.onVariableChange?.(scope === 'object' ? `o!${target}` : target, result, scope);
   }
 
   /** @private */
   _deleteVar(name, ctx) {
-    const [store, key, scope] = this._scopeOf(name, ctx);
+    const [store, key, scope] = this._scopeOf(stripBraces(String(name ?? '')), ctx);
     store.delete(key);
     if (scope !== 'local') this.options.onVariableChange?.(scope === 'object' ? `o!${key}` : key, undefined, scope);
   }
 
+  /** @private Parsed form of a text; scripts resolve the same few texts over and over. */
+  _parse(text) {
+    let parts = this._templates.get(text);
+    if (!parts) {
+      if (this._templates.size > 5000) this._templates.clear();
+      parts = parseTemplate(text);
+      this._templates.set(text, parts);
+    }
+    return parts;
+  }
+
+  /** @private */
+  _render(parts, ctx) {
+    let out = '';
+    for (const part of parts) {
+      if (typeof part === 'string') {
+        out += part;
+        continue;
+      }
+      const name = this._render(part, ctx);
+      const value = name && !name.includes(',') ? this._get(name, ctx) : undefined;
+      out += value === undefined ? `{${name}}` : formatValue(value);
+    }
+    return out;
+  }
+
   /**
-   * Replaces {var} placeholders in a string. Unset numeric globals read as 0 (like
-   * getVariable); other unknown names stay as written.
+   * Replaces {var} placeholders in a string, from the inside out. Names that aren't set stay as
+   * written, numbers as well: a site and its copy with numbered variables do the same.
    * @param {string} text
    * @param {object} [ctx]
    */
   resolveTemplate(text, ctx = null) {
-    if (typeof text !== 'string') return text;
-    return text.replace(/\{([^{}\s,]+)\}/g, (match, name) => {
-      const { found, value } = this._lookup(name, ctx);
-      if (found) return formatValue(value);
-      return /^\d+$/.test(name) ? '0' : match;
-    });
+    if (typeof text !== 'string' || !text.includes('{')) return text;
+    return this._render(this._parse(text), ctx);
   }
 
   /**
@@ -354,8 +499,7 @@ export class CatWebRuntime {
    * @param {string} compStr
    */
   _evaluateComparison(op1, op2, compStr) {
-    const op = legacyOperator({ id: '18', text: [String(compStr)] }) || 'eq';
-    return compare(toNumberIfNumeric(String(op1)), toNumberIfNumeric(String(op2)), op);
+    return compare(op1, op2, legacyOperator({ id: '18', text: [String(compStr)] }) || 'eq');
   }
 
   /**
@@ -363,18 +507,67 @@ export class CatWebRuntime {
    * type (so tables and numbers survive); otherwise numeric text becomes a number.
    * @private
    */
-  _resolveAny(raw, ctx) {
-    if (typeof raw !== 'string') return raw;
-    const whole = /^\{([^{}\s,]+)\}$/.exec(raw);
-    if (whole) {
-      const { found, value } = this._lookup(whole[1], ctx);
-      if (found) return value;
+  _any(slot, ctx) {
+    const raw = slot?.value;
+    if (typeof raw !== 'string') return raw ?? '';
+    if (raw.includes('{')) {
+      const parts = this._parse(unescapeText(raw));
+      if (parts.length === 1 && Array.isArray(parts[0])) {
+        const value = this._get(this._render(parts[0], ctx), ctx);
+        if (value !== undefined) return value;
+      }
+      return toNumberIfNumeric(this._render(parts, ctx));
     }
-    const str = this.resolveTemplate(raw, ctx);
-    return toNumberIfNumeric(str);
+    return toNumberIfNumeric(unescapeText(raw));
+  }
+
+  /** @private Resolves a parameter to text. */
+  _str(slot, ctx) {
+    return formatValue(this._any(slot, ctx));
+  }
+
+  /** @private Resolves a parameter to a number (non-numeric → 0). */
+  _num(slot, ctx) {
+    return toNumber(this._any(slot, ctx));
+  }
+
+  /** @private Name in a <variable>, <table> or <array> slot; "{score}" means the variable itself. */
+  _name(slot, ctx) {
+    const raw = String(slot?.value ?? '');
+    if (!raw.includes('{')) return raw;
+    const parts = this._parse(raw);
+    return this._render(parts.length === 1 && Array.isArray(parts[0]) ? parts[0] : parts, ctx);
+  }
+
+  /** @private Table (or array) in a slot; warns when the variable holds something else. */
+  _table(slot, ctx, act, isArray = false) {
+    const name = this._name(slot, ctx);
+    const table = this._get(name, ctx);
+    if (Array.isArray(table)) return table;
+    if (table && typeof table === 'object') {
+      if (!isArray) return table;
+      const keys = Object.keys(table);
+      if (keys.length === 0) return replaceTable(table, []);
+      if (keys.every((key) => /^[1-9]\d*$/.test(key))) return table;
+    }
+    this._warnOnce(`table-${name}`, `"${name}" is not ${isArray ? 'an array' : 'a table'}. Create it with "Create table" first.`, ctx, act);
+    return null;
   }
 
   /* ---------------- events ---------------- */
+
+  /** @private Does a handler written for `target` react to the element `gid`? */
+  _targets(handler, gid) {
+    const wanted = params(handler.event)[0]?.value;
+    if (wanted === undefined || wanted === '') return true;
+    const target = this._resolveObjectId(wanted, { script: handler.script });
+    if (target === gid) return true;
+    // Duplicates keep the events of their original, unless they brought their own script.
+    for (let clone = this._clones.get(gid); clone; clone = this._clones.get(clone.source)) {
+      if (clone.source === target && !clone.scripts.has(handler.script)) return true;
+    }
+    return false;
+  }
 
   /**
    * Fires every event block with this ID (and, for targeted events, this object).
@@ -382,114 +575,230 @@ export class CatWebRuntime {
    *
    * @param {string|null} targetGlobalId
    * @param {number|string} eventId
-   * @param {object} [eventData] - { locals?: object } extra local variables for the run
+   * @param {object} [eventData]
+   * @param {object} [eventData.locals] - Extra local variables for the run
+   * @param {number} [eventData.changes] - "When object changed" events around this one
    * @returns {Promise<void>}
    */
   triggerEvent(targetGlobalId, eventId, eventData = null) {
-    const evtIdStr = String(eventId);
-    const matches = [];
-
-    for (const sc of this.scripts) {
-      for (const evt of (sc.content || [])) {
-        if (!evt || String(evt.id) !== evtIdStr) continue;
-        if (TARGETED_EVENTS[evtIdStr] || evtIdStr === '10') {
-          const target = params(evt)[0]?.value;
-          if (target && targetGlobalId && this._resolveObjectId(target, null) !== targetGlobalId) continue;
-        }
-        if (evtIdStr === '2' && eventData?.key !== undefined) {
-          const wanted = params(evt)[0]?.value;
-          if (!keyMatches(wanted, eventData)) continue;
-        }
-        matches.push({ sc, evt });
-      }
-    }
-
-    matches.sort((a, b) => distanceToCenter(a.evt) - distanceToCenter(b.evt));
-    const runs = matches.map(({ sc, evt }) => {
-      const locals = new Map(Object.entries(eventData?.locals || {}));
-      return this._runEvent(evt, { script: sc, event: evt, locals });
+    const id = String(eventId);
+    const targeted = targetGlobalId && (TARGETED_EVENTS[id] || id === '10');
+    const matches = (this._handlers.get(id) || []).filter((handler) => {
+      if (targeted && !this._targets(handler, targetGlobalId)) return false;
+      if (id === '2' && eventData?.key !== undefined) return keyMatches(params(handler.event)[0]?.value, eventData);
+      return true;
     });
-    return Promise.all(runs).then(() => undefined);
+    return Promise.all(matches.map(({ script, event }) => this._runEvent(event, script, eventData))).then(() => undefined);
   }
 
   /**
    * Runs one event block on demand (used by the "Run" buttons in the block viewer).
-   * @param {object} eventNode
+   * @param {object} eventNode - An event of the document this runtime works on
    * @returns {Promise<void>}
    */
   executeEventNode(eventNode) {
     if (!eventNode || !Array.isArray(eventNode.actions)) return Promise.resolve();
-    const script = this.scriptOfEvent.get(eventNode) || null;
-    return this._runEvent(eventNode, { script, event: eventNode, locals: new Map() });
+    return this._runEvent(eventNode, this._scriptOfEvent.get(eventNode) || null);
   }
 
   /** @private */
-  _runEvent(evt, ctx) {
-    const actions = Array.isArray(evt.actions) ? evt.actions : [];
-    return this._drive(this._runRange(actions, 0, actions.length, ctx), ctx).catch((err) => {
-      if (err instanceof ScriptError) {
-        this._log('error', err.message, ctx, err.action);
-      } else {
-        this._log('error', `Runtime error: ${err?.message || err}`, ctx);
-      }
+  _runEvent(event, script, eventData = null) {
+    const entries = Object.entries(eventData?.locals || {});
+    return this._run(event.actions, {
+      script, event, locals: new Map(entries), provided: new Map(entries), run: newRun({ changes: eventData?.changes })
+    });
+  }
+
+  /** @private Runs a list of blocks on its own and logs what goes wrong. */
+  _run(actions, ctx) {
+    const list = Array.isArray(actions) ? actions : [];
+    return this._drive(this._runRange(list, 0, list.length, ctx), ctx).catch((err) => {
+      const message = /call stack/i.test(err?.message) ? 'a function calls itself too often without a Wait' : (err?.message || err);
+      this._log('error', err instanceof ScriptError ? err.message : `Runtime error: ${message}`, ctx, err?.action);
     });
   }
 
   /**
-   * Steps a block generator synchronously, pausing only on yielded promises (Wait).
+   * Steps a run synchronously up to its next Wait. `gen` yields
+   *   - a promise: goes on when it resolves
+   *   - { callee }: runs that generator first and passes on what it returns. Calls are kept
+   *     on a stack of their own, so functions may call each other as deep as they like.
+   *   - SLICE: goes on in the next frame. Everything else waits until then, unless this run
+   *     has kept it waiting for MAX_EXCLUSIVE_SLICES frames already
+   *   - TURN: goes on after the run that is paused
    * @private
    */
-  _drive(gen) {
+  _drive(gen, ctx) {
     const generation = this._generation;
+    const wasAlive = !this._deadScripts.has(ctx.script);
+    const stack = [gen];
     return new Promise((resolve, reject) => {
-      const step = (input, isError) => {
+      /** Calls `fn` once no run is stopped halfway. */
+      const takeTurn = (fn) => {
+        if (this._generation !== generation) resolve(STOP);
+        else if (this._paused) this._enqueue(() => takeTurn(fn));
+        else fn();
+      };
+      const step = () => {
+        if (this._syncDepth++ === 0) this._startSlice();
+        let input;
+        let failed = false;
         try {
-          while (true) {
-            const r = isError ? gen.throw(input) : gen.next(input);
-            isError = false;
-            input = undefined;
-            if (r.done) return resolve(r.value);
-            if (r.value && typeof r.value.then === 'function') {
-              r.value.then(
-                (v) => { if (this._generation === generation) step(v, false); else resolve(STOP); },
-                (e) => step(e, true)
-              );
+          for (;;) {
+            const top = stack[stack.length - 1];
+            let next;
+            try {
+              next = failed ? top.throw(input) : top.next(input);
+            } catch (err) {
+              stack.pop();
+              if (stack.length === 0) {
+                reject(err);
+                return;
+              }
+              [input, failed] = [err, true];
+              continue;
+            }
+            [input, failed] = [undefined, false];
+            if (next.done) {
+              stack.pop();
+              if (stack.length === 0) {
+                resolve(next.value);
+                return;
+              }
+              input = next.value;
+            } else if (next.value.callee) {
+              stack.push(next.value.callee);
+            } else {
+              if (this._generation !== generation) resolve(STOP);
+              else if (next.value === SLICE) pause();
+              else if (next.value === TURN) this._enqueue(() => takeTurn(step));
+              else next.value.then(resume);
               return;
             }
           }
-        } catch (err) {
-          reject(err);
+        } finally {
+          if (--this._syncDepth === 0) this._flushQueue();
         }
       };
-      step(undefined, false);
+      const resume = () => takeTurn(() => {
+        if (this._deadScripts.has(ctx.script)) resolve(STOP);
+        else step();
+      });
+      const pause = () => {
+        const isExclusive = ++ctx.run.burst.slices <= MAX_EXCLUSIVE_SLICES;
+        const wasDead = this._deadScripts.has(ctx.script);
+        if (isExclusive) {
+          this._paused = true;
+          this._queueFront = 0;
+        }
+        this.clock.wait(0).then(() => {
+          if (isExclusive && this._generation === generation) this._paused = false;
+          takeTurn(() => {
+            if (!wasDead && this._deadScripts.has(ctx.script)) resolve(STOP);
+            else step();
+          });
+          this._flushQueue();
+        });
+      };
+      takeTurn(() => {
+        if (wasAlive && this._deadScripts.has(ctx.script)) resolve(STOP);
+        else step();
+      });
     });
+  }
+
+  /** @private Runs that were interrupted by the paused one go on right after it, new ones at the end. */
+  _enqueue(turn) {
+    if (this._syncDepth > 0) this._queue.splice(this._queueFront++, 0, turn);
+    else this._queue.push(turn);
+  }
+
+  /** @private Calls `fn` on a fresh JS stack. Every run that is going on now continues after it. */
+  _startFirst(fn) {
+    const generation = this._generation;
+    this._paused = true;
+    this._queueFront = 0;
+    Promise.resolve().then(() => {
+      if (this._generation !== generation) return;
+      this._paused = false;
+      fn();
+      this._flushQueue();
+    });
+  }
+
+  /** @private */
+  _flushQueue() {
+    if (this._flushing) return;
+    this._flushing = true;
+    try {
+      while (!this._paused && this._queue.length > 0) this._queue.shift()();
+    } finally {
+      this._flushing = false;
+    }
+  }
+
+  /** @private All runs of one frame share the time scripts may take. */
+  _startSlice() {
+    const time = now();
+    if (this._sliceFrame === this.clock.frame && time - this._sliceStart < STALE_SLICE_MS) return;
+    this._sliceFrame = this.clock.frame;
+    this._sliceStart = time;
+  }
+
+  /** @private Waits at least one frame, like Wait in the game. */
+  _sleep(seconds, ctx) {
+    Object.assign(ctx.run, { waits: ctx.run.waits + 1, depth: 0, changes: 0, burst: { slices: 0 } });
+    return this.clock.wait(seconds);
+  }
+
+  /** @private Calls `fn` on the next frame, unless the runtime was stopped until then. */
+  _nextFrame(fn) {
+    const generation = this._generation;
+    this.clock.wait(0).then(() => { if (this._generation === generation) fn(); });
   }
 
   /* ---------------- control flow ---------------- */
 
-  /** @private Matches every opener with its `end` and `else`. */
+  /**
+   * Matches every opener with its `end` and `else`, and notes which loops can be left and
+   * which function calls depend on a condition.
+   * @private
+   * @returns {{ ids: string[], end: Map, else: Map, exits: Set, conditional: Set }}
+   */
   _jumpTable(actions) {
     let table = this._jumpTables.get(actions);
     if (table) return table;
-    table = { end: new Map(), else: new Map() };
+    table = { ids: actions.map((a) => (a && typeof a === 'object' ? String(a.id) : '')), end: new Map(), else: new Map(), exits: new Set(), conditional: new Set() };
     const stack = [];
-    actions.forEach((act, i) => {
-      const id = String(act?.id);
+    let mayHaveLeft = false;
+    const calls = [];
+    table.ids.forEach((id, i) => {
       if (IF_IDS.has(id) || LOOP_IDS.has(id)) {
         stack.push({ i, id });
       } else if (id === '112') {
-        for (let s = stack.length - 1; s >= 0; s--) {
-          if (IF_IDS.has(stack[s].id)) {
-            if (!table.else.has(stack[s].i)) table.else.set(stack[s].i, i);
-            break;
-          }
-          break;
-        }
+        const open = stack[stack.length - 1];
+        if (open && IF_IDS.has(open.id) && !table.else.has(open.i)) table.else.set(open.i, i);
       } else if (id === '25') {
         const open = stack.pop();
         if (open) table.end.set(open.i, i);
+      } else if (id === '24') {
+        const loop = stack.findLast((s) => LOOP_IDS.has(s.id));
+        if (loop) table.exits.add(loop.i);
+      } else if (id === '115' || id === '2') {
+        for (const s of stack) table.exits.add(s.i);
+        if (stack.some((s) => IF_IDS.has(s.id))) mayHaveLeft = true;
+      } else if (CALL_IDS[id] === 'background') {
+        const isInLoop = stack.some((s) => LOOP_IDS.has(s.id));
+        const branches = new Map(stack.map((s) => [s.i, table.else.has(s.i)]));
+        calls.push({ i, name: params(actions[i])[0]?.value, isInLoop, branches, isConditional: isInLoop || mayHaveLeft || stack.length > 0 });
       }
     });
+    // One call of its own per round is a game loop, even if a condition ends it some day. Of
+    // several, each has to run at once, or they would read each other's global variables.
+    const excludes = (a, b) => [...a.branches].some(([i, isElse]) => b.branches.has(i) && b.branches.get(i) !== isElse);
+    for (const a of calls) {
+      if (a.isConditional && (a.isInLoop || calls.some((b) => b !== a && b.name === a.name && !excludes(a, b)))) table.conditional.add(a.i);
+    }
     for (const open of stack) table.end.set(open.i, actions.length);
     this._jumpTables.set(actions, table);
     return table;
@@ -497,114 +806,204 @@ export class CatWebRuntime {
 
   /** @private Runs actions[start, end). Returns BREAK, STOP, {signal:'return'} or undefined. */
   *_runRange(actions, start, end, ctx) {
-    const jt = this._jumpTable(actions);
+    const table = this._jumpTable(actions);
+    const { onAction, logActions } = this.options;
     let i = start;
     while (i < end) {
       const act = actions[i];
-      if (!act || typeof act !== 'object') { i++; continue; }
-      const id = String(act.id);
+      const id = table.ids[i];
+      if (id === '' || id === '25' || id === '112' || id === '124') { i++; continue; }
 
-      if (this.options.logActions) console.log(`[CatWebRuntime] Action ${id} (globalid: ${act.globalid})`);
-      this.options.onAction?.(act, ctx.event);
-
-      if (++this._stepsWithoutWait > MAX_STEPS_WITHOUT_WAIT) {
-        throw new ScriptError(`Stopped: ${MAX_STEPS_WITHOUT_WAIT.toLocaleString('en-US')} blocks ran without a Wait. Add a Wait inside Repeat loops.`, act);
+      if (logActions) console.log(`[CatWebRuntime] Action ${id} (globalid: ${act.globalid})`);
+      if (onAction) onAction(act, ctx.event);
+      if (++this._steps >= STEPS_PER_CHECK) {
+        this._steps = 0;
+        if (now() - this._sliceStart > SLICE_MS) yield SLICE;
       }
 
+      let result;
       if (IF_IDS.has(id)) {
-        const blockEnd = Math.min(jt.end.get(i) ?? end, end);
-        const elseAt = jt.else.get(i);
-        const cond = this._evalCondition(act, ctx);
-        let res;
-        if (cond) res = yield* this._runRange(actions, i + 1, elseAt !== undefined && elseAt < blockEnd ? elseAt : blockEnd, ctx);
-        else if (elseAt !== undefined && elseAt < blockEnd) res = yield* this._runRange(actions, elseAt + 1, blockEnd, ctx);
-        if (res) return res;
-        i = blockEnd + 1;
-        continue;
+        const blockEnd = Math.min(table.end.get(i) ?? end, end);
+        const elseAt = Math.min(table.else.get(i) ?? blockEnd, blockEnd);
+        result = this._evalCondition(act, id, ctx)
+          ? yield* this._runRange(actions, i + 1, elseAt, ctx)
+          : yield* this._runRange(actions, elseAt + 1, blockEnd, ctx);
+        i = blockEnd;
+      } else if (LOOP_IDS.has(id)) {
+        const blockEnd = Math.min(table.end.get(i) ?? end, end);
+        result = yield* this._runLoop(act, id, actions, i + 1, blockEnd, table.exits.has(i), ctx);
+        i = blockEnd;
+      } else if (id === '24') {
+        return BREAK;
+      } else if (CALL_IDS[id]) {
+        result = yield* this._callFunction(act, CALL_IDS[id], table.conditional.has(i), ctx);
+      } else {
+        result = this._execAction(act, id, ctx);
+        if (this._paused) yield TURN;
+        if (result && typeof result.then === 'function') {
+          yield result;
+          result = undefined;
+        }
       }
-
-      if (LOOP_IDS.has(id)) {
-        const blockEnd = Math.min(jt.end.get(i) ?? end, end);
-        const res = yield* this._runLoop(act, id, actions, i + 1, blockEnd, ctx);
-        if (res) return res;
-        i = blockEnd + 1;
-        continue;
-      }
-
-      if (id === '24') return BREAK;
-      if (id === '25' || id === '112') { i++; continue; }
-
-      const res = yield* this._execAction(act, id, ctx);
-      if (res) return res;
+      if (result) return result;
       i++;
     }
     return undefined;
   }
 
   /** @private */
-  *_runLoop(act, id, actions, bodyStart, bodyEnd, ctx) {
+  *_runLoop(act, id, actions, bodyStart, bodyEnd, hasExit, ctx) {
     const p = params(act);
-    const runBody = function* () {
-      const res = yield* this._runRange(actions, bodyStart, bodyEnd, ctx);
-      if (res === BREAK) return 'break';
-      if (res) return res;
-      return undefined;
-    }.bind(this);
 
-    if (id === '22') {
-      const times = Math.floor(this._num(p[0], ctx));
-      for (let n = 0; n < times; n++) {
-        const res = yield* runBody();
-        if (res === 'break') break;
-        if (res) return res;
+    if (id === '61' || id === '113') {
+      const table = this._table(p[0], ctx, act);
+      // Entries can be added or removed inside the loop, so walk a copy.
+      for (const [key, value] of tableEntries(table)) {
+        if (id === '113') {
+          ctx.locals.set('index', key);
+          ctx.locals.set('value', value);
+        } else {
+          this._writeVar('index', key, ctx);
+          this._writeVar('value', value, ctx);
+        }
+        const result = yield* this._runRange(actions, bodyStart, bodyEnd, ctx);
+        if (result === BREAK) break;
+        if (result) return result;
       }
       return undefined;
     }
 
-    if (id === '23') {
-      while (true) {
-        const res = yield* runBody();
-        if (res === 'break') break;
-        if (res) return res;
+    const rounds = id === '22' ? Math.floor(this._num(p[0], ctx)) : Infinity;
+    let withoutWait = 0;
+    for (let n = 0; n < rounds; n++) {
+      const waits = ctx.run.waits;
+      const result = yield* this._runRange(actions, bodyStart, bodyEnd, ctx);
+      if (result === BREAK) break;
+      if (result) return result;
+      if (rounds !== Infinity || ctx.run.waits !== waits) continue;
+      // Many published sites poll in a Repeat forever without a Wait. Those run once per
+      // frame here; a loop that searches for its Break first gets time to find it.
+      if (!hasExit || ++withoutWait > MAX_FREE_ROUNDS) {
+        this._warnOnce('loop', 'Repeat forever runs without a Wait. The Web Runner goes on once per frame, but in CatWeb such a loop can freeze the page. Add a Wait inside it.', ctx, act);
+        yield this._sleep(0, ctx);
       }
-      return undefined;
-    }
-
-    // 113: Iterate through <table> ({l!index},{l!value})
-    const table = this._readVar(p[0]?.value, ctx);
-    const entries = Array.isArray(table)
-      ? table.map((v, idx) => [idx + 1, v])
-      : (table && typeof table === 'object' ? Object.entries(table) : []);
-    for (const [key, value] of entries) {
-      ctx.locals.set('index', key);
-      ctx.locals.set('value', value);
-      const res = yield* runBody();
-      if (res === 'break') break;
-      if (res) return res;
     }
     return undefined;
   }
 
   /** @private */
-  _evalCondition(act, ctx) {
-    const id = String(act.id);
-    const p = params(act);
-    const str = (slot) => String(this._str(slot, ctx));
+  _findFunction(name, ctx) {
+    return this._ownFunctions.get(ctx?.script)?.get(name) ?? this.functions.get(name);
+  }
 
+  /** @private Run function (87/132), in background (63/133) and protected (128/134). */
+  *_callFunction(act, mode, isConditional, ctx) {
+    const p = params(act);
+    const name = this._str(p.find((s) => s.l === 'function') ?? p[0], ctx);
+    const fn = this._findFunction(name, ctx);
+    if (!fn) {
+      const message = `Function "${name}" is not defined`;
+      if (!LENIENT_CALLS.has(String(act.id))) throw new ScriptError(`${message} (Run function stops the event in strict mode).`, act);
+      this._log('warn', `${message}.`, ctx, act);
+      return undefined;
+    }
+
+    const tuple = p.find((s) => s.t === 'tuple');
+    const names = Array.isArray(fn.node.variable_overrides) ? fn.node.variable_overrides : [];
+    const locals = new Map();
+    (Array.isArray(tuple?.value) ? tuple.value : []).forEach((arg, i) => {
+      const local = names[i]?.value;
+      if (local !== undefined) locals.set(stripBraces(String(local)).replace(/^l!/, ''), this._any(arg, ctx));
+    });
+    const actions = Array.isArray(fn.node.actions) ? fn.node.actions : [];
+    const inner = { script: fn.script, event: fn.node, locals, provided: ctx.provided, run: ctx.run };
+
+    if (mode === 'background') {
+      const calls = new Set(ctx.run.calls).add(fn.node);
+      const { changes, nested, burst, chain } = ctx.run;
+      const start = (state) => { this._run(actions, { ...inner, run: newRun({ calls, ...state }) }); };
+      const canSpin = ctx.run.calls.has(fn.node) && ctx.run.waits === 0;
+      if (!canSpin) start({ changes, burst });
+      else if (!isConditional) this._restartNextFrame(fn, formatValue([...locals]), start);
+      else if (++chain.runs > MAX_BACKGROUND_RUNS) {
+        this._warnOnce('background', `Function "${name}" keeps starting itself in the background without a Wait. The Web Runner goes on once per frame. Add a Wait inside it.`, ctx, act);
+        this._restartNextFrame(fn, formatValue([...locals]), () => start({ chain }));
+      } else if (nested < MAX_BACKGROUND_DEPTH) start({ changes, burst, chain, nested: nested + 1 });
+      else this._startFirst(() => start({ changes, burst, chain }));
+      if (this._paused) yield TURN;
+      return undefined;
+    }
+
+    if (ctx.run.depth >= MAX_CALL_DEPTH) throw new ScriptError(`Function "${name}" calls itself too often without a Wait.`, act);
+    const output = p.find((s) => s.l === 'variable?' || s.l === 'variable');
+    const isOutermost = !ctx.run.calls.has(fn.node);
+    ctx.run.calls.add(fn.node);
+    ctx.run.depth++;
+    try {
+      if (mode === 'run') {
+        const result = yield { callee: this._runRange(actions, 0, actions.length, inner) };
+        if (result?.signal === 'stop') return result;
+        if (output?.value && result?.signal === 'return') this._writeVar(this._name(output, ctx), result.value, ctx);
+        return undefined;
+      }
+
+      const success = p.find((s) => s.l === 'success_variable?' || s.l === 'success_variable');
+      let failure;
+      let value;
+      ctx.run.guards++;
+      try {
+        const result = yield { callee: this._runRange(actions, 0, actions.length, inner) };
+        if (result?.signal === 'stop') failure = result.message ?? '';
+        if (result?.signal === 'return') value = result.value;
+      } catch (err) {
+        failure = err?.message || String(err);
+      } finally {
+        ctx.run.guards--;
+      }
+      if (success?.value) this._writeVar(this._name(success, ctx), failure === undefined ? 'true' : 'false', ctx);
+      if (output?.value && (failure ?? value) !== undefined) this._writeVar(this._name(output, ctx), failure ?? value, ctx);
+      return undefined;
+    } finally {
+      ctx.run.depth = Math.max(0, ctx.run.depth - 1); // a Wait in between starts over at 0
+      if (isOutermost) ctx.run.calls.delete(fn.node);
+    }
+  }
+
+  /**
+   * A function that always starts itself in the background without a Wait is a game loop: it
+   * goes on in the next frame. Equal calls count once, or two of them would double the work
+   * every frame.
+   * @private
+   * @param {{ script: object, node: object }} fn
+   * @param {string} key - Equal for equal calls
+   * @param {() => void} start
+   */
+  _restartNextFrame({ script, node }, key, start) {
+    if (!this._restarts.has(node)) this._restarts.set(node, new Set());
+    const waiting = this._restarts.get(node);
+    if (waiting.has(key)) return;
+    waiting.add(key);
+    this._nextFrame(() => {
+      waiting.delete(key);
+      if (!this._deadScripts.has(script)) start();
+    });
+  }
+
+  /** @private */
+  _evalCondition(act, id, ctx) {
+    const p = params(act);
     switch (id) {
       case '18': case '19': case '20': case '21': case '125': case '126': {
-        const a = this._resolveAny(p[0]?.value ?? '', ctx);
-        const b = this._resolveAny(p[1]?.value ?? '', ctx);
         const op = { '18': 'eq', '19': 'ne', '20': 'gt', '21': 'lt', '125': 'ge', '126': 'le' }[id];
-        return compare(a, b, legacyOperator(act) || op);
+        return compare(this._any(p[0], ctx), this._any(p[1], ctx), legacyOperator(act) || op);
       }
-      case '37': return str(p[0]).includes(str(p[1]));
-      case '38': return !str(p[0]).includes(str(p[1]));
-      case '92': return this._lookup(p[0]?.value, ctx).found;
-      case '93': return !this._lookup(p[0]?.value, ctx).found;
+      case '37': return this._str(p[0], ctx).includes(this._str(p[1], ctx));
+      case '38': return !this._str(p[0], ctx).includes(this._str(p[1], ctx));
+      case '92': return this._get(this._name(p[0], ctx), ctx) !== undefined;
+      case '93': return this._get(this._name(p[0], ctx), ctx) === undefined;
       case '44': case '45': case '46': case '47': {
-        const a = truthy(this._readVar(p[0]?.value, ctx));
-        const b = truthy(this._readVar(p[1]?.value, ctx));
+        const a = truthy(this._get(this._name(p[0], ctx), ctx));
+        const b = truthy(this._get(this._name(p[1], ctx), ctx));
         if (id === '44') return a && b;
         if (id === '45') return a || b;
         if (id === '46') return !(a || b);
@@ -613,470 +1012,840 @@ export class CatWebRuntime {
       case '79': return this._mouseButtons.has(0);
       case '80': return this._mouseButtons.has(1);
       case '81': return this._mouseButtons.has(2);
-      case '82': {
-        const wanted = String(p[0]?.value ?? '').toLowerCase();
-        for (const k of this._pressedKeys) if (k === wanted) return true;
-        return false;
-      }
-      case '108': return true; // the runner always shows the dark theme
+      case '82': return this._isKeyDown(this._str(p[0], ctx).trim().toLowerCase());
+      case '108': return this.options.darkTheme;
       case '103': case '104': case '105': {
-        const a = this._resolveObjectId(p[0]?.value, ctx);
-        const b = this._resolveObjectId(p[1]?.value, ctx);
-        if (id === '104') return this.parentByGlobalId.get(b) === a ? false : this.parentByGlobalId.get(a) === b;
-        if (id === '103') return this._isAncestor(a, b);
-        return this._isAncestor(b, a);
+        const a = this._findObject(p[0]?.value, ctx);
+        const b = this._findObject(p[1]?.value, ctx);
+        if (!a || !b) return false;
+        if (id === '104') return this._parents.get(a) === b;
+        return id === '103' ? this._isInside(b, a) : this._isInside(a, b);
       }
       default:
         return false;
     }
   }
 
-  /** @private Is `ancestorGid` an ancestor of `gid`? */
-  _isAncestor(ancestorGid, gid) {
-    let cur = this.parentByGlobalId.get(gid);
-    let guard = 0;
-    while (cur && guard++ < 10000) {
-      if (cur === ancestorGid) return true;
-      cur = this.parentByGlobalId.get(cur);
-    }
-    return false;
-  }
-
   /* ---------------- actions ---------------- */
 
-  /** @private Executes one non-control action. */
-  *_execAction(act, id, ctx) {
+  /**
+   * Executes one block that isn't control flow.
+   * @private
+   * @returns {undefined|{signal: string}|Promise} A signal ends the event, a promise pauses it
+   */
+  _execAction(act, id, ctx) {
     const p = params(act);
-    const varSlot = p.find((s) => s.l === 'variable' || s.l === 'var');
+    const out = p.find((s) => s.l === 'variable' || s.l === 'var');
+    /** Writes to the block's "→ <variable>" slot. */
+    const write = (value, slot = out ?? p[p.length - 1]) => {
+      const name = this._name(slot, ctx);
+      if (value === undefined) this._deleteVar(name, ctx);
+      else this._writeVar(name, value, ctx);
+    };
+    /** Changes a variable in place: math and string blocks. */
+    const change = (slot, fn) => write(fn(this._get(this._name(slot, ctx), ctx)), slot);
 
     switch (id) {
       // Console
-      case '0': this._log('log', formatValue(this._resolveAny(p[0]?.value ?? '', ctx)), ctx, act); return;
-      case '1': this._log('warn', formatValue(this._resolveAny(p[0]?.value ?? '', ctx)), ctx, act); return;
-      case '2': this._log('error', formatValue(this._resolveAny(p[0]?.value ?? '', ctx)), ctx, act); return STOP;
-
-      // Wait
-      case '3': {
-        const seconds = Math.max(0, this._num(p[0], ctx));
-        yield this._sleep(seconds > 0 ? seconds : 1 / 60);
-        return;
+      case '0': this._log('log', this._str(p[0], ctx), ctx, act); return undefined;
+      case '1': this._log('warn', this._str(p[0], ctx), ctx, act); return undefined;
+      case '2': {
+        const message = this._str(p[0], ctx);
+        if (ctx.run.guards === 0) this._log('error', message, ctx, act);
+        return { ...STOP, message };
       }
+
+      case '3': return this._sleep(Math.max(0, this._num(p[0], ctx)), ctx);
+      case '115': return { signal: 'return', value: this._any(p[0], ctx) };
 
       // Navigation
       case '4': {
         const url = this._str(p[0], ctx);
         this._log('info', `Redirect to "${url}" (not followed in the Web Runner)`, ctx, act);
         this.options.onRedirect?.(url);
-        return;
+        return undefined;
       }
-      case '117': this._writeVar(varSlot?.value ?? p[0]?.value, this.options.url, ctx); return;
+      case '117': write(this.options.url); return undefined;
+      case '67': write(queryParameter(this.options.url, this._str(p[0], ctx))); return undefined;
 
-      // Audio
-      case '5': case '26': {
-        const assetId = String(this._str(p.find((s) => s.l === 'id' || s.assetbrowser === 'audio') ?? p[0], ctx));
-        if (assetId) {
-          this.lastAudioPlayed = assetId;
-          if (this.options.audioEnabled) playSyntheticAudio(assetId);
-          this.options.onAudio?.(assetId);
-          const out = p.find((s) => s.l === 'variable?' || s.l === 'variable');
-          if (out?.value) this._writeVar(out.value, `audio:${assetId}`, ctx);
-          if (id === '26') this._reportOnce('loop-audio', 'Play looped audio plays once in the Web Runner.', ctx, act);
-        }
-        return;
-      }
-
-      // Looks
-      case '8': case '9':
-        this._applyPropertyToElement(this._resolveObjectId(p[0]?.value, ctx), 'Visible', id === '9' ? 'true' : 'false', ctx);
-        return;
-      case '10':
-        this._applyPropertyToElement(this._resolveObjectId(p[0]?.value, ctx), 'Text', this._str(p[1], ctx), ctx);
-        return;
-      case '30': {
-        const gid = this._resolveObjectId(p[0]?.value, ctx);
-        const dom = this._domOf(gid);
-        const text = dom && 'value' in dom ? dom.value : (this.elementsByGlobalId.get(gid)?.text ?? '');
-        this._writeVar(varSlot?.value, toNumberIfNumeric(String(text)), ctx);
-        return;
-      }
-      case '31': case '88': {
-        const prop = p.find((s) => s.l === 'property');
-        const obj = p.find((s) => s.t === 'object' || s.l === 'button' || s.l === 'object' || s.l === 'input');
-        const val = p.find((s) => s !== prop && s !== obj && (s.t === 'any' || s.l === 'any' || s.l === 'value'));
-        if (!prop || !obj) return;
-        const gid = this._resolveObjectId(obj.value, ctx);
-        const value = val ? formatValue(this._resolveAny(val.value, ctx)) : '';
-        if (id === '88') this._prepareTween(gid, p, ctx);
-        this._applyPropertyToElement(gid, String(prop.value), value, ctx);
-        return;
-      }
-      case '39': {
-        const prop = p.find((s) => s.l === 'property');
-        const obj = p.find((s) => s.t === 'object');
-        const node = this.elementsByGlobalId.get(this._resolveObjectId(obj?.value, ctx));
-        const key = propertyKey(prop?.value);
-        const value = node ? (node[key] ?? '') : '';
-        this._writeVar(varSlot?.value, toNumberIfNumeric(String(value)), ctx);
-        return;
-      }
-      case '106': {
-        const gid = this._resolveObjectId(p[0]?.value, ctx);
-        this._applyPropertyToElement(gid, 'Image', this._str(p[1], ctx), ctx);
-        return;
-      }
-      case '49': {
-        const gid = this._resolveObjectId(p[0]?.value, ctx);
-        const newGid = this._duplicate(gid);
-        if (newGid) this._writeVar(varSlot?.value ?? p[1]?.value, newGid, ctx);
-        return;
-      }
-      case '50': {
-        const gid = this._resolveObjectId(p[0]?.value, ctx);
-        this._domOf(gid)?.remove?.();
-        this.elementsByGlobalId.delete(gid);
-        return;
-      }
-      case '58': {
-        const child = this._resolveObjectId(p[0]?.value, ctx);
-        const parent = this._resolveObjectId(p[1]?.value, ctx);
-        const childDom = this._domOf(child);
-        const parentDom = this._domOf(parent);
-        if (childDom && parentDom?.appendChild) parentDom.appendChild(childDom);
-        if (this.elementsByGlobalId.has(child)) this.parentByGlobalId.set(child, parent);
-        return;
-      }
-
-      // Variables & math
-      case '11': this._writeVar(varSlot?.value, this._resolveAny(p.find((s) => s !== varSlot)?.value ?? '', ctx), ctx); return;
-      case '96': this._deleteVar(varSlot?.value ?? p[0]?.value, ctx); return;
+      // Variables and math
+      case '11': write(this._any(p.find((s) => s !== out), ctx)); return undefined;
+      case '96': this._deleteVar(this._name(out ?? p[0], ctx), ctx); return undefined;
       case '12': case '13': case '14': case '15': case '40': case '41': {
-        const target = varSlot ?? p[0];
-        const operand = p.find((s) => s !== target);
-        const a = Number(this._readVar(target?.value, ctx)) || 0;
-        const b = this._num(operand, ctx);
-        const result = {
-          '12': a + b, '13': a - b, '14': a * b, '15': a / b, '40': a ** b,
-          '41': b === 0 ? NaN : a - Math.floor(a / b) * b
-        }[id];
-        this._writeVar(target?.value, result, ctx);
-        return;
-      }
-      case '16': case '17': case '78': {
-        const target = varSlot ?? p[0];
-        const a = Number(this._readVar(target?.value, ctx)) || 0;
-        const fn = { '16': (x) => Math.sign(x) * Math.round(Math.abs(x)), '17': Math.floor, '78': Math.ceil }[id];
-        this._writeVar(target?.value, fn(a), ctx);
-        return;
-      }
-      case '27': {
-        const lo = Math.ceil(this._num(p[1], ctx));
-        const hi = Math.floor(this._num(p[2], ctx));
-        const [min, max] = lo <= hi ? [lo, hi] : [hi, lo];
-        this._writeVar(p[0]?.value, min + Math.floor(Math.random() * (max - min + 1)), ctx);
-        return;
-      }
-      case '114': {
-        const fnName = String(p[0]?.value ?? '').replace(/^math\./, '');
-        const tuple = p.find((s) => s.t === 'tuple');
-        const args = (Array.isArray(tuple?.value) ? tuple.value : []).map((a) => {
-          const v = this._str(a, ctx);
-          return typeof v === 'string' && v.length === 1 && isNaN(Number(v)) ? v.charCodeAt(0) : Number(v);
+        const target = out ?? p[0];
+        const b = this._num(p.find((s) => s !== target), ctx);
+        change(target, (v) => {
+          const a = toNumber(v);
+          if (id === '12') return a + b;
+          if (id === '13') return a - b;
+          if (id === '14') return a * b;
+          if (id === '15') return a / b;
+          if (id === '40') return a ** b;
+          return b === 0 ? NaN : a - Math.floor(a / b) * b;
         });
-        const out = p.filter((s) => s !== tuple && s !== p[0]).pop();
-        this._writeVar(out?.value, runMathFunction(fnName, args), ctx);
-        return;
+        return undefined;
+      }
+      case '16': change(out ?? p[0], (v) => roundHalfAway(toNumber(v))); return undefined;
+      case '17': change(out ?? p[0], (v) => Math.floor(toNumber(v))); return undefined;
+      case '78': change(out ?? p[0], (v) => Math.ceil(toNumber(v))); return undefined;
+      case '27': {
+        const [a, b] = [Math.floor(this._num(p[1], ctx)), Math.floor(this._num(p[2], ctx))];
+        write(randomInt(Math.min(a, b), Math.max(a, b)), p[0]);
+        return undefined;
+      }
+      case '86': case '114': {
+        const name = this._str(p[0], ctx).trim().replace(/^math\./, '');
+        if (!hasMathFunction(name)) this._reportOnce(`math-${name}`, `Math function "${name}" isn't simulated in the Web Runner.`, ctx, act, 'warn');
+        const target = out ?? p[p.length - 1];
+        // 86 is the old block without arguments: it works on the variable itself.
+        if (id === '86') {
+          change(target, (v) => runMathFunction(name, [toNumber(v)]));
+          return undefined;
+        }
+        const tuple = p.find((s) => s.t === 'tuple');
+        const args = (Array.isArray(tuple?.value) ? tuple.value : []).map((slot) => {
+          const v = this._str(slot, ctx);
+          return v.length === 1 && Number.isNaN(Number(v)) ? v.charCodeAt(0) : Number(v);
+        });
+        write(runMathFunction(name, args), target);
+        return undefined;
       }
 
       // Strings
       case '42': {
-        const target = varSlot ?? p[0];
-        const s = String(formatValue(this._readVar(target?.value, ctx) ?? ''));
-        const start = Math.max(1, Math.floor(this._num(p[1], ctx)));
-        const endIdx = Math.floor(this._num(p[2], ctx));
-        this._writeVar(target?.value, s.substring(start - 1, endIdx), ctx);
-        return;
+        const target = out ?? p[0];
+        const [from, to] = [p[1], p[2]].map((slot) => this._str(slot, ctx).trim());
+        change(target, (v) => substring(formatValue(v), from, to));
+        return undefined;
       }
       case '43': {
-        const target = varSlot ?? p[1];
-        const s = String(formatValue(this._readVar(target?.value, ctx) ?? ''));
-        const find = String(this._str(p[0], ctx));
-        const repl = String(this._str(p[2], ctx));
-        this._writeVar(target?.value, find ? s.split(find).join(repl) : s, ctx);
-        return;
+        const [find, replacement] = [this._str(p[0], ctx), this._str(p[2], ctx)];
+        change(out ?? p[1], (v) => (find ? formatValue(v).split(find).join(replacement) : formatValue(v)));
+        return undefined;
       }
-      case '48': {
-        const s = String(this._str(p[0], ctx));
-        const bytes = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(s).length : s.length;
-        this._writeVar(varSlot?.value ?? p[1]?.value, bytes, ctx);
-        return;
-      }
+      case '48': write(byteLength(this._str(p[0], ctx))); return undefined;
       case '57': {
-        const s = String(this._str(p[0], ctx));
-        const sep = String(this._str(p[1], ctx));
-        const out = p.find((s2) => s2.l === 'table') ?? p[2];
-        this._writeVar(out?.value, (sep ? s.split(sep) : [...s]).map(toNumberIfNumeric), ctx);
-        return;
+        const [text, separator] = [this._str(p[0], ctx), this._str(p[1], ctx)];
+        write((separator ? text.split(separator) : [...text]).map(toNumberIfNumeric), p.find((s) => s.l === 'table') ?? p[2]);
+        return undefined;
       }
-      case '69': this._writeVar(varSlot?.value, String(this._str(p[0], ctx)).toLowerCase(), ctx); return;
-      case '70': this._writeVar(varSlot?.value, String(this._str(p[0], ctx)).toUpperCase(), ctx); return;
-      case '109': this._writeVar(varSlot?.value, `${this._str(p[0], ctx)}${this._str(p[1], ctx)}`, ctx); return;
-      case '119': {
-        const hex = String(this._str(p[0], ctx)).replace('#', '');
-        const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex.slice(0, 6);
-        const n = parseInt(full, 16);
-        this._writeVar(varSlot?.value, isNaN(n) ? '' : `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`, ctx);
-        return;
-      }
-      case '121': {
-        const [r, g, b] = String(this._str(p[0], ctx)).split(',').map((x) => Math.max(0, Math.min(255, Math.round(Number(x) || 0))));
-        const hex = '#' + [r, g, b].map((x) => (x ?? 0).toString(16).padStart(2, '0')).join('');
-        this._writeVar(varSlot?.value, hex, ctx);
-        return;
+      case '69': write(this._str(p[0], ctx).toLowerCase()); return undefined;
+      case '70': write(this._str(p[0], ctx).toUpperCase()); return undefined;
+      case '109': write(this._str(p[0], ctx) + this._str(p[1], ctx)); return undefined;
+
+      // Colours
+      case '119': write(hexToRgb(this._str(p[0], ctx))?.join(', ') ?? ''); return undefined;
+      case '120': write(rgbToHsv(hexToRgb(this._str(p[0], ctx)) ?? [0, 0, 0]).map((x) => Number(x.toFixed(4))).join(', ')); return undefined;
+      case '121': write(rgbToHex(parseTriple(this._str(p[0], ctx)) ?? [0, 0, 0])); return undefined;
+      case '122': write(rgbToHex(hsvToRgb(parseTriple(this._str(p[0], ctx)) ?? [0, 0, 0]))); return undefined;
+      case '123': {
+        const a = hexToRgb(this._str(p[0], ctx)) ?? [0, 0, 0];
+        const b = hexToRgb(this._str(p[1], ctx)) ?? [0, 0, 0];
+        const alpha = this._num(p[2], ctx);
+        write(rgbToHex(a.map((c, i) => c + (b[i] - c) * alpha)));
+        return undefined;
       }
 
       // Tables
-      case '54': this._writeVar(p[0]?.value, {}, ctx); return;
-      case '55': case '66': {
-        const table = this._table(p[1]?.value, ctx);
-        if (!table) return;
-        const key = String(this._str(p[0], ctx));
-        const value = id === '66' ? this._resolveObjectId(p[2]?.value, ctx) : this._resolveAny(p[2]?.value ?? '', ctx);
-        this._writeVar(p[1].value, setEntry(table, key, value), ctx);
-        return;
+      case '54': write({}, p[0]); return undefined;
+      case '55': case '66': case '131': {
+        const table = this._table(p[1], ctx, act);
+        if (!table) return undefined;
+        const value = id === '66' ? this._resolveObjectId(p[2]?.value, ctx) : (id === '131' ? this._str(p[2], ctx) : this._any(p[2], ctx));
+        write(setEntry(table, this._str(p[0], ctx), value), p[1]);
+        return undefined;
       }
-      case '56': {
-        const table = this._table(p[1]?.value, ctx);
-        const key = String(this._str(p[0], ctx));
-        const value = table ? (Array.isArray(table) ? table[Number(key) - 1] : table[key]) : undefined;
-        if (value === undefined) this._deleteVar(varSlot?.value ?? p[2]?.value, ctx);
-        else this._writeVar(varSlot?.value ?? p[2]?.value, value, ctx);
-        return;
-      }
+      case '56': write(getEntry(this._table(p[1], ctx, act), this._str(p[0], ctx)), out ?? p[2]); return undefined;
       case '90': {
-        const table = this._table(p[1]?.value, ctx);
-        if (!table) return;
-        const key = String(this._str(p[0], ctx));
-        if (Array.isArray(table)) table.splice(Number(key) - 1, 1);
-        else delete table[key];
-        this._writeVar(p[1].value, table, ctx);
-        return;
+        const table = this._table(p[1], ctx, act);
+        if (!table) return undefined;
+        const key = this._str(p[0], ctx);
+        if (!Array.isArray(table)) delete table[key];
+        else if (Number(key) >= 1) table.splice(Number(key) - 1, 1);
+        write(table, p[1]);
+        return undefined;
       }
       case '89': {
-        const arrSlot = p.find((s) => s.l === 'array') ?? p[2];
-        const arr = this._array(arrSlot?.value, ctx);
-        if (!arr) return;
-        const value = this._resolveAny(p[0]?.value ?? '', ctx);
-        const posRaw = this._str(p[1], ctx);
-        const pos = posRaw === '' ? arr.length + 1 : Math.floor(Number(posRaw)) || arr.length + 1;
-        arr.splice(Math.max(0, Math.min(arr.length, pos - 1)), 0, value);
-        this._writeVar(arrSlot.value, arr, ctx);
-        return;
+        const slot = p.find((s) => s.l === 'array') ?? p[2];
+        const array = this._table(slot, ctx, act, true);
+        if (!array) return undefined;
+        const position = this._str(p[1], ctx);
+        const value = this._any(p[0], ctx);
+        editArray(array, (list) => {
+          const index = position === '' ? list.length : Math.floor(toNumber(position)) - 1;
+          list.splice(Math.max(0, Math.min(list.length, index)), 0, value);
+        });
+        write(array, slot);
+        return undefined;
       }
       case '91': {
-        const arrSlot = p.find((s) => s.l === 'array') ?? p[1];
-        const arr = this._array(arrSlot?.value, ctx);
-        if (!arr) return;
-        const posRaw = this._str(p[0], ctx);
-        const pos = posRaw === '' ? arr.length : Math.floor(Number(posRaw)) || arr.length;
-        arr.splice(pos - 1, 1);
-        this._writeVar(arrSlot.value, arr, ctx);
-        return;
+        const slot = p.find((s) => s.l === 'array') ?? p[1];
+        const array = this._table(slot, ctx, act, true);
+        if (!array) return undefined;
+        const position = this._str(p[0], ctx);
+        editArray(array, (list) => {
+          const index = position === '' ? list.length - 1 : Math.floor(toNumber(position)) - 1;
+          if (index >= 0) list.splice(index, 1);
+        });
+        write(array, slot);
+        return undefined;
       }
       case '59': {
-        const t = this._readVar(p[0]?.value, ctx);
-        this._writeVar(varSlot?.value ?? p[1]?.value, Array.isArray(t) ? t.length : (t && typeof t === 'object' ? Object.keys(t).length : 0), ctx);
-        return;
+        const table = this._get(this._name(p[0], ctx), ctx);
+        write(tableEntries(table).length, out ?? p[1]);
+        return undefined;
       }
       case '110': {
-        const t = this._readVar(p[0]?.value, ctx);
-        const sep = String(this._str(p[1], ctx));
-        this._writeVar(varSlot?.value ?? p[2]?.value, Array.isArray(t) ? t.map(formatValue).join(sep) : '', ctx);
-        return;
-      }
-
-      // Environment
-      case '84': {
-        const w = this.domRoot?.offsetWidth || this.domRoot?.clientWidth || 1920;
-        const h = this.domRoot?.offsetHeight || this.domRoot?.clientHeight || 1080;
-        this._writeVar(p[0]?.value, w, ctx);
-        this._writeVar(p[1]?.value, h, ctx);
-        return;
-      }
-      case '85':
-        this._writeVar(p[0]?.value, Math.round(this._cursor.x), ctx);
-        this._writeVar(p[1]?.value, Math.round(this._cursor.y), ctx);
-        return;
-      case '32': case '33': {
-        const message = formatValue(this._resolveAny(p[0]?.value ?? '', ctx));
-        this._log('info', `Broadcast "${message}" (delivered to this page only)`, ctx, act);
-        this.triggerEvent(null, 9, { locals: { messageContent: message, messageSenderId: 1, messageSenderName: 'Player' } });
-        return;
+        const array = this._get(this._name(p[0], ctx), ctx);
+        write(leadingEntries(array).map(formatValue).join(this._str(p[1], ctx)), out ?? p[2]);
+        return undefined;
       }
 
       // Cookies
-      case '34': this.cookies.set(String(this._str(p[0], ctx)), this._resolveAny(p[1]?.value ?? '', ctx)); return;
-      case '36': {
-        const name = String(this._str(p[0], ctx));
-        if (this.cookies.has(name)) this._writeVar(varSlot?.value ?? p[1]?.value, this.cookies.get(name), ctx);
-        else this._deleteVar(varSlot?.value ?? p[1]?.value, ctx);
-        return;
+      // Cookies are stored text in the game, so changing a table later doesn't change the cookie.
+      case '34': this.cookies.set(this._str(p[0], ctx), copyTable(this._any(p[1], ctx))); return undefined;
+      case '35': {
+        const name = this._str(p[0], ctx);
+        this.cookies.set(name, toNumber(this.cookies.get(name)) + this._num(p[1], ctx));
+        return undefined;
       }
-      case '62': this.cookies.delete(String(this._str(p[0], ctx))); return;
+      case '36': write(copyTable(this.cookies.get(this._str(p[0], ctx))), out ?? p[1]); return undefined;
+      case '62': this.cookies.delete(this._str(p[0], ctx)); return undefined;
 
-      // Functions (87 is the deprecated form of 132; both stop the event when the function is missing)
-      case '132':
-      case '87': {
-        const name = String(p.find((s) => s.l === 'function')?.value ?? p[0]?.value ?? '');
-        const fn = this.functions.get(name);
-        if (!fn) throw new ScriptError(`Function "${name}" is not defined (Run function stops the event in strict mode).`, act);
-        const tuple = p.find((s) => s.t === 'tuple');
-        const locals = new Map();
-        const overrides = Array.isArray(fn.node.variable_overrides) ? fn.node.variable_overrides : [];
-        (Array.isArray(tuple?.value) ? tuple.value : []).forEach((arg, idx) => {
-          const name2 = overrides[idx]?.value;
-          if (name2 !== undefined) locals.set(stripBraces(String(name2)).replace(/^l!/, ''), this._resolveAny(arg?.value ?? '', ctx));
-        });
-        const fnActions = Array.isArray(fn.node.actions) ? fn.node.actions : [];
-        const res = yield* this._runRange(fnActions, 0, fnActions.length, { script: fn.script, event: fn.node, locals });
-        if (res === STOP) return STOP;
-        const out = p.find((s) => s.l === 'variable?' || s.l === 'variable');
-        if (out?.value && res?.signal === 'return') this._writeVar(out.value, res.value, ctx);
-        return;
+      // Time
+      case '68': case '116': write(Math.floor(Date.now() / 1000)); return undefined;
+      case '83': write(Date.now() / 1000); return undefined;
+      case '118': write(-new Date().getTimezoneOffset() / 60); return undefined;
+      case '71': write(formatDate(new Date(), this._str(p[0], ctx))); return undefined;
+      case '72': write(formatDate(new Date(this._num(p[0], ctx) * 1000), this._str(p[1], ctx))); return undefined;
+
+      // Player, input and messages
+      case '51': write(this.options.user.name); return undefined;
+      case '52': write(this.options.user.id); return undefined;
+      case '53': write(this.options.user.displayName); return undefined;
+      case '84':
+        write(this.domRoot?.offsetWidth || this.domRoot?.clientWidth || 1920, p[0]);
+        write(this.domRoot?.offsetHeight || this.domRoot?.clientHeight || 1080, p[1]);
+        return undefined;
+      case '85':
+        write(Math.round(this._cursor.x), p[0]);
+        write(Math.round(this._cursor.y), p[1]);
+        return undefined;
+      case '32': case '33': this._broadcast(['9', '4'], this._str(p[0], ctx), 'delivered to this page only', ctx, act); return undefined;
+      case '130': this._broadcastCrossSite(this._str(p[0], ctx), this._str(p[1], ctx), ctx, act); return undefined;
+
+      // Audio
+      case '5': case '26': {
+        const assetId = this._str(p.find((s) => s.l === 'id' || s.assetbrowser === 'audio') ?? p[0], ctx).trim();
+        if (!assetId) return undefined;
+        this.lastAudioPlayed = assetId;
+        const handle = this.audio.play(assetId, id === '26');
+        this.options.onAudio?.(assetId);
+        const slot = p.find((s) => s.l === 'variable?' || s.l === 'variable');
+        if (slot?.value) write(handle, slot);
+        if (id === '26') this._reportOnce('loop-audio', 'Roblox audio can\'t be loaded in a browser: looped audio plays a short tone once and then only counts as playing.', ctx, act);
+        return undefined;
       }
-      case '115':
-        return { signal: 'return', value: this._resolveAny(p[0]?.value ?? '', ctx) };
+      case '6': this.audio.masterVolume = this._num(p[0], ctx); return undefined;
+      case '7': this.audio.stopAll(); return undefined;
+      case '73': this.audio.set(this._sound(p[0], ctx), 'volume', this._num(p[1], ctx)); return undefined;
+      case '77': this.audio.set(this._sound(p[0], ctx), 'speed', this._num(p[1], ctx)); return undefined;
+      case '74': this.audio.stop(this._sound(p[0], ctx)); return undefined;
+      case '75': this.audio.pause(this._sound(p[0], ctx)); return undefined;
+      case '76': this.audio.resume(this._sound(p[0], ctx)); return undefined;
+      case '94': {
+        const property = this._str(p[0], ctx);
+        if (!this.audio.set(this._sound(p[1], ctx), property, this._any(p[2], ctx))) {
+          this._reportOnce(`audio-${property}`, `Audio property "${property}" isn't simulated in the Web Runner.`, ctx, act);
+        }
+        return undefined;
+      }
+      case '95': {
+        const property = this._str(p[0], ctx);
+        const value = this.audio.get(this._sound(p[1], ctx), property);
+        if (value === undefined) this._reportOnce(`audio-${property}`, `Audio property "${property}" isn't simulated in the Web Runner.`, ctx, act);
+        write(value ?? '', p[2]);
+        return undefined;
+      }
 
-      default:
-        this._reportOnce(`action-${id}`, `${ACTION_NAMES[id] || `Action ${id}`} (id ${id}) isn't simulated in the Web Runner and was skipped.`, ctx, act);
-        return;
+      default: return this._execObjectAction(act, id, p, write, ctx);
     }
   }
 
-  /* ---------------- helpers ---------------- */
+  /** @private Blocks that work with elements. */
+  _execObjectAction(act, id, p, write, ctx) {
+    const objectSlot = p.find((s) => s.t === 'object');
+    /** Runs `fn` with the element in a slot, or reports that there is none. */
+    const withObject = (fn, slot = objectSlot ?? p[0]) => {
+      const node = this._object(slot, ctx, act);
+      if (node) fn(node);
+    };
+    const propertySlot = p.find((s) => s.l === 'property') ?? p[0];
 
-  /** @private Resolves a parameter to a string (templates applied). */
-  _str(slot, ctx) {
-    if (!slot) return '';
-    const v = slot.value;
-    if (typeof v !== 'string') return v ?? '';
-    return this.resolveTemplate(v, ctx);
+    switch (id) {
+      case '8': case '9': withObject((node) => this._setProperty(node, 'Visible', id === '9' ? 'true' : 'false', ctx, act)); return undefined;
+      case '10': withObject((node) => this._setProperty(node, 'Text', this._str(p[1], ctx), ctx, act)); return undefined;
+      case '30': withObject((node) => write(toNumberIfNumeric(String(node.text ?? '')))); return undefined;
+      case '31': case '88': {
+        const target = objectSlot ?? p.find((s) => s !== propertySlot);
+        const valueSlot = p.find((s) => s !== propertySlot && s !== target);
+        withObject((node) => {
+          const name = this._str(propertySlot, ctx);
+          const value = this._any(valueSlot, ctx);
+          if (id === '31') {
+            this._setProperty(node, name, value, ctx, act);
+            return;
+          }
+          const slot = (l, i) => this._str(p.find((s) => s.l === l) ?? p[i], ctx);
+          this._tween(node, name, value, toNumber(slot('time', 3)), slot('style', 4), slot('direction', 5), ctx, act);
+        }, target);
+        return undefined;
+      }
+      case '39': withObject((node) => write(this._getProperty(node, this._str(propertySlot, ctx), ctx, act))); return undefined;
+      case '106': withObject((node) => this._setProperty(node, 'Image ID', this._str(p[1], ctx), ctx, act)); return undefined;
+      case '107': withObject((node) => this._setProperty(node, 'Image ID', `avatar:${this._str(p[1], ctx)}`, ctx, act)); return undefined;
+
+      case '49': withObject((node) => write(this._duplicate(node, act), p.find((s) => s.l === 'variable') ?? p[1])); return undefined;
+      case '50': withObject((node) => this._delete(node)); return undefined;
+      case '58':
+        withObject((child) => withObject((parent) => {
+          if (child === parent || this._isInside(parent, child)) throw new ScriptError('Parent: an object can\'t be moved into itself.', act);
+          this._move(child, parent);
+        }, p[1]), p[0]);
+        return undefined;
+
+      // Hierarchy
+      case '97': withObject((node) => write(this._parents.get(node)?.globalid)); return undefined;
+      case '98': case '99': case '100': {
+        const name = this._str(p[0], ctx);
+        withObject((node) => {
+          let found;
+          if (id === '98') {
+            found = this._parents.get(node);
+            while (found && nameOf(found) !== name) found = this._parents.get(found);
+          } else {
+            found = (id === '99' ? childrenOf(node) : this._descendants(node)).find((n) => nameOf(n) === name);
+          }
+          write(found?.globalid, p[2]);
+        }, p[1]);
+        return undefined;
+      }
+      case '101': withObject((node) => write(childrenOf(node).map((n) => n.globalid), p[1])); return undefined;
+      case '102': withObject((node) => write(this._descendants(node).map((n) => n.globalid), p[1])); return undefined;
+      case '127': write(this._objectsAt(this._num(p[0], ctx), this._num(p[1], ctx)), p[2]); return undefined;
+
+      // Attributes
+      case '138': withObject((node) => {
+        const name = this._str(p[0], ctx);
+        const value = this._str(p[2], ctx);
+        node.attributes = (Array.isArray(node.attributes) ? node.attributes : []).filter((a) => String(a?.name?.value) !== name);
+        node.attributes.push({ name: { value: name }, value: { value } });
+        this._changed(node, name, ctx);
+      }); return undefined;
+      case '139': withObject((node) => {
+        const name = this._str(p[0], ctx);
+        const entry = (Array.isArray(node.attributes) ? node.attributes : []).find((a) => String(a?.name?.value) === name);
+        write(entry ? toNumberIfNumeric(String(entry.value?.value ?? '')) : undefined, p[2]);
+      }); return undefined;
+
+      case '129': {
+        const [info, asset] = [this._str(p[0], ctx), this._str(p[1], ctx)];
+        this._reportOnce('asset-info', `Asset info needs Roblox: "${info}" of ${asset} is empty in the Web Runner.`, ctx, act);
+        write('', p[2]);
+        return undefined;
+      }
+
+      default:
+        this._reportOnce(`action-${id}`, `${ACTION_NAMES[id] || `Action ${id}`} (id ${id}) isn't simulated in the Web Runner and was skipped.`, ctx, act);
+        return undefined;
+    }
   }
 
-  /** @private Resolves a parameter to a number (non-numeric → 0). */
-  _num(slot, ctx) {
-    const n = Number(this._resolveAny(slot?.value ?? '', ctx));
-    return Number.isFinite(n) ? n : 0;
+  /** @private Audio handle in a <variable> slot. */
+  _sound(slot, ctx) {
+    return formatValue(this._get(this._name(slot, ctx), ctx));
+  }
+
+  /** @private Messages arrive later, so a script that answers itself can't loop on the spot. */
+  _broadcast(eventIds, message, note, ctx, act, extra = {}) {
+    this._log('info', `Broadcast "${message}" (${note})`, ctx, act);
+    const { id, name } = this.options.user;
+    const locals = { messageContent: message, messageSenderId: id, messageSenderName: name, ...extra };
+    this._nextFrame(() => { for (const eventId of eventIds) this.triggerEvent(null, eventId, { locals }); });
   }
 
   /** @private */
-  _table(name, ctx) {
-    const t = this._readVar(name, ctx);
-    if (t && typeof t === 'object') return t;
-    if (name !== undefined) this._log('warn', `"${name}" is not a table. Create it with "Create table" first.`, ctx);
-    return null;
+  _broadcastCrossSite(message, page, ctx, act) {
+    const own = siteOf(this.options.url);
+    if (siteOf(page) === own) this._broadcast(['14'], message, 'cross-site to this page', ctx, act, { sourceDomain: own });
+    else this._log('info', `Broadcast "${message}" cross-site to "${page}" (not sent in the Web Runner)`, ctx, act);
   }
 
-  /** @private */
-  _array(name, ctx) {
-    const t = this._readVar(name, ctx);
-    if (Array.isArray(t)) return t;
-    if (t && typeof t === 'object' && Object.keys(t).length === 0) return [];
-    if (name !== undefined) this._log('warn', `"${name}" is not an array.`, ctx);
-    return null;
-  }
+  /* ---------------- objects ---------------- */
 
   /**
-   * Turns an <object> value into a globalid: plain IDs, {variables} holding an ID,
-   * or "(parent)" for the script's parent element.
+   * Turns an <object> value into a globalid: plain IDs, variables holding one ({v}, {{v}}
+   * or just v), "(parent)" for the element the script is in, and "Page" for the site.
    * @private
    */
   _resolveObjectId(value, ctx) {
     if (value === undefined || value === null) return '';
-    const raw = String(value);
-    if (raw === '(parent)') return this.parentByGlobalId.get(ctx?.script?.globalid) ?? '';
-    if (raw.startsWith('{') && raw.endsWith('}')) {
-      const { found, value: v } = this._lookup(raw.slice(1, -1), ctx);
-      return found ? String(v) : raw;
+    let id = String(value);
+    if (this.elementsByGlobalId.has(id)) return id;
+    if (id === '(parent)') return this._parents.get(ctx?.script)?.globalid ?? '';
+    if (/^\(?page\)?$/i.test(id)) return PAGE_ID;
+    if (id.includes('{')) id = formatValue(this._any({ value: id }, ctx));
+    while (!this.elementsByGlobalId.has(id) && id.startsWith('{') && id.endsWith('}')) id = id.slice(1, -1);
+    if (!this.elementsByGlobalId.has(id)) {
+      const held = this._get(id, ctx);
+      if (held !== undefined && this.elementsByGlobalId.has(String(held))) return String(held);
     }
-    if (!this.elementsByGlobalId.has(raw)) {
-      const { found, value: v } = this._lookup(raw, ctx);
-      if (found && this.elementsByGlobalId.has(String(v))) return String(v);
-    }
-    return raw;
+    return id;
+  }
+
+  /** @private Node behind an <object> value, or undefined. */
+  _findObject(value, ctx) {
+    return this.elementsByGlobalId.get(this._resolveObjectId(value, ctx));
+  }
+
+  /** @private Like _findObject, but reports a missing element once per block. */
+  _object(slot, ctx, act) {
+    const node = this._findObject(slot?.value, ctx);
+    if (node) return node;
+    const message = `${ACTION_NAMES[String(act.id)]}: no element with globalid "${this._resolveObjectId(slot?.value, ctx)}"`;
+    if (ctx.run.guards > 0) throw new ScriptError(message, act);
+    this._warnOnce('object', message, ctx, act);
+    return null;
+  }
+
+  /** @private Is `node` somewhere inside `ancestor`? */
+  _isInside(node, ancestor) {
+    for (let cur = this._parents.get(node); cur; cur = this._parents.get(cur)) if (cur === ancestor) return true;
+    return false;
   }
 
   /** @private */
-  _domOf(gid) {
-    if (!gid || !this.domRoot?.querySelector) return null;
-    try {
-      return this.domRoot.querySelector(`[data-globalid="${cssEscape(gid)}"]`);
-    } catch {
-      return null;
+  _descendants(node, out = []) {
+    for (const child of childrenOf(node)) {
+      out.push(child);
+      this._descendants(child, out);
+    }
+    return out;
+  }
+
+  /** @private DOM element of a node; the page itself for "Page". */
+  _elementOf(node) {
+    if (!node || !this.domRoot || node.class === 'script') return null;
+    if (node === this.page) return this.domRoot;
+    const gid = String(node.globalid);
+    let el = this._dom.get(gid);
+    if (!el && this.domRoot.querySelector) {
+      try { el = this.domRoot.querySelector(`[data-globalid="${cssEscape(gid)}"]`); } catch { el = null; }
+      if (el) this._dom.set(gid, el);
+    }
+    return el || null;
+  }
+
+  /** @private Remembers which element belongs to which globalid. */
+  _collectElements(el) {
+    const gid = el?.getAttribute?.('data-globalid');
+    if (gid) this._dom.set(gid, el);
+    for (const child of el?.querySelectorAll?.('[data-globalid]') || []) this._dom.set(child.getAttribute('data-globalid'), child);
+  }
+
+  /** @private Redraws whatever shows `key` of a node. */
+  _redraw(node, key) {
+    if (node === this.page) {
+      if (key === 'background_color' && this.domRoot?.style) this.domRoot.style.backgroundColor = node.background_color;
+      this.options.onPageChange?.(key, node[key]);
+      return;
+    }
+    if (!isModifierClass(baseClass(node))) {
+      const el = this._elementOf(node);
+      if (el) refreshElement(el, key, node);
+      return;
+    }
+    // A modifier is drawn by the element it is on (a gradient can sit on a stroke).
+    let owner = this._parents.get(node);
+    while (owner && isModifierClass(baseClass(owner))) owner = this._parents.get(owner);
+    const el = this._elementOf(owner);
+    if (el) refreshElement(el, 'modifiers', owner);
+  }
+
+  /** @private Fires "When <object> changed" (event 10). */
+  _changed(node, property, ctx = null) {
+    // The limit ends change → set → change loops that have no Wait.
+    const changes = (ctx?.run.changes ?? 0) + 1;
+    if (!this.isRunning || !this._handlers.has('10') || changes > MAX_CHANGE_DEPTH) return;
+    this.triggerEvent(node.globalid, 10, { locals: { changedProperty: property }, changes });
+  }
+
+  /* ---------------- properties ---------------- */
+
+  /** @private Finds a property; scripts fail on properties an element doesn't have, like in the game. */
+  _property(node, name, ctx, act) {
+    const { known, property } = findProperty(name, node);
+    if (property) return property;
+    if (known) throw new ScriptError(`${baseClass(node)} has no property "${name}".`, act);
+    this._reportOnce(`prop-${name}`, `Property "${name}" isn't simulated in the Web Runner.`, ctx, act);
+    return null;
+  }
+
+  /**
+   * Brings a script value into the form the JSON uses.
+   * @private
+   * @returns {string|null} null when the property can't take it
+   */
+  _coerce(property, value) {
+    const text = formatValue(value).trim();
+    const isNumber = text !== '' && Number.isFinite(Number(text));
+    switch (property.type) {
+      case 'boolean': return ['false', '0', ''].includes(text.toLowerCase()) ? 'false' : 'true';
+      case 'truncate': return { true: 'AtEnd', false: 'None' }[text] ?? text;
+      case 'color': return toHexColor(text);
+      case 'image': return text.replace(/^rbxassetid:\/\//, '');
+      case 'number':
+        if (isNumber) return text;
+        return text === '' ? '0' : (property.key === 'font_size' && text === 'scaled' ? text : null);
+      case 'udim2':
+        if (isUDim2(text)) return text;
+        if (isNumber) return `{0, ${text}},{0, ${text}}`;
+        return /^auto(_x|_y|_xy)?$/.test(text) ? text : null;
+      case 'udim': return isUDim(text) ? text : (isNumber ? `0, ${text}` : null);
+      case 'vector2': return isUDim(text) || /inf/.test(text) ? text : (isNumber ? `${text}, ${text}` : null);
+      default: return formatValue(value);
+    }
+  }
+
+  /** @private Set property. */
+  _setProperty(node, name, value, ctx, act) {
+    const property = this._property(node, name, ctx, act);
+    if (!property) return;
+    const coerced = this._coerce(property, value);
+    if (coerced === null) {
+      this._warnOnce(`value-${name}`, `${name}: "${formatValue(value)}" can't be used here. ${VALUE_HINTS[property.type] ?? ''}`.trim(), ctx, act);
+      return;
+    }
+    this._write(node, property, name, coerced, ctx, act);
+  }
+
+  /** @private */
+  _write(node, property, name, value, ctx, act) {
+    const { key } = property;
+    if (key.startsWith('@')) {
+      this._writeLive(node, key, value, name, ctx, act);
+      return;
+    }
+    const changed = node[key] !== value;
+    node[key] = value;
+    if (key === 'image_id') node.image = value ? (/^\d+$/.test(value) ? `rbxassetid://${value}` : String(value)) : '';
+    if (key === 'font_transparency' && 'text_transparency' in node) node.text_transparency = value;
+    if (changed) this._redraw(node, key);
+    this.options.onPropertyChange?.(node.globalid, name, value);
+    if (changed) this._changed(node, name, ctx);
+  }
+
+  /** @private Properties that live in the drawn element instead of the JSON. */
+  _writeLive(node, key, value, name, ctx, act) {
+    const el = this._elementOf(node);
+    if (key === '@canvasPosition') {
+      const [x, y] = value.split(',').map(toNumber);
+      if (el) { el.scrollLeft = x; el.scrollTop = y; }
+    } else if (key === '@selectionStart') {
+      const input = el?.querySelector?.('input, textarea');
+      input?.setSelectionRange?.(Math.max(0, toNumber(value) - 1), input.selectionEnd);
+    } else {
+      this._reportOnce(`readonly-${key}`, `Property "${name}" can only be read.`, ctx, act, 'warn');
+    }
+  }
+
+  /** @private Get property. */
+  _getProperty(node, name, ctx, act) {
+    const property = this._property(node, name, ctx, act);
+    if (!property) return '';
+    const value = this._read(node, property);
+    if (property.type === 'boolean') return String(value !== 'false' && value !== false);
+    if (property.type === 'truncate') return String(!['false', 'None', ''].includes(String(value)));
+    return toNumberIfNumeric(String(value));
+  }
+
+  /** @private Current value of a property. */
+  _read(node, { key, fallback }) {
+    if (key.startsWith('@')) return this._readLive(node, key);
+    if (key === 'alias') return nameOf(node);
+    if (key === 'font_size' && node.font_size === 'scaled') return getTextSize(this._elementOf(node));
+    const value = node[key] ?? (key === 'font_transparency' ? node.text_transparency : undefined);
+    return value === undefined || value === '' ? fallback : value;
+  }
+
+  /** @private */
+  _readLive(node, key) {
+    const el = this._elementOf(node);
+    switch (key) {
+      case '@absoluteRotation': {
+        let sum = 0;
+        for (let cur = node; cur; cur = this._parents.get(cur)) sum += toNumber(cur.rotation);
+        return sum;
+      }
+      case '@absolutePosition': {
+        const box = this._boxOf(el);
+        return `${round2(box.x)}, ${round2(box.y)}`;
+      }
+      case '@absoluteSize': {
+        const box = this._boxOf(el);
+        return `${round2(box.width)}, ${round2(box.height)}`;
+      }
+      case '@textBounds': {
+        const box = this._boxOf(el?.querySelector?.('.cw-text'));
+        return `${round2(box.width)}, ${round2(box.height)}`;
+      }
+      case '@contentText': return String(node.rich) === 'true' ? stripRichText(String(node.text ?? '')) : String(node.text ?? '');
+      case '@canvasPosition': return `${Math.round(el?.scrollLeft ?? 0)}, ${Math.round(el?.scrollTop ?? 0)}`;
+      case '@cursorPosition': case '@selectionStart': {
+        const input = el?.querySelector?.('input, textarea');
+        const position = key === '@cursorPosition' ? input?.selectionEnd : input?.selectionStart;
+        return input && input === input.ownerDocument?.activeElement ? (position ?? 0) + 1 : -1;
+      }
+      case '@isLoaded': return 'true';
+      default: return '';
     }
   }
 
   /** @private */
-  _duplicate(gid) {
-    const sourceNode = this.elementsByGlobalId.get(gid);
-    if (!sourceNode) return null;
-    let newGid;
-    do {
-      newGid = `~${(this._dupCounter++).toString(36)}`;
-    } while (this.elementsByGlobalId.has(newGid));
-    const clonedNode = JSON.parse(JSON.stringify(sourceNode));
-    clonedNode.globalid = newGid;
-    this.elementsByGlobalId.set(newGid, clonedNode);
-    const parent = this.parentByGlobalId.get(gid);
-    if (parent) this.parentByGlobalId.set(newGid, parent);
-
-    const dom = this._domOf(gid);
-    if (dom?.cloneNode && dom.parentNode) {
-      const copy = dom.cloneNode(true);
-      copy.setAttribute?.('data-globalid', newGid);
-      dom.parentNode.insertBefore(copy, dom.nextSibling);
-      this._rebindClone(gid, newGid, copy);
-    }
-    return newGid;
+  _boxOf(el) {
+    return el && this.domRoot ? measureElement(el, this.domRoot) : { x: 0, y: 0, width: 0, height: 0 };
   }
 
-  /** @private Clones keep working with events written for their source object. */
-  _rebindClone(sourceGid, newGid, domEl) {
-    for (const [evtId, domType] of Object.entries(TARGETED_EVENTS)) {
-      if (domType === 'submit') continue;
-      const listens = this.scripts.some((sc) => (sc.content || []).some((evt) =>
-        String(evt?.id) === evtId && params(evt)[0]?.value === sourceGid));
-      if (!listens) continue;
-      this._listen(domEl, domType, (e) => {
-        if (domType === 'contextmenu') e.preventDefault?.();
-        this.triggerEvent(sourceGid, evtId, { locals: { clone: newGid } });
+  /** @private Globalids of the elements at a point, topmost first. */
+  _objectsAt(x, y) {
+    const found = [];
+    const visit = (node) => {
+      const children = childrenOf(node)
+        .filter((c) => isVisualClass(baseClass(c)) || baseClass(c) === 'Folder')
+        .map((c, i) => ({ c, z: baseClass(c) === 'Folder' ? 0 : toNumber(c.z_index ?? 1), i }))
+        .sort((a, b) => a.z - b.z || a.i - b.i);
+      for (const { c } of children) {
+        if (baseClass(c) !== 'Folder') {
+          if (String(c.visible) === 'false') continue; // hidden, with everything inside
+          const box = this._boxOf(this._elementOf(c));
+          if (x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height) found.push(c.globalid);
+        }
+        visit(c);
+      }
+    };
+    visit(this.page);
+    return found.reverse();
+  }
+
+  /** @private Tween property: moves the value there over time. */
+  _tween(node, name, value, seconds, style, direction, ctx, act) {
+    const property = this._property(node, name, ctx, act);
+    if (!property) return;
+    const target = this._coerce(property, value);
+    const mix = target === null || seconds <= 0 ? null : interpolate(property.type, this._read(node, property), target);
+
+    if (!this._tweens.has(node)) this._tweens.set(node, new Map());
+    const active = this._tweens.get(node);
+    if (active.has(property.key)) this.clock.cancel(active.get(property.key));
+    active.delete(property.key);
+
+    if (!mix) {
+      this._setProperty(node, name, value, ctx, act);
+      return;
+    }
+    const start = now();
+    const later = { ...ctx, run: newRun() };
+    active.set(property.key, this.clock.onFrame((time) => {
+      // The clock ends a Wait with the same tolerance, so after a Wait as long as the tween it is over.
+      const done = start + seconds * 1000 <= time + 0.5;
+      if (done) active.delete(property.key);
+      this._write(node, property, name, done ? target : mix(ease((time - start) / 1000 / seconds, style, direction)), later, act);
+      return !done;
+    }));
+  }
+
+  /**
+   * Sets a script property (Title Case name) of an element, in its JSON node and on screen.
+   * @private
+   */
+  _applyPropertyToElement(targetGid, name, value) {
+    const node = this._findObject(targetGid, null);
+    if (node) this._setProperty(node, name, value, null, null);
+    else this._log('warn', `Set ${name}: no element with globalid "${targetGid}"`);
+  }
+
+  /* ---------------- duplicate, delete, parent ---------------- */
+
+  /**
+   * Copies an element with everything inside. Every copy gets its own globalid, keeps the
+   * events of its original, and brings its own instance of the scripts inside.
+   * @private
+   * @returns {string} globalid of the copy
+   */
+  _duplicate(source, act) {
+    if (source === this.page) throw new ScriptError('Duplicate: the page can\'t be duplicated.', act);
+    if (this._liveClones.size >= MAX_RUNTIME_OBJECTS) {
+      throw new ScriptError(`Duplicate: a page can only have ${MAX_RUNTIME_OBJECTS.toLocaleString('en-US')} objects created by scripts.`, act);
+    }
+
+    const copy = JSON.parse(JSON.stringify(source));
+    const newIds = new Map();
+    const scripts = [];
+    const originalScripts = new Set();
+    const rename = (node, original) => {
+      if (!node || typeof node !== 'object') return;
+      const oldId = String(node.globalid ?? '');
+      node.globalid = this._newGlobalId();
+      if (node.class === 'script') {
+        scripts.push(node);
+        originalScripts.add(original);
+        this._linkOriginals(node, original);
+      } else {
+        this._clones.set(node.globalid, { source: oldId, scripts: originalScripts, uses: 0, deleted: false });
+        if (this._clones.has(oldId)) this._clones.get(oldId).uses++;
+      }
+      newIds.set(oldId, node.globalid);
+      (Array.isArray(node.children) ? node.children : []).forEach((child, i) => rename(child, original.children[i]));
+    };
+    rename(copy, source);
+    for (const script of scripts) retargetObjects(script.content, newIds);
+
+    const parent = this._parents.get(source);
+    if (Array.isArray(parent?.children)) parent.children.push(copy);
+    this._register(copy, parent);
+    if (scripts.length > 0) this._sortHandlers();
+    this._liveClones.add(copy.globalid);
+    this._show(copy);
+
+    if (scripts.length > 0 && this.isRunning) {
+      // After this frame, so the copy can be moved to its place first.
+      this._nextFrame(() => {
+        const started = (this._handlers.get('0') || []).filter((h) => scripts.includes(h.script) && !this._deadScripts.has(h.script));
+        for (const { script, event } of started) this._runEvent(event, script);
       });
     }
+    return copy.globalid;
+  }
+
+  /** The event or action as it was written. A duplicated script has its own ones. */
+  originalOf(block) {
+    return this._originals.get(block) ?? block;
   }
 
   /** @private */
-  _prepareTween(gid, p, ctx) {
-    const dom = this._domOf(gid);
-    if (!dom?.style) return;
-    const time = this._num(p.find((s) => s.l === 'time') ?? p.find((s) => s.t === 'number'), ctx) || 0.3;
-    const style = String(p.find((s) => s.l === 'style')?.value ?? 'Quad').toLowerCase();
-    const dir = String(p.find((s) => s.l === 'direction')?.value ?? 'Out');
-    const curve = TWEEN_EASINGS[style];
-    const easing = typeof curve === 'string' ? curve : (curve?.[dir] ?? 'ease');
-    dom.style.transition = `all ${time}s ${easing}`;
+  _linkOriginals(script, original) {
+    const link = (copies, blocks, inside) => {
+      if (Array.isArray(copies)) copies.forEach((copy, i) => {
+        if (!copy || typeof copy !== 'object') return;
+        this._originals.set(copy, this.originalOf(blocks[i]));
+        inside?.(copy, blocks[i]);
+      });
+    };
+    link(script.content, original.content, (event, old) => link(event.actions, old.actions));
   }
 
   /** @private */
-  _sleep(seconds) {
-    this._stepsWithoutWait = 0;
-    return new Promise((resolve) => {
-      const tid = setTimeout(() => {
-        this.activeTimeouts.delete(tid);
-        this._stepsWithoutWait = 0;
-        resolve();
-      }, seconds * 1000);
-      this.activeTimeouts.add(tid);
-    });
+  _newGlobalId() {
+    let id;
+    do id = `~${(this._dupCounter++).toString(36)}`; while (this.elementsByGlobalId.has(id));
+    return id;
   }
+
+  /** @private Draws a node that isn't on the page yet, in the element of its parent. */
+  _show(node) {
+    if (!this.domRoot || node.class === 'script') return;
+    if (isModifierClass(baseClass(node))) {
+      this._redraw(node);
+      return;
+    }
+    const el = renderElement(node, this._elementOf(this._parents.get(node)), { document: this.domRoot.ownerDocument });
+    if (!el) return;
+    this._collectElements(el);
+    this._bindElement(node);
+    for (const child of this._descendants(node)) this._bindElement(child);
+  }
+
+  /** @private */
+  _detach(node) {
+    const parent = this._parents.get(node);
+    if (Array.isArray(parent?.children)) {
+      const index = parent.children.indexOf(node);
+      if (index >= 0) parent.children.splice(index, 1);
+    }
+    return parent;
+  }
+
+  /** @private Redraws an element after a modifier on it was added or removed. */
+  _refreshModifiers(owner) {
+    const el = owner && this._elementOf(owner);
+    if (el) refreshElement(el, 'modifiers', owner);
+  }
+
+  /** @private */
+  _move(node, parent) {
+    const isModifier = isModifierClass(baseClass(node));
+    const oldParent = this._detach(node);
+    if (!Array.isArray(parent.children)) parent.children = [];
+    parent.children.push(node);
+    this._parents.set(node, parent);
+    if (node.class === 'script') this._bindTargets(node); // its "(parent)" is another element now
+
+    if (isModifier) {
+      this._refreshModifiers(oldParent);
+      this._refreshModifiers(parent);
+      return;
+    }
+    const el = this._elementOf(node);
+    const parentEl = this._elementOf(parent);
+    if (!el) this._show(node);
+    else if (parentEl) moveElement(el, parentEl);
+    else el.remove?.();
+  }
+
+  /** @private */
+  _delete(node) {
+    if (node === this.page) return;
+    const el = this._elementOf(node);
+    const parent = this._detach(node);
+    const forget = (n) => {
+      const gid = String(n.globalid);
+      if (this.elementsByGlobalId.get(gid) === n) this.elementsByGlobalId.delete(gid);
+      this._liveClones.delete(gid);
+      if (n.class === 'script') {
+        this._deadScripts.add(n);
+        this.scripts = this.scripts.filter((s) => s !== n);
+        for (const [id, list] of this._handlers) this._handlers.set(id, list.filter((h) => h.script !== n));
+        // Blocks up to the next Wait still run and may use them.
+        this._deadVariables.set(n, this.objectVariables.get(n.globalid) ?? new Map());
+        if (!this.scripts.some((other) => other.globalid === n.globalid)) this.objectVariables.delete(n.globalid);
+      } else {
+        const shown = this._dom.get(gid);
+        if ((getElementNode(shown) ?? n) === n) { // not another element with the same globalid
+          this._unlisten(shown);
+          this._dom.delete(gid);
+        }
+        this._forgetClone(gid);
+        for (const tween of this._tweens.get(n)?.values() || []) this.clock.cancel(tween);
+      }
+      if (Array.isArray(n.children)) n.children.forEach((child) => child && forget(child));
+    };
+    forget(node);
+    if (isModifierClass(baseClass(node))) this._refreshModifiers(parent);
+    else el?.remove?.();
+  }
+
+  /** @private Copies of a deleted copy still look up what they were made of. */
+  _forgetClone(gid) {
+    const clone = this._clones.get(gid);
+    if (clone) clone.deleted = true;
+    for (let id = gid, c = clone; c?.deleted && c.uses === 0; c = this._clones.get(id)) {
+      this._clones.delete(id);
+      id = c.source;
+      if (this._clones.has(id)) this._clones.get(id).uses--;
+    }
+  }
+
+  /* ---------------- console ---------------- */
 
   /** @private */
   _log(level, message, ctx = null, act = null) {
@@ -1091,205 +1860,214 @@ export class CatWebRuntime {
     };
     this.logs.push(entry);
     if (this.logs.length > 500) this.logs.shift();
-    this.options.onLog?.(entry);
+    this.options.onLog?.(entry, act ?? ctx?.event ?? null);
   }
 
   /** @private */
-  _reportOnce(key, message, ctx, act) {
+  _reportOnce(key, message, ctx, act, level = 'info') {
     if (this._reported.has(key)) return;
     this._reported.add(key);
-    this._log('info', message, ctx, act);
+    this._log(level, message, ctx, act);
+  }
+
+  /** @private A warning about one block, once for each of them. */
+  _warnOnce(kind, message, ctx, act) {
+    const block = this.originalOf(act) ?? this;
+    const said = this._warned.get(block) ?? new Set();
+    if (said.has(kind)) return;
+    this._warned.set(block, said.add(kind));
+    this._log('warn', message, ctx, act);
   }
 
   /* ---------------- DOM wiring ---------------- */
 
   /** @private */
-  _listen(el, type, handler) {
+  _listen(el, type, handler, options) {
     if (!el?.addEventListener) return;
-    el.addEventListener(type, handler);
-    this.domListeners.push({ el, type, handler });
+    el.addEventListener(type, handler, options);
+    if (!this.domListeners.has(el)) this.domListeners.set(el, []);
+    this.domListeners.get(el).push({ type, handler, options });
+  }
+
+  /** @private */
+  _unlisten(el) {
+    for (const { type, handler, options } of this.domListeners.get(el) || []) el.removeEventListener?.(type, handler, options);
+    this.domListeners.delete(el);
+  }
+
+  /** @private Connects an element with the mouse and input events written for it. */
+  _bindElement(node) {
+    const el = this._elementOf(node);
+    if (!el) return;
+    if (!this._boundEvents.has(el)) this._boundEvents.set(el, new Set());
+    const bound = this._boundEvents.get(el);
+    for (const [id, type] of Object.entries(TARGETED_EVENTS)) {
+      if (bound.has(id)) continue;
+      const listens = (this._handlers.get(id) || []).some((h) => params(h.event)[0]?.value && this._targets(h, node.globalid));
+      if (!listens) continue;
+      bound.add(id);
+      const isClone = this._clones.has(node.globalid);
+      const fire = () => {
+        if (this.isRunning) this.triggerEvent(node.globalid, id, isClone ? { locals: { clone: node.globalid } } : null);
+      };
+      if (type === 'submit') {
+        this._listen(el, 'keydown', (e) => {
+          // Enter starts a new line in a multi-line box.
+          if (e.key === 'Enter' && !e.isComposing && String(node.multiline) !== 'true') fire();
+        });
+        continue;
+      }
+      el.classList?.add('cw-listens');
+      if (type === 'mousedown' || type === 'mouseup') {
+        this._listenForPress(el, type, fire);
+        continue;
+      }
+      this._listen(el, type, (e) => {
+        if (type === 'contextmenu') e?.preventDefault?.();
+        if (type.startsWith('mouse') || (this._wasPressed(el) && !hitsInnerButton(e, el))) fire();
+      });
+    }
   }
 
   /**
-   * Binds clicks, hovers, mouse buttons, input submits and keys to their events.
+   * "When mouse down" and "When mouse up", which are about the left button. A finger or pen
+   * counts too, but the browser only sends its mouse events once the finger is lifted.
    * @private
    */
-  _bindDomListeners() {
-    if (!this.domRoot) return;
-
-    const targets = new Map(); // gid -> Set<eventId>
-    let wantsKeys = false;
-    for (const sc of this.scripts) {
-      for (const evt of (sc.content || [])) {
-        const evtId = String(evt?.id);
-        if (TARGETED_EVENTS[evtId]) {
-          const gid = params(evt)[0]?.value;
-          if (!gid) continue;
-          if (!targets.has(gid)) targets.set(gid, new Set());
-          targets.get(gid).add(evtId);
-        }
-        if (evtId === '2' || evtId === '16') wantsKeys = true;
-      }
-    }
-
-    for (const [gid, evtSet] of targets) {
-      const domEl = this._domOf(gid);
-      if (!domEl) continue;
-      for (const evtId of evtSet) {
-        const type = TARGETED_EVENTS[evtId];
-        if (type === 'submit') {
-          this._listen(domEl, 'keydown', (e) => {
-            if (!this.isRunning || e.key !== 'Enter') return;
-            this.triggerEvent(gid, 8, e);
-          });
-          continue;
-        }
-        this._listen(domEl, type, (e) => {
-          if (!this.isRunning) return;
-          if (type === 'contextmenu') e.preventDefault?.();
-          this.triggerEvent(gid, evtId, e);
-        });
-      }
-    }
-
-    // Pointer state for "If mouse button down" and "Get cursor position"
-    this._listen(this.domRoot, 'mousedown', (e) => this._mouseButtons.add(e.button ?? 0));
-    this._listen(this.domRoot, 'mousemove', (e) => {
-      const rect = this.domRoot.getBoundingClientRect?.();
-      if (!rect) return;
-      const scale = this.domRoot.offsetWidth ? rect.width / this.domRoot.offsetWidth : 1;
-      this._cursor = { x: (e.clientX - rect.left) / (scale || 1), y: (e.clientY - rect.top) / (scale || 1) };
+  _listenForPress(el, type, fire) {
+    this._listen(el, type, (e) => {
+      if (!this._isTouchEcho() && (e?.button ?? 0) === 0 && !hitsInnerButton(e, el)) fire();
     });
-    const doc = this.domRoot.ownerDocument;
+    el.classList?.add('cw-press-target');
+    const onTouch = (e) => {
+      if (!isTouch(e)) return;
+      this._touchedAt = now();
+      if (!hitsInnerButton(e, el)) fire();
+    };
+    for (const name of type === 'mousedown' ? ['pointerdown'] : ['pointerup', 'pointercancel']) this._listen(el, name, onTouch);
+  }
+
+  /** @private Is this mouse event only the browser's echo of a touch? */
+  _isTouchEcho() {
+    return now() - this._touchedAt < TOUCH_ECHO_MS;
+  }
+
+  /**
+   * After a touch the browser clicks whatever is at that place by then. That is another
+   * element if the press opened a menu or closed one.
+   * @private
+   */
+  _wasPressed(el) {
+    return !this._touchPath || !this._isTouchEcho() || this._touchPath.includes(el);
+  }
+
+  /** @private Connects the elements that events are written for, of all scripts or of one. */
+  _bindTargets(only = null) {
+    for (const id of Object.keys(TARGETED_EVENTS)) {
+      for (const { script, event } of this._handlers.get(id) || []) {
+        if (only && script !== only) continue;
+        const node = this._findObject(params(event)[0]?.value, { script });
+        if (node && node !== this.page) this._bindElement(node);
+      }
+    }
+  }
+
+  /** @private */
+  _bindDomListeners() {
+    const root = this.domRoot;
+    if (!root) return;
+    if (root.querySelectorAll) this._collectElements(root);
+
+    this._bindTargets();
+
+    // Typing changes a text box
+    this._listen(root, 'input', (e) => {
+      const node = getElementNode(e.target?.closest?.('[data-globalid]'));
+      if (node) this._changed(node, 'Text');
+    });
+
+    // Links and products lead out of the page
+    this._listen(root, 'click', (e) => {
+      const el = e.target?.closest?.('[data-subtype]');
+      const node = getElementNode(el);
+      if (!node || !this.isRunning || !this._wasPressed(el)) return;
+      const kind = String(node.class).split('?')[1];
+      if (kind === 'link') {
+        if (!node.href) return;
+        this._log('info', `Link to "${node.href}" (not followed in the Web Runner)`);
+        this.options.onRedirect?.(String(node.href));
+      } else {
+        this._log('info', `Purchase prompt of "${nameOf(node)}" (nothing is bought in the Web Runner)`);
+      }
+    });
+
+    // Pointer and key state for "If … down" and "Get cursor position"
+    const doc = root.ownerDocument;
     const win = doc?.defaultView;
-    if (win) this._listen(win, 'mouseup', (e) => this._mouseButtons.delete(e.button ?? 0));
+    const press = (e) => this._mouseButtons.add(e.button ?? 0);
+    const release = (e) => this._mouseButtons.delete(e.button ?? 0);
+    const track = (e) => {
+      const box = root.getBoundingClientRect?.();
+      if (!box) return;
+      const scale = (root.offsetWidth ? box.width / root.offsetWidth : 1) || 1;
+      this._cursor = { x: (e.clientX - box.left) / scale, y: (e.clientY - box.top) / scale };
+    };
+    const touched = (e) => { if (isTouch(e)) this._touchedAt = now(); };
+    // In the capture phase, so that the events of an element already see the new state.
+    this._listen(root, 'pointerdown', (e) => {
+      track(e);
+      press(e);
+      touched(e);
+      this._touchPath = isTouch(e) ? e.composedPath?.() ?? null : null;
+    }, true);
+    this._listen(root, 'mousedown', (e) => {
+      track(e);
+      press(e);
+      if (!this._wasPressed(e.target)) e.preventDefault(); // would focus a text box that just appeared
+    }, true);
+    for (const type of ['pointermove', 'mousemove']) this._listen(root, type, track, true);
+    if (win) {
+      for (const type of ['pointerup', 'pointercancel', 'mouseup']) this._listen(win, type, (e) => { release(e); touched(e); }, true);
+      this._listen(win, 'blur', () => { this._mouseButtons.clear(); this._heldKeys.clear(); });
+    }
 
     if (doc) {
       this._listen(doc, 'keydown', (e) => {
         if (!this.isRunning || isTypingTarget(e.target)) return;
-        for (const name of keyNames(e)) this._pressedKeys.add(name);
-        if (!wantsKeys || e.repeat) return;
+        this._heldKeys.set(e.code || e.key, keyNames(e));
+        if (e.repeat) return;
         this.triggerEvent(null, 2, { key: e.key, code: e.code });
         this.triggerEvent(null, 16, { locals: { key: robloxKeyName(e) } });
       });
       this._listen(doc, 'keyup', (e) => {
-        for (const name of keyNames(e)) this._pressedKeys.delete(name);
+        // With Shift in between, the same key comes up under another name ("1" and "!").
+        this._heldKeys.delete(e.code || e.key);
+        if (e.key === 'Meta') this._heldKeys.clear(); // macOS doesn't report keys released during Cmd
       });
     }
   }
 
+  /** @private */
+  _isKeyDown(name) {
+    for (const names of this._heldKeys.values()) if (names.has(name)) return true;
+    return false;
+  }
+
   /**
-   * True when the page has a "When <key> pressed" event for this key, so the app
-   * can leave the key to the site instead of using it as a shortcut.
+   * True when the page uses this key ("When <key> pressed", "When any key pressed" or
+   * "If <key> down"), so the app can leave it to the site instead of using it as a shortcut.
    * @param {KeyboardEvent} e
    */
   listensForKey(e) {
-    return this.scripts.some((sc) => (sc.content || []).some((evt) =>
-      String(evt?.id) === '2' && keyMatches(params(evt)[0]?.value, e)));
+    return Boolean(this._handlers.get('16')?.length) ||
+      (this._handlers.get('2') || []).some((h) => keyMatches(params(h.event)[0]?.value, e)) ||
+      [...this._polledKeys].some((key) => key && keyMatches(key, e));
   }
 
   /** @private */
   _unbindDomListeners() {
-    for (const { el, type, handler } of this.domListeners) {
-      el?.removeEventListener?.(type, handler);
-    }
-    this.domListeners = [];
-  }
-
-  /**
-   * Applies a script property (Title Case name) to an element's JSON node and DOM.
-   * @private
-   */
-  _applyPropertyToElement(targetGid, propName, resolvedVal, ctx = null) {
-    const actualGid = this._resolveObjectId(targetGid, ctx);
-    const targetNode = this.elementsByGlobalId.get(actualGid);
-    const domEl = this._domOf(actualGid);
-    const normalizedProp = String(propName).replace(/\s+/g, '').toLowerCase();
-    const key = PROPERTY_KEYS[normalizedProp];
-
-    if (!targetNode && !domEl) {
-      this._log('warn', `Set ${propName}: no element with globalid "${actualGid}"`, ctx);
-      return;
-    }
-
-    if (key === 'text') {
-      if (targetNode) targetNode.text = resolvedVal;
-      if (domEl) {
-        if (domEl.tagName === 'INPUT' || domEl.tagName === 'TEXTAREA') domEl.value = resolvedVal;
-        else domEl.textContent = resolvedVal;
-      }
-    } else if (key === 'font_color') {
-      if (targetNode) targetNode.font_color = resolvedVal;
-      if (domEl?.style) applyTextStyling(domEl, resolvedVal, targetNode ? (targetNode.font_transparency ?? targetNode.text_transparency) : undefined);
-    } else if (key === 'background_color') {
-      if (targetNode) targetNode.background_color = resolvedVal;
-      if (domEl?.style) applyBackgroundStyling(domEl, resolvedVal, targetNode ? targetNode.background_transparency : undefined);
-    } else if (key === 'visible') {
-      const isVisible = resolvedVal !== 'false' && resolvedVal !== false;
-      if (targetNode) targetNode.visible = isVisible ? 'true' : 'false';
-      if (domEl?.style) domEl.style.display = isVisible ? '' : 'none';
-    } else if (key === 'position' || key === 'size') {
-      if (targetNode) targetNode[key] = resolvedVal;
-      if (domEl?.style) {
-        try {
-          const css = udim2ToCss(resolvedVal);
-          if (key === 'position') { domEl.style.left = css.left; domEl.style.top = css.top; }
-          else { domEl.style.width = css.width; domEl.style.height = css.height; }
-        } catch {
-          this._log('warn', `${propName}: "${resolvedVal}" is not a UDim2 like {0,0},{0,100}`, ctx);
-        }
-      }
-    } else if (key === 'background_transparency') {
-      if (targetNode) targetNode.background_transparency = resolvedVal;
-      if (domEl?.style) {
-        applyBackgroundStyling(domEl, targetNode ? targetNode.background_color : undefined, resolvedVal);
-        if (domEl.style.opacity) domEl.style.opacity = '';
-      }
-    } else if (key === 'font_transparency') {
-      if (targetNode) {
-        targetNode.font_transparency = resolvedVal;
-        targetNode.text_transparency = resolvedVal;
-      }
-      if (domEl?.style) applyTextStyling(domEl, targetNode ? targetNode.font_color : undefined, resolvedVal);
-    } else if (key === 'order') {
-      if (targetNode) targetNode.order = String(resolvedVal);
-      if (domEl?.style) domEl.style.order = String(resolvedVal);
-    } else if (key === 'rotation') {
-      if (targetNode) targetNode.rotation = String(resolvedVal);
-      if (domEl?.style) domEl.style.rotate = `${Number(resolvedVal) || 0}deg`;
-    } else if (key === 'z_index') {
-      if (targetNode) targetNode.z_index = String(resolvedVal);
-      if (domEl?.style) domEl.style.zIndex = String(resolvedVal);
-    } else if (key === 'font_size') {
-      if (targetNode) targetNode.font_size = String(resolvedVal);
-      if (domEl?.style && !isNaN(Number(resolvedVal))) domEl.style.fontSize = `${Number(resolvedVal)}px`;
-    } else if (key === 'image_id') {
-      const id = String(resolvedVal).replace(/^rbxassetid:\/\//, '');
-      if (targetNode) { targetNode.image_id = id; targetNode.image = `rbxassetid://${id}`; }
-      if (domEl) {
-        const resolved = resolveRobloxAsset(id);
-        domEl.setAttribute?.('data-asset-type', resolved.type);
-        if (resolved.type === 'svg' || resolved.type === 'badge') domEl.innerHTML = resolved.content;
-      }
-    } else if (key && targetNode) {
-      targetNode[key] = resolvedVal;
-      if (key === 'placeholder') domEl?.setAttribute?.('placeholder', resolvedVal);
-      if (key === 'tooltip') domEl?.setAttribute?.('title', resolvedVal);
-    } else {
-      this._reportOnce(`prop-${normalizedProp}`, `Property "${propName}" isn't simulated in the Web Runner.`, ctx);
-    }
-
-    this.options.onPropertyChange?.(actualGid, propName, resolvedVal);
-
-    // "When <object> changed" (event 10); depth guard stops change → set → change loops.
-    if (this._changeDepth < 8 && this.scripts.some((sc) => (sc.content || []).some((e) => String(e?.id) === '10'))) {
-      this._changeDepth++;
-      try {
-        this.triggerEvent(actualGid, 10);
-      } finally {
-        this._changeDepth--;
-      }
-    }
+    for (const el of [...this.domListeners.keys()]) this._unlisten(el);
+    this._boundEvents = new WeakMap();
   }
 }
 
@@ -1297,90 +2075,36 @@ export class CatWebRuntime {
  * PURE HELPERS
  * ============================================================ */
 
-/** Parameter objects of a block's `text`, in order. */
-function params(block) {
-  return Array.isArray(block?.text) ? block.text.filter((t) => t && typeof t === 'object') : [];
+/** Sets a nested entry ("a.b.1") and returns the table. */
+function setPath(table, path, value) {
+  const [key, ...rest] = path;
+  if (rest.length === 0) return setEntry(table, key, value);
+  const child = getEntry(table, key);
+  return child && typeof child === 'object' ? setEntry(table, key, setPath(child, rest, value)) : table;
 }
 
-function stripBraces(s) {
-  return s.startsWith('{') && s.endsWith('}') ? s.slice(1, -1) : s;
+/**
+ * Shared state of an event and the functions it calls.
+ *   waits    number of Waits so far
+ *   depth    function calls inside each other since the last Wait
+ *   guards   protected calls around the current block
+ *   calls    functions being called, including those that started this run in the background
+ *   nested   times a background function started itself on the way here
+ *   changes  "When object changed" events that led here without a Wait
+ *   burst    frames it took since the last Wait, together with its background functions
+ *   chain    how often a background function and its copies started themselves
+ */
+function newRun({ calls = new Set(), nested = 0, changes = 0, burst = { slices: 0 }, chain = { runs: 0 } } = {}) {
+  return { waits: 0, depth: 0, guards: 0, calls, nested, changes, burst, chain };
 }
 
-/** "tbl.a.1" → ["tbl", "a", "1"], keeping scope prefixes like "l!tbl" intact. */
-function splitPath(name) {
-  return String(name).split('.');
-}
+/** A finger or pen, which have no hover and send their mouse events late. */
+const isTouch = (e) => Boolean(e?.pointerType) && e.pointerType !== 'mouse';
 
-function toNumberIfNumeric(str) {
-  if (typeof str !== 'string') return str;
-  const trimmed = str.trim();
-  if (trimmed === '' || !/^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(trimmed)) return str;
-  const n = Number(trimmed);
-  return Number.isFinite(n) ? n : str;
-}
-
-/** Formats a value the way CatWeb prints it in text. */
-export function formatValue(v) {
-  if (v === undefined || v === null) return '';
-  if (typeof v === 'number') {
-    if (Number.isNaN(v)) return 'nan';
-    if (!Number.isFinite(v)) return v > 0 ? 'inf' : '-inf';
-    return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(14)));
-  }
-  if (typeof v === 'boolean') return v ? 'true' : 'false';
-  if (Array.isArray(v) || typeof v === 'object') {
-    try { return JSON.stringify(v); } catch { return String(v); }
-  }
-  return String(v);
-}
-
-function truthy(v) {
-  if (v === undefined || v === null || v === false) return false;
-  if (v === 0 || v === '' || v === '0' || v === 'false') return false;
-  return true;
-}
-
-function compare(a, b, op) {
-  const na = Number(a);
-  const nb = Number(b);
-  const numeric = a !== '' && b !== '' && !Number.isNaN(na) && !Number.isNaN(nb);
-  if (op === 'eq') return numeric ? na === nb : formatValue(a) === formatValue(b);
-  if (op === 'ne') return numeric ? na !== nb : formatValue(a) !== formatValue(b);
-  if (!numeric) return false; // CatWeb compares order numerically only
-  if (op === 'gt') return na > nb;
-  if (op === 'lt') return na < nb;
-  if (op === 'ge') return na >= nb;
-  if (op === 'le') return na <= nb;
-  return false;
-}
-
-/** Older exports write every comparison as id 18 with the operator in the text. */
-function legacyOperator(act) {
-  if (String(act.id) !== '18') return null;
-  const words = (act.text || []).filter((t) => typeof t === 'string').map((t) => t.trim().toLowerCase());
-  for (const w of words) {
-    if (w === 'is not equal to' || w === '!=' || w === '~=') return 'ne';
-    if (w === 'is greater than' || w === '>') return 'gt';
-    if (w === 'is lower than' || w === 'is less than' || w === '<') return 'lt';
-    if (w.startsWith('is greater') && w.includes('equal') || w === '>=') return 'ge';
-    if ((w.startsWith('is lower') || w.startsWith('is less')) && w.includes('equal') || w === '<=') return 'le';
-  }
-  return null;
-}
-
-function setEntry(table, key, value) {
-  if (Array.isArray(table)) {
-    const idx = Number(key);
-    if (Number.isInteger(idx) && idx >= 1) {
-      table[idx - 1] = value;
-      return table;
-    }
-    return table; // arrays can't hold keys
-  }
-  // Setting index 1 on an empty table turns it into an array (see CatDocs "Tables").
-  if (key === '1' && Object.keys(table).length === 0) return [value];
-  table[key] = value;
-  return table;
+/** In the game the topmost button takes a click, the one around it gets nothing. */
+function hitsInnerButton(e, el) {
+  const button = e?.target?.closest?.('.cw-textbutton, .cw-imagebutton');
+  return Boolean(button && button !== el && el.contains?.(button));
 }
 
 function distanceToCenter(evt) {
@@ -1390,63 +2114,61 @@ function distanceToCenter(evt) {
   return Math.hypot(x - 5000, y - 5000);
 }
 
-function propertyKey(name) {
-  const norm = String(name ?? '').replace(/\s+/g, '').toLowerCase();
-  return PROPERTY_KEYS[norm] || String(name ?? '').trim().toLowerCase().replace(/\s+/g, '_');
-}
-
-function runMathFunction(name, args) {
-  if (name === 'pi') return Math.PI;
-  if (name === 'huge') return Infinity;
-  const fns = {
-    abs: Math.abs, acos: Math.acos, asin: Math.asin, atan: Math.atan, atan2: Math.atan2,
-    ceil: Math.ceil, cos: Math.cos, cosh: Math.cosh, deg: (x) => x * 180 / Math.PI, exp: Math.exp,
-    floor: Math.floor, log: (x, b) => (b ? Math.log(x) / Math.log(b) : Math.log(x)), log10: Math.log10,
-    max: Math.max, min: Math.min, pow: Math.pow, rad: (x) => x * Math.PI / 180, sin: Math.sin,
-    sinh: Math.sinh, sqrt: Math.sqrt, tan: Math.tan, tanh: Math.tanh, sign: Math.sign,
-    round: (x) => Math.sign(x) * Math.round(Math.abs(x)),
-    clamp: (x, lo, hi) => Math.min(Math.max(x, lo), hi),
-    fmod: (a, b) => a % b,
-    random: (a, b) => (a === undefined ? Math.random() : b === undefined ? 1 + Math.floor(Math.random() * a) : a + Math.floor(Math.random() * (b - a + 1)))
-  };
-  const fn = fns[name];
-  return fn ? fn(...args) : NaN;
-}
-
-function cssEscape(s) {
-  if (typeof CSS !== 'undefined' && CSS.escape) return CSS.escape(s);
-  return String(s).replace(/["\\]/g, '\\$&');
-}
-
 function isTypingTarget(t) {
   const tag = t?.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(t?.isContentEditable);
 }
 
-const DIGIT_NAMES = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-const SPECIAL_KEYS = {
-  ' ': 'Space', Enter: 'Return', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
-  Shift: 'LeftShift', Control: 'LeftControl', Alt: 'LeftAlt', Escape: 'Escape', Backspace: 'Backspace', Tab: 'Tab'
+const round2 = (n) => Number(n.toFixed(2));
+
+const nameOf = (node) => String(node.alias || baseClass(node));
+
+/** Children scripts can see: everything but the scripts themselves. */
+const childrenOf = (node) => (Array.isArray(node.children) ? node.children.filter((c) => c && c.class !== 'script' && c.globalid) : []);
+
+/** Luau string.sub with positions as text; an empty end means the end of the text. */
+function substring(text, from, to) {
+  const chars = [...text];
+  const position = (raw, empty) => {
+    if (raw === '') return empty;
+    const n = Math.floor(toNumber(raw));
+    return n < 0 ? chars.length + n + 1 : n;
+  };
+  return chars.slice(Math.max(1, position(from, 1)) - 1, Math.max(0, position(to, chars.length))).join('');
+}
+
+function byteLength(text) {
+  return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(text).length : text.length;
+}
+
+/** Value of ?name=… in a CatWeb address. */
+function queryParameter(url, name) {
+  const query = String(url).split('?').slice(1).join('?').split('#')[0];
+  return new URLSearchParams(query).get(name) ?? undefined;
+}
+
+/** "catweb://shop.rbx/cart?x=1" → "shop.rbx" */
+function siteOf(url) {
+  return String(url).trim().replace(/^\w+:\/\//, '').split(/[/?#]/)[0].toLowerCase();
+}
+
+/** Points the object slots of a duplicated script at the copies made along with it. */
+function retargetObjects(blocks, newIds) {
+  const visit = (value) => {
+    if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === 'object') {
+      if (value.t === 'object' && newIds.has(String(value.value))) value.value = newIds.get(String(value.value));
+      Object.values(value).forEach(visit);
+    }
+  };
+  visit(blocks);
+}
+
+/** What a value for each property type should look like. */
+const VALUE_HINTS = {
+  udim2: 'It takes a UDim2 like {0,0},{0,100}.',
+  udim: 'It takes a UDim like 0,8.',
+  vector2: 'It takes two numbers like 0.5,0.5.',
+  number: 'It takes a number.',
+  color: 'It takes a hex colour like #3b82f6.'
 };
-
-/** Roblox KeyCode name for a browser key event ("a" → "A", "1" → "One", " " → "Space"). */
-function robloxKeyName(e) {
-  const key = e?.key ?? '';
-  if (SPECIAL_KEYS[key]) return SPECIAL_KEYS[key];
-  if (/^[a-z]$/i.test(key)) return key.toUpperCase();
-  if (/^\d$/.test(key)) return DIGIT_NAMES[Number(key)];
-  return key;
-}
-
-/** Every lowercase name a key event can be matched by. */
-function keyNames(e) {
-  const names = new Set([String(e?.key ?? '').toLowerCase(), robloxKeyName(e).toLowerCase()]);
-  if (e?.code) names.add(String(e.code).toLowerCase().replace(/^key/, ''));
-  names.delete('');
-  return names;
-}
-
-function keyMatches(wanted, e) {
-  if (wanted === undefined || wanted === null || wanted === '') return true;
-  return keyNames(e).has(String(wanted).trim().toLowerCase());
-}

@@ -628,6 +628,6 @@ Before outputting any CatWeb JSON, verify all 13 checks:
     ```bash
     node tools/validate.js <path-to-json>
     ```
-15. [ ] **Preview in Web Runner (`web-runner/`):** Open `web-runner/index.html` (or `npm run serve`) and paste the JSON. Press `B` for the script editor (every event stack at its `x`/`y`, with a **Run** button per event) and `C` for the console (`Log`/`Warn`/`Error` output, runtime errors with the block's `globalid`, live variables).
+15. [ ] **Preview in Web Runner (`web-runner/`):** Open `web-runner/index.html` (or `npm run serve`) and paste the JSON. Press **Run** to try its scripts, `2` to see them as blocks (errors are marked on the block that caused them), `C` for the console (`Log`/`Warn`/`Error`, runtime errors, live variables) and `D` for what the validator finds.
 
 

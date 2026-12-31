@@ -6,26 +6,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const SRC_DIR = path.resolve(__dirname, '../web-runner/src');
+const ENGINE_CSS = path.resolve(__dirname, '../web-runner/css/catweb-engine.css');
 const OUTPUT_BUNDLE = path.resolve(__dirname, '../web-runner/bundle.js');
+/** The bundle holds this module and everything that it imports. */
+const ENTRY = 'app.js';
 
-const MODULE_FILES = [
-  'parser.js',
-  'validator.js',
-  'coordinates.js',
-  'layout.js',
-  'styling.js',
-  'assets.js',
-  'elements.js',
-  'runtime.js',
-  'script_blocks.js',
-  'inspector.js',
-  'api_protocol.js',
-  'overflow_menu.js',
-  'block_library.js',
-  'script_workspace.js',
-  'console_panel.js',
-  'app.js'
-];
+
+/** `../ui/dom.js` imported by `studio/shell.js` -> `./ui/dom.js`, the name of the module in the bundle. */
+function resolveImport(fromFile, modulePath) {
+  return `./${path.posix.join(path.posix.dirname(fromFile), modulePath)}`;
+}
 
 function transformModule(fileName, code) {
   let transformed = code;
@@ -35,15 +25,16 @@ function transformModule(fileName, code) {
   transformed = transformed.replace(/import\s*\{([\s\S]*?)\}\s*from\s*['"](\.[^'"]+)['"];?/g, (match, imports, modulePath) => {
     // replace ' as ' with ': ' inside destructuring
     const cjsImports = imports.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2');
-    return `const {${cjsImports}} = require('${modulePath}');`;
+    return `const {${cjsImports}} = require('${resolveImport(fileName, modulePath)}');`;
   });
 
   // 2. Transform whole module imports:
   // e.g. import * as foo from './foo.js'; -> const foo = require('./foo.js');
-  transformed = transformed.replace(/import\s*\*\s*as\s+(\w+)\s+from\s*['"](\.[^'"]+)['"];?/g, 'const $1 = require(\'$2\');');
+  transformed = transformed.replace(/import\s*\*\s*as\s+(\w+)\s+from\s*['"](\.[^'"]+)['"];?/g,
+    (match, name, modulePath) => `const ${name} = require('${resolveImport(fileName, modulePath)}');`);
 
   // e.g. import './foo.js'; -> require('./foo.js');
-  transformed = transformed.replace(/import\s+['"](\.[^'"]+)['"];?/g, 'require(\'$1\');');
+  transformed = transformed.replace(/import\s+['"](\.[^'"]+)['"];?/g, (match, modulePath) => `require('${resolveImport(fileName, modulePath)}');`);
 
   // 3. Collect named function and class exports to attach to exports object
   const exportedIdentifiers = [];
@@ -89,12 +80,22 @@ function transformModule(fileName, code) {
   return transformed;
 }
 
+/** The entry and every module it needs, in a stable order. */
+function findModules() {
+  const found = new Set([ENTRY]);
+  for (const file of found) {
+    const code = fs.readFileSync(path.join(SRC_DIR, file), 'utf-8');
+    for (const [, target] of code.matchAll(/^import\b[^'"]*?['"](\.[^'"]+)['"]/gm)) found.add(resolveImport(file, target).slice(2));
+  }
+  return [...found].sort();
+}
+
 function buildBundle() {
   console.log('Building standalone CatWeb Runner bundle...');
 
   const modulesObject = [];
 
-  for (const file of MODULE_FILES) {
+  for (const file of findModules()) {
     const filePath = path.join(SRC_DIR, file);
     const code = fs.readFileSync(filePath, 'utf-8');
     const transformed = transformModule(file, code);
@@ -102,6 +103,7 @@ function buildBundle() {
     modulesObject.push(`  './${file}': function(module, exports, require) {\n${transformed}\n  }`);
   }
 
+  const engineCss = fs.readFileSync(ENGINE_CSS, 'utf-8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*\n/g, '\n').trim();
   const bundleCode = `/**
  * CatWeb Web Runner & Renderer — Unified Standalone Distribution Bundle
  * 
@@ -111,6 +113,9 @@ function buildBundle() {
  */
 (function() {
   'use strict';
+
+  // Image export puts the engine stylesheet into the picture (api_protocol.js).
+  const CATWEB_ENGINE_CSS = ${JSON.stringify(engineCss)};
 
   const installedModules = {};
 
@@ -149,7 +154,8 @@ ${modulesObject.join(',\n\n')}
     const assets = require('./assets.js');
     const elements = require('./elements.js');
     const runtime = require('./runtime.js');
-    const inspector = require('./inspector.js');
+    const documents = require('./model/document.js');
+    const code = require('./scripting/code_sync.js');
     const app = require('./app.js');
 
     window.CatWeb = {
@@ -161,38 +167,22 @@ ${modulesObject.join(',\n\n')}
       assets,
       elements,
       runtime,
-      inspector,
+      documents,
+      code,
       app,
       // Top-level shortcuts
       parseCatWebJson: parser.parseCatWebJson,
       validateCatWeb: validator.validateCatWeb,
       renderCatWebTree: elements.renderCatWebTree,
       CatWebRuntime: runtime.CatWebRuntime,
-      CatWebInspector: inspector.CatWebInspector,
+      keyOf: documents.keyOf,
       CatWebRunnerApp: app.CatWebRunnerApp,
       PRELOADED_SAMPLES: app.PRELOADED_SAMPLES
     };
   }
 
-  // Bootstrap app
+  // Loading the app starts it on a page that asks for it: <body data-web-runner>
   const mainApp = require('./app.js');
-
-  // Auto-init for browser if DOM is ready
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    function startRunner() {
-      if (!window.__CATWEB_APP__) {
-        const appInstance = new mainApp.CatWebRunnerApp(document.body);
-        appInstance.init();
-        window.__CATWEB_APP__ = appInstance;
-      }
-    }
-
-    if (document.readyState === 'loading') {
-      window.addEventListener('DOMContentLoaded', startRunner);
-    } else {
-      startRunner();
-    }
-  }
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = mainApp;

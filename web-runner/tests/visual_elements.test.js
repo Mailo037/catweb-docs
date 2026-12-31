@@ -184,7 +184,7 @@ applyUIStroke(mockStrokeEl, {
   stroke_color: "#2563eb",
   stroke_mode: "Border"
 });
-assertEqual(mockStrokeEl.style.boxShadow, 'inset 0 0 0 2px #2563eb', 'UIStroke Border mode produces inset box-shadow');
+assertEqual(mockStrokeEl.style.boxShadow, '0 0 0 2px #2563eb', 'UIStroke Border mode draws outside the element, like the game');
 
 applyUIStroke(mockStrokeEl, {
   class: "UIStroke",
@@ -192,7 +192,7 @@ applyUIStroke(mockStrokeEl, {
   stroke_color: "#ffffff",
   stroke_mode: "Contextual"
 });
-assertEqual(mockStrokeEl.style.WebkitTextStroke, '1px #ffffff', 'UIStroke Contextual mode produces -webkit-text-stroke');
+assertEqual(mockStrokeEl.style.WebkitTextStroke, '2px #ffffff', 'UIStroke Contextual mode: text stroke of twice the thickness, its inner half is hidden by the text');
 
 applyUIStroke(mockStrokeEl, {
   class: "UIStroke",
@@ -248,8 +248,8 @@ const frameEl = renderElement({
 assert(frameEl !== null, 'renderElement returns created Frame element');
 assertEqual(frameEl.getAttribute('data-globalid'), 'f_test', 'Preserves data-globalid attribute');
 assertEqual(frameEl.getAttribute('data-alias'), 'main_card', 'Preserves data-alias attribute');
-assertEqual(frameEl.style.width, 'calc(0% + 300px)', 'UDim2 size width calc');
-assertEqual(frameEl.style.height, 'calc(0% + 200px)', 'UDim2 size height calc');
+assertEqual(frameEl.style.width, '300px', 'UDim2 size width');
+assertEqual(frameEl.style.height, '200px', 'UDim2 size height');
 assertEqual(frameEl.style.left, 'calc(50% - 150px)', 'UDim2 position left calc');
 assertEqual(frameEl.style.top, 'calc(50% - 100px)', 'UDim2 position top calc');
 assertEqual(frameEl.style.backgroundColor, 'rgba(24, 24, 27, 0.8)', 'Background transparency 0.2 applied as rgba');
@@ -269,7 +269,7 @@ const scrollEl = renderElement({
 });
 assertEqual(scrollEl.style.overflowY, 'auto', 'ScrollingFrame overflow-y is auto');
 assertEqual(scrollEl.style.overflowX, 'hidden', 'ScrollingFrame overflow-x is hidden');
-assertEqual(scrollEl.style.scrollbarWidth, '8px', 'Scrollbar thickness applied');
+assertEqual(scrollEl.style.getPropertyValue('--cw-scrollbar-size'), '8px', 'Scrollbar thickness applied');
 assertEqual(scrollEl.getAttribute('data-canvassize'), 'auto_y', 'canvassize metadata preserved');
 assertEqual(scrollEl.style.backgroundColor, 'transparent', 'background_transparency "1" -> backgroundColor transparent');
 assertEqual(scrollEl.style.opacity, '', 'ScrollingFrame opacity is untouched so children remain opaque');
@@ -376,7 +376,7 @@ const textBoxEl = renderElement({
 });
 assertEqual(textBoxEl.getAttribute('placeholder'), 'Enter search terms...', 'TextBox placeholder attribute');
 assertEqual(textBoxEl.getAttribute('readonly'), 'true', 'editable="false" sets readonly attribute');
-assertEqual(textBoxEl.textContent, 'Initial Query', 'Initial text assigned');
+assertEqual(textBoxEl.value, 'Initial Query', 'Initial text assigned');
 textBoxEl.value = 'New Value';
 assertEqual(textBoxEl.value, 'New Value', 'Interactive value mutation supported');
 
@@ -473,7 +473,7 @@ const flexParent = renderElement({
 });
 assertEqual(flexParent.children[0].style.flexGrow, '3', 'Child 1 receives flexGrow: 3');
 assertEqual(flexParent.children[0].style.flexShrink, '0', 'Child 1 receives flexShrink: 0');
-assertEqual(flexParent.children[1].style.flex, '1 1 0%', 'Child 2 receives flex: 1 1 0% for Fill mode');
+assertEqual(flexParent.children[1].style.flex, '1 1 auto', 'Child 2 shares the space left over by the items\' own sizes (Fill mode)');
 
 /* ------------------------------------------------------------
  * 5. REAL-WORLD FIXTURE TREE RENDERING TESTS

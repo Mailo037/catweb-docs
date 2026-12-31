@@ -623,7 +623,7 @@ Drop shadow under the parent. Good for anything that floats (modals, dropdowns, 
   "z_index": "0"
 }
 ```
-`shadow_offset` and `shadow_spread` are UDim2, `blur_radius` is a UDim. Use pixel offsets. The validator accepts `UIShadow` (and checks `shadow_color` / `shadow_transparency`), but the Web Runner doesn't draw the shadow yet.
+`shadow_offset` and `shadow_spread` are UDim2, `blur_radius` is a UDim. Use pixel offsets. The validator accepts `UIShadow` (and checks `shadow_color` / `shadow_transparency`), and the Web Runner draws it.
 
 ### UIGradient
 Applies color and transparency gradients across the parent.
