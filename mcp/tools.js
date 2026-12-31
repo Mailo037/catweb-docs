@@ -117,7 +117,7 @@ export const TOOLS = [
       version: text('Only posts about this version, e.g. "2.19.0.0", or "2.19" for all of its versions. Sneak peeks rarely name one: use from and to with the weeks before it came out'),
       from: text('First day, as 2026-10-11, 2026-10 or 2026'),
       to: text('Last day, written the same way. It is included'),
-      sort: { type: 'string', enum: ['best', 'newest', 'oldest'], description: 'oldest: the first posts with these words, the default for "when was ... added". Check that the post says so, it can also be a sneak peek or a later fix. best: the best match first, the default for other queries' },
+      sort: { type: 'string', enum: ['best', 'newest', 'oldest'], description: 'Chosen from the question when left out. oldest: for when something was added. The first post can also be a sneak peek or a later fix, so check what it says. newest: for the latest change to something. best: the best match first' },
       limit: number('Most posts to return', 10)
     }),
     async run(site, { query, channel, version, from, to, sort, limit }) {

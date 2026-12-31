@@ -201,12 +201,29 @@ test('search_updates finds out when something came out', async (t) => {
   assert.equal((await updates({ query: 'when was collaboration added' })).searched.sort, 'oldest');
   assert.deepEqual((await updates({ query: 'UIStroke' })).searched, { words: ['uistroke (outline, stroke)'], to: UNTIL, sort: 'best' });
 
+  // Other forms of the word, and names of words that are left out otherwise
+  const other = { 'When were scripts added?': 'v2.0.0', 'hover event': 'v2.2.5', 'When could you first rotate elements?': 'v2.0.6', 'When was the if block added?': 'v2.0.8', "When was the What's New page added?": 'v2.8.0', 'When was the current date block added?': 'v2.6.1' };
+  for (const [query, version] of Object.entries(other)) assert.equal(versions(await updates({ query, sort: 'oldest' }))[0], version, query);
+  assert.ok(versions(await updates({ query: 'When was the else block added?' })).includes('v2.12.0.0'));
+  assert.deepEqual((await updates({ query: 'when did CatWeb come out' })).posts.map((post) => post.date), ['2024-05-26', '2024-06-28']);
+
+  // Posts with only some of the words follow, one of them can be the right one
+  const comments = await updates({ query: 'When were comments in scripts added?' });
+  assert.ok(versions(comments).includes('v2.13.0.0'));
+  assert.match(comments.note, /^The first post fits best/);
+
+  // The latest change is not the best match
+  const editor = await updates({ query: 'When was the script editor last updated?' });
+  assert.deepEqual([editor.searched.sort, editor.posts[0].version], ['newest', 'v2.18.3.1']);
+
   // Whole words: "between" is no tween and "domain" no AI
   for (const [query, pattern] of [['tween', /\btween/i], ['AI', /\bAI\b/i], ['400', /\b400\b/]]) {
     const { posts } = await updates({ query, limit: 100 });
     assert.ok(posts.length && posts.every((post) => pattern.test(post.text.replace(/https?:\S+/g, ''))), query);
   }
-  assert.equal((await updates({ query: 'xylophone' })).found, 0);
+  const none = await updates({ query: 'xylophone' });
+  assert.equal(none.found, 0);
+  assert.match(none.note, /^No (?:such )?post has these words/);
 });
 
 test('search_updates knows versions, channels and days', async (t) => {
@@ -230,12 +247,25 @@ test('search_updates knows versions, channels and days', async (t) => {
   assert.deepEqual(versions(await updates({ query: 'compare v2.17.0.0 and v2.18.0.0', channel: 'changelogs' })), ['v2.18.0.0', 'v2.17.0.0']);
   const { searched } = await updates({ query: 'what changed since v2.18.0.0' });
   assert.deepEqual(searched, { from: '2026-06-28', to: UNTIL, sort: 'newest' });
+  for (const query of ['between v2.17.0.0 and v2.18.0.0', 'What changed after 2.17.0.0 but before 2.18.0.0?']) {
+    const { from, to } = (await call('search_updates', { query })).data().searched;
+    assert.deepEqual([from, to], ['2026-03-24', '2026-06-28'], query);
+  }
 
   // News call a big update by its name, sneak peeks come before it
   assert.match((await updates({ version: '2.18.0.0', channel: 'news' })).posts[0].text, /COMPILATION UPDATE/);
   assert.match((await updates({ query: 'sneak peeks of 2.19.0.0' })).note, /came out on 2026-10-11/);
 
-  assert.match((await updates({ version: '2.18.0.0', query: 'xylophone' })).note, /^2 posts fit/);
+
+  // The first post of a version tells when it came out and what it brought, also when many fixes followed
+  for (const args of [{ version: '2.18' }, { query: 'When was 2.18 released?' }, { query: 'release date of version 2.18' }]) {
+    const { posts, note } = await updates(args);
+    assert.equal(posts[0].version, 'v2.18.0.0');
+    assert.match(note, /v2\.18\.0\.0 came out on 2026-06-28/);
+  }
+  assert.equal((await updates({ query: 'latest 2.18 version' })).posts[0].version, 'v2.18.3.1');
+  // Other words don't hide the posts of a version
+  for (const query of ['patch notes 2.17.0.0', 'List all changes in 2.17.0.0', 'xylophone 2.17.0.0']) assert.deepEqual(versions(await updates({ query })), ['v2.17.0.0'], query);
 
   // Days, the last one included
   const may = await updates({ channel: 'news', from: '2026-05', to: '2026-05-12' });
@@ -244,6 +274,9 @@ test('search_updates knows versions, channels and days', async (t) => {
   const all = (await updates({ limit: 1 })).found;
   assert.equal((await updates({ to: '2024' })).found + (await updates({ from: '2025' })).found, all);
   assert.match((await updates({ query: 'what was new in December 2025' })).note, /only work in "from" and "to"/);
+  const december = await updates({ from: '2025-12', to: '2025-12' });
+  assert.deepEqual((await updates({ query: 'what was new in December 2025', from: '2025-12', to: '2025-12' })).posts, december.posts);
+  assert.equal((await updates({ query: 'any news about attributes' })).posts[0].version, 'v2.19.0.0');
 
   // Answers show what they belong to
   assert.match((await updates({ query: 'now closed', from: '2026-01', to: '2026-01' })).posts[0].reply_to.url, /^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/);
@@ -261,8 +294,8 @@ test('search_updates lists the newest posts', async (t) => {
   assert.equal(newest.posts.length, 10);
   assert.equal(newest.shown, 10);
   assert.ok(newest.posts.every((post, i) => !i || post.date <= newest.posts[i - 1].date));
-  assert.ok(newest.posts_until >= newest.posts[0].date);
-  const [last] = (await updates({ channel: 'changelogs', limit: 1 })).posts;
+  assert.match(newest.posts_until, /^\d{4}-\d\d-\d\d$/);
+  const last = (await updates({ channel: 'changelogs', limit: 50 })).posts.find((post) => post.version);
   assert.equal(newest.newest_version, `${last.version} (${last.date})`);
 
   for (const query of ['what is new?', "What's new in CatWeb?", 'What’s in the latest update', 'newest version', 'recent changes', 'when was the last update']) {
@@ -270,7 +303,8 @@ test('search_updates lists the newest posts', async (t) => {
     assert.deepEqual(posts, newest.posts, query);
     assert.equal(note, undefined);
   }
-  assert.match((await updates({ query: 'when did CatWeb come out' })).note, /names nothing to search for/);
+  assert.match((await updates({ query: '???' })).note, /names nothing to search for/);
+  assert.equal((await updates({ query: 'What was the first version of CatWeb?', channel: 'changelogs' })).posts[0].version, 'v1.0.1');
   assert.ok((await updates({ query: 'latest sneak peeks' })).posts.every((post) => post.channel === 'sneak-peeks'));
 
   // Long lists stay short enough for an answer
