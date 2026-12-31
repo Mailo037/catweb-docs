@@ -229,11 +229,16 @@ describe('Blocks and the console', () => {
         steps.push(await values());
       }
       expect(steps).toEqual(['0: 0(a) 18(b 1) 0(y) 112 0(z) 25 0(w)', '0: 0(a) 18(b 1) 112 0(z) 25 0(w)', '0: 0(a) 18(b 1) 112 25 0(w)', '0: 0(a) 0(w)']);
-      // A block that is emptied first gets the next one
+      // The If around them is selected in the end, and the next one still goes into its else
       for (let i = 0; i < 2; i++) await undo();
       await page.click(await block('Log z'));
       await page.keys('Delete');
       expect(await chosen()).toBe('1-4');
+      await page.click('.wr-palette-item', 'Wait');
+      expect(await values()).toBe('0: 0(a) 18(b 1) 112 3(1) 25 0(w)');
+      // An empty If that is selected gets it inside
+      await undo();
+      await page.click(await block('If'));
       await page.click('.wr-palette-item', 'Wait');
       expect(await values()).toBe('0: 0(a) 18(b 1) 3(1) 112 25 0(w)');
 
@@ -500,6 +505,97 @@ describe('Blocks and the console', () => {
       const drawn = await shown();
       expect([await values(), drawn.includes('77'), drawn.includes('Log')]).toEqual(['0: 11(a 77)', true, false]);
     });
+
+    works('2.13 what is put in after deleting or undoing goes where the blocks were', async () => {
+      const insert = async (name) => { await page.click('.wr-palette-item', name); };
+      const cutAndPaste = async () => { await page.keys('Control+x'); await inApp((app) => app.editors.blocks.paste(app.editors.blocks.clipboard)); };
+      const three = () => open([loaded('e1', [log('x1', 'a'), log('x2', 'b'), log('x3', 'c')]), pressed('e2', 'a3', [log('x4', 'other')])]);
+      const branches = () => open([loaded('e1', [equal('x1', 'q'), log('x2', 'yes'), act('x3', 112, 'else'), log('x4', 'no'), end('x5')])]);
+      await three();
+      await page.click(await block('Log b'));
+      await cutAndPaste();
+      expect(await values()).toBe('0: 0(a) 0(b) 0(c) | 1: 0(other)');
+      await page.keys('Delete');
+      await insert('Wait');
+      expect(await values()).toBe('0: 0(a) 3(1) 0(c) | 1: 0(other)');
+
+      // Both parts of an If
+      for (const [name, wanted] of [['Log yes', '0: 18(q 1) 3(1) 112 0(no) 25'], ['Log no', '0: 18(q 1) 0(yes) 112 3(1) 25']]) {
+        await branches();
+        const before = await values();
+        await page.click(await block(name));
+        await cutAndPaste();
+        expect(await values()).toBe(before);
+        await page.keys('Delete');
+        await insert('Wait');
+        expect(await values()).toBe(wanted);
+      }
+
+      // A press on another block is where it goes on
+      await three();
+      await page.click(await block('Log a'));
+      await page.keys('Delete');
+      await page.click(await block('Log c'));
+      await insert('Wait');
+      expect(await values()).toBe('0: 0(b) 0(c) 3(1) | 1: 0(other)');
+
+      // Undo takes a new block away, and the next one stays in the event
+      await three();
+      await page.click(await block('Log a'));
+      await insert('Wait');
+      await page.keys('Control+z');
+      expect(await chosen()).toBe(null);
+      await insert('Repeat');
+      expect(await values()).toBe('0: 0(a) 22(10) 25 0(b) 0(c) | 1: 0(other)');
+      await page.keys('Control+z', 'Control+Shift+z');
+      expect(await chosen()).toBe('1-3');
+      await page.keys('Control+z', 'Control+z');
+      expect(await values()).toBe('0: 0(a) 0(b) 0(c) | 1: 0(other)');
+
+      // Undo brings deleted blocks back, and they are selected again
+      await page.click(await block('Log b'));
+      await page.keys('Delete');
+      expect(await chosen()).toBe('1-2');
+      await page.keys('Control+z');
+      expect([await values(), await chosen()]).toEqual(['0: 0(a) 0(b) 0(c) | 1: 0(other)', '1-2']);
+      await page.keys('Delete');
+      await page.click(await page.where('.wr-blocks', undefined, { x: 0.5, y: 0.8 }));
+      expect(await chosen()).toBe(null);
+      await insert('Wait');
+      expect(await values()).toBe('0: 0(a) 0(c) | 1: 0(other) 3(1)');
+    });
+
+    works('2.14 a click opens the value it was on, also when a parameter goes away with it', async () => {
+      const back = act('x2', 115, 'Return', text('{l!c}', { l: 'any' }));
+      const start = async () => {
+        await open([define('e2', 'sub', [back], ['a', 'b', 'c']), loaded('e1', [call('x1', 'sub', '1', '2', '3')], { x: '900' })]);
+        await page.click('.wr-hat [data-p="0"]');
+        await page.keys('Control+a', 'Backspace');
+      };
+      const field = () => page.run(() => document.querySelector('.wr-slot-input')?.value ?? null);
+      await start();
+      await page.click('.wr-block .wr-slot', '2');
+      expect(await field()).toBe('2');
+      await page.keys('Control+a');
+      await page.type('22');
+      await page.keys('Enter');
+      expect(await values()).toBe('6: 115({l!c}) | 0: 132(sub [22,3] )');
+      await start();
+      await page.click('.wr-block .wr-slot', '1');
+      expect([await field(), await values()]).toEqual([null, '6: 115({l!c}) | 0: 132(sub [2,3] )']);
+      await start();
+      await page.click('.wr-hat [data-p="1"]');
+      expect(await field()).toBe('b');
+      await page.keys('Escape');
+      await quiet();
+
+      // Tab passes a parameter that never had a name
+      await open([define('e2', 'sub', [back], ['a', '', 'c'])]);
+      await page.click('.wr-hat [data-p="0"]');
+      await page.keys('Tab', 'Tab');
+      expect([await field(), await inApp((app) => app.store.canUndo)]).toEqual(['c', false]);
+      await page.keys('Escape');
+    });
   });
 
   describe('3. While the page runs', () => {
@@ -729,6 +825,21 @@ describe('Blocks and the console', () => {
           expect([await values(), await left(), await inApp((app) => app.store.canUndo)]).toEqual([all, 0, false]);
           expect(await chosen()).toBe(null);
         }
+
+        // Also when the first one is on the open field
+        await inApp((app) => app.editors.blocks.showAll());
+        await page.tap('.wr-block .wr-slot.is-text', 'b');
+        await page.until(() => document.activeElement.matches('.wr-slot-input'));
+        const { scale } = await view();
+        const [fx, fy] = await page.where('.wr-slot-input');
+        const [sx, sy] = await block('Log f');
+        await page.touch('touchStart', [[fx, fy, 1]]);
+        await page.touch('touchStart', [[fx, fy, 1], [sx, sy, 2]]);
+        for (let i = 1; i <= 5; i++) await page.touch('touchMove', [[fx, fy, 1], [sx, sy - i * 14, 2]]);
+        await page.touch('touchEnd');
+        await page.frames();
+        expect([(await view()).scale < scale, await values(), await left(), await inApp((app) => app.store.canUndo)]).toEqual([true, all, 0, false]);
+        await inApp((app) => { app.editors.blocks.slots.close(); app.editors.blocks.select(null); });
 
         // One finger still moves the view and the blocks, and a drag that is taken away leaves nothing
         await inApp((app) => app.editors.blocks.showAll());

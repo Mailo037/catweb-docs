@@ -37,6 +37,8 @@ export class BlockEditor {
     this.stacks = new Map();
     this.views = new Map();
     this.selected = null;
+    /** Where blocks have just gone away, see _leaveGap() */
+    this._gap = null;
     this.folded = new Set();
     this.slots = new SlotEditor(studio, this);
     this._where = new WeakMap();
@@ -65,6 +67,7 @@ export class BlockEditor {
     this.tidy.dataset.tipSide = 'bottom';
     this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), h('span.wr-editor-status'), this.tidy), this.viewport, this.empty, this.bar);
 
+    this.viewport.addEventListener('pointerdown', (e) => this._finger(e), true);
     this.viewport.addEventListener('pointerdown', (e) => this._down(e));
     this.viewport.addEventListener('dblclick', (e) => { if (!this._hit(document.elementFromPoint(e.clientX, e.clientY) ?? e.target)) this.studio.openPanel('insert'); });
     this.viewport.addEventListener('wheel', (e) => this._wheel(e), { passive: false });
@@ -128,6 +131,7 @@ export class BlockEditor {
     // A menu is for the blocks as they were
     if (!this.slots.colors) closeMenus();
     const kept = scriptKey === this.key ? this._selectedKeys() : null;
+    const gap = scriptKey === this.key ? this._openGap() : null;
     this.selected = null;
     if (scriptKey !== this.key) {
       for (const { el } of this.stacks.values()) el.remove();
@@ -151,7 +155,10 @@ export class BlockEditor {
     }
     this._showEmpty(script, events);
     this._arrange();
-    this.selected = kept && this._placeOf(kept);
+    // Blocks that are back with Undo or Redo are selected again
+    this.selected = (gap && this._placeOf(gap)) ?? (kept && this._placeOf(kept));
+    this._gap = null;
+    if (!this.selected && (kept?.blocks || gap)) this._leaveGap(kept?.blocks ? kept : gap);
     this._drawSelection();
     this._drawMarks();
     if (this.view.fresh) this._firstLook();
@@ -485,6 +492,7 @@ export class BlockEditor {
 
   /** @param {{ event: number, from: number|null, to?: number }|null} selected - `from: null` is the whole event */
   select(selected) {
+    this._gap = null;
     if (selected && selected.from !== null && selected.to === undefined) {
       const range = rangeOf(actionsOf(this.eventOf(selected.event)), selected.from, { single: true });
       this.selected = range && { event: selected.event, from: range[0], to: range[1] };
@@ -496,18 +504,18 @@ export class BlockEditor {
    * @private What is selected, as keys. A selection has places in a list, and any change of the
    * script moves them, also one from the code or from Undo.
    */
-  _selectedKeys() {
-    if (!this.selected) return null;
-    const { event, from, to } = this.selected;
-    if (from === null) return { event };
+  _selectedKeys(selected = this.selected) {
+    if (!selected) return null;
+    const { event, from, to } = selected;
+    if (from === null) return { event, from };
     const list = listOf(placedTree(actionsOf(this.stacks.get(event)?.event)), from);
-    return list && { blocks: new Set(list.nodes.filter(({ index, action }) => index >= from && index < to && action && typeof action === 'object').map(({ action }) => keyOf(action))) };
+    return list && { event, from, blocks: new Set(list.nodes.filter(({ index }) => index >= from && index < to).map(({ action }) => keyOf(action))) };
   }
 
   /** @private Where the blocks with these keys are now: the first one and what still follows it. */
   _placeOf({ event: eventKey, blocks }) {
     if (!blocks) return this.eventOf(eventKey) && { event: eventKey, from: null };
-    const has = (action) => action && typeof action === 'object' && blocks.has(keyOf(action));
+    const has = (action) => blocks.has(keyOf(action));
     for (const [key, { event }] of this.stacks) {
       const from = actionsOf(event).findIndex(has);
       if (from < 0) continue;
@@ -517,6 +525,20 @@ export class BlockEditor {
       return { event: key, from, to: nodes[last].last };
     }
     return null;
+  }
+
+  /**
+   * @private What is put in after blocks were deleted, or after Undo took new ones away, belongs
+   * where they were. What is selected by then is their neighbor, which can be in another part of
+   * an If. The gap counts until something else is selected or changed.
+   */
+  _leaveGap({ event, from, blocks }) {
+    if (this.stacks.has(event)) this._gap = { event, from, blocks, script: this._script, selected: this.selected };
+  }
+
+  /** @private */
+  _openGap() {
+    return this._gap?.script === this._script && this._gap?.selected === this.selected ? this._gap : null;
   }
 
   /** @private A drag selects what it takes. When it is cancelled, this is as before, too. */
@@ -721,7 +743,8 @@ export class BlockEditor {
       return;
     }
     const blocks = makeBlocks(id, used);
-    const place = this._selectedPlace(used);
+    // An else belongs to the If that is selected
+    const place = (id === ELSE_ID && this.selected ? null : this._gapPlace(used)) ?? this._selectedPlace(used);
     if (!place) {
       this._addEvent(patched(makeEvent('0', newId(used), [], this._freePlace()), { actions: blocks }));
       return;
@@ -765,6 +788,15 @@ export class BlockEditor {
     return { key, event, from: range[0], to: range[1] };
   }
 
+  /** @private The same for a gap: nothing is selected there. */
+  _gapPlace(used) {
+    const gap = this._openGap();
+    const old = gap && this.eventOf(gap.event);
+    if (!old) return null;
+    const event = patched(old, { actions: closed(actionsOf(old), used) });
+    return { key: gap.event, event, from: null, to: Math.min(gap.from, event.actions.length) };
+  }
+
   /** @private */
   _addEvent(event) {
     this._moved = keyOf(event);
@@ -802,8 +834,10 @@ export class BlockEditor {
       return;
     }
     const next = neighborOf(actionsOf(event), from, to);
+    const gap = this._selectedKeys(selected);
     this._change(key, removeRange(event, from, to), to - from > 1 ? 'Delete blocks' : 'Delete a block');
     this.select({ event: key, from: next });
+    this._leaveGap(gap);
     this._tellDeleted(countBlocks(actionsOf(event).slice(from, to)));
   }
 
@@ -866,13 +900,14 @@ export class BlockEditor {
       return true;
     }
     const blocks = copyBlocks(found.actions, used);
-    const place = this._selectedPlace(used);
+    const gap = this._gapPlace(used);
+    const place = gap ?? this._selectedPlace(used);
     if (!place) {
       this._addEvent(patched(makeEvent('0', newId(used), [], this._freePlace()), { actions: blocks }));
       return true;
     }
     const { key, event, from, to } = place;
-    const at = this.selected && from === null ? 0 : to;
+    const at = !gap && this.selected && from === null ? 0 : to;
     if (this._change(key, insertAt(event, at, blocks, used), 'Paste')) this.select({ event: key, from: at, to: at + blocks.length });
     return true;
   }
@@ -920,30 +955,39 @@ export class BlockEditor {
    * POINTER
    * ============================================================ */
 
+  /** @private Sees every finger first, also one on the open field. The second one starts to zoom, and presses nothing. */
+  _finger(e) {
+    if (e.pointerType !== 'touch') return;
+    // The first finger. Another one that is still known here never told that it was lifted
+    if (e.isPrimary) {
+      this._touches.clear();
+      this._pinching = null;
+    }
+    this._touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this._touches.size < 2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this._cancel?.();
+    this._pinching = this._spread();
+  }
+
   /** @private */
   _down(e) {
-    if (e.target.closest('.is-editing')) return;
-    if (e.pointerType === 'touch') {
-      // The first finger. Another one that is still known here never told that it was lifted
-      if (e.isPrimary) {
-        this._touches.clear();
-        this._pinching = null;
-      }
-      this._touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (this._touches.size > 1) {
-        e.preventDefault();
-        this._cancel?.();
-        this._pinching = this._spread();
-        return;
-      }
-    }
     // Something from the palette is on its way
-    if (this._carrying) return;
+    if (this._carrying || e.target.closest('.is-editing')) return;
     const grip = e.target.closest('.wr-stack-grip');
     const hit = this._hit(e.target);
     // Keeping a value draws the blocks again, so nothing may point to an element from here on
     const key = grip ? Number(grip.closest('.wr-stack').dataset.key) : null;
+    const values = hit ? this._valuesAt(hit) : [];
     this.slots.close();
+    // With a parameter that was removed there, its values go away, and those behind them move up
+    if (hit && this._valuesAt(hit).length < values.length) {
+      const name = hit.p === undefined ? 't' : 'p';
+      const at = this._valuesAt(hit).indexOf(values[hit[name]]);
+      if (at < 0) hit.isSlot = false;
+      else hit[name] = at;
+    }
     if (e.button === 1) {
       e.preventDefault();
       this._pan(e);
@@ -956,6 +1000,13 @@ export class BlockEditor {
     else if (!hit || this.panning) this._pan(e, () => this.select(null));
     else if (hit.index === null) this._dragStack(e, hit);
     else this._dragBlocks(e, hit);
+  }
+
+  /** @private The parameters of the function or the values of the call that the hit is one of. */
+  _valuesAt(hit) {
+    const block = this.at(hit)?.block;
+    const list = hit.p === undefined ? hit.t !== undefined && slotsOf(block ?? {})[hit.slot]?.value : block?.variable_overrides;
+    return Array.isArray(list) ? list : [];
   }
 
   /** @private A finger that rested until the menu came. It doesn't press or drag anything any more. */
