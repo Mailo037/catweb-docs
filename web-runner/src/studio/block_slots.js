@@ -33,6 +33,25 @@ const LISTS = {
 /** Values that an event or a loop hands to its blocks. */
 const GIVEN = { 16: ['l!key'], 10: ['l!changedProperty'], 9: ['l!messageContent'], 14: ['l!messageContent'], 4: ['messageContent'] };
 
+/**
+ * A field turns every line break into "\n", but scripts can split a text by "\r\n". So what is
+ * left of the old text gets its own breaks back, and new ones are like those.
+ * @param {string} old - The value
+ * @param {string} shown - What the field made of it
+ * @param {string} typed - What is in the field now
+ */
+function withBreaks(old, shown, typed) {
+  if (typed === shown) return old;
+  if (old === shown) return typed;
+  let from = 0;
+  while (from < typed.length && typed[from] === shown[from]) from++;
+  let to = 0;
+  while (to < Math.min(typed.length, shown.length) - from && typed.at(-1 - to) === shown.at(-1 - to)) to++;
+  const signs = old.match(/\r\n|[^]/g);
+  const added = typed.slice(from, typed.length - to);
+  return signs.slice(0, from).join('') + (old.includes('\r\n') ? added.replaceAll('\n', '\r\n') : added) + signs.slice(signs.length - to).join('');
+}
+
 export class SlotEditor {
   /** @param {object} editor - The block editor: `at(hit)` finds a block, `setSlot(hit, value)` changes it */
   constructor(studio, editor) {
@@ -252,7 +271,7 @@ export class SlotEditor {
     const box = h('span.wr-slot.is-editing', { class: `is-${kind}`, data: { text: value } }, input,
       !named && h('button.wr-slot-var', { tabindex: '-1', 'data-tip': 'Insert a variable', 'aria-label': 'Insert a variable', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); this._insertVariable(e.currentTarget, hit); } }, icon('variable', 14)));
     this.input = input;
-    this._open = { hit, kind, value, box, el, added };
+    this._open = { hit, kind, value, shown: input.value, box, el, added };
     el.replaceWith(box);
     const fit = () => { box.dataset.text = `${input.value} `; };
     fit();
@@ -305,8 +324,8 @@ export class SlotEditor {
   /** Keeps what was typed and shows the slot again. */
   close() {
     if (!this.input) return;
-    const { hit, value, box, el, added } = this._open;
-    const next = this.input.value;
+    const { hit, value, shown, box, el, added } = this._open;
+    const next = withBreaks(value, shown, this.input.value);
     this._closeList();
     this.input = null;
     this._open = null;

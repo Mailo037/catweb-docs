@@ -422,6 +422,31 @@ describe('Blocks and the console', () => {
       await page.click(await middle('go'));
       expect(await values()).toBe('0: 9(a3)');
     });
+
+    works('2.10 only looking at a text keeps its line breaks, and typing keeps the others', async () => {
+      const split = act('x2', 57, 'Split', text('{list}'), text('\r\n', { l: 'separator' }), '→', text('t', { l: 'table' }));
+      const all = () => inApp((app) => app.store.index.node(app.scriptKey).content[0].actions.flatMap((action) => action.text).filter((part) => part.value !== undefined).map((part) => part.value));
+      const old = ['list', 'one\r\ntwo\r\nthree\rfour', '{list}', '\r\n', 't'];
+      await open([loaded('e1', [set('x1', 'list', old[1]), split])]);
+      for (const leave of ['Escape', 'Enter', 'Tab']) {
+        await page.click('.wr-block .wr-slot', 'one');
+        await page.keys(leave, 'Escape');
+        expect([await all(), await inApp((app) => app.store.canUndo)]).toEqual([old, false]);
+      }
+      await page.click('.wr-block .wr-slot', 'one');
+      await page.keys('Tab', 'Tab', 'Tab', 'Escape');
+      expect([await all(), await inApp((app) => app.store.canUndo)]).toEqual([old, false]);
+      await page.click('.wr-block .wr-slot', 'one');
+      await inApp((app) => app.editors.blocks.slots.input.setSelectionRange(7, 7));
+      await page.type(' and');
+      await page.keys('Shift+Enter');
+      await page.type('more');
+      await page.keys('Enter');
+      expect((await all())[1]).toBe('one\r\ntwo and\r\nmore\r\nthree\rfour');
+      await undo();
+      expect(await all()).toEqual(old);
+    });
+
   });
 
   describe('3. While the page runs', () => {
