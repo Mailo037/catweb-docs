@@ -43,6 +43,8 @@ export async function inOtherWindow(work) {
 /** A test that fails when anything goes wrong inside of the page. */
 export const works = (name, work) => test(name, async () => {
   page.errors.length = 0;
+  // The test before can have left the focus somewhere, also in a panel that is still closing
+  await page.run(() => document.activeElement?.blur());
   await page.resize(1440, 900);
   await work();
   expect(page.errors).toEqual([]);
