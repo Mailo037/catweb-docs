@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect } from './harness.js';
-import { INDEX, page, useEditor, works, inApp, load, element, tree, undo, frame, layoutPage } from './editor_page.js';
+import { INDEX, page, useEditor, works, inApp, inOtherWindow, load, element, tree, undo, frame, layoutPage } from './editor_page.js';
 
 const LAST = 'catweb-runner:last-document';
 const site = (title, ...webcontent) => ({ favicon: '1', title, background: '#000000', webcontent });
@@ -151,7 +151,31 @@ describe('Opening, keeping and pasting', () => {
       expect((await kept()).sort()).toEqual(['Elsewhere', 'Mine here', 'Mine, newer']);
     });
 
-    works('1.10 a new page can be started while the JSON is open', async () => {
+    works('1.10 the same with two real windows', async () => {
+      await workOn(site('Mine', box('a')));
+      const listed = () => page.run(() => Object.fromEntries(JSON.parse(localStorage.getItem('catweb-runner:sites') ?? '[]').map(({ id, name }) => [name, JSON.parse(localStorage.getItem(`catweb-runner:site:${id}`)).webcontent.length])));
+      await inOtherWindow(async ({ here, there }) => {
+        expect(await openName()).toBe('Mine!');
+        await here();
+        await inApp((app, doc) => { app.edit.paste(doc.webcontent); return app.documents.openSafely(doc); }, site('Next', box('x'), box('y')));
+        expect(await listed()).toEqual({ 'Mine!': 3 });
+        await there();
+        await inApp((app, doc) => app.documents.openSafely(doc), site('Only looked', box('z')));
+        expect(await listed()).toEqual({ 'Mine!': 3 });
+        await openFromList('Mine!');
+        expect(await tree()).toBe('a x y');
+        // Now both change it
+        await here();
+        await openFromList('Mine!');
+        await inApp((app) => { app.store.commit({ ...app.store.doc, title: 'First' }); app.documents.remember(); });
+        await there();
+        await inApp((app, doc) => { app.store.commit({ ...app.store.doc, title: 'Second' }); return app.documents.openSafely(doc); }, site('Last', box('z')));
+      });
+      await inApp((app, doc) => app.documents.openSafely(doc), site('Last', box('z')));
+      expect(await listed()).toEqual({ First: 3, Second: 3 });
+    });
+
+    works('1.11 a new page can be started while the JSON is open', async () => {
       await load(site('Mine', box('a')), 'json');
       await inApp((app) => app.documentMenu().find((item) => item.label.startsWith('New')).action());
       await page.click('.wr-card', 'Blank');
