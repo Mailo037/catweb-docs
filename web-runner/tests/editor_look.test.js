@@ -22,6 +22,8 @@ const inSize = (width, height, touch) => async (work) => {
   } finally {
     await page.resize(1440, 900);
     await system({});
+    await page.until(() => innerWidth === 1440);
+    await page.frames(); // the app answers to the new size one frame later
   }
 };
 const phone = inSize(390, 844, true);
