@@ -91,6 +91,9 @@
   --fs-s: 12px;
   --fs: 13px;
   --fs-l: 15px;
+  /* Only for headings of text that is read: the documents of the website */
+  --fs-h2: 19px;
+  --fs-h1: 26px;
 
   --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
   --t-fast: 120ms;

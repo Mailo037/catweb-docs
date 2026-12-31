@@ -24,7 +24,7 @@ web-runner/
   src/model/          the document: edits, undo, element classes, templates, repairs
   src/scripting/      scripts: table of blocks, edits of blocks, the code language
   src/studio/         one file for each part of the window
-  src/ui/             base components without any knowledge of CatWeb
+  src/ui/             base components without any knowledge of CatWeb, the website uses them too
   src/*.js            the engine: draws elements, runs scripts, validates
   tests/
 ```
@@ -75,4 +75,4 @@ The suites that start with `editor` use the app like a person does: they click, 
 
 ## Release
 
-CI runs all tests for every pull request and fails when `bundle.js` is not up to date. A push to `main` runs them again and publishes `web-runner/` with GitHub Pages: [mailo037.github.io/catweb-docs](https://mailo037.github.io/catweb-docs/).
+CI runs all tests for every pull request and fails when `bundle.js` is not up to date. A push to `main` runs them again and publishes the app together with the [rest of the website](../site/README.md) on GitHub Pages: [mailo037.github.io/catweb-docs](https://mailo037.github.io/catweb-docs/). The app is `index.html`, `bundle.js`, `css/`, `fonts/`, `src/` and `favicon.svg`. A new file beside them has to be added to `COPIES` in [`site/build.js`](../site/build.js).

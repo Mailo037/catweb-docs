@@ -630,7 +630,7 @@ class CatWebRunnerApp {
     this._listeners = [];
     this._pickers = [];
     /** Where the menu leads to */
-    this.links = { docs: 'https://github.com/Mailo037/catweb-docs', library: null };
+    this.links = { docs: 'https://github.com/Mailo037/catweb-docs', library: null, 'asset-library': null };
   }
 
   get panel() { return this._panelOf[this.mode]; }
@@ -694,10 +694,10 @@ class CatWebRunnerApp {
     if (!hasUrlPayload()) this.loadFallbackDocument();
   }
 
-  /** @private On the web, the docs and the template gallery are published next to the app. */
+  /** @private On the web, the docs, the templates, the icons and the sounds are published next to the app. */
   _findPages() {
     if (!/^https?:$/.test(location.protocol)) return;
-    for (const name of ['docs', 'library']) {
+    for (const name of ['docs', 'library', 'asset-library']) {
       fetch(`${name}/index.html`, { method: 'HEAD' }).then((answer) => { if (answer.ok) this.links[name] = `${name}/`; }, () => {});
     }
   }
@@ -1441,7 +1441,8 @@ class CatWebRunnerApp {
       { label: 'Theme', icon: document.documentElement.dataset.theme === 'light' ? 'sun' : 'moon', items: ['system', 'dark', 'light'].map((theme) => ({ label: { system: 'Like the system', dark: 'Dark', light: 'Light' }[theme], checked: this._window.theme === theme, action: () => this.setTheme(theme) })) },
       { label: 'Shortcuts', icon: 'keyboard', keys: '?', action: () => openShortcuts() },
       { label: 'Use it from a script', icon: 'terminal', action: () => openAutomation() },
-      this.links.library && { label: 'Template gallery', icon: 'layers', action: () => window.open(this.links.library, '_blank', 'noopener') },
+      this.links.library && { label: 'Template gallery', icon: 'grid', action: () => window.open(this.links.library, '_blank', 'noopener') },
+      this.links['asset-library'] && { label: 'Icons and sounds', icon: 'image', action: () => window.open(this.links['asset-library'], '_blank', 'noopener') },
       { label: 'CatWeb Docs', icon: 'external', action: () => window.open(this.links.docs, '_blank', 'noopener') }
     ];
   }

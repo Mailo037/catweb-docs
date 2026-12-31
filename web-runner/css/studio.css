@@ -19,16 +19,16 @@
 .wr-btn.is-problems:hover:not(:disabled) { background: var(--warn-hover); }
 
 .wr-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius); background: var(--main-1); }
-.wr-tabs button {
+.wr-tabs :is(a, button) {
   display: inline-flex; align-items: center; gap: 6px; height: calc(var(--control) - 4px); padding: 0 var(--s-3); border-radius: var(--radius-sm); color: var(--text-2);
   transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
-.wr-tabs button:hover { color: var(--text); }
-.wr-tabs button[aria-selected="true"] { background: var(--main-3); color: var(--text); }
-.wr-modes button { padding: 0 var(--s-3) 0 var(--s-2); }
+.wr-tabs :is(a, button):hover { color: var(--text); }
+.wr-tabs :is([aria-selected="true"], [aria-current]) { background: var(--main-3); color: var(--text); }
+.wr-modes :is(a, button) { padding: 0 var(--s-3) 0 var(--s-2); }
 @media (pointer: coarse) {
-  .wr-tabs button { position: relative; min-width: calc(var(--control) - 2px); height: var(--control); justify-content: center; }
-  .wr-tabs button::after { content: ""; position: absolute; inset: 0 -1px; }
+  .wr-tabs :is(a, button) { position: relative; min-width: calc(var(--control) - 2px); height: var(--control); justify-content: center; }
+  .wr-tabs :is(a, button)::after { content: ""; position: absolute; inset: 0 -1px; }
 }
 .wr-dialog .wr-tabs { background: var(--main-2); }
 .wr-dialog .wr-tabs button[aria-selected="true"] { background: var(--main-4); }
@@ -270,7 +270,7 @@
 }
 /* Too many tabs scroll, the buttons beside them stay where they are */
 .wr-dock .wr-tabs { min-width: 0; padding: 0; background: none; overflow-x: auto; scrollbar-width: none; }
-.wr-dock .wr-tabs button { flex: none; }
+.wr-dock .wr-tabs :is(a, button) { flex: none; }
 .wr-dock-tools { display: flex; align-items: center; gap: 4px; flex: none; }
 .wr-dock-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 6px; }
 .wr-dock-body:focus-visible { outline: none; }
@@ -539,8 +539,8 @@
 }
 
 @media (max-width: 940px) {
-  .wr-modes button { padding: 0 10px; }
-  .wr-modes button span:not(.wr-icon) { display: none; }
+  .wr-modes :is(a, button) { padding: 0 10px; }
+  .wr-modes :is(a, button) span:not(.wr-icon) { display: none; }
 }
 
 @media (max-width: 760px) {
