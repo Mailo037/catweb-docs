@@ -384,6 +384,24 @@ describe('Blocks', () => {
       const kept = removeParam(hidden, secret, 0);
       expect([kept.calls, kept.lost, kept.contents.has(hidden[1])]).toEqual([3, 0, false]);
     });
+
+    test('3.15 no number is given twice, not even in another scope', () => {
+      const add = event('o!sum = a + v1\nl!b = l!2\nsum = o!sum\nreturn l!b', 'def add(a, v3):');
+      const { names, scripts } = numberVariables([script(add, event('a = 1\nlog("{sum} {a}")'))]);
+      const numbers = [...names.values()].map((name) => name.replace(/^[lo]!/, ''));
+      expect([...names.keys()].sort()).toEqual(['a', 'l!a', 'l!b', 'o!sum', 'sum']);
+      expect(new Set([...numbers, '1', '2', '3']).size).toBe(8);
+      // The game doesn't publish a function with a parameter {l!1} next to a variable {1}
+      const params = scripts[0].content[0].variable_overrides.map((param) => param.value);
+      const globals = [...variablesOf(scripts).keys()].filter((name) => /^\d+$/.test(name));
+      expect([params[1], params.some((name) => globals.includes(name))]).toEqual(['3', false]);
+    });
+
+    test('3.16 the copy with numbers does the same with variables that are not set yet', () => {
+      const early = compare(script(event('if open == 0:\n  log("closed")\nelse:\n  log("opened")\nif open < 1:\n  log("low")\nopen += 1\nlog(open)\nif not exists(o!name):\n  log("no name")\no!name = "a"')));
+      expect([early.names.size, early.before]).toEqual([2, early.after]);
+      expect(early.before).toEqual(['opened', '1', 'no name']);
+    });
   });
 
   describe('4. Help while writing', () => {

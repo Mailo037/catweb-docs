@@ -165,6 +165,9 @@ const withParams = (event, change) => patched(event, {
  *
  * A name that is put together while the script runs ("item{i}") can't be followed, so it
  * and everything it could mean keep their names.
+ *
+ * No number is used twice, not even in another scope: the game doesn't publish a function with
+ * a parameter {l!1} next to a variable {1}.
  * @param {object[]} scripts
  * @returns {{ scripts: object[], names: Map<string, string>, kept: boolean }} The new scripts
  *   (the old ones stay as they are), what became of every name, and whether names had to stay

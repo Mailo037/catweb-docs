@@ -155,6 +155,8 @@ A function is defined as a top-level block inside `content`:
 > **The Publish-Blocking Trap:**
 > If you add `variable_overrides: [{"value": "1"}]` with numeric names, it creates an unresolvable collision between `{l!1}` and global `{1}`. The site imports fine, but **CatWeb refuses to publish**.
 > 
+> The Web Runner's **Copy with numbered variables** turns named parameters into numbers as well, but never into one that another variable or function on the page has.
+>
 > **Best Practice:** Omit `variable_overrides`. Pass function arguments by setting designated global variables (e.g. `{70}`, `{71}`) immediately before calling `132 Run function` (or the deprecated `87`, see §7.9), and read those globals inside the function.
 >
 > Word-named parameters (`{"value":"el"}`) don't block publishing, but they break the numeric-variable rule (§6). The decoder's `d`/`e` functions in [Assets.md](Assets.md) use a numeric parameter; they are copied verbatim and are not a model to follow.
