@@ -36,4 +36,4 @@ Works with mouse and keyboard and on a phone, in dark and in light. Press `?` fo
 
 ## What a browser can't show
 
-Roblox hands out sounds only with a login, so they are a short tone. Pictures are the real ones when the app is started with `npm run serve`, which asks Roblox for them. On the website that works for the icons of the asset library, other pictures are a placeholder with their ID. Purchases, messages to other sites and asset info are skipped with a note in the console. Always try the finished site in the game as well.
+Roblox hands out sounds only with a login, so they are a short tone. Pictures are the real ones. With `npm run serve` the server asks Roblox for them; on the website the browser asks [RoProxy](https://roproxy.com), a public mirror of the Roblox API, because Roblox itself doesn't answer other websites. Only the IDs are sent. A picture that isn't handed out is a placeholder with its ID. Purchases, messages to other sites and asset info are skipped with a note in the console. Always try the finished site in the game as well.

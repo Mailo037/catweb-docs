@@ -8215,9 +8215,12 @@ exports.readProperty = readProperty;
  *
  * Roblox tells every program where the picture of an ID is, but browsers may only ask from
  * its own pages. So the server the app comes from asks (`tools/serve.js`). Where there is
- * none, as on a static host, the icons of the asset library are cut out of its previews.
- * Without both, and in Node, the caller draws a placeholder.
+ * none, as on a static host, RoProxy is asked. When that fails too, the icons of the asset
+ * library are cut out of its previews. Without all of them, and in Node, the caller draws a
+ * placeholder.
  */
+
+const { PROXY, askRoblox } = require('./roblox_thumbnails.js');
 
 /** Together in one question, and how long to wait for more of them (ms) */
 const AT_ONCE = 50;
@@ -8283,15 +8286,20 @@ function settle(id, picture) {
 
 /** Where the pictures are: { id: address } */
 async function fromServer(ids) {
-  if (!hasServer) return {};
+  if (!hasServer) return fromProxy(ids);
   try {
     const answer = await fetch(`roblox/images?ids=${ids.map(encodeURIComponent).join(',')}`);
-    if (answer.status === 404) hasServer = false;
+    if (answer.status === 404) {
+      hasServer = false;
+      return fromProxy(ids);
+    }
     return answer.ok ? await answer.json() : {};
   } catch {
     return {};
   }
 }
+
+const fromProxy = (ids) => askRoblox(ids, PROXY).catch(() => ({}));
 
 /** As text, so that the picture is also part of a picture of the page. */
 async function read(address) {
@@ -8347,6 +8355,50 @@ exports.imagesLoaded = imagesLoaded;
 exports.iconLibrary = iconLibrary;
 exports.ICON_SHEET = ICON_SHEET;
 exports.iconFile = iconFile;
+
+  },
+
+  './roblox_thumbnails.js': function(module, exports, require) {
+/** Where the pictures of Roblox are. Only IDs are sent, without a login. */
+
+const ROBLOX = exports.ROBLOX = 'https://thumbnails.roblox.com/v1';
+/** RoProxy passes the same question on to Roblox, and lets browsers ask, which Roblox doesn't. */
+const PROXY = exports.PROXY = 'https://thumbnails.roproxy.com/v1';
+
+/** Asks Roblox for one kind of picture: a Map of ID → address. What isn't ready yet is asked for again. */
+async function thumbnails(address, ids) {
+  const found = new Map();
+  let open = ids;
+  for (let i = 0; open.length && i < 4; i++) {
+    if (i) await new Promise((done) => setTimeout(done, 400 * i));
+    const answer = await fetch(address(open.join(',')), { signal: AbortSignal.timeout(10000), credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!answer.ok) throw new Error(`Roblox answered ${answer.status}`);
+    const { data } = await answer.json();
+    for (const { targetId, state, imageUrl } of data) if (state === 'Completed' && imageUrl) found.set(String(targetId), imageUrl);
+    open = data.filter(({ state }) => state === 'Pending').map(({ targetId }) => String(targetId));
+  }
+  return found;
+}
+
+/**
+ * @param {string[]} ids - Digits, or "avatar:" with digits
+ * @param {string} [api] - ROBLOX, or PROXY in a browser
+ * @returns {Promise<Record<string, string>>} ID → address of the picture
+ */
+async function askRoblox(ids, api = ROBLOX) {
+  const images = ids.filter((id) => !id.startsWith('avatar:'));
+  const people = ids.filter((id) => id.startsWith('avatar:')).map((id) => id.slice(7));
+  const [pictures, faces] = await Promise.all([
+    images.length ? thumbnails((list) => `${api}/assets?assetIds=${list}&size=420x420&format=Png&isCircular=false`, images) : new Map(),
+    people.length ? thumbnails((list) => `${api}/users/avatar-headshot?userIds=${list}&size=420x420&format=Png&isCircular=false`, people) : new Map()
+  ]);
+  return { ...Object.fromEntries(pictures), ...Object.fromEntries([...faces].map(([id, url]) => [`avatar:${id}`, url])) };
+}
+
+/* Module Exports */
+exports.askRoblox = askRoblox;
+exports.ROBLOX = ROBLOX;
+exports.PROXY = PROXY;
 
   },
 

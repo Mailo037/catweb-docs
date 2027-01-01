@@ -3,9 +3,12 @@
  *
  * Roblox tells every program where the picture of an ID is, but browsers may only ask from
  * its own pages. So the server the app comes from asks (`tools/serve.js`). Where there is
- * none, as on a static host, the icons of the asset library are cut out of its previews.
- * Without both, and in Node, the caller draws a placeholder.
+ * none, as on a static host, RoProxy is asked. When that fails too, the icons of the asset
+ * library are cut out of its previews. Without all of them, and in Node, the caller draws a
+ * placeholder.
  */
+
+import { PROXY, askRoblox } from './roblox_thumbnails.js';
 
 /** Together in one question, and how long to wait for more of them (ms) */
 const AT_ONCE = 50;
@@ -71,15 +74,20 @@ function settle(id, picture) {
 
 /** Where the pictures are: { id: address } */
 async function fromServer(ids) {
-  if (!hasServer) return {};
+  if (!hasServer) return fromProxy(ids);
   try {
     const answer = await fetch(`roblox/images?ids=${ids.map(encodeURIComponent).join(',')}`);
-    if (answer.status === 404) hasServer = false;
+    if (answer.status === 404) {
+      hasServer = false;
+      return fromProxy(ids);
+    }
     return answer.ok ? await answer.json() : {};
   } catch {
     return {};
   }
 }
+
+const fromProxy = (ids) => askRoblox(ids, PROXY).catch(() => ({}));
 
 /** As text, so that the picture is also part of a picture of the page. */
 async function read(address) {

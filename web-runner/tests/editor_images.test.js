@@ -103,6 +103,27 @@ describe('Pictures of Roblox', () => {
     });
   });
 
+  works('1.2b asks RoProxy where the app has no server, as on the website', async () => {
+    await served(async () => ({}), async () => {
+      await page.run((red) => {
+        const real = window.fetch;
+        window.asked = [];
+        window.fetch = async (address, options) => {
+          const url = String(address);
+          if (url.startsWith('roblox/images')) return new Response('', { status: 404 });
+          if (!url.includes('roproxy.com')) return real(address, options);
+          window.asked.push([url.split('?')[0].split('/v1/')[1], options.credentials, options.referrerPolicy]);
+          const ids = new URL(url).searchParams.get(url.includes('headshot') ? 'userIds' : 'assetIds').split(',');
+          return Response.json({ data: ids.map((id) => ({ targetId: Number(id), state: id === '999' ? 'Blocked' : 'Completed', imageUrl: id === '999' ? '' : red })) });
+        };
+      }, RED);
+      await inApp((app, doc) => app.loadDocument(doc), [image('a', '111'), image('b', 'avatar:1'), image('c', '999')]);
+      await page.until(() => document.querySelectorAll('.cw-image-picture').length === 2);
+      expect(await kinds()).toEqual(['cw-image-picture', 'cw-image-picture', 'cw-image-badge']);
+      expect((await page.run(() => window.asked)).sort()).toEqual([['assets', 'omit', 'no-referrer'], ['users/avatar-headshot', 'omit', 'no-referrer']]);
+    });
+  });
+
   works('1.3 picks a picture by its name instead of its ID', async () => {
     await served(async () => ({}), async () => {
       await inApp((app, doc) => { app.loadDocument(doc); app.setMode('page'); app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a'))]); app.toggleProperties(true); }, [image('a', '111')]);

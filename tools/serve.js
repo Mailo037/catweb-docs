@@ -15,8 +15,8 @@ import { readFile, stat } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { askRoblox } from '../web-runner/src/roblox_thumbnails.js';
 
-const API = 'https://thumbnails.roblox.com/v1';
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2'
@@ -24,32 +24,6 @@ const TYPES = {
 const MOST = 50;
 /** How long an answer is good for (ms) */
 const FRESH = 60 * 60 * 1000;
-
-/** Asks Roblox for one kind of picture: a Map of ID → address. What isn't ready yet is asked for again. */
-async function thumbnails(address, ids) {
-  const found = new Map();
-  let open = ids;
-  for (let i = 0; open.length && i < 4; i++) {
-    if (i) await new Promise((done) => setTimeout(done, 400 * i));
-    const answer = await fetch(address(open.join(',')), { signal: AbortSignal.timeout(10000) });
-    if (!answer.ok) throw new Error(`Roblox answered ${answer.status}`);
-    const { data } = await answer.json();
-    for (const { targetId, state, imageUrl } of data) if (state === 'Completed' && imageUrl) found.set(String(targetId), imageUrl);
-    open = data.filter(({ state }) => state === 'Pending').map(({ targetId }) => String(targetId));
-  }
-  return found;
-}
-
-/** @param {string[]} ids - Digits, or "avatar:" with digits */
-export async function askRoblox(ids) {
-  const images = ids.filter((id) => !id.startsWith('avatar:'));
-  const people = ids.filter((id) => id.startsWith('avatar:')).map((id) => id.slice(7));
-  const [pictures, faces] = await Promise.all([
-    images.length ? thumbnails((list) => `${API}/assets?assetIds=${list}&size=420x420&format=Png&isCircular=false`, images) : new Map(),
-    people.length ? thumbnails((list) => `${API}/users/avatar-headshot?userIds=${list}&size=420x420&format=Png&isCircular=false`, people) : new Map()
-  ]);
-  return { ...Object.fromEntries(pictures), ...Object.fromEntries([...faces].map(([id, url]) => [`avatar:${id}`, url])) };
-}
 
 /** The app itself has no icons; on the website they lie next to it. */
 const BESIDE = fileURLToPath(new URL('../asset-library', import.meta.url));

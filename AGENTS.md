@@ -130,4 +130,4 @@ The runner executes scripts in the browser so you can test logic before importin
 - **Functions** with arguments and return values, in the background and protected.
 - **Audio blocks** keep volume, speed, pause and position; what you hear is a short tone.
 
-Not simulated (skipped with a note in the Console): purchases and donations, messages to other sites, asset info. Roblox images and avatars are the real ones with `npm run serve`; on the live runner that works for the icons of the asset library, other images show as a placeholder with their ID. Sounds need a Roblox login, so they are a short tone. A page that works in the runner can still hit Roblox limits or moderation in the game, so test there before publishing.
+Not simulated (skipped with a note in the Console): purchases and donations, messages to other sites, asset info. Roblox images and avatars are the real ones; one that Roblox doesn't hand out shows as a placeholder with its ID. Sounds need a Roblox login, so they are a short tone. A page that works in the runner can still hit Roblox limits or moderation in the game, so test there before publishing.
