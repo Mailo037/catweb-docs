@@ -288,12 +288,12 @@ describe('Script engine: functions & console', () => {
     rt.stop();
   });
 
-  test('events closest to the canvas centre start first', async () => {
+  test('events start in the order of the file, wherever they are on the canvas', async () => {
     const order = [];
     const far = { ...onLoad(act(0, 'Log', P('far', 'any'))), x: '9000', y: '9000' };
     const near = { ...onLoad(act(0, 'Log', P('near', 'any'))), x: '5010', y: '5000' };
     const rt = new CatWebRuntime(site([far, near]), null, { onLog: (e) => order.push(e.message) });
     await rt.start();
-    expect(order.join(',')).toBe('near,far');
+    expect(order.join(',')).toBe('far,near');
   });
 });

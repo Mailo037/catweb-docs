@@ -121,7 +121,7 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 
 ## 6. What the Web Runner simulates
 
-The runner executes scripts in the browser so you can test logic before importing. Over 450 cases were compared with the game block by block; [`JSONScript.md` §6.2.1](game/JSONScript.md) lists what is surprising. It covers:
+The runner executes scripts in the browser so you can test logic before importing. Over 500 cases were compared with the game block by block; [`JSONScript.md` §6.2.1](game/JSONScript.md) lists what is surprising. It covers:
 
 - **Events:** website loaded, button pressed / right-clicked / mouse down / mouse up, mouse enters / leaves, key pressed, any key pressed, input submitted, object changed, message received (from Broadcast on the same page), functions.
 - **Control flow:** all `If` variants incl. `else` and `If key down`, `Repeat`, `Repeat forever` (once per frame, with a warning, if it never Waits), `Break`, `Iterate`, `Return`.

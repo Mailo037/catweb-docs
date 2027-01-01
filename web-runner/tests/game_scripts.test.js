@@ -14,6 +14,7 @@ describe('Scripts do what they do in the game', () => {
     await browser.page.send('Emulation.setTimezoneOverride', { timezoneId: ZONE });
     await browser.page.open(new URL('../index.html', import.meta.url).href);
     await browser.page.until(() => window.__CATWEB_APP__?.store.doc);
+    await browser.page.run(() => window.__CATWEB_APP__.setScreen({ id: 'own', width: 1558, height: 871 }));
   });
   afterAll(() => browser?.close());
 

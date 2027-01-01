@@ -66,7 +66,7 @@ export const FIELDS = {
   image_transparency: field('Image transparency', 'percent', '0'),
   scale_type: choice('Fit', VALID_VALUES.scale_type, 'Stretch'),
   resample_mode: choice('Scaling', VALID_VALUES.resample_mode, 'Default', { names: { Default: 'Smooth', Pixelated: 'Pixelated' } }),
-  tile_size: field('Tile size', 'udim2', '{1, 0},{1, 0}', { when: (node) => node.scale_type === 'Tile' }),
+  tile_size: field('Tile size', 'udim2', '{0.1, 0},{0.1, 0}', { when: (node) => node.scale_type === 'Tile' }),
   slice_center: field('Slice', 'text', '', { hint: 'The part that stretches: left, top, right and bottom edge in pixels', placeholder: '128, 128, 128, 128', when: (node) => node.scale_type === 'Slice' }),
 
   // Scrolling

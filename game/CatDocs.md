@@ -185,7 +185,7 @@ All visual elements share:
 - Tint / Image Color
 - Scale Type (Crop, Fit, Slice, Stretch, Tile)
   - When "Slice" - Slice Center, Slice Scale
-  - When "Tile" - Tile Size (UDim2)
+  - When "Tile" - Tile Size (UDim2, default `{0.1, 0},{0.1, 0}`)
 - Resample Mode (Default, Pixelated)
 - Rect Offset, Rect Size (scripts only, an import with these keys is refused)
 - Is Loaded (Get property: boolean indicating whether the asset has finished loading)
@@ -263,7 +263,7 @@ What the game uses when a value is missing, measured in December 2026:
 
 **Events (Triggers):**
 - Start execution when conditions met
-- Run in parallel with priority (closer to center `5000, 5000` = executes first)
+- Run in parallel. Events that start together run in the order of the file; their place on the canvas doesn't matter
 - Canvas: 9992×9992 pixels (centered by default)
 - Limit: **90 events per script** (tripled from 30 in Unlimited Update)
 - Each event holds max **360 actions** (tripled from 120 in Unlimited Update)
@@ -1008,8 +1008,8 @@ The editor also offers these, but their actions are not written down here yet: A
 | Icon | (Get, Set) | String (Page favicon or element icon) |
 | Identifier | (Get, Set) | String - Donation element tracking identifier |
 | Image ID | (Get, Set) | Roblox asset ID |
-| Image Rect Offset | (Get, Set, Tween) | Vector2 string |
-| Image Rect Size | (Get, Set, Tween) | Vector2 string |
+| Image Rect Offset | (Get, Set, Tween) | Vector2 string, in pixels of the original picture. Used together with Image Rect Size |
+| Image Rect Size | (Get, Set, Tween) | Vector2 string, in pixels of the original picture. `0, 0` = all of it. Negative = mirrored: size `-1024, 1024` with offset `1024, 0` turns a 1024 px picture around. Tile no longer repeats |
 | Image Transparency | (Get, Set, Tween) | 0-1 - ImageLabel, ImageButton, ImageLink |
 | Is Loaded | (Get) | Read-only boolean - ImageLabel, ImageButton, ImageLink |
 | Item ID | (Get, Set) | Roblox asset ID - Avatar Item element only |

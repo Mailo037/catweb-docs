@@ -539,8 +539,8 @@ Optional on `ImageLabel`, `ImageButton` and `ImageButton?link`:
 | Key | Values | Notes |
 |---|---|---|
 | `resample_mode` | `"Default"` / `"Pixelated"` | `"Pixelated"` keeps pixel art sharp when it is scaled up |
-| `tile_size` | UDim2, e.g. `"{0.1,0},{0.1,0}"` | Size of one tile, used with `scale_type: "Tile"` |
-| `slice_center` | `"left, top, right, bottom"` in pixels, e.g. `"128, 128, 128, 128"` | The part that stretches, used with `scale_type: "Slice"`. From an older guide; no export with it has been seen, so test it in the game first |
+| `tile_size` | UDim2, e.g. `"{0.1,0},{0.1,0}"` | Size of one tile, used with `scale_type: "Tile"`. Without it `{0.1,0},{0.1,0}` |
+| `slice_center` | `"left, top, right, bottom"` in pixels, e.g. `"128, 128, 128, 128"` | The part that stretches, used with `scale_type: "Slice"`. Corners that don't fit shrink together. Without it the whole picture counts as the bottom right corner. Measured through the script property `Slice Center`; no export with the key has been seen |
 
 ### Folder
 Organizational container that has no visual representation and takes no layout space.

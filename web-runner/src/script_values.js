@@ -49,6 +49,16 @@ export class ObjectRef {
   toJSON() { return this.toString(); }
 }
 
+/** What "Play audio" gives: an object like an element, but not one that is on the page. */
+export class SoundRef extends ObjectRef {
+  constructor(handle) {
+    super(null);
+    this.handle = handle;
+  }
+
+  toString() { return this.handle; }
+}
+
 /** Is this a table (or array), and not an element? */
 export const isTable = (v) => Boolean(v) && typeof v === 'object' && !(v instanceof ObjectRef);
 
@@ -89,7 +99,7 @@ export function compare(a, b, op) {
   if (op === 'ne') return !compare(a, b, 'eq');
   if (op === 'eq') {
     if (a === undefined || b === undefined) return a === b; // nothing isn't the same as empty text
-    if (a instanceof ObjectRef && b instanceof ObjectRef) return a.node === b.node;
+    if (a instanceof ObjectRef && b instanceof ObjectRef) return a.node === b.node && a.handle === b.handle;
     if (typeof a === 'object' || typeof b === 'object') return currentTable(a) === currentTable(b);
     return formatValue(a) === formatValue(b); // as text: 5 and "5.0" are different
   }

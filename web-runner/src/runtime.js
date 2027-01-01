@@ -31,6 +31,7 @@ import { isModifierClass, isVisualClass } from './layout.js';
 import { baseClass, findProperty, readProperty, toPropertyValue } from './properties.js';
 import {
   ObjectRef,
+  SoundRef,
   UNKNOWN_MATH,
   compare,
   copyTable,
@@ -156,6 +157,7 @@ const STOP = { signal: 'stop' };
 /** What a block generator yields besides promises and calls ({ callee }), see _drive. */
 const SLICE = {}; // this frame's time is used up
 const TURN = {};  // a run started by this block is halfway through, it has to finish first
+const DEFER = {}; // a function was called: everything else that is ready goes first
 
 /** Blocks between two looks at the clock, and how long scripts may work in one frame. */
 const STEPS_PER_CHECK = 250;
@@ -296,7 +298,6 @@ export class CatWebRuntime {
     };
     this.elementsByGlobalId.set(PAGE_ID, this.page);
     for (const node of roots) this._register(node, this.page);
-    this._sortHandlers();
   }
 
   /** @private Indexes a node with everything inside it. */
@@ -333,11 +334,6 @@ export class CatWebRuntime {
         if (String(act?.id) === '82') this._polledKeys.add(params(act)[0]?.value);
       }
     }
-  }
-
-  /** @private Events that fire together start in canvas order, closest to 5000,5000 first. */
-  _sortHandlers() {
-    for (const list of this._handlers.values()) list.sort((a, b) => distanceToCenter(a.event) - distanceToCenter(b.event));
   }
 
   /**
@@ -623,6 +619,8 @@ export class CatWebRuntime {
    *   - SLICE: goes on in the next frame. Everything else waits until then, unless this run
    *     has kept it waiting for MAX_EXCLUSIVE_SLICES frames already
    *   - TURN: goes on after the run that is paused
+   *   - DEFER: goes on in the same frame, after all other runs that are ready. In the game the
+   *     caller of a function queues up again, so events that start together take turns
    * @private
    */
   _drive(gen, ctx) {
@@ -669,6 +667,7 @@ export class CatWebRuntime {
               if (this._generation !== generation) resolve(STOP);
               else if (next.value === SLICE) pause();
               else if (next.value === TURN) this._enqueue(() => takeTurn(step));
+              else if (next.value === DEFER) Promise.resolve().then(() => takeTurn(step));
               else next.value.then(resume);
               return;
             }
@@ -934,6 +933,7 @@ export class CatWebRuntime {
       } else if (nested < MAX_BACKGROUND_DEPTH) start({ changes, burst, chain, nested: nested + 1 });
       else this._startFirst(() => start({ changes, burst, chain }));
       if (this._paused) yield TURN;
+      yield DEFER;
       return undefined;
     }
 
@@ -945,6 +945,7 @@ export class CatWebRuntime {
     try {
       if (mode === 'run') {
         const result = yield { callee: this._runRange(actions, 0, actions.length, inner) };
+        yield DEFER;
         if (result?.signal === 'stop') return result;
         if (output?.value && result?.signal === 'return') this._writeVar(this._name(output, ctx), result.value, ctx);
         return undefined;
@@ -956,6 +957,7 @@ export class CatWebRuntime {
       ctx.run.guards++;
       try {
         const result = yield { callee: this._runRange(actions, 0, actions.length, inner) };
+        yield DEFER;
         if (result?.signal === 'stop') failure = result.message ?? '';
         if (result?.signal === 'return') value = result.value;
       } catch (err) {
@@ -1251,7 +1253,7 @@ export class CatWebRuntime {
         const handle = this.audio.play(assetId, id === '26');
         this.options.onAudio?.(assetId);
         const slot = p.find((s) => s.l === 'variable?' || s.l === 'variable');
-        if (slot?.value) write(handle, slot);
+        if (slot?.value) write(new SoundRef(handle), slot);
         if (id === '26') this._reportOnce('loop-audio', 'Roblox audio can\'t be loaded in a browser: looped audio plays a short tone once and then only counts as playing.', ctx, act);
         return undefined;
       }
@@ -1336,13 +1338,13 @@ export class CatWebRuntime {
             found = this._parents.get(node);
             while (found && nameOf(found) !== name) found = this._parents.get(found);
           } else {
-            found = (id === '99' ? childrenOf(node) : this._descendants(node)).find((n) => nameOf(n) === name);
+            found = (id === '99' ? allChildrenOf(node) : this._descendants(node)).find((n) => nameOf(n) === name);
           }
           write(this._refTo(found), p[2]);
         }, p[1]);
         return undefined;
       }
-      case '101': withObject((node) => write(childrenOf(node).map((n) => this._refTo(n)), p[1])); return undefined;
+      case '101': withObject((node) => write(allChildrenOf(node).map((n) => this._refTo(n)), p[1])); return undefined;
       case '102': withObject((node) => write(this._descendants(node).map((n) => this._refTo(n)), p[1])); return undefined;
       case '127': write(this._objectsAt(this._num(p[0], ctx), this._num(p[1], ctx)), p[2]); return undefined;
 
@@ -1375,7 +1377,8 @@ export class CatWebRuntime {
 
   /** @private Audio handle in a <variable> slot. */
   _sound(slot, ctx) {
-    return formatValue(this._get(this._name(slot), ctx));
+    const held = this._get(this._name(slot), ctx);
+    return held instanceof SoundRef ? held.handle : formatValue(held);
   }
 
   /** @private Messages arrive later, so a script that answers itself can't loop on the spot. */
@@ -1410,7 +1413,7 @@ export class CatWebRuntime {
 
   /**
    * Node behind an <object> value, or undefined: a globalid, a variable that holds an element
-   * ({v} or just v), "(parent)" for the element the script is in, or "Page" for the site.
+   * ({v}, not just v), "(parent)" for the element the script is in, or "Page" for the site.
    * @private
    */
   _findObject(value, ctx) {
@@ -1419,8 +1422,8 @@ export class CatWebRuntime {
     if (node) return node;
     if (id === '(parent)') return this._parents.get(ctx?.script);
     if (/^\(?page\)?$/i.test(id)) return this.page;
-    const held = id ? this._get(id, ctx) : undefined;
-    return held instanceof ObjectRef ? held.node : undefined;
+    const held = id.startsWith('{') ? this._get(id, ctx) : undefined;
+    return held instanceof ObjectRef ? held.node ?? undefined : undefined;
   }
 
   /** @private Like _findObject, but ends the event when there is none. */
@@ -1432,8 +1435,10 @@ export class CatWebRuntime {
     let problem = `no element with globalid "${id}"`;
     if (id === '') problem = 'no element chosen';
     else if (id.startsWith('{{')) problem = `write ${id.slice(1, -1)}, two pairs of braces find nothing`;
+    else if (held instanceof SoundRef) problem = `${id} holds a sound, not an element`;
     else if (held !== undefined) problem = `${id} holds ${isTable(held) ? 'a table' : `the text "${formatValue(held)}"`}, not an element`;
     else if (id.startsWith('{')) problem = `${id} is empty`;
+    else if (this._get(id, ctx) instanceof ObjectRef) problem = `write {${id}} for the element in the variable ${id}`;
     throw new ScriptError(`${ACTION_NAMES[String(act.id)] ?? 'Action'}: ${problem}.`, act);
   }
 
@@ -1445,7 +1450,7 @@ export class CatWebRuntime {
 
   /** @private */
   _descendants(node, out = []) {
-    for (const child of childrenOf(node)) {
+    for (const child of allChildrenOf(node)) {
       out.push(child);
       this._descendants(child, out);
     }
@@ -1504,7 +1509,8 @@ export class CatWebRuntime {
   /** @private Finds a property; scripts fail on properties an element doesn't have, like in the game. */
   _property(node, name, ctx, act) {
     const { known, property } = findProperty(name, node);
-    if (property) return property;
+    const isMissing = (property?.key === 'alias' && node === this.page) || (property?.key === 'href' && !/\?.*link/i.test(String(node.class)));
+    if (property && !isMissing) return property;
     if (known) throw new ScriptError(`${baseClass(node)} has no property "${name}".`, act);
     this._reportOnce(`prop-${name}`, `Property "${name}" isn't simulated in the Web Runner.`, ctx, act);
     return null;
@@ -1520,7 +1526,15 @@ export class CatWebRuntime {
   /** @private Set property. */
   _setProperty(node, name, value, ctx, act) {
     const property = this._property(node, name, ctx, act);
-    if (property) this._write(node, property, name, this._coerce(property, name, value, ctx, act), ctx, act);
+    if (!property) return;
+    if (property.key === 'href') this._checkLink(String(value ?? ''), ctx, act);
+    this._write(node, property, name, this._coerce(property, name, value, ctx, act), ctx, act);
+  }
+
+  /** @private The game ends the event on addresses it doesn't take, also on some that exist. */
+  _checkLink(link, ctx, act) {
+    if (!LINK.test(link)) throw new ScriptError(`Set property: "${link}" is not a link CatWeb takes. Write it like site.rbx/page.`, act);
+    if (link) this._reportOnce('link', 'CatWeb refuses some addresses in "Reference", even of sites that exist, and ends the event with "Invalid link reference". Test this one in the game.', ctx, act, 'warn');
   }
 
   /** @private */
@@ -1565,7 +1579,7 @@ export class CatWebRuntime {
     if (key.startsWith('@')) return this._readLive(node, key);
     if (key === 'alias') return nameOf(node);
     const value = node[key] ?? (key === 'font_transparency' ? node.text_transparency : undefined);
-    return value === undefined || value === '' ? fallback : value;
+    return value === undefined || (value === '' && key !== 'text') ? fallback : value;
   }
 
   /** @private */
@@ -1579,11 +1593,11 @@ export class CatWebRuntime {
       }
       case '@absolutePosition': {
         const box = this._boxOf(el);
-        return `${round2(box.x)}, ${round2(box.y)}`;
+        return `${round3(box.x)}, ${round3(box.y)}`;
       }
       case '@absoluteSize': {
         const box = this._boxOf(el);
-        return `${round2(box.width)}, ${round2(box.height)}`;
+        return `${round3(box.width)}, ${round3(box.height)}`;
       }
       case '@textBounds': {
         const box = this._textBox(el?.querySelector?.('.cw-text'));
@@ -1717,7 +1731,6 @@ export class CatWebRuntime {
     const parent = this._parents.get(source);
     if (Array.isArray(parent?.children)) parent.children.push(copy);
     this._register(copy, parent);
-    if (scripts.length > 0) this._sortHandlers();
     this._liveClones.add(copy.globalid);
     this._show(copy);
 
@@ -2007,7 +2020,7 @@ export class CatWebRuntime {
         this._log('info', `Link to "${node.href}" (not followed in the Web Runner)`);
         this.options.onRedirect?.(String(node.href));
       } else {
-        this._log('info', `Purchase prompt of "${nameOf(node)}" (nothing is bought in the Web Runner)`);
+        this._log('info', `Purchase prompt of "${node.alias || baseClass(node)}" (nothing is bought in the Web Runner)`);
       }
     });
 
@@ -2117,24 +2130,23 @@ function hitsInnerButton(e, el) {
   return Boolean(button && button !== el && el.contains?.(button));
 }
 
-function distanceToCenter(evt) {
-  const x = Number(evt?.x);
-  const y = Number(evt?.y);
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return Infinity;
-  return Math.hypot(x - 5000, y - 5000);
-}
-
 function isTypingTarget(t) {
   const tag = t?.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(t?.isContentEditable);
 }
 
 const round2 = (n) => Number(n.toFixed(2));
+const round3 = (n) => Number(n.toFixed(3));
 
-const nameOf = (node) => String(node.alias || baseClass(node));
+/** What an element without a name is called in the game. */
+const NO_NAME = 'WebRendererObject';
+const nameOf = (node) => String(node.alias || NO_NAME);
+/** Addresses that `Reference` takes: a site, not a subdomain, in small letters. */
+const LINK = /^([a-z0-9-]+\.rbx([/?](\S*[^\s/])?)?)?$/;
 
 /** Children scripts can see: everything but the scripts themselves. */
-const childrenOf = (node) => (Array.isArray(node.children) ? node.children.filter((c) => c && c.class !== 'script' && c.globalid) : []);
+const allChildrenOf = (node) => (Array.isArray(node.children) ? node.children.filter((c) => c && c.globalid) : []);
+const childrenOf = (node) => allChildrenOf(node).filter((c) => c.class !== 'script');
 
 /** Luau string.sub with positions as text; an empty end means the end of the text. */
 function substring(text, from, to) {

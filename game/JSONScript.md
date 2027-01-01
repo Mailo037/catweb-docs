@@ -83,7 +83,8 @@ When writing property manipulation actions (`31` Set Property, `39` Get Property
 ```
 
 - `x`, `y`, `width` define visual positioning on the 9992×9992 canvas in the CatWeb editor.
-- Events run concurrently. When triggered simultaneously, events positioned closer to the canvas center `(5000, 5000)` execute first.
+- Events run concurrently. Events that are triggered together start in the order of the file (scripts from top to bottom, events as listed in `content`). Their place on the canvas doesn't matter.
+- **Each `Run function` lets the others go first.** When the function is done, the caller queues up again behind every event that is ready, still in the same frame. So two events that both call functions take turns, and a global variable can change in between. Use `{l!1}` and return values for what belongs to one run, and don't count on a variable that a second `When website loaded` sets.
 
 ### 3.3 How a Script Runs (Execution Model)
 
@@ -243,9 +244,15 @@ Tested block by block in the game (December 2026). The Web Runner does the same,
 
 | Topic | What happens |
 |---|---|
+| `Image Rect Size` / `Offset` | Pixels of the original picture, cut off at its edges. A side of `0` stretches a single row of pixels, `0, 0` shows everything again. The Web Runner can't see how large the original is and counts with 1024 × 1024 |
 | `{…}` in a text | Read once, innermost braces only. `{77}` that was never set leaves nothing behind. **`{tbl.{key}}` doesn't work**: use `Get entry` with `{key}` as the entry |
 | Names in `<variable>` / `<table>` slots | Taken as written. `item{1}` or `tbl.{1}` is not put together there either |
-| Tables and objects in a text | Show as `<table>` and `<object>` |
+| Tables, objects and sounds in a text | Show as `<table>`, `<object>` and `<object>` |
+| A variable in an `<object>` slot | Needs braces: `{1}`. A bare `1` stops the event with `<object> expected, got <null>` |
+| `Get descendants` | Lists scripts, folders and modifiers such as `UICorner` as well, not only what you see |
+| Elements without an alias | `Get Alias` gives `WebRendererObject`, and `Find child named` finds them only by that name, not by `Frame` |
+| `Reference` | Only on links (`TextButton?link`, `ImageButton?link`). The game refuses many addresses with `Invalid link reference` and stops the event: everything that isn't `site.rbx…`, subdomains, capitals, a `/` at the end, and also some sites that exist |
+| `Absolute Size`, `Absolute Position` | Also right for hidden elements, with 3 decimals. A size below 0 stays below 0 |
 | `If equal` | Compares as text: `5` and `5.0`, or `007` and `7`, are different. A variable that isn't set equals only another one that isn't set, not an empty text or `0` |
 | `If greater` / `If lower` | Compare numbers. A text or a variable that isn't set counts as `0` |
 | `If AND` / `OR` / `NOR` / `XOR` | Not set, empty and `0` are false. Everything else is true, **also the text `false`**: compare a flag with `If … is equal to true` |

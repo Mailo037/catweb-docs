@@ -79,7 +79,7 @@ const ROWS = [
   ['Image Transparency', IMAGE, 'image_transparency', 'number', '0'],
   ['Scale Type', IMAGE, 'scale_type', 'string', 'Stretch'],
   ['Resample Mode', IMAGE, 'resample_mode', 'string', 'Default'],
-  ['Tile Size', IMAGE, 'tile_size', 'udim2', '{1, 0},{1, 0}'],
+  ['Tile Size', IMAGE, 'tile_size', 'udim2', '{0.1, 0},{0.1, 0}'],
   ['Image Rect Offset', IMAGE, 'image_rect_offset', 'vector2', '0, 0'],
   ['Image Rect Size', IMAGE, 'image_rect_size', 'vector2', '0, 0'],
   ['Slice Center', IMAGE, 'slice_center', 'string', '0, 0, 0, 0'],

@@ -49,7 +49,22 @@ describe('Scheduling: only a Wait interrupts a script', () => {
     )]);
     await finished;
     await pause(60);
-    expect(messages(logs)).toEqual(['built', 'caller 20000', 'second event', 'waited']);
+    expect(messages(logs)).toEqual(['built', 'second event', 'caller 20000', 'waited']);
+  });
+
+  test('whoever calls a function queues up again behind everything else that is ready', async () => {
+    const { finished, logs } = open([
+      script('s1',
+        defineFunction('f', [], log('in f')),
+        defineFunction('h', [], log('in h'), run('f'), log('h end')),
+        onLoad(log('A1'), run('f'), log('A2'), run('f'), log('A3')),
+        onLoad(log('B')),
+        onLoad(log('C1'), runInBackground('h'), log('C2'))),
+      script('s2', onLoad(log('D')))
+    ]);
+    await finished;
+    // As logged by the game
+    expect(messages(logs)).toEqual(['A1', 'in f', 'B', 'C1', 'in h', 'in f', 'D', 'A2', 'in f', 'h end', 'C2', 'A3']);
   });
 
   test('a very long calculation only keeps the others waiting for a moment', async () => {
@@ -262,7 +277,7 @@ describe('Scripts are objects too', () => {
     ]);
     await pause(100);
     expect(String(rt.getVariable('parent'))).toBe('fo');
-    expect(rt.getVariable('name')).toBe('Folder');
+    expect(rt.getVariable('name')).toBe('WebRendererObject');
     expect(rt.getVariable('rounds')).toBe(4);
     expect(logs.length).toBe(0);
     rt.stop();
@@ -439,9 +454,9 @@ describe('Rendering: values from scripts', () => {
     expect([0, 1, 2, 3, 4].map((i) => find(`f${i}`).style.zIndex)).toEqual(['450', '2147483647', '0', '0', '-3']);
   });
 
-  test('a size below zero is zero, not the size from before', async () => {
+  test('a size below zero is drawn to the other side, not with the size from before', async () => {
     const { rt, find } = open([{ class: 'Frame', globalid: 'bar', size: '{0,200},{0,30}' }, script('s1', onLoad(setProperty('Size', 'bar', '{0,-10},{0,30}')))]);
-    expect(find('bar').style.width).toBe('calc(-10px)');
+    expect(find('bar').style.width).toBe('10px');
     expect(find('bar').style.height).toBe('30px');
     rt.stop();
   });

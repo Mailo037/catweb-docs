@@ -139,6 +139,26 @@ function layoutContext(info) {
   return { type: 'absolute', parent: null };
 }
 
+/**
+ * Elements with a negative size are drawn from the other side of their position. CSS has no such
+ * size, so this gives the same box with a positive one.
+ */
+function withoutNegative(node, size) {
+  const flips = (scale, offset) => scale <= 0 && offset <= 0 && scale + offset < 0;
+  const [x, y] = [flips(size.scaleX, size.offsetX), flips(size.scaleY, size.offsetY)];
+  if (!x && !y) return { size, anchor: node.anchor };
+  const anchor = parseVector2(node.anchor);
+  return {
+    size: {
+      scaleX: x ? -size.scaleX : size.scaleX,
+      offsetX: x ? -size.offsetX : size.offsetX,
+      scaleY: y ? -size.scaleY : size.scaleY,
+      offsetY: y ? -size.offsetY : size.offsetY
+    },
+    anchor: `${x ? 1 - anchor.x : anchor.x},${y ? 1 - anchor.y : anchor.y}`
+  };
+}
+
 /** UDim2 of an absolute child inside a UIPadding, expressed against the unpadded parent. */
 function insetByPadding(u, padding, isPosition) {
   if (!padding) return u;
@@ -201,7 +221,7 @@ function updateSize(el, info, context) {
     }
   } else {
     const raw = parseUDim2(node.size ?? '{0, 100},{0, 100}');
-    const u = context.type === 'absolute' ? insetByPadding(raw, context.parent?.mods.padding, false) : raw;
+    const u = context.type === 'absolute' ? withoutNegative(node, insetByPadding(raw, context.parent?.mods.padding, false)).size : raw;
     style.width = formatUDimCss(u.scaleX, u.offsetX);
     style.height = formatUDimCss(u.scaleY, u.offsetY);
   }
@@ -281,7 +301,8 @@ function updateGeometry(el, info) {
       }
     } else {
       const raw = parseUDim2(node.position);
-      const anchor = anchorToCss(node.anchor, rotation);
+      const flipped = context.type === 'absolute' && node.size && !autoAxes(node.size).x && !autoAxes(node.size).y;
+      const anchor = anchorToCss(flipped ? withoutNegative(node, parseUDim2(node.size)).anchor : node.anchor, rotation);
       if (context.type === 'stack') {
         // In the flow of one shared grid cell, so the parent grows with it.
         style.position = 'relative';
@@ -498,9 +519,11 @@ function updateNameOrder(info) {
 function sizeCanvas(info, parentBox) {
   const { scaleX, offsetX, scaleY, offsetY } = info.canvas;
   // Relative to the frame itself until the parent's size is known.
-  const size = (scale, offset, parent) => `max(100%, ${parent === undefined ? formatUDimCss(scale, offset) : `${scale * parent + offset}px`})`;
-  info.host.style.width = size(scaleX, offsetX, parentBox?.width);
-  info.host.style.height = size(scaleY, offsetY, parentBox?.height);
+  // The scrollbar covers the content, it doesn't make it narrower
+  const whole = (scale, offset, side) => (scale <= 0 && offset <= 0 && info.box ? `${info.box[side]}px` : '100%');
+  const size = (scale, offset, parent, side) => `max(${whole(scale, offset, side)}, ${parent === undefined ? formatUDimCss(scale, offset) : `${scale * parent + offset}px`})`;
+  info.host.style.width = size(scaleX, offsetX, parentBox?.width, 'width');
+  info.host.style.height = size(scaleY, offsetY, parentBox?.height, 'height');
 }
 
 function updateScrolling(el, info) {
@@ -884,8 +907,105 @@ function pictureSize(node) {
   if (node.scale_type === 'Fit') return 'contain';
   if (node.scale_type === 'Crop') return 'cover';
   if (node.scale_type !== 'Tile') return '100% 100%';
-  const size = parseUDim2(node.tile_size ?? '{1, 0},{1, 0}');
+  const size = parseUDim2(node.tile_size ?? '{0.1, 0},{0.1, 0}');
   return `${formatUDimCss(size.scaleX, size.offsetX)} ${formatUDimCss(size.scaleY, size.offsetY)}`;
+}
+
+/**
+ * Cut-outs and slices count in pixels of the original, but Roblox only hands out a copy of
+ * 420 x 420. Nearly all pictures made for cutting have the largest size Roblox keeps.
+ */
+const ORIGINAL_SIZE = 1024;
+/** The thinnest strip that can be cut out: one pixel of the copy. */
+const THINNEST = 1 / 420;
+
+const numbersOf = (value, count) => {
+  const list = String(value ?? '').split(',').map((part) => parseFloat(part) || 0);
+  return Array.from({ length: count }, (_, i) => list[i] ?? 0);
+};
+
+/** The part from..from+size of one side, inside the picture and never empty; a negative size mirrors it. */
+function cutOut(from, size) {
+  const inside = (value) => Math.max(0, Math.min(1, value / ORIGINAL_SIZE));
+  const [a, b] = [inside(from), inside(from + size)];
+  const start = Math.min(a, b, 1 - THINNEST);
+  return { start, length: Math.max(Math.abs(b - a), THINNEST), isMirrored: size < 0 };
+}
+
+/** The cut-out of a picture (Image Rect Offset and Size), or null for all of it. */
+function pictureCutOut(node) {
+  const [width, height] = numbersOf(node.image_rect_size, 2);
+  if (!width && !height) return null;
+  const [x, y] = numbersOf(node.image_rect_offset, 2);
+  return { x: cutOut(x, width), y: cutOut(y, height) };
+}
+
+/** Lets an element show the part x/y of the picture. */
+function showPart(el, x, y) {
+  const percent = (value) => `${Number((value * 100).toFixed(4))}%`;
+  const at = ({ start, length }) => percent(length < 1 ? start / (1 - length) : 0);
+  el.style.setProperty('--cw-picture-size', `${percent(1 / x.length)} ${percent(1 / y.length)}`);
+  el.style.setProperty('--cw-picture-at', `${at(x)} ${at(y)}`);
+  el.style.setProperty('--cw-picture-repeat', 'no-repeat');
+  el.style.transform = x.isMirrored || y.isMirrored ? `scale(${x.isMirrored ? -1 : 1}, ${y.isMirrored ? -1 : 1})` : '';
+}
+
+function placeAt(el, left, top, width, height) {
+  Object.assign(el.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+}
+
+/** Draws a cut-out. Fit and Crop keep its shape; a cut-out is never tiled. */
+function placeCutOut(el, { x, y }, scaleType, box) {
+  el.removeAttribute('style');
+  let part = { x, y };
+  if (box?.width && box.height && (scaleType === 'Fit' || scaleType === 'Crop')) {
+    const shape = x.length / y.length;
+    const isWide = shape > box.width / box.height;
+    if (scaleType === 'Fit') {
+      const width = isWide ? box.width : box.height * shape;
+      const height = isWide ? box.width / shape : box.height;
+      placeAt(el, (box.width - width) / 2, (box.height - height) / 2, width, height);
+    } else {
+      const middle = (side, length) => ({ ...side, start: side.start + (side.length - length) / 2, length });
+      if (isWide) part = { x: middle(x, y.length * box.width / box.height), y };
+      else part = { x, y: middle(y, x.length * box.height / box.width) };
+    }
+  }
+  showPart(el, part.x, part.y);
+}
+
+/** Draws the nine parts of a sliced picture. Corners keep their size, or shrink together until they fit. */
+function placeSlices(parts, node, box) {
+  const [left, top, right, bottom] = numbersOf(node.slice_center, 4).map((value) => Math.max(0, Math.min(ORIGINAL_SIZE, value)));
+  const wanted = parseFloat(node.slice_scale ?? '1');
+  const corners = { x: [left, ORIGINAL_SIZE - Math.max(left, right)], y: [top, ORIGINAL_SIZE - Math.max(top, bottom)] };
+  const fits = (length, [a, b]) => (a + b > 0 ? length / (a + b) : Infinity);
+  const scale = Math.min(Number.isFinite(wanted) ? Math.max(0, wanted) : 1, fits(box.width, corners.x), fits(box.height, corners.y));
+  const strips = ([a, b], length) => {
+    const edges = [0, Math.round(a * scale), Math.round(length - b * scale), length];
+    const cuts = [0, a, ORIGINAL_SIZE - b, ORIGINAL_SIZE];
+    return [0, 1, 2].map((i) => ({ at: edges[i], size: Math.max(0, edges[i + 1] - edges[i]), part: cutOut(cuts[i], cuts[i + 1] - cuts[i]) }));
+  };
+  const [columns, rows] = [strips(corners.x, box.width), strips(corners.y, box.height)];
+  parts.forEach((el, i) => {
+    const [column, row] = [columns[i % 3], rows[Math.floor(i / 3)]];
+    placeAt(el, column.at, row.at, column.size, row.size);
+    showPart(el, column.part, row.part);
+  });
+}
+
+const pictureNeedsSize = (node) => node.scale_type === 'Slice' ||
+  ((node.scale_type === 'Fit' || node.scale_type === 'Crop') && pictureCutOut(node) !== null);
+
+/** What of the picture is seen where, as far as CSS can't tell from the way it is scaled. */
+function placePicture({ node, imageEl, imageKind, box }) {
+  if (imageKind !== 'picture') return;
+  const parts = Array.from(imageEl.children);
+  const cut = pictureCutOut(node);
+  if (parts.length === 9) {
+    if (box) placeSlices(parts, node, box);
+  } else if (cut) placeCutOut(parts[0], cut, node.scale_type, box);
+  else if (parts[0]?.style.cssText) parts[0].removeAttribute('style');
 }
 
 /** What an image without an ID shows in the game. */
@@ -906,7 +1026,7 @@ function updateImage(el, info) {
   const isEmpty = !String(id ?? '').trim();
   const kind = isEmpty ? 'empty' : picture ? 'picture' : resolved.type === 'svg' ? 'icon' : 'badge';
   // While the real one is on its way there is nothing either, so no placeholder flashes up.
-  const drawn = picture ? `<div class="cw-picture" style="--cw-picture:url(${picture})"></div>` : picture === undefined ? '' : resolved.content;
+  const drawn = picture ? '<div class="cw-picture"></div>'.repeat(node.scale_type === 'Slice' && !pictureCutOut(node) ? 9 : 1) : picture === undefined ? '' : resolved.content;
   const content = isEmpty ? NO_IMAGE : drawn || '';
   // The placeholder takes its alpha as a variable, see catweb-engine.css.
   const fade = kind === 'badge' ? `--cw-image-alpha:${alpha}` : `opacity:${alpha}`;
@@ -930,6 +1050,8 @@ function updateImage(el, info) {
   const tinted = kind === 'picture' && (info.mods.gradient || (node.image_color && !/^#?f{6}$/i.test(node.image_color)));
   imageEl.className = `cw-image cw-image-${kind}${tinted ? ' cw-image-tinted' : ''}`;
   if (kind === 'picture') {
+    if (info.picture !== picture) imageEl.style.setProperty('--cw-picture', `url(${picture})`);
+    info.picture = picture;
     imageEl.style.setProperty('--cw-picture-size', pictureSize(node));
     imageEl.style.setProperty('--cw-picture-at', node.scale_type === 'Tile' ? '0 0' : 'center');
     imageEl.style.setProperty('--cw-picture-repeat', node.scale_type === 'Tile' ? 'repeat' : 'no-repeat');
@@ -951,8 +1073,9 @@ function paintImageGradient({ imageEl, imageKind, mods: { gradient }, box }) {
   imageEl.style.setProperty('--cw-picture-gradient', gradient ? gradientToCss({ ...gradient, gradient_transparency: undefined }, '#ffffff', 0, box) : 'none');
 }
 
-/** On large images the placeholder's label moves into the corner. */
+/** Cut-outs follow the size, and on large images the placeholder's label moves into the corner. */
 function updateImageSize(info) {
+  placePicture(info);
   const large = info.imageKind === 'badge' && info.box && info.box.width >= 260 && info.box.height >= 200;
   info.imageEl.classList[large ? 'add' : 'remove']('cw-image-large');
 }
@@ -1031,16 +1154,28 @@ export function measureElement(el, page) {
     const host = context.parentEl ?? page;
     const auto = autoAxes(node.size);
     const outer = context.parent?.node;
-    const plain = context.type === 'absolute' && node.size && !auto.x && !auto.y && !mods.aspectRatio && !mods.sizeConstraint &&
+    const plain = context.type === 'absolute' && node.size && !auto.x && !auto.y && !mods.sizeConstraint &&
       baseClassOf(outer) !== 'ScrollingFrame' && !(parseFloat(outer?.rotation) || 0);
     if (plain) {
-      const parent = measureElement(host, page);
+      const around = measureElement(host, page);
+      // Inside of an element with a negative size, what is drawn counts
+      const parent = {
+        x: around.x + Math.min(0, around.width),
+        y: around.y + Math.min(0, around.height),
+        width: Math.abs(around.width),
+        height: Math.abs(around.height)
+      };
       const padding = context.parent?.mods.padding;
       const size = insetByPadding(parseUDim2(node.size), padding, false);
       const position = insetByPadding(parseUDim2(node.position), padding, true);
       const anchor = parseVector2(node.anchor);
-      const width = Math.max(0, size.scaleX * parent.width + size.offsetX);
-      const height = Math.max(0, size.scaleY * parent.height + size.offsetY);
+      let width = size.scaleX * parent.width + size.offsetX; // below 0 as well, like in the game
+      let height = size.scaleY * parent.height + size.offsetY;
+      if (mods.aspectRatio) {
+        const ratio = parseFloat(mods.aspectRatio.ratio) > 0 ? parseFloat(mods.aspectRatio.ratio) : 1;
+        width = Math.min(width, height * ratio);
+        height = width / ratio;
+      }
       return {
         x: parent.x + position.scaleX * parent.width + position.offsetX - anchor.x * width,
         y: parent.y + position.scaleY * parent.height + position.offsetY - anchor.y * height,
@@ -1049,12 +1184,37 @@ export function measureElement(el, page) {
       };
     }
   }
+  return withHiddenShown(el, page, () => measureDrawn(el, page));
+}
+
+/** Runs `measure` as if nothing around the element was hidden: in the game hidden elements have a size too. */
+function withHiddenShown(el, page, measure) {
+  const hidden = [];
+  const scrolling = [];
+  for (let cur = el; cur && cur !== page; cur = cur.parentElement) {
+    const info = elementInfo.get(cur);
+    if (cur !== el && info?.canvas && info.host) scrolling.unshift(info);
+    if (cur.style?.display === 'none') hidden.push(cur);
+  }
+  for (const one of hidden) one.style.display = elementInfo.get(one)?.display || '';
+  try {
+    // Nobody told these the size of their parent yet
+    if (hidden.length) for (const info of scrolling) sizeCanvas(info, measureElement(layoutContext(info).parentEl ?? page, page));
+    return measure();
+  } finally {
+    for (const one of hidden) one.style.display = 'none';
+  }
+}
+
+function measureDrawn(el, page) {
   const rect = el?.getBoundingClientRect?.();
   const root = page?.getBoundingClientRect?.();
   if (!rect || !root) return { x: 0, y: 0, width: 0, height: 0 };
   const scale = (page.offsetWidth ? root.width / page.offsetWidth : 1) || 1;
-  const width = el.offsetWidth ?? rect.width / scale;
-  const height = el.offsetHeight ?? rect.height / scale;
+  // offsetWidth is a whole number, the style has the fractions
+  const style = el.offsetWidth === undefined ? null : el.ownerDocument?.defaultView?.getComputedStyle?.(el);
+  const width = parseFloat(style?.width) || el.offsetWidth || (style ? 0 : rect.width / scale);
+  const height = parseFloat(style?.height) || el.offsetHeight || (style ? 0 : rect.height / scale);
   return {
     x: ((rect.left + rect.right) / 2 - root.left) / scale - width / 2,
     y: ((rect.top + rect.bottom) / 2 - root.top) / scale - height / 2,
@@ -1069,7 +1229,7 @@ function observeSize(el, info) {
     mods.shadows.some((s) => parseUDim(s.blur_radius).scale) ||
     mods.strokes.some((s) => s.stroke_sizing_mode === 'ScaledSize' || parseUDim(s.stroke_offset).scale || gradientNeedsSize(extractModifiers(s).gradient)));
   const needed = info.needsPaintSize || info.canvas || paddingNeedsSize(info) || info.imageKind === 'badge' ||
-    needsArranging(info) || needsArranging(layoutContext(info).parent) || (info.textEl && (isScaled(node) || info.cutsWords));
+    (IMAGE_CLASSES.has(baseClassOf(node)) && pictureNeedsSize(node)) || needsArranging(info) || needsArranging(layoutContext(info).parent) || (info.textEl && (isScaled(node) || info.cutsWords));
   if (!needed || info.observed) return;
   const observer = getResizeObserver();
   if (!observer) return;
@@ -1091,6 +1251,7 @@ const KEY_PASSES = {
   align_x: 'text', align_y: 'text', line_height: 'text', wrap: 'text', truncate: 'text', max_visible_graphemes: 'text',
   placeholder: 'text', placeholder_color: 'text', editable: 'text', multiline: 'text',
   image: 'image', image_id: 'image', image_color: 'image', image_transparency: 'image', scale_type: 'image', resample_mode: 'image',
+  tile_size: 'image', image_rect_offset: 'image', image_rect_size: 'image', slice_center: 'image', slice_scale: 'image',
   canvassize: 'container children', scrollbar_thickness: 'container', scrollbar_color: 'container', scrollbar_transparency: 'container',
   alias: 'meta', tooltip: 'meta', href: 'meta', new_tab: 'meta', robux_amount: 'meta', product: 'meta', product_type: 'meta'
 };

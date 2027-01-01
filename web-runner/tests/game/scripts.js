@@ -53,7 +53,7 @@ export function scriptPage(group) {
   for (let i = 0; i < events.length; i += MOST_EVENTS) {
     scripts.push({ class: 'script', globalid: `s${scripts.length}`, alias: `script${scripts.length}`, enabled: 'true', content: events.slice(i, i + MOST_EVENTS) });
   }
-  return { title: 'Test', favicon: '16944769468', background: '#dddddd', webcontent: [...elements(), ...scripts] };
+  return { title: 'Test', favicon: '16944769468', background: '#dddddd', webcontent: [...elements(), ...(group === 'elements' ? moreElements() : []), ...scripts] };
 }
 
 /** What the checks read and change. */
@@ -73,6 +73,44 @@ function elements() {
     }),
     { class: 'TextLabel', globalid: 'tl', alias: 'label', text: 'Hello', ...place(300) },
     { class: 'TextBox', globalid: 'tb', alias: 'input', text: '5.0', ...place(600) }
+  ];
+}
+
+/** Elements that are hidden, have odd sizes or hold a script. */
+function moreElements() {
+  const frame = (globalid, size, more) => ({ class: 'Frame', globalid, size, ...more });
+  const list = { class: 'UIListLayout', globalid: 'ul', padding: '0,5' };
+  const scrolling = (globalid, child, more) => ({
+    class: 'ScrollingFrame', globalid, size: '{0,200},{0,100}', children: [frame(child, '{1,0},{0,10}')], ...more
+  });
+  return [
+    scrolling('sv', 'v1', { position: '{0,20},{0,140}', canvassize: '{0,0},{2,0}' }),
+    scrolling('s3', 'v3', { position: '{0,20},{0,260}', canvassize: 'auto_y' }),
+    frame('n3', '{0,-60},{0,-40}', {
+      position: '{0,460},{0,200}',
+      anchor: '0.5,0.25',
+      children: [
+        frame('n4', '{0.5,0},{0.5,0}', { position: '{0.5,0},{0.5,0}', anchor: '0.5,0.5' }),
+        frame('n5', '{0,-10},{0,-10}', { position: '{1,0},{1,0}' })
+      ]
+    }),
+    frame('hd', '{0.2,0},{0.1,0}', {
+      visible: 'false',
+      position: '{0,100},{0,50}',
+      children: [
+        frame('hc', '{0.5,0},{0.5,0}', { position: '{0.1,0},{0.1,0}' }),
+        { class: 'script', globalid: 'si', alias: 'inner', enabled: 'true', content: [] },
+        frame('hl', '{0.5,0},{1,0}', { children: [list, frame('l3', '{1,0},{0,20}', { visible: 'false' }), frame('l4', '{1,0},{0,20}')] })
+      ]
+    }),
+    frame('ng', '{0,50},{0,-30}', { position: '{0,400},{0,100}', children: [frame('nk', '{1,0},{0.5,0}', { position: '{0,0},{1,0}' })] }),
+    { class: 'TextLabel', globalid: 'nt', size: '{0,50},{0,20}' },
+    { class: 'TextButton?link', globalid: 'bt', text: 'x', href: 'df.rbx', size: '{0,50},{0,20}', position: '{0,60},{0,0}' },
+    frame('fl', '{0.3333,0},{0.3,0}', {
+      position: '{0.5,0},{0.1,0}',
+      children: [{ ...list, globalid: 'u2' }, frame('l1', '{0.3333,0},{0.1111,0}'), frame('l2', '{0.3333,0},{0.1111,0}')]
+    }),
+    frame('as', '{0.1234,0},{0.1111,0}', { position: '{0.5,0},{0.5,0}', children: [{ class: 'UIAspectRatioConstraint', globalid: 'ua', ratio: '1.5' }] })
   ];
 }
 

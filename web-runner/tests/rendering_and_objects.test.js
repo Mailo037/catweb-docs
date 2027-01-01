@@ -56,6 +56,24 @@ describe('Rendering: Roblox geometry', () => {
     expect(measureElement(find('f2'), page)).toEqual({ x: 350, y: 240, width: 240, height: 20 });
   });
 
+  test('sizes below 0 are kept, and texts are drawn from the other side', () => {
+    const { page, find } = open([{ class: 'TextLabel', globalid: 't1', text: 'x', size: '{0,50},{-0.5,0}', position: '{0,10},{1,0}', anchor: '0,0.25' }]);
+    page.offsetWidth = 1000;
+    page.offsetHeight = 800;
+    expect(measureElement(find('t1'), page)).toEqual({ x: 10, y: 900, width: 50, height: -400 });
+    // From 900 up to 500: 800 less 75% of 400
+    expect(find('t1').style.height).toContain('50%');
+    expect(find('t1').style.transform).toBe('translate(0%, -75%)');
+  });
+
+  test('an aspect ratio is measured without rounding', () => {
+    const { page, find } = open([{ class: 'Frame', globalid: 'f1', size: '{0.5,0},{0.3,0}', children: [{ class: 'UIAspectRatioConstraint', globalid: 'ua', ratio: '1.5' }] }]);
+    page.offsetWidth = 1001;
+    page.offsetHeight = 801;
+    const { width, height } = measureElement(find('f1'), page);
+    expect([width.toFixed(3), height.toFixed(3)]).toEqual(['360.450', '240.300']);
+  });
+
   test('asset IDs cannot smuggle markup into the page', () => {
     const svg = getProceduralAssetBadgeSvg('"><img src=x onerror=alert(1)>');
     expect(svg).not.toContain('<img');
@@ -254,6 +272,32 @@ describe('Scripts: values', () => {
     expect(findProperty('Text', { class: 'Frame' }).property).toBeNull();
     expect(findProperty('Image Id', { class: 'ImageLabel' }).property.key).toBe('image_id');
     expect(findProperty('No Such Thing', { class: 'Frame' }).known).toBe(false);
+  });
+});
+
+describe('Objects: what the templates showed in the game', () => {
+  const elements = [{ class: 'Frame', globalid: 'fr', alias: 'box', children: [
+    { class: 'TextLabel', globalid: 'tl', alias: 'label', text: '' },
+    { class: 'script', globalid: 'si', alias: 'inner', enabled: 'true', content: [] }
+  ] }];
+
+  test('the element in a variable needs braces', async () => {
+    const run = (target) => open([...elements, script('s1', onLoad(act(97, 'Get parent of', OBJ('tl'), '→', V('1')), setProperty('Rotation', target, '5'), setVar('2', 'done')))]);
+    expect(run('{1}').rt.getVariable('2')).toBe('done');
+    const { rt, logs, finished } = run('1');
+    await finished;
+    expect(rt.getVariable('2')).toBe(0);
+    expect(logs.filter((entry) => entry.level === 'error').map((entry) => entry.message)).toEqual(['Set property: write {1} for the element in the variable 1.']);
+  });
+
+  test('scripts count as objects, a sound shows as <object>, an empty text is empty', () => {
+    const { rt } = open([...elements, script('s1', onLoad(
+      act(102, 'Get descendants of', OBJ('Page'), '→', V('1')), act(59, 'Get length of', P('1', 'string', 'array'), '→', V('2')),
+      act(99, 'Find child named', P('inner'), 'in', OBJ('fr'), '→', V('3')), setVar('4', '{3}'),
+      act(5, 'Play audio', { value: '1', t: 'string', l: 'id' }, '→', { value: '5', t: 'string', l: 'variable?' }), setVar('6', '<{5}>'),
+      getProperty('Text', 'tl', '7'), setVar('8', '<{7}>')
+    ))]);
+    expect(['2', '4', '6', '8'].map((name) => String(rt.getVariable(name)))).toEqual(['4', 'si', '<<object>>', '<>']);
   });
 });
 

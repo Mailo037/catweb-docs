@@ -58,6 +58,39 @@ describe('Pictures of Roblox', () => {
     });
   });
 
+  works('1.1b cuts pictures out, mirrors, tiles and slices them, also while a script changes them', async () => {
+    await served(async (ids) => Object.fromEntries(ids.map((id) => [id, RED])), async () => {
+      await inApp((app, doc) => app.loadDocument(doc), [
+        image('a', '111', { scale_type: 'Tile' }), image('b', '111'), image('c', '111', { scale_type: 'Fit' }), image('d', '111', { scale_type: 'Tile' }),
+        image('e', '111', { scale_type: 'Slice', size: '{0, 100},{0, 160}' }), image('f', '111', { scale_type: 'Slice', slice_center: '256,256,768,768', slice_scale: '0.125' })
+      ]);
+      await page.until(() => document.querySelectorAll('.cw-image-picture').length === 6);
+      await page.run(() => {
+        const { runtime } = window.__CATWEB_APP__;
+        const set = (id, key, value) => { const node = runtime.elementsByGlobalId.get(id); node[key] = value; runtime._redraw(node, key); };
+        set('a', 'tile_size', '{0.5, 0},{0, 30}');
+        set('b', 'image_rect_size', '-512, 1024');
+        set('b', 'image_rect_offset', '1024, 0');
+        set('c', 'image_rect_size', '1024, 512');
+        set('d', 'image_rect_size', '512, 512');
+      });
+      await page.until(() => document.querySelector('[data-globalid=c] .cw-picture').style.width);
+      const looks = (id) => page.run((name) => [...document.querySelectorAll(`[data-globalid=${name}] .cw-picture`)].map((el) => {
+        const look = getComputedStyle(el);
+        return [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight, look.backgroundSize, look.backgroundPosition, look.backgroundRepeat, look.transform].join(' | ');
+      }), id);
+      expect(await looks('a')).toEqual(['0 | 0 | 100 | 100 | 50% 30px | 0px 0px | repeat | none']);
+      expect(await looks('b')).toEqual(['0 | 0 | 100 | 100 | 200% 100% | 100% 0% | no-repeat | matrix(-1, 0, 0, 1, 0, 0)']);
+      expect(await looks('c')).toEqual(['0 | 25 | 100 | 50 | 100% 200% | 0% 0% | no-repeat | none']);
+      // A cut-out is never tiled
+      expect(await looks('d')).toEqual(['0 | 0 | 100 | 100 | 200% 200% | 0% 0% | no-repeat | none']);
+      const boxes = async (id) => (await looks(id)).map((look) => look.split(' | ').slice(0, 4).join(' ')).filter((box) => !/ 0( \d+)?$/.test(box));
+      // Without a slice center everything belongs to the corner at the bottom right
+      expect(await boxes('e')).toEqual(['0 0 100 60', '0 60 100 100']);
+      expect(await boxes('f')).toEqual(['0 0 32 32', '32 0 36 32', '68 0 32 32', '0 32 32 36', '32 32 36 36', '68 32 32 36', '0 68 32 32', '32 68 36 32', '68 68 32 32']);
+    });
+  });
+
   works('1.2 goes on with placeholders when Roblox doesn’t answer', async () => {
     await served(async () => { throw new Error('gone'); }, async (address) => {
       await inApp((app, doc) => app.loadDocument(doc), [image('a', '111')]);
