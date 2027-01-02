@@ -162,7 +162,8 @@ export function buildSite(out) {
 
   // MCP server, and the index it shares with the search of the website
   packServer(out);
-  write('mcp/index.json', JSON.stringify({
+  // Vercel would answer /mcp with an index.json, in place of the server. vercel.json leads the old address here
+  write(process.env.VERCEL ? 'mcp/search.json' : 'mcp/index.json', JSON.stringify({
     format: INDEX_FORMAT,
     site: SITE_URL,
     catwebVersion,

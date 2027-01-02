@@ -14,6 +14,7 @@
   },
   "rewrites": [
     { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/mcp/index.json", "destination": "/mcp/search.json" },
     { "source": "/roblox/images", "destination": "/api/roblox-images" }
   ],
   "headers": [
