@@ -25,6 +25,7 @@ This page is the short version. Read it first, then open the detailed docs only 
 | Check a script before shipping | [`game/JSONScript.md`](game/JSONScript.md) §9 |
 | Use icons, sounds or ready-made components | [`game/Assets.md`](game/Assets.md) |
 | Find an icon or sound that isn't in there | [`asset-library/`](asset-library/README.md): search the category file for the name, take a "Preferred" icon if one fits, copy both IDs. The [MCP server](mcp/README.md) finds them with `search_icons_and_sounds` |
+| Show harmless words of your own that Roblox censors, or a long list of words | `encoded("…")` in page code: [`docs/CODE.md`](docs/CODE.md#words-written-as-numbers). The user has to import a decoder for it. Never for what users type |
 | Save data across visits or share it between users | [`game/CatDocs.md`](game/CatDocs.md), "Persistent / Cross-User Data" |
 | Tell the user where to press in CatWeb: import, test, publish, add a page, settings, shortcuts | [`game/CatWebApp.md`](game/CatWebApp.md) |
 | Look up a game limit, property name or behaviour | [`game/CatDocs.md`](game/CatDocs.md) |
@@ -61,6 +62,8 @@ Page code takes care of all of these. They matter when you write JSON yourself: 
 
 > [!IMPORTANT]
 > **Large request? Several pages, not one crammed page.** When a page would get more than about 300 elements, or has parts that people use separately, tell the user which pages you would make and ask them to create these in CatWeb (15 per site, 30 with Premium). Show many things of the same kind on one page with an address such as `mysite.rbx/item?id=3`. How: [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#a-site-with-several-pages).
+
+**Addresses in scripts get censored.** An address in the text of a block, such as `catweb.rbx/users`, normally becomes `###` on import, without a message. Page code takes it apart by itself. In JSON, join `catweb.` and `rbx` in a variable ([`CatDocs.md`](game/CatDocs.md#custom-encoders)); the validator warns about it. `Redirect to` is censored as well, only the `href` of an element is fine.
 
 **Every page is seen in landscape, on phones too.** There is no upright view, so never build a portrait or "mobile" layout with everything stacked. A phone is a wide, low screen of about 800 x 360: what gets scarce there is height.
 
@@ -117,7 +120,7 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
    - **Run** (`Ctrl+Enter`) starts the page with its scripts, `R` starts it again.
    - **Blocks** (`2`) and **Code** (`3`) show the same script: press it under **Objects** to open it. Blocks light up while they run, and errors are marked on the block that caused them.
    - **Logs** (`C`) shows `Log`/`Warn`/`Error` and runtime errors, and a second tab the variables while they change. **Problems** (`D`) lists what CatWeb would refuse and repairs what it can.
-   - **Export** → **Copy for CatWeb** copies the JSON to import. **Edit the JSON** (`4`) in the same menu opens it as text.
+   - **Export** → **Copy for CatWeb** copies the JSON to import. Like `build`, it writes what belongs into a field beside it, for when Roblox [censors it](docs/PAGE_CODE.md#when-roblox-censors-something). **Edit the JSON** (`4`) in the same menu opens it as text.
 4. **Look at it** without a browser window: `node tools/picture.js page.catweb` saves it at 1920 x 1080 and 800 x 360. `--do 'type name "Mia"; submit name; picture; reload'` tries it out first. With the [MCP server](mcp/README.md), `render_page` shows it to you from page code or JSON.
 5. From code, render a PNG or get errors via [`docs/AI_API.md`](docs/AI_API.md).
 
@@ -138,6 +141,10 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 | `MISSING_GRID_PADDING` | `UIGridLayout` without `padding`, which crashes the page in the game | Add `"padding": "0,5"` |
 | `MISSING_AUTO_SIDE` (warning) | `auto_y` without `width`, or `auto_x` without `height`: that side is 0 | Add `"width": "1,0"` |
 | `LOCAL_LOST_AFTER_BLOCK` (warning) | `{l!…}` is first set inside of an If or a loop and read after it, where the game has forgotten it | Set it once before the block |
+| `CENSORED_ADDRESS` (warning) | An address such as `catweb.rbx/users` is written out in a block | Join `catweb.` and `rbx` in a variable, or use page code |
+| `MANY_BLOCKS` (warning) | From 4,500 blocks on. A page with 4,613 could not be published, one with 4,478 could | Move a part to [a page of its own](docs/PAGE_CODE.md#a-site-with-several-pages), or use loops |
+| `LOOP_OVER_ENTRY` (warning) | Iterate goes through `{l!value}` or `{l!index}`, which it changes itself, and breaks in round 2 | Set another variable to it before the loop, and go through that one |
+| `MISSING_DECODER` (warning) | The page has text made with `encoded("…")`, but not the decoder for it | Tell the user to import it in CatWeb, upload code `RlBByg` |
 | `POTENTIAL_MODERATION_VARIABLE` (warning) | Word-named variable | Rename to a number |
 
 ---

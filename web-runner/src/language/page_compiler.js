@@ -6,11 +6,13 @@
  * the result goes through the validator, so what comes out without errors can be imported.
  */
 
+import { MAX_ACTIONS } from '../allowed_values.js';
 import { baseClass } from '../properties.js';
 import { CLASSES, MODIFIERS, SITE_FIELDS, fieldOf } from '../model/element_schema.js';
 import { DocumentIndex, hasPlace } from '../model/document.js';
 import { nodeAtPath } from '../model/repair.js';
-import { compileCode, functionName, suggest } from '../scripting/code_compiler.js';
+import { compileCode, functionName, missingElement, suggest } from '../scripting/code_compiler.js';
+import { findAddress, splitAddresses } from '../scripting/addresses.js';
 import { freePlace } from '../scripting/code_sync.js';
 import { keepLocals } from '../scripting/local_scope.js';
 import { numberVariables } from '../scripting/variables.js';
@@ -34,6 +36,8 @@ const SEE_THROUGH = new Set(['TextLabel', 'ImageLabel', 'ImageButton']);
 /** Where the text is when nothing says it. */
 export const TEXT_SIDES = { TextButton: { align_x: 'Center', align_y: 'Center' }, TextBox: { align_y: 'Center' } };
 const ALONG = { row: 'Horizontal', horizontal: 'Horizontal', column: 'Vertical', vertical: 'Vertical' };
+/** Texts in scripts that can be an ID: page["k3"], object("k3"), x = "k3" */
+const NAMED_ID = /(["'])([A-Za-z0-9]{2,3})\1/g;
 const SIDES = { left: 'x', right: 'x', top: 'y', bottom: 'y' };
 
 /**
@@ -81,6 +85,10 @@ class PageCompiler {
     /** Nodes that say themselves where they stand in a list */
     this.ordered = new WeakSet();
     this.ids = new Map();
+    /** IDs that scripts name. No other element may get one of them by chance */
+    this.named = new Set();
+    /** Which event was already told that an element is missing */
+    this.said = new Set();
     this.elements = 0;
     this.steps = 0;
     this.codeLength = 0;
@@ -135,6 +143,7 @@ class PageCompiler {
     }
     const doc = this.site ? { title: '', ...this.site, webcontent: roots } : roots;
     if (this.site && !this.site.title) delete doc.title;
+    for (const { lines } of this.codes.values()) for (const { text } of lines) for (const [, , id] of text.matchAll(NAMED_ID)) this.named.add(id);
     if (!this.site && !roots.length && !this.errors.length) this.errors.push(this.problem('There is no element in this code'));
     this.giveIds(roots);
     const index = new DocumentIndex(doc);
@@ -160,7 +169,7 @@ class PageCompiler {
         let id = '';
         for (let n = count++ + ID_CHARS.length; n > 0 || id.length < 2; n = Math.floor(n / ID_CHARS.length)) id = ID_CHARS[n % ID_CHARS.length] + id;
         // “by” and “be” would look like words of the blocks
-        if (!this.ids.has(id) && !/^[a-z]+$/.test(id)) return id;
+        if (!this.ids.has(id) && !this.named.has(id) && !/^[a-z]+$/.test(id)) return id;
       }
     };
     const visit = (node) => {
@@ -174,13 +183,24 @@ class PageCompiler {
 
   /** The last look: what the validator finds, at the line it comes from. */
   check(doc, index) {
-    if (this.numbers) numberVariables(index.scripts).scripts.forEach((script, i) => { index.scripts[i].content = script.content; });
+    if (this.numbers) numberVariables(index.scripts).scripts.forEach((script, i) => {
+      // An event with other names in it is a new object in the same place
+      script.content?.forEach((event, at) => this.events.set(event, this.events.get(index.scripts[i].content[at])));
+      index.scripts[i].content = script.content;
+    });
     const result = validateCatWeb(doc);
     for (const [found, list] of [[result.errors, this.errors], [result.warnings, this.warnings]]) {
-      for (const { path, code, message, suggestion } of found) {
+      for (const { path, code, message, suggestion, reference } of found) {
         // Names get numbers when they go to the game, and a page without a title is fine
         if (code === 'POTENTIAL_MODERATION_VARIABLE' || code === 'MISSING_ROOT_KEY' || code === 'EMPTY_WEBCONTENT') continue;
         const { node, event } = nodeAtPath(doc, path);
+        // Pages from the game name elements that were deleted. Only a made up name is a mistake
+        if (code === 'UNRESOLVED_OBJECT_REFERENCE' && (!reference || GLOBAL_ID_REGEX.test(reference))) {
+          const text = missingElement(reference);
+          if (!this.said.has(`${event?.globalid} ${text}`)) this.warnings.push(this.problem(text, this.events.get(event) ?? this.places.get(node), { code }));
+          continue;
+        }
+        if (this.said.has(`${event?.globalid} ${code}`)) continue;
         if (code === 'DUPLICATE_ALIAS') {
           // A component used twice has its names twice. Scripts that use one are warned on their own
           const first = this.places.get(index.byAlias.get(node?.alias)?.[0]);
@@ -281,6 +301,12 @@ class PageCompiler {
         const value = evaluate(arg.value, env.names, env.file);
         if (value === null) return;
         const field = SITE_FIELDS[key] ?? { type: 'text' };
+        if (key === 'thumbnail_id' && Array.isArray(value)) {
+          const [asset, picture] = value.map(pictureId);
+          if (value.length !== 2 || !asset || !picture) fail('thumbnail needs the number of a picture, or both of its numbers: (image_id, image)', arg.value.from);
+          Object.assign(this.site, { thumbnail_id: asset, thumbnail: `rbxassetid://${picture}` });
+          return;
+        }
         this.site[key] = toJson(key, field, value, (wanted) => fail(`${arg.key ?? key} needs ${wanted}`, arg.value.from))[key];
       });
     }
@@ -367,6 +393,8 @@ class PageCompiler {
     this.codeLength += lines.reduce((sum, line) => sum + line.text.length + 1, 0);
     if (this.codeLength > MOST_CODE) throw Object.assign(new PageError('The scripts are too long', node.from, env.file), { isLast: true });
     this.codes.set(made, { lines, changed, file: env.file });
+    const children = node.inside ? this.run(node.inside, env) : [];
+    if (children.length) made.children = children;
     return made;
   }
 
@@ -614,20 +642,31 @@ class PageCompiler {
         if (!line) return this.places.get(script);
         return { file, from: line.from + (changed.has(i) ? line.text.length - line.text.trimStart().length : Math.min(at - starts[i], line.text.length)) };
       };
-      const { events, errors, warnings } = compileCode(code, { index, functions });
+      const { events, errors, warnings } = compileCode(code, { index, functions, splitsAddresses: true, keepsLocals: true });
       for (const [found, list] of [[errors, this.errors], [warnings, this.warnings]]) {
         for (const error of found) list.push(this.problem(error.message, placeOf(error.from)));
       }
       script.content = [];
       if (errors.length) continue;
-      for (const { event, from } of events) {
-        const { id, text, actions, ...rest } = event;
+      for (const [i, { event, from }] of events.entries()) {
+        const { id, text, actions: compiled, ...rest } = event;
+        // The blocks for an address must not push an event over the limit, so there it stays as it is
+        const apart = splitAddresses(compiled);
+        const isTooLong = apart.length > MAX_ACTIONS && compiled.length <= MAX_ACTIONS;
+        const actions = isTooLong ? compiled : apart;
         const made = {
           id, text, ...rest, globalid: this.nextId(), ...freePlace(script.content, actions.length),
           actions: actions.map((action) => ({ ...action, globalid: this.nextId() }))
         };
         this.events.set(made, placeOf(from));
         script.content.push(made);
+        if (isTooLong) {
+          const address = compiled.map(findAddress).find(Boolean);
+          this.said.add(`${made.globalid} CENSORED_ADDRESS`);
+          this.warnings.push(this.problem(`This event has ${compiled.length} blocks, and ${MAX_ACTIONS} fit. There is no room to take “${address}” apart, so Roblox turns it into ### when this is imported. Move some lines into a function`, placeOf(from), { code: 'CENSORED_ADDRESS' }));
+        }
+        const end = events[i + 1]?.from ?? Infinity;
+        for (const warning of warnings) if (warning.from >= from && warning.from < end) this.said.add(`${made.globalid} ${warning.message}`);
       }
     }
   }

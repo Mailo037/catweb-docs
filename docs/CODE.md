@@ -109,6 +109,43 @@ when key("1"):
     total = price + tax
 ```
 
+### Addresses
+
+Roblox normally censors an address such as `catweb.rbx/users` in a block to `###` when it is imported. [Page code](PAGE_CODE.md#scripts) takes it apart by itself. In a script that you import alone, do it yourself. The editor warns about it:
+
+```python
+when loaded:
+    l!site = "catweb."
+    l!site += "rbx"
+    page.profile.reference = "{l!site}/users/1"
+```
+
+This goes for `redirect("mysite.rbx/shop")` as well: write `redirect("{l!site}/shop")`. Only the `href` of an element can have the address as it is.
+
+### Words written as numbers
+
+Sometimes Roblox censors harmless words of your own, and a long list of words is a block for each of them. `encoded(…)` writes such a text as numbers, and a decoder turns it back while the page runs:
+
+```python
+when loaded:
+    page.hint.text = encoded("Slow and heavy")
+    page.price.text = encoded("Half price: 50") + "%"
+    animals = encoded(["cat", "dog", "fish"])
+    page.first.text = animals[1]
+```
+
+> [!IMPORTANT]
+> **The page needs the decoder.** Import the script [Text Encoder/Decoder](../library/text-encoder-decoder) by @StudioCompile into the page in CatWeb, upload code `RlBByg`. Without it the event stops at the first `encoded(…)`. It does more than decoding, so read [what it does](../game/Assets.md#44-the-decoder-to-import-and-its-codes) first. Building the page and the problems list say so once.
+
+- Nothing is encoded without this word. Write all other text normally, and never use it for words the filter is right to block.
+- Only texts in quotes and numbers go in, no `{variables}`, names or calls. What people type has to go through the filter.
+- Letters, digits, accents and common signs work, but no emoji, no tab and no `%`.
+- In a list, a comma stands between the entries, or a dot if one of them has a comma in it. When both are in the entries, make two lists.
+- The decoder is a function called `d`. Name nothing else `d`.
+- A script that has a function of its own called `encoded` goes on using that one.
+
+The Web Runner decodes these texts by itself and says so once in the Console. In the blocks and after a way back to code they are `d("0330690910")`. Look at the text in the game before you publish. If it is empty or garbled there, or the event stops, move the event into the script of the decoder.
+
 ## Conditions
 
 ```python
@@ -130,7 +167,7 @@ when page.buy.pressed:
 
 `==` `!=` `>` `>=` `<` `<=` `in` `not in` `and` `or` `xor` `nor` `not` all work, and so do `exists(x)`, `key_down("W")`, `mouse_down("left")` and `dark_theme()`.
 
-`in` looks for a part of a text. With a list written out it compares with every entry. To look through a list in a variable, use a loop:
+`in` looks for a part of a text. With a list written out it compares with every entry: `level in [5, 10, 15]` is the same as `level == 5 or level == 10 or level == 15`. To look through a list in a variable, use a loop:
 
 ```python
 when loaded:
@@ -237,7 +274,11 @@ when loaded:
     del prices["pear"]
     count = len(list)
     line = join(list, ", ")
+    board = [0] * 12    # twelve zeros
+    boxes = [page.red, page.blue]
 ```
+
+A list times a number is written out while the code becomes blocks. The number has to stand there itself, from 1 up, and the list can get 1000 entries. `[roll()] * 3` runs `roll` three times. For a number in a variable, append the entries in a loop.
 
 ## Cookies, sounds and messages
 
@@ -255,7 +296,9 @@ when loaded:
     music.stop()
 
     broadcast("Hi from {visits}")   # to all players on the page
-    redirect("mysite.rbx/shop")
+    l!site = "mysite."
+    l!site += "rbx"
+    redirect("{l!site}/shop")
 ```
 
 > [!IMPORTANT]
@@ -270,6 +313,7 @@ A message has at most 979 bytes. A table is packed before it is sent, and the br
 | A variable whose name is not one word | `var("my name")` |
 | A function whose name is not one word | `call("my function", value)` |
 | An element that a variable holds, where only an element fits | `object("{found}")` |
+| A property whose name is in a variable, as CatWeb writes it: `"Text Color"` | `page.box.property[name]` |
 | A function inside of a table | `table["run"] = function(greet)` |
 | A block the editor doesn't know | it stays in the code as `block({…})` and comes out unchanged |
 
@@ -282,15 +326,24 @@ Most lines are exactly one block. What the game has no block for is made of seve
 | Code | Blocks |
 |---|---|
 | `x = a + b * 2` | Set, Set, Multiply, Increase. The value in between goes into a variable from `l!9001` up |
+| `l!x = 6 * (1 - y)` | Set, Decrease, Multiply. With `+` and `*`, a number in front waits until the rest is worked out. Only for a local variable: others take one block more, because after an error somebody could read half of the result |
+| `t = [1, 2, 3]` | One Split of the text `1,2,3`. When an entry has a comma in it, such as `"1,0"`, a dot stands between them. Look for `###` after the import, a long list could be censored as a whole |
+| `t = ["a", "b"]` | Create table and an Insert for each entry, as soon as one of them is no number, or when both signs are in them, as in `["0.5,0", "1,0"]`. Roblox could censor words in one long text |
+| `x = encoded("Cat")` | Run function `d` with `0330690910` |
+| `t = encoded(["cat", "dog"])` | Set the variable for the result to nothing, Run function `d`, and one Split, no matter how long the list is |
+| `t = [page.a, page.b]` | Create table and a Set entry for each element |
+| `t = [0] * 12` | The same as the list with twelve entries, so one Split |
+| `x in [3, 5]` | The same as `x == 3 or x == 5`, so an If for every entry |
 | `elif` | An If inside of the else |
 | `a and b` | One If inside of the other, or the block for AND when both sides are variables |
 | `a or b` | An If for each side that notes in a variable whether it is true, and one more for what follows |
-| `x = a or b` | Set `x` to `a`, an If that looks whether something is in it, and Set `x` to `b` |
+| `x = a or b` | Set `x` to `a`, an If that looks whether something is in it, and Set `x` to `b`. A local variable, also the one for a value in between, is set once before the If when it has to be, or the game forgets it at the end |
 | `1 < f() < 10` | The middle is worked out once and goes into a variable |
 | `log(f() + 1)` | Set the variable for the result to nothing, Run function, and then the line itself |
 | `while a < b:` | Repeat forever with an If and a Break |
 | `log(list[i])` | Get entry, and then the line itself |
 | `for i in range(5):` | Repeat with a counter |
+| `for l!value in l!value:` | Set another variable to the inner list, and the loop over that one. The game reads the list again before every round, and by then `l!value` is something else |
 
 The game allows 90 events in a script and 360 blocks in an event. The editor tells you when a script gets too large.
 

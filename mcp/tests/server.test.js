@@ -78,7 +78,7 @@ test('older apps: initialize keeps the version of the app, or offers the newest'
   assert.deepEqual((await ask('ping')).result, {});
   const { result: list } = await ask('tools/list');
   assert.equal(list.resultType, undefined);
-  assert.deepEqual(list.tools.map((tool) => tool.name), ['search_docs', 'get_doc', 'search_changelog', 'search_icons_and_sounds', 'search_templates', 'get_template', 'validate_page_or_script', 'code_to_json', 'json_to_code', 'read_page', 'render_page', 'render_icons']);
+  assert.deepEqual(list.tools.map((tool) => tool.name), ['search_docs', 'get_doc', 'search_changelog', 'search_icons_and_sounds', 'search_templates', 'get_template', 'validate_page_or_script', 'code_to_json', 'json_to_code', 'read_page', 'encode_text', 'decode_text', 'render_page', 'render_icons']);
   for (const tool of list.tools) {
     assert.equal(tool.inputSchema.type, 'object');
     assert.ok(tool.description && tool.title);
@@ -186,6 +186,10 @@ test('validate recognizes pages, components and single scripts', async (t) => {
     const { valid, checked_as: kind, elements_needed: needed } = await check(script);
     assert.deepEqual([valid, kind, needed], [true, 'script code', ['buy']]);
   }
+  const around = await check('script a:\n  when loaded:\n    page.buy.hide()\ninside:\n  Frame b()');
+  assert.deepEqual([around.valid, around.checked_as, around.elements_needed], [true, 'script code', ['buy']]);
+  const byId = await check('when loaded:\n  page["k3"].hide()');
+  assert.deepEqual([byId.valid, byId.warnings, byId.elements_needed], [true, [], ['k3']]);
   const typo = await check('# a note\nwhen loaded:\n  wran("sold")\n  page.a.txt = 1');
   assert.equal(typo.valid, false);
   assert.match(typo.errors[0], /4:\d+: There is no property called txt/);
@@ -239,7 +243,7 @@ test('render_page shows page code and JSON as pictures', async (t) => {
     return [png.readUInt32BE(16), png.readUInt32BE(20)];
   };
   const code = 'site("Shop", background=#0f0f11)\ninclude "a.catweb"';
-  const files = { 'a.catweb': 'Button buy("Buy", size=(200, 44))\nscript:\n  when page.buy.pressed:\n    warn("sold")' };
+  const files = { 'a.catweb': 'Button buy("Buy", size=(200, 44))\nscript:\n  when page.buy.pressed:\n    x, y = cursor_position()\n    warn("sold at {x} {y}")' };
   const [drawn, json, pressed] = await Promise.all([
     call('render_page', { content: code, files }),
     call('render_page', { content: '[{"class":"Frame","globalid":"fr","size":"{1,0},{1,0}","font_size":16}]', sizes: '400x300' }),
@@ -251,7 +255,7 @@ test('render_page shows page code and JSON as pictures', async (t) => {
   assert.equal(json.isError, false, json.text);
   assert.deepEqual(json.content.slice(1).map(sizeOf), [[400, 300]]);
   assert.match(json.data().errors[0], /^UNKNOWN_PROPERTY .*font_size/);
-  assert.match(pressed.data().script_messages[0], /sold/);
+  assert.match(pressed.data().script_messages[0], /sold at 100 22/);
 });
 
 test('render_page explains what is wrong', async (t) => {
@@ -563,6 +567,41 @@ test('templates can be filtered and fetched', async (t) => {
   assert.ok(overview.authors['@dirt.nation'] >= 1);
   assert.ok(Object.keys(overview.tags).length > 20);
   assert.match((await call('get_doc')).data().catweb_version, /^v2\./);
+});
+
+test('text becomes a code for the decoder and comes back', async (t) => {
+  const { ask, call } = connect(t);
+  const { content, isError } = await call('encode_text', { text: 'Cat (1)\n' });
+  assert.equal(isError, false);
+  const [first, code, use] = content.map((part) => part.text);
+  assert.match(first.split('\n')[0], /imported the decoder .* Import .* RlBByg/);
+  assert.equal(code, '03306909101080980902640');
+  assert.match(use, /page\.label\.text = d\("…"\)/);
+  assert.match(use, /names = split\(d\("…"\), ","\)/);
+  assert.match(use, /encoded\(\["apple", "banana", "cherry"\]\)/);
+  assert.equal((await call('decode_text', { code })).text, 'Cat (1)\n');
+
+  // The message it prepares the AI for is the one that comes, once per page
+  for (const value of [`d("${code}")`, 'encoded("Cat") + encoded("Dog")']) {
+    const built = (await call('code_to_json', { code: `site("A")\nText label("")\nscript s:\n    when loaded:\n        page.label.text = ${value}`, with_json: false })).data();
+    assert.equal(built.warnings.length, 1);
+    assert.match(built.warnings[0], /Import the script "Text Encoder\/Decoder" .* upload code RlBByg/);
+  }
+  assert.match((await call('validate_page_or_script', { content: 'when loaded:\n    log(encoded("Cat"))' })).text, /RlBByg/);
+  assert.match((await call('get_doc', { name: 'Assets', section: '4.4' })).text, /file-antipiracy\.rbx/);
+  assert.match((await call('get_template', { slug: 'text-encoder-decoder' })).text, /"upload_code": "RlBByg"/);
+
+  for (const [args, message] of [[{ text: 'Hi 😀' }, /no number for: 😀/], [{ text: '5%' }, /shows % twice/], [{}, /needs "text"/]]) {
+    const wrong = await call('encode_text', args);
+    assert.equal(wrong.isError, true);
+    assert.match(wrong.text, message);
+  }
+  assert.equal((await call('decode_text', { code: '12 34' })).isError, true);
+  // A code that somebody else made can show something else than it was made for
+  for (const code of ['01130118060', '09809901110']) assert.match((await call('decode_text', { code })).text, /does not show the text that was meant/);
+  const { tools } = (await ask('tools/list')).result;
+  const { description } = tools.find((tool) => tool.name === 'encode_text');
+  for (const limit of [/Only for words the owner/, /what users type/, /broadcasts/, /right to block/]) assert.match(description, limit);
 });
 
 test('wrong arguments are explained', async (t) => {

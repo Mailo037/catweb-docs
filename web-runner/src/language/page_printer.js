@@ -9,6 +9,7 @@ import { baseClass } from '../properties.js';
 import { CLASSES, FONTS, MODIFIERS, fieldOf, keysOf, takesKey, valueOf } from '../model/element_schema.js';
 import { DocumentIndex, eventsOf, findsByName, hasPlace, isModifier, isScript, isSite, rootsOf } from '../model/document.js';
 import { readSequence, toHexColor } from '../script_values.js';
+import { joinAddresses } from '../scripting/addresses.js';
 import { ElementNames } from '../scripting/code_names.js';
 import { INDENT, printEvent } from '../scripting/code_printer.js';
 import { GLOBAL_ID_REGEX } from '../validator.js';
@@ -160,11 +161,12 @@ class PagePrinter {
   page() {
     const out = [];
     if (isSite(this.doc)) {
-      const { title, favicon, background, thumbnail_id: thumbnail, description } = this.doc;
+      const { title, favicon, background, thumbnail_id: asset, thumbnail: address, description } = this.doc;
       const args = [quoteText(title ?? '')];
       if (/^0*[1-9]\d*$/.test(favicon ?? '')) args.push(`icon=${favicon}`);
       if (toHexColor(String(background ?? ''))) args.push(`background=${toHexColor(background)}`);
-      if (/^\d+$/.test(thumbnail ?? '')) args.push(`thumbnail=${thumbnail}`);
+      const picture = /^rbxassetid:\/\/(\d+)$/.exec(address ?? '')?.[1];
+      if (/^0*[1-9]\d*$/.test(asset ?? '')) args.push(`thumbnail=${Number(picture) ? `(${asset}, ${picture})` : asset}`);
       if (typeof description === 'string' && description) args.push(`description=${quoteText(description)}`);
       out.push(`site(${args.join(', ')})`, GAP);
     }
@@ -227,7 +229,7 @@ class PagePrinter {
       // A name that only one element has is enough
       const code = this.names.toCode(id);
       const isNamed = code === `page.${node.alias}` || code === `page["${node.alias}"]`;
-      if (!isNamed || this.saysId(id)) out.push(`id=${quoteText(id)}`);
+      if (!isNamed || this.saysId(id)) out.push(`id="${id.split('\r').map((part) => quoteText(part).slice(1, -1)).join('\\u000d')}"`); // quoteText makes \r a line break
     }
     return out;
   }
@@ -413,10 +415,14 @@ class PagePrinter {
   script(node, pad) {
     const alone = this.files && this.scriptLines(node, '');
     // Two of the lines are only gaps
-    const out = alone && alone.length - 2 > SHORT_SCRIPT ? [`${pad}include ${quoteText(this.fileFor(node, alone))}`] : this.scriptLines(node, pad);
-    // The game lets elements lie inside of a script. Here they come right behind it
-    for (const child of Array.isArray(node.children) ? node.children : []) out.push(...this.element(child, pad));
-    return out;
+    if (alone && alone.length - 2 > SHORT_SCRIPT) return [`${pad}include ${quoteText(this.fileFor(node, [...alone, ...this.inside(node, '')]))}`];
+    return [...this.scriptLines(node, pad), ...this.inside(node, pad)];
+  }
+
+  /** The game lets elements lie inside of a script. */
+  inside(node, pad) {
+    const lines = (Array.isArray(node.children) ? node.children : []).flatMap((child) => this.element(child, pad + INDENT));
+    return lines.length ? [`${pad}inside:`, ...lines, GAP] : [];
   }
 
   scriptLines(node, pad) {
@@ -428,7 +434,7 @@ class PagePrinter {
     events.forEach((event, i) => {
       if (i) out.push('');
       let open = '';
-      for (const line of printEvent(event, { index: this.index }).split('\n')) {
+      for (const line of printEvent({ ...event, actions: joinAddresses(event.actions) }, { index: this.index }).split('\n')) {
         // The lines of a long text belong to the text
         out.push(open || !line ? line : pad + INDENT + line);
         open = openText(line, open);

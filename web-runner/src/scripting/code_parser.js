@@ -25,6 +25,8 @@ const OPERATORS = ['**=', '++', '--', '==', '!=', '<=', '>=', '+=', '-=', '*=', 
   '+', '-', '*', '/', '%', '<', '>', '=', '(', ')', '[', ']', '{', '}', ',', ':', '.', ';', '!', '&', '|'];
 const NAME = /[lo]![\p{L}\p{N}_]+|[\p{L}_][\p{L}\p{N}_]*/uy;
 const NUMBER = /\d+(?:\.\d+)?|\.\d+/y;
+/** Entries of `[0] * 12` */
+const MAX_REPEATED = 1000;
 /** These take plain JSON between their parentheses. */
 const JSON_CALLS = new Set(['block', 'event', 'json']);
 const TAB = 4;
@@ -418,6 +420,7 @@ class Parser {
       const hint = HINTS[this.token.value];
       if (hint && this.token.value !== 'end') this.fail(hint);
     }
+    if (this.token.value === 'inside') this.fail('“inside:” belongs behind the script, as far to the left as the line “script main:”. A file that begins with “when” or “def” needs that line first');
     if (this.token.value === 'for') this.fail('A loop can’t stand around events. Write it inside of one. To make one script for each element, page code has the loop around the script: "for i in range(1, 5):" and indented below it "script:"');
     return this.fail('Blocks need an event around them. Start with "when loaded:" or "def name():"');
   }
@@ -764,7 +767,7 @@ class Parser {
     while (this.op('*') || this.op('/') || this.op('%') || this.op('//')) {
       const op = this.next().value;
       const right = this.unary();
-      left = { type: 'binary', op, left, right, from: left.from, to: right.to };
+      left = op === '*' && (left.type === 'list' || right.type === 'list') ? repeated(left, right) : { type: 'binary', op, left, right, from: left.from, to: right.to };
     }
     return left;
   }
@@ -895,6 +898,20 @@ class Parser {
     if (this.op('=')) this.fail('Something is missing in front of "="');
     return this.fail(`Expected a value ${this.where()}`);
   }
+}
+
+/** `[0] * 12` is the list written out 12 times. */
+function repeated(left, right) {
+  const place = { from: left.from, to: right.to };
+  const [list, count] = left.type === 'list' ? [left, right] : [right, left];
+  const fail = (message) => { throw new CodeError(message, place.from, place.to); };
+  if (count.type !== 'number' || !/^\d+$/.test(count.text) || Number(count.text) === 0) fail('A list can only be repeated by a whole number from 1 up that is written out: [0] * 12');
+  const times = Number(count.text);
+  if (times * list.items.length > MAX_REPEATED) fail(`A repeated list has at most ${MAX_REPEATED} entries. Add them in a loop`);
+  const items = [];
+  // Every entry is a piece of code of its own, a function in it runs again
+  if (list.items.length) for (let i = 0; i < times; i++) items.push(...structuredClone(list.items));
+  return { type: 'list', items, ...place };
 }
 
 /** `x in [1, 2]` is `x == 1 or x == 2`. The block "contains" only looks into texts. */

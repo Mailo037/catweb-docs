@@ -9,7 +9,7 @@
  *
  * Setting the variable once before the block makes it last.
  */
-import { opens } from './blocks.js';
+import { opens, takesResult } from './blocks.js';
 
 /** Blocks that set the variable in their first slot. Increase and the like need its old value, so they read it. */
 const WRITES_FIRST = new Set(['11', '27', '54']);
@@ -17,18 +17,52 @@ const SLOT = (part) => part !== null && typeof part === 'object';
 
 /** The locals a block reads, and the ones it sets. */
 function usesOf(block) {
+  const { reads, writes } = namesOf(block);
+  for (const [, name] of JSON.stringify((Array.isArray(block.text) ? block.text : []).filter(SLOT)).matchAll(/\{(l![^{}."\\]+)/g)) reads.add(name);
+  return { reads, writes };
+}
+
+/** Only those that stand in slots for a variable. */
+function namesOf(block) {
   const reads = new Set();
   const writes = new Set();
   const text = Array.isArray(block.text) ? block.text : [];
-  for (const [, name] of JSON.stringify(text).matchAll(/\{(l![^{}."\\]+)/g)) reads.add(name);
   const first = text.findIndex(SLOT);
+  const result = text.findIndex((part, at) => SLOT(part) && takesResult(block, at));
   text.forEach((part, at) => {
-    if (!SLOT(part) || typeof part.value !== 'string' || !/^l!/.test(part.value) || !/^(?:var|table|array|success)/.test(part.l ?? '')) return;
-    const isOut = text.slice(0, at).includes('→') || (at === first && WRITES_FIRST.has(String(block.id)));
+    if (!SLOT(part) || typeof part.value !== 'string' || !/^l!/.test(part.value)) return;
+    const isOut = (result >= 0 && at >= result) || (at === first && WRITES_FIRST.has(String(block.id)));
+    // The results of Get cursor position are called x and y
+    if (!isOut && !/^(?:var|table|array|success)/.test(part.l ?? '')) return;
     const [name, entry] = part.value.split('.');
     (isOut && entry === undefined ? writes : reads).add(name);
   });
   return { reads, writes };
+}
+
+/**
+ * A loop over l!value or l!index, or over an entry of one. The game reads the table again before every
+ * round, and by then the loop has put an entry of its own there, so the event stops.
+ */
+export const loopsOverEntry = (block) => String(block?.id) === '113' && Array.isArray(block.text)
+  && /^\{?l!(?:value|index)(?:[.}]|$)/.test(block.text.find(SLOT)?.value ?? '');
+
+/**
+ * Is a local variable set in front of the next block, where that one can read it?
+ * @param {object[]} actions - The blocks so far, also of an If or a loop that isn't closed yet
+ * @param {string} name
+ */
+export function isSetHere(actions, name) {
+  let closed = 0;
+  for (let at = actions.length - 1; at >= 0; at--) {
+    const id = String(actions[at].id);
+    if (id === '25') closed++;
+    // What is above an else belongs to another block
+    else if (id === '112') closed += closed ? 0 : 1;
+    else if (opens(actions[at])) closed -= closed ? 1 : 0;
+    else if (!closed && namesOf(actions[at]).writes.has(name)) return true;
+  }
+  return false;
 }
 
 /**

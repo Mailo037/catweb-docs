@@ -1305,7 +1305,7 @@ describe('The look', () => {
     works('9.4 has the JSON behind Export, and a way back to the page', async () => {
       await load(layoutPage());
       await page.click('.wr-export');
-      expect(await menuLabels()).toEqual(['Copy for CatWeb', 'Copy as page code', 'Save as a file', 'Copy a link', 'Save a picture', 'Edit the JSON']);
+      expect(await menuLabels()).toEqual(['Copy for CatWeb', 'Copy with less text', 'Copy as page code', 'Save as a file', 'Copy a link', 'Save a picture', 'Edit the JSON']);
       await menu('Edit the JSON');
       expect(await inApp((app) => app.mode)).toBe('json');
       await page.click('.wr-back');

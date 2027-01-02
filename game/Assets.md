@@ -652,11 +652,24 @@ CatWeb has no backdrop blur, so "glass" is two layers: a very transparent fill a
 ## 4. Anti-Filter String Decoder System
 
 Roblox moderates arbitrary on-screen text into `######` if a word or phrase triggers the automated filter.
-For ordinary site copy this is rare, so **write text normally**: headings, nav items, labels, numbers and short body copy go straight into `text`. The decoder is only for **really long strings you wrote as site copy** (a long paragraph), never for user input, broadcast payloads, or anything the filter would rightly block.
+For ordinary site copy this is rare, so **write text normally**: headings, nav items, labels, numbers and short body copy go straight into `text`. The decoder is only for **words you wrote as site copy**: harmless ones that Roblox censors by mistake, a long paragraph, or a long list. Never for user input, broadcast payloads, or anything the filter would rightly block.
 
-**Don't encode by default.** Every encoded string is hand-computed and a miscount fails silently: you get garbled characters, not an obvious `######`. When you do use it: add the decoder script (§4.2), encode the string with the table (§4.1), leave the label's JSON `text` as `""`, and set it at runtime (§4.3).
+**Not for addresses.** `catweb.rbx/users` in a script is normally censored too, but needs no decoder: put it together from `catweb.` and `rbx` ([CatDocs](CatDocs.md#custom-encoders)). Page code does that by itself.
+
+**There are two decoders, and their codes don't fit each other.** Both have a function `d`, so put only one of them into a page:
+
+| Decoder | How it gets into the page | `(` `)` | Codes from `+` on | Who makes the codes |
+|---|---|---|---|---|
+| [Text Encoder/Decoder](../library/text-encoder-decoder) by @StudioCompile, §4.4 | Upload code `RlBByg` | `8` and `9` | One place further than in §4.1: `+` is `11`, `C` is `33` | `encoded("…")` in [page code](../docs/CODE.md#words-written-as-numbers), `encode_text` of the [MCP server](../mcp/README.md), or its function `e` |
+| The script in §4.2 | Pasted as JSON | One character, `()` is `8` | The table in §4.1: `+` is `9`, `C` is `32` | You, by hand |
+
+In page code, take the first one: `encoded("…")` makes the code while the page is built. With the MCP server, `encode_text` makes one and `decode_text` reads one.
+
+**Don't encode by default.** A string for the decoder in §4.2 is hand-computed and a miscount fails silently: you get garbled characters, not an obvious `######`. When you do use it: add the decoder script (§4.2), encode the string with the table (§4.1), leave the label's JSON `text` as `""`, and set it at runtime (§4.3).
 
 ### 4.1 Character → Code Table
+For the script in §4.2 only.
+
 Every character has a numeric code with **no zero**. The digit `0` serves as the delimiter.
 To encode a string: replace each character with its code, join with `0`, and wrap in leading and trailing `0`. Codes are 1–3 digits; don't pad them.
 
@@ -711,6 +724,8 @@ Accented names, symbols and currency. Same rules.
 | `ÿ` | `262` |  |  |  |  |  |  |  |  |  |  |
 
 **Dead slots.** Code `8` is the two-character token `()`, so `(` and `)` can't be encoded on their own; keep parentheses out of encoded strings. The two *(unused)* slots decode to nothing useful.
+
+**Numbers and `%`.** Both decoders replace one code after the other, so digits can look like a code themselves. A text that is only `123`, or has it alone on a line, comes out wrong, while `Room 123, floor 4` is fine. `%` comes out as `%%`: the table of the decoder has it twice, and `Replace` puts a `%` in as it is, in the game too. Write both outside of the code. `encode_text` takes care of such numbers and refuses `%`.
 
 ### 4.2 Drop-In Decoder Script
 Paste this script verbatim into `webcontent`. It defines function `d` (decode), adapted to read its input from global `{70}` instead of a function parameter. The original SiteGPT decoder also has an encode function `e`; it isn't needed to display text.
@@ -789,6 +804,29 @@ The decoder's character table lives in `{o!2}`, an **object-scoped** variable th
   ]
 }
 ```
+
+### 4.4 The decoder to import, and its codes
+The [Text Encoder/Decoder](../library/text-encoder-decoder) by @StudioCompile is a script with the functions `d` (code to text) and `e` (text to code).
+
+1. Open the page in the editor of CatWeb, press **Import** at the top right of the **Elements** panel and enter the upload code `RlBByg`. Every page that shows encoded text needs the script once.
+2. Write the text into [page code](../docs/CODE.md#words-written-as-numbers). Emoji, tabs and `%` don't work.
+
+```python
+page.label.text = encoded("Cat")
+page.price.text = encoded("50") + "%"  # the sign stays outside
+names = encoded(["apple", "banana", "cherry"])
+page.label.text = d("0330690910")      # the same with a code from encode_text
+```
+
+Building the page says once that it needs the decoder, and the Web Runner decodes the texts by itself. Whether `d` finds its table when another script calls it was not measured in the game. If the text is empty or garbled there, or the event stops, move the event that calls `d` into the script of the decoder, as in §4.3.
+
+**What else the script does.** It has two `When website loaded`. The first one makes the tables for `d` and `e`. The second one runs on every visit too and begins with the comment that it is there "to control pirated copies" and that removing it results in a ban. In this order it:
+
+1. broadcasts `0` to another site, `file-antipiracy.rbx`,
+2. reads the description of the Roblox asset `135977255644830`, which is a list, and the address of the page (`Get URL`). If the list has `@`, the address and a space in it, it plays the sound `140591730646315` and deletes the decoder script,
+3. reads the description of the asset `119461739020228`, a second list, and the user ID of the visitor. If that list has `@`, the ID and a space in it, it sends the visitor to `file.rbx/id-ban`.
+
+Both lists are outside of your site, so whoever can edit these assets can change them at any time. If your address gets onto the first one, encoded text can stop working. The event writes to the global variables `{list}`, `{url}`, `{audio}` and `{user}`, so don't use these names in a script you build by hand. Page code turns names into numbers. Pressing `F15` logs `File.rbx: Decoder`. This describes the JSON in the library. What the upload code gives you can be newer, so look into the script after the import.
 
 ---
 

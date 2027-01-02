@@ -39,7 +39,7 @@
 - **Legacy Object Limit:** 100 elements (Free) / 400 elements (Premium).
 - **Cost Limit Transition (Unlimited Update):** The fixed object limits (100 / 400) are being replaced by a unified **Cost Limit** based on total elements, styling elements, script events, and script actions.
   - Effectively allows **unlimited elements (∞)** within a balanced site cost budget.
-  - **Exceeding Cost Limit:** You can still freely edit and collaborate on your website, but publishing is blocked until brought back within cost limits. The editor only halts if exceeded by a massive margin.
+  - **Exceeding Cost Limit:** You can still freely edit and collaborate on your website, but publishing is blocked until brought back within cost limits. The editor only halts if exceeded by a massive margin. What was measured, and how to make a page smaller: [When publishing fails](CatWebApp.md#when-publishing-fails).
   - **Tripled Script Limits:** Individual event limit per script tripled from 30 → **90 events**, and action limit per event tripled from 120 → **360 actions** (up to 32,400 total script actions).
   - **Rollout:** Premium members receive immediate access at launch, with full rollout to all players over subsequent weeks.
 
@@ -93,6 +93,7 @@
 **Export via JSON:**
 - Exports raw JSON snippet or site object.
 - Trailing and leading whitespace is stripped automatically upon import.
+- A page that is too large opens an empty window. Export its elements and scripts one by one: [Export something large](CatWebApp.md#export-something-large).
 - Useful for external backup and direct code generation.
 
 ### Ads Portal
@@ -1283,7 +1284,12 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 
 **Number Bypass:**
 - Numbers aren't censored in CatWeb
-- Valid website domains also uncensored (except parameters)
+- Addresses such as `catweb.rbx/users` in the text of a block are normally censored to `###`, on import and when typed by hand. A bare domain sometimes stays, so don't count on it
+- The field of `Redirect to` is censored on import, too: `chessthing.rbx` became `##############` (January 2027). Typed by hand afterwards it stayed
+- **Numbers in attributes** can be hit as well: the value `23` became `##`, while `24` and `28` stayed. When a size or a number is wrong only in the game, look at the attributes of the element
+- Even the parts can be hit: `{l!9002}rbx` and `{320}&side=` were censored on one import, while other pages with the same kind of field came through
+- **To find what was censored:** save, load the editor anew (before that, the list often doesn't react after an import), select a script, press `Ctrl+F` and search for `##`. Do it once in every script after an import. Typed again by hand, all fields found this way stayed
+- Safe place for an address: the `href` of a link. Anywhere else, put it together while the script runs: `Set l!1 to "catweb."`, `Set l!1 to "{l!1}rbx"`, then use `{l!1}/users`. [Page code](../docs/PAGE_CODE.md#scripts) does that by itself
 - Harmless sentences can be hit too, and then the whole text shows as `####`. "Slow and heavy. It needs a long time to stop." was one. Look at every text in the game once, and say it in other words when it is gone
 - ASCII conversion: `Run math function floor` on single character → ASCII code
 - Example: "A" → 65
@@ -1377,6 +1383,12 @@ The editor, Discover and the settings are described in [The CatWeb browser and i
 - All globalids regenerate on import
 - Breaks script references if UI + scripts split
 - **Always keep UI + scripts in ONE JSON file**
+
+**Names are censored, too:**
+- The text filter also reads the `alias` of elements and the texts in scripts. In one import `p25`, `s52` and `ring17` became `###`, while `p24` and `s53` stayed. Which ones it takes can't be foreseen.
+- `Find child` and `Find descendant` find nothing then, and the next block fails with `Argument #2 missing or null`.
+- Point at elements by their `globalid` (`page.p25` in page code) instead of building names such as `p{i}`.
+- To see what was censored, export the element again and search for `###`.
 
 ### Object Reference Strategy
 

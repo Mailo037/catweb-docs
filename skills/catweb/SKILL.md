@@ -39,6 +39,7 @@ script main:
 - **Every page is seen in landscape, on phones too.** There is no upright view, so never build a portrait or "mobile" layout with everything stacked. A phone is a wide, low screen of about 800 x 360: what gets scarce there is height.
 - **Large request? Several pages, not one crammed page.** When a page would get more than about 300 elements, or has parts that people use separately, tell the user which pages you would make and ask them to create these in CatWeb (15 per site, 30 with Premium). Show many things of the same kind on one page with an address such as `mysite.rbx/item?id=3`, read with `query_param("id")`. Details: https://mailo037.github.io/catweb-docs/docs/page-code.html#a-site-with-several-pages
 - **Look at every text in the game.** Roblox can turn a harmless sentence into `####`, above all when its words can be read in two ways. Say it differently then.
+- **Addresses in scripts** such as `catweb.rbx/users` are normally censored to `###`. Page code takes them apart. In JSON, set a variable to `catweb.`, then to `{l!1}rbx`, and use `{l!1}/users`. Even the parts are hit now and then, so search the scripts for `##` after the import and type such a field in again.
 - **The language:** https://mailo037.github.io/catweb-docs/docs/page-code.md, and https://mailo037.github.io/catweb-docs/docs/code.md for scripts. Read both before the first page.
 
 The rest of this skill explains the JSON. You need it for what elements and blocks can do, and for changing JSON by hand.

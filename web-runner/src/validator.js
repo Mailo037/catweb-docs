@@ -10,8 +10,11 @@
 
 import { MAX_ACTIONS, MAX_EVENTS, VALID_VALUES } from './allowed_values.js';
 import { UDIM2_REGEX, UDIM_REGEX } from './coordinates.js';
+import { findAddress } from './scripting/addresses.js';
 import { takesKey } from './model/element_schema.js';
-import { lostLocals } from './scripting/local_scope.js';
+import { takesResult } from './scripting/blocks.js';
+import { findDecoderProblem } from './scripting/decoder_check.js';
+import { lostLocals, loopsOverEntry } from './scripting/local_scope.js';
 import { parseCatWebJson } from './parser.js';
 import { isWholeSequence } from './script_values.js';
 
@@ -309,6 +312,7 @@ export function validateCatWeb(input, options = {}) {
   const referencedObjectIds = [];     // { id, path, context }
   const dynamicObjectVariables = new Set(); // Variables storing dynamically created or assigned object references
   const reportedVariables = new Set(); // Names that already got a moderation warning
+  const runningEvents = [];            // { event, path } of every script that is switched on
 
   // Recursive element traversal
   function validateElement(element, currentPath) {
@@ -649,6 +653,7 @@ export function validateCatWeb(input, options = {}) {
       }
 
       stats.eventsCount++;
+      if (scriptEl.enabled !== 'false') runningEvents.push({ event: block, path: blockPath });
 
       // Event ID
       if (typeof block.id !== 'string' || !EVENT_IDS.has(block.id)) {
@@ -697,7 +702,7 @@ export function validateCatWeb(input, options = {}) {
           globalid: block.globalid
         });
       } else {
-        inspectTextArray(block.text, `${blockPath}.text`, block.globalid);
+        inspectTextArray(block, true, `${blockPath}.text`);
       }
 
       // Actions array
@@ -810,14 +815,36 @@ export function validateCatWeb(input, options = {}) {
                   globalid: action.globalid
                 });
               } else {
-                inspectTextArray(action.text, `${actPath}.text`, action.globalid);
+                inspectTextArray(action, false, `${actPath}.text`);
+                const address = findAddress(action);
+                if (address) {
+                  const end = address.length - 3;
+                  warnings.push({
+                    path: `${actPath}.text`,
+                    code: 'CENSORED_ADDRESS',
+                    message: `Roblox normally turns "${address}" into ### when this is imported, without a message.`,
+                    suggestion: `Put it together while the script runs: Set l!9001 to "${address.slice(0, end)}", Set l!9001 to "{l!9001}${address.slice(end)}", then use {l!9001}. Page code does that by itself.`,
+                    globalid: action.globalid
+                  });
+                }
+                if (loopsOverEntry(action)) {
+                  warnings.push({
+                    path: `${actPath}.text`,
+                    code: 'LOOP_OVER_ENTRY',
+                    message: 'This loop goes through {l!value} or {l!index}, which it changes itself. In the game it breaks in the second round.',
+                    suggestion: 'Set another variable to it in front of the loop, and go through that one. Page code does that by itself.',
+                    globalid: action.globalid
+                  });
+                }
 
                 // Special Check: Property Manipulation (31 Set, 39 Get, 88 Tween)
                 if (['31', '39', '88'].includes(action.id)) {
                   const propItem = action.text.find(it => it && typeof it === 'object' && it.l === 'property');
                   if (propItem && typeof propItem.value === 'string') {
                     const val = propItem.value;
-                    if (!VALID_SCRIPT_PROPERTIES.has(val) && !LEGACY_SCRIPT_PROPERTIES.has(val)) {
+                    // {l!1} holds the name while the page runs
+                    const isVariable = /\{[^{}]+\}/.test(val);
+                    if (!isVariable && !VALID_SCRIPT_PROPERTIES.has(val) && !LEGACY_SCRIPT_PROPERTIES.has(val)) {
                       const match = Array.from(VALID_SCRIPT_PROPERTIES).find(
                         p => p.toLowerCase().replace(/\s+/g, '') === val.toLowerCase().replace(/[_\s]+/g, '')
                       );
@@ -837,7 +864,8 @@ export function validateCatWeb(input, options = {}) {
                 // Special Check: Wait block action ID
                 if (action.id === '22' || action.id === '23' || action.id === '24') {
                   const firstString = action.text[0];
-                  if (typeof firstString === 'string' && firstString.toLowerCase().includes('wait')) {
+                  // Behind a parenthesis is the value of the slot, which can be {waits}
+                  if (typeof firstString === 'string' && firstString.split('(')[0].toLowerCase().includes('wait')) {
                     errors.push({
                       path: `${actPath}.id`,
                       code: 'WRONG_WAIT_BLOCK_ID',
@@ -870,7 +898,8 @@ export function validateCatWeb(input, options = {}) {
   }
 
   // Inspect parameter slots in action/event text arrays
-  function inspectTextArray(textArray, arrayPath, parentGlobalId) {
+  function inspectTextArray(owner, isEvent, arrayPath) {
+    const { text: textArray, globalid: parentGlobalId } = owner;
     for (let i = 0; i < textArray.length; i++) {
       const item = textArray[i];
       const itemPath = `${arrayPath}[${i}]`;
@@ -902,7 +931,7 @@ export function validateCatWeb(input, options = {}) {
       }
 
       // Any block with a "→ variable" slot can put an object into that variable
-      if (textArray[i - 1] === '→' && typeof item.value === 'string') {
+      if (typeof item.value === 'string' && takesResult(owner, i, isEvent)) {
         dynamicObjectVariables.add(item.value.trim().replace(/^\{|\}$/g, ''));
       }
 
@@ -957,9 +986,24 @@ export function validateCatWeb(input, options = {}) {
         code: 'UNRESOLVED_OBJECT_REFERENCE',
         message: `Script references object with globalid "${ref.id}", but no element with this globalid exists in the document!`,
         suggestion: `Ensure the target element exists and has "globalid": "${ref.id}", or use a valid object variable like "{o!my_var}".`,
+        reference: ref.id,
         globalid: ref.parentGlobalId
       });
     }
+  }
+
+  // Encoded text only shows with a script that isn't made here
+  const decoderProblem = findDecoderProblem(runningEvents);
+  if (decoderProblem) warnings.push(decoderProblem);
+
+  // Measured in the game: 4478 blocks could be published, 4613 not. 4696 with many repeated ones worked, so the compressed size seems to count
+  if (stats.actionsCount >= 4500) {
+    warnings.push({
+      path: '$',
+      code: 'MANY_BLOCKS',
+      message: `The page has ${stats.actionsCount} blocks. CatWeb refused to publish one with 4613 ("Publish Failed"), while one with 4478 still worked. Blocks that repeat seem to count less.`,
+      suggestion: 'Put a part of it onto a page of its own, or use loops instead of many blocks that are alike.'
+    });
   }
 
   return {

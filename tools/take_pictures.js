@@ -147,7 +147,9 @@ function touch(what, path) {
   const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest(catches);
   if (top && !element.contains(top) && !top.contains(element)) return `${path} lies under ${top.dataset.alias || 'another button'}, which catches the press`;
   if (what === 'press') {
-    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) element.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 }));
+    // Scripts can ask where the cursor is
+    const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) element.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, ...at }));
     return null;
   }
   const field = element.querySelector('.cw-text-input');

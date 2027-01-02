@@ -5,7 +5,7 @@ The website is a folder of files, so it works anywhere. Some things need a progr
 | Address | What it does |
 |---|---|
 | `/mcp` | The [MCP server](../mcp/README.md) as a web address, for every AI app |
-| `/api/build` | [Page code](../docs/PAGE_CODE.md) to JSON, for AI apps without MCP: `POST` with the code, or `?code=` |
+| `/api/build` | [Page code](../docs/PAGE_CODE.md) to JSON, for AI apps without MCP: `POST` with the code, or `?code=`. `&small=true` and `&values=false` [change the words in the blocks](../docs/PAGE_CODE.md#when-roblox-censors-something), and `&names=keep` keeps the names of variables. Both also work in `/api/page` |
 | `/api/page?id=` | The JSON of a page that an AI app made with the MCP server. `&as=code` gives its code, `&as=tar` a folder with a file for every long script, and `/?id=` opens it in the Web Runner. `POST` with a file, or a folder packed by `tar`, as the body checks it and keeps it |
 | `/roblox/images?ids=` | Where the pictures of Roblox are. The Web Runner asks RoProxy when this isn't there |
 

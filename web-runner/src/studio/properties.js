@@ -10,6 +10,7 @@ import {
 import { num, parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text, udimText, vectorText } from '../model/geometry.js';
 import { baseClass } from '../properties.js';
 import { hexToRgb } from '../script_values.js';
+import { shownText } from '../scripting/block_words.js';
 import { EVENT_BY_ID, labelOf } from '../scripting/blocks.js';
 import { parseColorSequence, parseNumberSequence } from '../styling.js';
 import { h, icon, perFrame, storage } from '../ui/dom.js';
@@ -788,7 +789,7 @@ function elementName(value, index) {
 
 /** "When button pressed" as text, for lists. */
 export function eventLabel(event, index) {
-  const parts = Array.isArray(event?.text) ? event.text : [];
+  const parts = shownText(event, true);
   const word = (part) => (part?.t === 'object' ? elementName(String(part.value ?? ''), index) : part?.value ?? '');
   const text = parts.map((part) => (typeof part === 'string' ? part : word(part))).join(' ').replace(/\s*\.\.\.$/, '').replace(/\s+/g, ' ').trim();
   if (String(event?.id) === '6') return `Function ${parts.find((part) => part && typeof part === 'object')?.value ?? ''}`.trim();

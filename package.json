@@ -14,7 +14,7 @@
     "test": "npm run test:library && npm run test:site && npm run test:mcp && npm run test:hosting && npm run test:runner && npm run test:app && npm run test:api && npm run test:engine && npm run test:visual && npm run test:examples",
     "test:library": "node tools/check_library.js && node tools/script_commands.js --check",
     "test:site": "node --test site/tests/site.test.js",
-    "test:mcp": "node --test mcp/tests/server.test.js",
+    "test:mcp": "node --test mcp/tests/server.test.js mcp/tests/text_code.test.js",
     "test:hosting": "node --test hosting/tests/service.test.js",
     "test:runner": "node web-runner/tests/runner.js",
     "test:app": "node web-runner/tests/runtime_and_app.test.js",

@@ -8,6 +8,10 @@
  *
  * --names keeps the names of variables. Without it they become numbers, because Roblox censors
  * names like chat messages.
+ *
+ * What belongs into a field also stands beside it, "to (Hello)", so that you can type it in again when
+ * Roblox censored it in the import. --no-values leaves that out. --small leaves out all words of the
+ * blocks, which the game adds itself, and --small --values keeps only what Roblox could censor.
  */
 
 import fs from 'node:fs';
@@ -17,9 +21,11 @@ import { compilePage, problemText } from '../web-runner/src/language/page_compil
 import { MAIN_FILES, inFolder } from '../web-runner/src/language/page_files.js';
 import { printPage, splitPage } from '../web-runner/src/language/page_printer.js';
 import { rootsOf } from '../web-runner/src/model/document.js';
+import { withWords } from '../web-runner/src/scripting/block_words.js';
 
 const HELP = `Usage:
-  catweb build page.catweb [-o page.json] [--names]
+  catweb build page.catweb [-o page.json] [--names] [--no-values]
+  catweb build page.catweb --small [--values]
   catweb check page.catweb [more.catweb]
   catweb code page.json [-o page.catweb]
   catweb code page.json --split [-o folder]
@@ -71,11 +77,14 @@ export function run(args, { log = console.log, warn = console.error } = {}) {
   const [command, ...rest] = args;
   const names = rest.includes('--names');
   const split = rest.includes('--split');
+  const small = rest.includes('--small');
+  const values = rest.includes('--values') || (!small && !rest.includes('--no-values'));
+  const words = ['--small', '--values', '--no-values'].filter((arg) => rest.includes(arg));
   const at = rest.findIndex((arg) => arg === '-o' || arg === '--out');
   const out = at < 0 ? null : rest[at + 1];
   const files = rest.filter((arg, i) => !arg.startsWith('-') && (at < 0 || i !== at + 1));
-  const unknown = rest.find((arg) => arg.startsWith('-') && !['--names', '--split', '-o', '--out'].includes(arg));
-  if (!['build', 'check', 'code'].includes(command) || !files.length || unknown || (at >= 0 && !out) || (command !== 'check' && files.length > 1) || (split && command !== 'code')) {
+  const unknown = rest.find((arg) => arg.startsWith('-') && !['--names', '--split', '--small', '--values', '--no-values', '-o', '--out'].includes(arg));
+  if (!['build', 'check', 'code'].includes(command) || !files.length || unknown || (at >= 0 && !out) || (command !== 'check' && files.length > 1) || (split && command !== 'code') || (words.length && command !== 'build') || (words.includes('--values') && words.includes('--no-values'))) {
     warn(unknown ? `Unknown option ${unknown}\n${HELP}` : HELP);
     return 2;
   }
@@ -122,7 +131,7 @@ export function run(args, { log = console.log, warn = console.error } = {}) {
     if (command === 'check') log(`PASSED ${file}: ${facts}`);
     else {
       const target = out ?? `${file.replace(/\.(catweb|txt)$/i, '')}.json`;
-      fs.writeFileSync(target, `${JSON.stringify(doc)}\n`);
+      fs.writeFileSync(target, `${JSON.stringify(withWords(doc, { small, values }))}\n`);
       log(`${target}: ${facts}`);
     }
   }

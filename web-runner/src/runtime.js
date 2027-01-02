@@ -28,7 +28,8 @@ import { cssEscape } from './dom.js';
 import { AudioPlayer } from './audio_player.js';
 import { getElementNode, measureElement, moveElement, refreshElement, renderElement } from './elements.js';
 import { isModifierClass, isVisualClass } from './layout.js';
-import { baseClass, findProperty, readProperty, toPropertyValue } from './properties.js';
+import { DECODER, decoded, isCode } from './language/text_code.js';
+import { baseClass, exactName, findProperty, readProperty, toPropertyValue } from './properties.js';
 import {
   ObjectRef,
   SoundRef,
@@ -63,7 +64,7 @@ import {
   setEntry,
   splitTemplate,
   stripBraces,
-  tableEntries,
+  TableWalk,
   readNumber,
   toNumber,
   toNumberIfNumeric,
@@ -869,9 +870,9 @@ export class CatWebRuntime {
     const p = params(act);
 
     if (id === '61' || id === '113') {
-      const table = this._table(p[0], ctx, act);
-      // Entries can be added or removed inside the loop, so walk a copy.
-      for (const [key, value] of tableEntries(table)) {
+      const walk = new TableWalk();
+      for (let entry; (entry = walk.next(this._table(p[0], ctx, act)));) {
+        const [key, value] = entry;
         if (id === '113') {
           ctx.locals.set('index', key);
           ctx.locals.set('value', value);
@@ -915,14 +916,25 @@ export class CatWebRuntime {
     const p = params(act);
     const name = this._str(p.find((s) => s.l === 'function') ?? p[0], ctx);
     const fn = this._findFunction(name, ctx);
+    const tuple = p.find((s) => s.t === 'tuple');
+    const output = p.find((s) => s.l === 'variable?' || s.l === 'variable');
+    const success = p.find((s) => s.l === 'success_variable?' || s.l === 'success_variable');
     if (!fn) {
+      const code = name === DECODER.name && Array.isArray(tuple?.value) ? this._str(tuple.value[0], ctx) : '';
+      if (isCode(code)) {
+        // The decoder is a script that people import in the game, so it is hardly ever in the page here
+        this._reportOnce('decoder', `The Web Runner decodes this text by itself. In CatWeb, import "${DECODER.title}" by ${DECODER.author} into this page, upload code ${DECODER.upload_code}.`, ctx, act);
+        yield DEFER;
+        if (success?.value) this._writeVar(this._name(success, ctx), 'true', ctx);
+        if (output?.value && mode !== 'background') this._writeVar(this._name(output, ctx), decoded(code), ctx);
+        return undefined;
+      }
       const message = `Function "${name}" is not defined`;
       if (!LENIENT_CALLS.has(String(act.id))) throw new ScriptError(`${message} (Run function stops the event in strict mode).`, act);
       this._log('warn', `${message}.`, ctx, act);
       return undefined;
     }
 
-    const tuple = p.find((s) => s.t === 'tuple');
     const names = Array.isArray(fn.node.variable_overrides) ? fn.node.variable_overrides : [];
     const locals = new Map();
     (Array.isArray(tuple?.value) ? tuple.value : []).forEach((arg, i) => {
@@ -950,7 +962,6 @@ export class CatWebRuntime {
     }
 
     if (ctx.run.depth >= MAX_CALL_DEPTH) throw new ScriptError(`Function "${name}" calls itself too often without a Wait.`, act);
-    const output = p.find((s) => s.l === 'variable?' || s.l === 'variable');
     const isOutermost = !ctx.run.calls.has(fn.node);
     ctx.run.calls.add(fn.node);
     ctx.run.depth++;
@@ -963,7 +974,6 @@ export class CatWebRuntime {
         return undefined;
       }
 
-      const success = p.find((s) => s.l === 'success_variable?' || s.l === 'success_variable');
       let failure;
       let value;
       ctx.run.guards++;
@@ -1542,7 +1552,11 @@ export class CatWebRuntime {
   _property(node, name, ctx, act) {
     const { known, property } = findProperty(name, node);
     const isMissing = (property?.key === 'alias' && node === this.page) || (property?.key === 'href' && !/\?.*link/i.test(String(node.class)));
-    if (property && !isMissing) return property;
+    if (property && !isMissing) {
+      // Only a name from a variable gets here like this, the validator sees the others
+      if (/^[a-z]|_/.test(name)) this._reportOnce(`name-${name}`, `CatWeb calls this property "${exactName(name)}", not "${name}".`, ctx, act, 'warn');
+      return property;
+    }
     if (known) throw new ScriptError(`${baseClass(node)} has no property "${name}".`, act);
     this._reportOnce(`prop-${name}`, `Property "${name}" isn't simulated in the Web Runner.`, ctx, act);
     return null;

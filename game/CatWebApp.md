@@ -3,6 +3,9 @@
 Where things are in CatWeb itself: the site editor, Discover, the settings and the keyboard shortcuts. Seen in the game in January 2027. Names are written as CatWeb shows them.
 
 - [Import a page](#import-a-page)
+- [Import only what changed](#import-only-what-changed)
+- [Export something large](#export-something-large)
+- [Find an error](#find-an-error)
 - [The editor](#the-editor)
 - [Pages, subdomains and error pages](#pages-subdomains-and-error-pages)
 - [Your sites](#your-sites)
@@ -20,10 +23,51 @@ All addresses are in [Special Pages](CatDocs.md#special-pages).
 1. Open the editor of the site: `catweb://domains/editor?site=mysite.rbx`.
 2. Choose the right page in the menu with the name of the site, at the top left.
 3. Press **Import**, the arrow down into a tray at the top right of the **Elements** panel, and give it the JSON.
-4. Try it with **Test** (`F5`) and read the **Output** for errors of the scripts.
-5. **Publish** (`Alt + P`). Visitors see nothing of it before that.
+4. Look for `###` in the blocks. Page code writes the original beside the field, as in `to (Hello)`: type it in again now, because the notes are gone once the page is loaded anew. [More about it](../docs/PAGE_CODE.md#when-roblox-censors-something).
+5. Try it with **Test** (`F5`) and read the **Output** for errors of the scripts.
+6. **Publish** (`Alt + P`). Visitors see nothing of it before that.
 
 What happens to the IDs on import is in [JSON Import Behavior](CatDocs.md#json-import-behavior).
+
+### Import only what changed
+
+Importing a large page again takes minutes. When only a script changed, import that script alone and delete the old one:
+
+1. Export **table**, **menu** and whatever else has elements, to learn the IDs they have in the game now. They are not the ones of your file.
+2. Put these IDs into the references of the new script, and import it as an array with one element: `[{"class": "script", …}]`.
+3. Delete the old script with the same name. Two of them would run everything twice.
+
+This only works while the variables keep their numbers. If page code gives them new ones, the other scripts have to be imported as well.
+
+### Export something large
+
+When a page or element is too large, **Export** → **JSON** opens a window with an empty text field, and `Ctrl + C` copies nothing. A page of 950,000 characters did that, a single script of 134,000 was fine (January 2027). Export the parts one by one then: select an element or a script in **Elements** and press **Export** in its **Properties**.
+
+### When publishing fails
+
+**"Publish Failed. Failed to publish site. Please try again later."** can also mean that the page is too large. Trying again or loading the editor anew doesn't help then, while saving still works. Measured on the pages of a chess game (January 2027):
+
+| Blocks in all scripts | JSON of page code with `--small` | The same, compressed with zstd | Publish |
+|---|---|---|---|
+| 4,295 | 590,000 characters | 57,800 bytes | works |
+| 4,478 | 576,000 | 57,200 | works |
+| 4,696, parts of scripts twice | 652,000 | 60,100 | works |
+| 4,760, parts of scripts twice | 673,000 | 61,200 | fails |
+| 4,613 | 641,000 | 61,400 | fails |
+| 4,795 | 679,000 | 66,000 | fails |
+
+So neither blocks nor characters decide. What fits all measurements is the **compressed size**, with a limit near 60,000 bytes: things that repeat cost little, everything new costs a lot. CatWeb doesn't confirm that. A page with up to 4,000 blocks should be safe. What helps:
+
+- **Put a part onto a page of its own**, such as the bot of a game, and go there with `redirect`. Values travel in the address: [A site with several pages](../docs/PAGE_CODE.md#a-site-with-several-pages).
+- **One button instead of many equal ones.** A board can be a single button that works out the square from the cursor position. 64 squares with an event each are 128 blocks and events.
+- **One template instead of many elements.** Put one square, dot or row on the page and let a script make the others with `clone()` and `move_to()`. 64 squares took 0.03 seconds. It also makes the import faster: 147 elements instead of 376.
+- **Loops.** Go through `get_children()` or a table, instead of one `Set` for each element.
+- **Comments count as blocks.** In page code, put them behind a command, where they stay out of the JSON.
+
+### Find an error
+
+1. Press the red line in the **Output**, and then **Jump**. This ends the test, opens the script and marks the block that failed.
+2. To see which script that is, press the list button above the `<>` button: in **Elements** it is the selected one.
 
 ## The editor
 
@@ -56,7 +100,7 @@ Save and Publish are two things: saving keeps the work, publishing shows it to v
 
 ## Pages, subdomains and error pages
 
-The menu with the name of the site, at the top left of the editor, has three parts. A check mark is at the one that is open, and **+ Add** makes a new one.
+The menu with the name of the site, at the top left of the editor, has three parts. A check mark is at the one that is open, and **+ Add** makes a new one: it is a text field, so type the name in lowercase letters and press Enter. Then press the new page in the list to open it.
 
 - **Subdomains.** `(home)` is the site without a subdomain.
 - **Pages on (home).** `/` is the start page, others are `/shop` or `/item`. The number beside it is used and possible, such as 4/30 with Premium. It counts the pages of the chosen subdomain.

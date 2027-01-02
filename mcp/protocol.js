@@ -37,6 +37,7 @@ A page can be a folder with index.catweb in it. Send and get it with one command
 The second one also turns JSON you sent into such a folder, with every long script in a file of its own.
 
 ` : ''}To change a page the user has: json_to_code (a long page comes back in files, read_page shows each), then code_to_json with its "page" ID and "edits". To check anything, also JSON or only a script without a page: validate_page_or_script.
+If Roblox wrongly censors harmless words the owner wrote, or for a long list of words: write encoded("…") or encoded(["…", "…"]) in page code, and tell the user which script the page needs for that (code_to_json warns with its name). encode_text makes such a code by hand. Never for what users type.
 CatWeb forbids chats: never send what people type to other people with broadcast (get_doc "CatWebApp", section "rules-for-sites").
 If a request is large, propose several pages instead of cramming it into one, ask the user to create them in CatWeb, and pass values like mysite.rbx/item?id=3 (get_doc "PageCode", section "a-site-with-several-pages").`;
 

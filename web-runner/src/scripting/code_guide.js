@@ -85,6 +85,7 @@ const variables = () => [
   entry('l!name = value', 'l!name = |', 'Only for this run of the event'),
   entry('name += 1', 'name += 1|', 'Also -= *= /= %= **='),
   entry('"Hi {name}"', 'text = "Hi {|}"', 'A text with a variable in it'),
+  entry('encoded("words")', 'text = encoded("|")', 'Harmless words of your own that Roblox censors by mistake, written as numbers. The page needs a decoder for it'),
   entry('del name', 'del |', 'Removes a variable'),
   ...inCategory(COMMANDS, 'variables', commandEntry),
   ...MATH_FUNCTIONS.map(mathEntry),
@@ -108,6 +109,7 @@ const functions = () => [
 const tables = () => [
   entry('list = [1, 2, 3]', 'list = [|]', 'A table with entries in order, the first one is number 1'),
   entry('table = {"name": "Mia"}', 'table = {"|": ""}', 'A table with names'),
+  entry('encoded(["a", "b", "c"])', 'list = encoded(["|"])', 'A long list of words in three blocks. The page needs a decoder for it'),
   entry('table["name"] = value', 'table["|"] = ', 'Also reads: value = table["name"]'),
   entry('del table["name"]', 'del table["|"]', 'Removes an entry'),
   ...inCategory(METHODS, 'tables', methodEntry),
@@ -131,6 +133,7 @@ const audio = () => [
 const special = () => [
   entry('page.box', 'page.|', 'An element by its name'),
   entry('page["my box"]', 'page["|"]', 'An element whose name is not one word, or its ID'),
+  entry('page.box.property[name] = value', 'page.|.property[] = ', 'A property whose name is in a variable, as CatWeb writes it: "Text Color"'),
   entry('object("{found}")', 'object("{|}")', 'An element that a variable holds, where only an element fits'),
   entry('var("my name")', 'var("|")', 'A variable whose name is not one word'),
   entry('call("my function", value)', 'call("|")', 'Runs a function whose name is not one word'),

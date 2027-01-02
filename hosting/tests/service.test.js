@@ -62,6 +62,18 @@ test('a page is kept under its ID, and its links open it', async () => {
   assert.equal((await answerPage(new Request('https://x.test/api/page?id=pnope'), pages)).status, 404);
 });
 
+test('the address says which words the blocks have, and whether names stay', async () => {
+  const code = 'script main:\n    when loaded:\n        score = "Hello"\n';
+
+  const { id } = await pages.keep(code);
+  const page = async (query) => (await (await answerPage(new Request(`https://docs.test/api/page?id=${id}${query}`), pages)).json())[0].content[0].actions[0].text.filter((part) => typeof part === 'string').join('|');
+  const built = async (query) => (await (await answerBuild(new Request(`https://docs.test/api/build?x${query}`, { method: 'POST', body: code }))).json()).json[0].content[0].actions[0].text.filter((part) => typeof part === 'string').join('|');
+  for (const [query, words] of [['', 'Set (1)|to (Hello)'], ['&values=1', 'Set (1)|to (Hello)'], ['&values=false', 'Set|to'], ['&small', '|'], ['&small=true&values=yes', '|(Hello)'], ['&names=keep', 'Set (score)|to (Hello)']]) {
+    assert.equal(await page(query), words, query);
+    assert.equal(await built(query), words, query);
+  }
+});
+
 test('files go in and come back', async () => {
   const send = (body, method = 'POST') => answerPage(new Request('https://x.test/api/page', { method, body }), pages);
   const sent = await (await send('Text("From a file", size=(200, 40))\n')).json();

@@ -140,13 +140,18 @@ const ROWS = [
 const normalize = (name) => String(name ?? '').replace(/[\s_]+/g, '').toLowerCase();
 
 const PROPERTIES = new Map();
+const EXACT_NAMES = new Map();
 for (const [names, classes, key, type = 'string', fallback = ''] of ROWS) {
   for (const name of names.split(',')) {
     const id = normalize(name);
     if (!PROPERTIES.has(id)) PROPERTIES.set(id, []);
+    if (!EXACT_NAMES.has(id)) EXACT_NAMES.set(id, name.trim());
     PROPERTIES.get(id).push({ classes, key, type, fallback });
   }
 }
+
+/** "Text Color" for "text_color", as the blocks of CatWeb write it. */
+export const exactName = (name) => EXACT_NAMES.get(normalize(name)) ?? name;
 
 /** Class of an element without its ?link / ?donation subtype. */
 export function baseClass(node) {

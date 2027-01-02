@@ -12,7 +12,8 @@
  *           coins -= 20
  *
  * One line is one element, and what is indented below it lies inside of it. The body of a
- * script is CatWeb Code and is only cut out here, see scripting/code_compiler.js.
+ * script is CatWeb Code and is only cut out here, see scripting/code_compiler.js. Elements that
+ * lie inside of a script follow it below the line "inside:".
  *
  * Every node carries `from`, its place in the text. A mistake is noted in `errors`, and reading
  * goes on with the next line.
@@ -260,7 +261,7 @@ class Parser {
         this.spaces();
         if (!this.take(':')) this.fail('A script has to end with ":", and its code is indented below it');
         this.endOfLine();
-        return { ...node, type: 'script', name, args, code: this.code(indent) };
+        return { ...node, type: 'script', name, args, code: this.code(indent), inside: this.insideScript(indent, depth) };
       }
       case 'when':
       case 'def':
@@ -278,10 +279,22 @@ class Parser {
       this.endOfLine();
       return { ...node, type: 'set', name: word, value };
     }
+    if (word === 'inside' && this.text[this.at] === ':') this.fail('“inside:” belongs directly behind a script, as far to the left as the line “script main:”', from);
     const nameAt = this.at;
     const name = this.match(ELEMENT_NAME) ?? '';
     const args = this.args() ?? [];
     return { ...node, type: 'element', cls: word, name, nameAt, args, body: this.rest(indent, depth) };
+  }
+
+  /** The elements below "inside:", or null when the script isn't followed by it. */
+  insideScript(indent, depth) {
+    const start = this.at;
+    if (this.nextLine() === indent) {
+      this.at = this.wordAt;
+      if (this.match(CLASS_NAME) === 'inside' && this.spaces() && this.text[this.at] === ':') return this.rest(indent, depth);
+    }
+    this.at = start;
+    return null;
   }
 
   /** The body of a script, moved to the left, and where its lines were. */

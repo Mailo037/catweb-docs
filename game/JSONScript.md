@@ -118,14 +118,19 @@ You may append a copy of a parameter's value in parentheses to the literal segme
 
 - Never change `value`, `t` or `l` for an annotation. Removing every annotation must give the bare block.
 - Keep the real connective words: `"is equal to (10)"`, never `"== (10)"`.
-- **Never add a new segment** for an annotation. A parameter that directly follows another parameter (Tween style/direction, the Split separator, a tuple) gets none.
-- Mirror the `value` exactly; for a variable, show its name.
+- **Never add a new segment** for an annotation. A parameter that directly follows another parameter has no segment of its own. Its value goes behind the one before, as in `"Run function (greet) (first) (12)"`, or is left out (Tween style/direction).
+- Mirror the `value`; for a variable, show its name. `catweb build` cuts texts after 200 characters.
 
 ```json
 {"id":"18","globalid":"a1","text":["If ({40})",{"value":"{40}","t":"string","l":"any"},"is equal to (10)",{"value":"10","t":"string","l":"any"}]}
 ```
 
 The bare form (`"If"`, `"is equal to"`) is equally valid and is what the examples in this file use.
+
+Tried in the game:
+
+- **The filter of Roblox leaves the words alone.** In `"to (catweb.rbx/users/1)"` the slot became `###` on import, and the annotation could still be read. That is why `catweb build` writes them: you see what to type in again. Do it before the page is loaded anew, because then the game puts its own words there.
+- **Words can be empty, but not missing:** `["", {…}, "", {…}]` works. With `[{…}, {…}]` the import succeeds, but the event doesn't run: `Error at event compilation time: … attempt to index nil with 'value'`. The game finds slots by their place in the array.
 
 ---
 
@@ -279,10 +284,14 @@ Tested block by block in the game (December 2026). The Web Runner does the same,
 | `\{` and `\}` in a text | Plain braces, no variable. In JSON the backslash is doubled: `"\\{ \| \\}"`. Without them `{ \| }` is a variable that isn't set and leaves nothing behind |
 | Names in `<variable>` / `<table>` slots | Taken as written. `item{1}` or `tbl.{1}` is not put together there either |
 | Tables, objects and sounds in a text | Show as `<table>`, `<object>` and `<object>` |
+| A variable in a `<property>` slot | Needs braces as well: `{l!1}`, with the name as the blocks write it, such as `Text Color`. Seen in exports of real sites, not measured block by block |
 | A variable in an `<object>` slot | Needs braces: `{1}`. A bare `1` stops the event with `<object> expected, got <null>` |
 | `Get descendants` | Lists scripts, folders and modifiers such as `UICorner` as well, not only what you see |
 | Elements without an alias | `Get Alias` gives `WebRendererObject`, and `Find child named` finds them only by that name, not by `Frame` |
 | `Reference` | Only on links (`TextButton?link`, `ImageButton?link`). The game refuses many addresses with `Invalid link reference` and stops the event: everything that isn't `site.rbx…`, subdomains, capitals, a `/` at the end, and also some sites that exist |
+| An address in a text, such as `catweb.rbx/users` | Normally censored to `###` on import. Set a variable to `catweb.`, then to `{l!1}rbx`, and use `{l!1}/users`. This goes for `Redirect to` as well. Only the `href` of an element is fine |
+| Two variables side by side, such as `{l!1}{l!2}` | Often censored to `###` on import: 43 of 128 such fields and addresses in one try. Which ones changes from import to import, and a sign between them (`_`, `.`, `,`, `-`, a space) doesn't help. Other fields are hit only now and then, but no field is safe: `{l!9002}rbx`, `{320}&side=` and an attribute with the value `23` were censored in other imports. `.3,.5,.7,` and `.{1},` got through the one time they were tried. Look for `###` after the import |
+| `Iterate through` | Reads the table again from its variable before every round, also after the last one. **Inside a loop, `l!value` is an entry, so a loop over `l!value` breaks** in round 2 with `<table> expected, got <string>`: `Set` another variable to `{l!value}` first. Page code does that for you. A list goes on with the next number when it changed or is another one by then, so after `Remove` the next entry is skipped, and an added one has its turn. Keys come in an order of the game's own, and another table with keys begins anew |
 | `Absolute Size`, `Absolute Position` | Also right for hidden elements, with 3 decimals. A size below 0 stays below 0 |
 | `If equal` | Compares as text: `5` and `5.0`, or `007` and `7`, are different. A variable that isn't set equals only another one that isn't set, not an empty text or `0` |
 | `If greater` / `If lower` | Compare numbers. A text or a variable that isn't set counts as `0` |

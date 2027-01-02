@@ -81,7 +81,7 @@ export const GIVES_TABLE = new Set(['split', 'objects_at', 'get_children', 'get_
 export const BUILT_IN = new Set([
   ...COMMANDS.keys(), ...Object.keys(COMMAND_ALIASES),
   'exists', 'key_down', 'mouse_down', 'dark_theme',
-  'call', 'function', 'range', 'str', 'int', 'float', 'math_call', 'comment', 'object', 'var', 'block', 'json', 'event', 'legacy', 'key'
+  'call', 'encoded', 'function', 'range', 'str', 'int', 'float', 'math_call', 'comment', 'object', 'var', 'block', 'json', 'event', 'legacy', 'key'
 ]);
 
 /** element.name(…). `self` is the slot of the thing in front of the dot. */

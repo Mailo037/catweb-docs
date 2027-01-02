@@ -9,11 +9,13 @@ import { describe, test, expect } from './harness.js';
 import { open } from './blocks.js';
 import { collectIds, DocumentIndex } from '../src/model/document.js';
 import { ACTIONS, EVENTS, makeAction, makeEvent, slotKind, slotsOf } from '../src/scripting/blocks.js';
+import { compilePage } from '../src/language/page_compiler.js';
 import { compileCode } from '../src/scripting/code_compiler.js';
 import { actionKey, eventKey, printEvent, valuesOf } from '../src/scripting/code_printer.js';
 import { complete } from '../src/scripting/code_complete.js';
 import { patchSource } from '../src/scripting/code_patch.js';
 import { followNames, movedNames, namesIn } from '../src/scripting/code_source.js';
+import { lostLocals } from '../src/scripting/local_scope.js';
 import { SourceCache, codeToScript, functionNames, mergeActions, scriptToCode, updateCode } from '../src/scripting/code_sync.js';
 import { TextHistory } from '../src/ui/text_history.js';
 
@@ -112,6 +114,19 @@ describe('Code language', () => {
       const code = printEvent({ ...makeEvent('0', 'e'), actions: [odd] }, { index });
       expect(code).toContain('block({"id":"999"');
       expect(compileCode(code, { index }).events[0].event.actions[0].text).toEqual(odd.text);
+    });
+
+    test('1.4b numbers in one block are shown as a list', () => {
+      const show = (...action) => printEvent({ ...makeEvent('0', 'e'), actions: [makeAction(action[0], 'a', action.slice(1)), ...(action[0] === '57' ? [] : [makeAction('25', 'b')])] }, { index }).split('\n')[1].trim();
+      expect(show('57', '1,-2,0.5,007', ',', 't')).toBe('t = [1, -2, 0.5, "007"]');
+      expect(show('57', '1,0.5,0', '.', 't')).toBe('t = ["1,0", "5,0"]');
+      // Where the list would become other blocks, it stays as it was
+      expect(show('57', '1.2', '.', 't')).toBe('t = split(1.2, ".")');
+      expect(show('57', '1,,2', ',', 't')).toBe('t = split("1,,2", ",")');
+      expect(show('57', '1+2', '+', 't')).toBe('t = split("1+2", "+")');
+      expect(show('57', '1,2', '', 't')).toBe('t = split("1,2", "")');
+      expect(show('57', '{a},2', ',', 't')).toBe('t = split("{a},2", ",")');
+      expect(show('37', '.3,.5,', '.{x},')).toBe('if ".{x}," in ".3,.5,":');
     });
 
     test('1.5 a function with odd parameters keeps them', () => {
@@ -226,6 +241,32 @@ describe('Code language', () => {
       expect(events[0].event.actions.length).toBe(1);
     });
 
+    test('3.5b several numbers are compared one after the other', () => {
+      // One block that looks for ".{x}," in ".3,.5," would take the text "3,.5" for one of them
+      const one = ['11 l!9001 false', '18 {x} 3', '11 l!9001 true', '25', '18 {x} 5', '11 l!9001 true', '25', '18 {l!9001} true', '0 1', '25'];
+      expect(blocks('if x in [3, 5]:\n  log(1)')).toEqual(one);
+      expect(blocks('if x == 3 or x == 5:\n  log(1)')).toEqual(one);
+      expect(blocks('if x != 3 and x != 5:\n  log(1)')).toEqual(['19 {x} 3', '19 {x} 5', '0 1', '25', '25']);
+    });
+
+    test('3.5c a number in front of a calculation needs no variable in between', () => {
+      expect(blocks('l!x = 6 * (1 - y)')).toEqual(['11 l!x 1', '13 l!x {y}', '14 l!x 6']);
+      expect(blocks('l!x = 6 + y * 2')).toEqual(['11 l!x {y}', '14 l!x 2', '12 l!x 6']);
+      expect(blocks('l!x = 6 * (l!x - 1)')).toEqual(['13 l!x 1', '14 l!x 6']);
+      expect(blocks('l!x = 6 * (1 - l!x)')).toEqual(['11 l!9001 1', '13 l!9001 {l!x}', '11 l!x 6', '14 l!x {l!9001}']);
+      // Others can read these, and after an error there would be half of a result in them
+      for (const x of ['x', 'o!x']) expect(blocks(`${x} = 6 * (1 - y)`)).toEqual([`11 ${x} 6`, '11 l!9001 1', '13 l!9001 {y}', `14 ${x} {l!9001}`]);
+      // The order matters for these, for functions and for texts
+      expect(blocks('l!x = 6 - y * 2')).toEqual(['11 l!x 6', '11 l!9001 {y}', '14 l!9001 2', '13 l!x {l!9001}']);
+      expect(blocks('l!x = 6 / (y + 2)').length).toBe(4);
+      expect(blocks('l!x = 6 * (1 - f())').at(-1)).toBe('14 l!x {l!9001}');
+      expect(blocks('l!x = 6 + ("a" + y)')).toEqual(['11 l!x 6a{y}']);
+    });
+
+    test('3.5d an error inside of a calculation leaves the same behind as ever', async () => {
+      expect(await run('def risky():\n  score = 10 * (bonus ** 2)\n\nwhen loaded:\n  bonus = "abc"\n  score = 1\n  l!ok, l!r = try risky()\n  log("{l!ok} {score}")')).toEqual(['false 10']);
+    });
+
     test('3.6 what follows an or is written once', () => {
       const count = (pairs) => blocks(`if ${Array.from({ length: pairs }, (_, i) => `(a${i} == 1 or b${i} == 1)`).join(' and ')}:\n  log(1)\nelse:\n  log(2)`).length;
       expect(count(8) - count(6)).toBe(count(6) - count(4));
@@ -266,6 +307,42 @@ describe('Code language', () => {
       expect(await loaded('t = [3, 4]\nt.append(5)\nt.insert(1, 2)\nt.pop()\nlog(join(t, "-"))')).toEqual(['2-3-4']);
     });
 
+    test('4.5b a list of numbers is one Split, words keep their own blocks', async () => {
+      expect(blocks('t = [1, -2, 0.5, "007"]')).toEqual(['57 1,-2,0.5,007 , t']);
+      expect(blocks('t = [5]')).toEqual(['57 5 , t']);
+      // The sign between them is a comma or a dot, whichever none of them contains
+      expect(blocks('t = ["1,0", "5,-2", 7]')).toEqual(['57 1,0.5,-2.7 . t']);
+      expect(blocks('t = ["0.5,0", "1,0"]')).toEqual(['54 t', '89 0.5,0  t', '89 1,0  t']);
+      expect(blocks('t = ["1,2", 0.5]')).toEqual(['54 t', '89 1,2  t', '89 0.5  t']);
+      expect(blocks('t["a"] = [1, 2]')).toEqual(['57 1,2 , l!9001', '55 a t {l!9001}']);
+      for (const list of ['["a", 1]', '["", 1]', '[x, 1]', '["{x}", 1]', '["12:30", 7]', '["1+2", 7]', '["1/2", 7]', '["-", 7]', '[]']) expect(blocks(`t = ${list}`)[0]).toBe('54 t');
+      expect(await loaded('t = [10, -2.5, "007"]\nt.append(4)\nt[1] += 1\nlog(join(t, " "))\nlog(len(t))')).toEqual(['11 -2.5 007 4', '4']);
+      expect(await loaded('t = ["0.5,0", "1,0"]\nlog(t[2])\nfor n in [3, 4]:\n  log(n * 2)')).toEqual(['1,0', '6', '8']);
+      expect(await loaded('t = ["1,0", "5,-2"]\nlog(t[2])\nlog(len(t))')).toEqual(['5,-2', '2']);
+    });
+
+    test('4.5c a list of elements takes one block for each', async () => {
+      expect(blocks('t = [page.title, page.box, site]')).toEqual(['54 t', '66 1 t aa', '66 2 t cc', '66 3 t Page']);
+      expect(blocks('t["a"] = [page.title]')).toEqual(['54 l!9001', '66 1 l!9001 aa', '55 a t {l!9001}']);
+      // Anything else in it, and every entry is inserted as before
+      expect(blocks('t = [page.title, 1]').slice(-2)).toEqual(['89 {l!9001}  t', '89 1  t']);
+      expect(await loaded('t = [page.title, page.box]\nt.append(5)\nlog(len(t))\nx = t[1]\nlog(x.text)\nfor i, one in [page.title, page.start]:\n  log("{i} " + one.text)')).toEqual(['3', 'Hi', '1 Hi', '2 Start']);
+    });
+
+    test('4.5d a list times a number is written out', async () => {
+      expect(blocks('t = [0] * 12')).toEqual(['57 0,0,0,0,0,0,0,0,0,0,0,0 , t']);
+      expect(blocks('t = 2 * [1, 2]')).toEqual(['57 1,2,1,2 , t']);
+      expect(blocks('t = [1] * 2 * 2')).toEqual(['57 1,1,1,1 , t']);
+      expect(blocks('t = ["a"] * 2')).toEqual(['54 t', '89 a  t', '89 a  t']);
+      expect(blocks('t = [] * 3')).toEqual(['54 t']);
+      expect(blocks('t = [0] * 1000').length).toBe(1);
+      for (const line of ['t = [0] * 0', 't = [0] * -2', 't = -2 * [0]', 't = [0] * n', 't = [0] * 1.5', 't = [0] * "3"', 't = [0] * [1]']) expect(problem(line)).toContain('whole number from 1 up');
+      for (const line of ['t = [0] * 1001', 't = [1, 2] * 501']) expect(problem(line)).toContain('at most 1000 entries');
+      expect(await loaded('t = [0] * 3\nt[2] += 5\nlog(join(t, " "))\nfor x in [7] * 2:\n  log(x)\nlog(len([1, 2] * 4))')).toEqual(['0 5 0', '7', '7', '8']);
+      // Written out means that a function runs for every entry, also one that stands in two comparisons
+      expect(await run('def next():\n  n += 1\n  return n\n\nwhen loaded:\n  t = [next()] * 3\n  log(join(t, " "))\n  t = [4 < next() < 6] * 3\n  log(join(t, " "))')).toEqual(['1 2 3', 'false true false']);
+    });
+
     test('4.6 functions', async () => {
       const code = 'def double(n):\n  return n * 2\n\ndef fail():\n  error("oh")\n\nwhen loaded:\n  log(double(4) + double(1))\n  x = double(double(3))\n  log(x)\n  if double(2) == 4:\n    log("four")';
       expect(await run(code)).toEqual(['10', '12', 'four']);
@@ -300,6 +377,50 @@ describe('Code language', () => {
     test('4.12 in with a list, and several statements in one line', async () => {
       expect(await loaded('if 5 in [15, 25]:\n  log("a")\nif 25 in [15, 25]:\n  log("b")\nif 5 not in [15, 25]:\n  log("c")\nif "app" in {"apple": 2}:\n  log("d")')).toEqual(['b', 'c']);
       expect(await loaded('a = 0\nif a: log(1); log(2)\nelse: log(3); log(4)\nrepeat 2: log(5); log(6)')).toEqual(['3', '4', '5', '6', '5', '6']);
+    });
+
+    test('4.12b several numbers compare like one after the other', async () => {
+      const values = ['3', '5', '20', '-20', '"3"', '"3,5"', '"3,.5"', '"5,.-20"', '"3.5"', '""', 'none', '2', '35', '0.5', '"5.0"', '"03"', '"3,"', '".3"', '"-"', '"a"', 'true'];
+      for (const value of [...values, null]) {
+        const set = value === null ? '' : `x = ${value}\n`;
+        const [short, long, none, all] = await loaded(`${set}a = x in [3, 5, -20]\nb = x in [3, 5, -20, "word"]\nc = x not in [3, 5, -20]\nd = x not in [3, 5, -20, "word"]\nlog(a)\nlog(b)\nlog(c)\nlog(d)`);
+        expect([value, short, none]).toEqual([value, long, all]);
+        expect(short).toBe(String(['3', '5', '-20', '"3"'].includes(value)));
+      }
+      // After a calculation, from an entry, a property and an element that isn't a number at all
+      expect(await loaded('x = 1\nx += 2\nt = [20, -20]\nt["k"] = "5"\nlog(x in [3, 5])\nlog(t[1] in [-20, 2])\nlog(t[2] in [-20, 2])\nlog(t["k"] == 5 or t["k"] == 6)\nlog(t[9] in [0, 1])\nlog(t in [0, 1])\nlog(page.title in [0, 1])\npage.box.rotation = 90\nlog(page.box.rotation == 90 or page.box.rotation == 270)')).toEqual(['true', 'false', 'true', 'true', 'false', 'false', 'false', 'true']);
+    });
+
+    test('4.12c they work wherever a condition stands', async () => {
+      const code = 'if l!n in [1, 2]:\n  log("a{l!n}")\nelif l!n == 3 or l!n == 4:\n  log("b{l!n}")\nelif not (l!n in [5, 6] or l!n == 8):\n  log("c{l!n}")\nelse:\n  log("d{l!n}")';
+      expect(await loaded(`for l!n in [1, 2, 3, 4, 5, 6, 7, 8]:\n${code.split('\n').map((line) => `  ${line}`).join('\n')}`)).toEqual(['a1', 'a2', 'b3', 'b4', 'd5', 'd6', 'c7', 'd8']);
+      expect(await loaded('n = 1\nwhile n in [1, 2, 3]:\n  n += 1\nlog(n)\nwhile n not in [7, 9]:\n  n += 1\nlog(n)\nwhile not (n == 11 or n == 12):\n  n += 1\nlog(n)')).toEqual(['4', '7', '11']);
+      expect(await loaded('x = 2\ny = 5\nif (x in [1, 2] or y == 1) and (y != 1 and y != 2):\n  log(1)\nif x in [3, 4] or (y in [5, 6] and x not in [1, 3]):\n  log(2)\nif x in [1, 2] xor y in [5, 6]:\n  log(3)\nlog("yes" if y in [5, 6] else "no")\nx = x in [1, 2]\nlog(x)\nz = y in [1, 2] or "none"\nlog(z)')).toEqual(['1', '2', 'yes', 'true', 'none']);
+      // A function on the left runs once, and only when it is needed
+      const next = 'def next():\n  n += 1\n  return n\n\nwhen loaded:\n';
+      expect(await run(`${next}  if next() in [3, 1]:\n    log(n)\n  if next() not in [5, 1]:\n    log(n)\n  if n == 2 or next() in [1, 2]:\n    log(n)\n  if 1 < next() in [3, 4]:\n    log(n)`)).toEqual(['1', '2', '2', '3']);
+    });
+
+    test('4.12d no local variable is lost at the end of a block', () => {
+      for (const code of ['if a == 1 or f() in [1, 2]:\n  log(1)', 'if a == 1:\n  log(1)\nelif page.box.rotation in [1, 2]:\n  log(2)', 'while f() in [1, 2]:\n  log(1)', 'ok = a == 1 or t[i] == 1 or t[i] == 2\nlog(ok)', 't = [a == 1 or 1 < f() < 3] * 2']) {
+        const { events } = compileCode(`when loaded:\n${code.split('\n').map((line) => `  ${line}`).join('\n')}`, { index });
+        expect([...lostLocals(events[0].event).keys()]).toEqual([]);
+      }
+    });
+
+    test('4.12e the value of an or and of an if else is still there after its blocks', async () => {
+      const lost = (code) => compileCode(`when loaded:\n${code.split('\n').map((line) => `  ${line}`).join('\n')}`, { index }).events.flatMap(({ event }) => [...lostLocals(event).keys()]);
+      const lines = ['log(nick or "Guest")', 'log(a and b)', 'log("a" if level > 2 else "b")', 'l!x = nick or "Guest"\nlog(l!x)', 'l!x = 1 if a else 2\nlog(l!x)', 'repeat 2:\n  log(a or b)\nlog(a or b)', 'if a:\n  log(a or 1)\nelse:\n  log(b or 1)\nlog(a or 1)', 'log(a or b or "c")', 'log((a or 1) if b else (b or 2))'];
+      const above = ['', 'level = 3\nif level in [3, 5]:\n  log("boss")\n', 'boxes = [page.title, page.box]\n', 'l!n = 2 * (a + 1)\n', 't = [1, 2]\n'];
+      for (const before of above) for (const line of lines) expect([before + line, lost(before + line)]).toEqual([before + line, []]);
+      expect(blocks('log(nick or "Guest")')).toEqual(['11 l!9001 0', '44 nick nick', '11 l!9001 {nick}', '112', '11 l!9001 Guest', '25', '0 {l!9001}']);
+      // Once is enough, and what is there already is not touched
+      expect(blocks('l!x = 5\nl!x = 1 if a else 2')).toEqual(['11 l!x 5', '44 a a', '11 l!x 1', '112', '11 l!x 2', '25']);
+      expect(await loaded('l!x = 5\nl!x = l!x if l!x > 2 else 2\nlog(l!x)\nl!x = l!x or 7\nlog(l!x)')).toEqual(['5', '5']);
+      expect(await run('def f(n):\n  n = n if n > 2 else 9\n  return n\n\nwhen loaded:\n  log(f(1))\n  log(f(4))')).toEqual(['9', '4']);
+      // Page code sets them once for the whole event
+      const { doc } = compilePage('script a:\n  when loaded:\n    log(a or 1)\n    log(b or 1)', { numbers: true });
+      expect(JSON.stringify(doc).match(/"to",\{"value":"0"/g).length).toBe(1);
     });
 
     test('4.13 "or" and "and" give one of their values where a value belongs', async () => {
@@ -395,6 +516,75 @@ describe('Code language', () => {
       expect(problem('t = {}\n  if t["x"] == none:\n    log(1)')).toContain('write not exists(t["x"])');
       for (const code of ['x = none\n  if x == none:\n    log(1)', 'x = page.title.text\n  if x == none:\n    log(1)', 'if page.title.text == none:\n    log(1)', 'if x == "":\n    log(1)']) expect(problem(code)).toBe('');
       expect(problems('def f():\n  pass\n\nwhen loaded:\n  if f() == none:\n    log(1)')).toEqual([]);
+    });
+  });
+
+  describe('5b. Words written as numbers', () => {
+    const DECODE = '132 d 0330690910';
+
+    test('5b.1 a text is a call of the decoder, a list one Split more', () => {
+      expect(blocks('x = encoded("Cat")')).toEqual([`${DECODE} x`]);
+      expect(blocks('page.title.text = encoded("Cat")')).toEqual(['11 l!9001', `${DECODE} l!9001`, '31 Text aa {l!9001}']);
+      for (const [list, code, sign] of [['"a", "b"', '0690120710', ','], ['"a,b", "c"', null, '.'], ['"a.b", 12', null, ',']]) {
+        const made = blocks(`x = encoded([${list}])`);
+        expect([made.length, made[0], made[2]]).toEqual([3, '11 l!9001', `57 {l!9001} ${sign} x`]);
+        if (code) expect(made[1]).toBe(`132 d ${code} l!9001`);
+      }
+      expect(blocks(`x = encoded([${Array.from({ length: 400 }, (_, i) => `"word ${i}"`).join(', ')}])`).length).toBe(3);
+      // The same blocks as with the code written out, and the way back keeps them
+      const { events: [{ event }] } = compileCode('when loaded:\n  x = encoded("Cat")\n  y = encoded(["a", "b"])\n  ok, z = try encoded("c")');
+      const code = printEvent(event, { index });
+      expect(code).toContain('x = d("0330690910")');
+      expect(compileCode(code).events[0].event.actions).toEqual(event.actions);
+    });
+
+    test('5b.2 it is a value like any other, and the decoder is not needed to try it out', async () => {
+      expect((await loaded(`
+words = encoded(["cat", "a.b", 12])
+log("{words.1} {words.2} {words.3}")
+log(len(words))
+for word in encoded(["x,y", "z"]):
+  log(word)
+log(encoded("Half: 50") + "%" + encoded("!"))
+log(encoded("a") + encoded("b"))
+log(len(encoded("four")))
+log("same" if words[1] == encoded("cat") else "other")
+ok, text = try encoded("Room 123")
+log("{ok} {text}")
+spawn encoded("nobody sees it")
+log(encoded(["q", "r"])[2])
+`)).filter((line) => !/decodes this text/.test(line))).toEqual(['cat a.b 12', '3', 'x,y', 'z', 'Half: 50%!', 'ab', '4', 'same', 'true Room 123', 'r']);
+    });
+
+    test('5b.3 the Console says once that CatWeb needs the decoder, and other missing functions still stop', async () => {
+      const logs = await loaded('log(encoded("a"))\nlog(encoded("b"))\nlog(d("0330690910"))');
+      expect(logs.length).toBe(4);
+      expect(logs[0]).toContain('upload code RlBByg');
+      for (const call of ['d("Cat")', 'd(0)', 'd()', 'd("03330")', 'c("0330690910")']) expect((await loaded(`log(${call})\nlog("after")`)).join()).toContain('is not defined');
+      // A function d of the page is the one that runs
+      expect(await run('def d(code):\n  return "own"\n\nwhen loaded:\n  log(encoded("Cat"))')).toEqual(['own']);
+    });
+
+    test('5b.3b a function of their own called encoded runs as before', async () => {
+      const own = 'def encoded(x):\n  return x * 2\n\nwhen loaded:\n  a = 5\n  log(encoded(5))\n  log(encoded(a))\n  log(encoded(encoded(a)))';
+      expect(await run(own)).toEqual(['10', '10', '20']);
+      expect(problems(own)).toEqual([]);
+      // It can also be in another script
+      expect(blocks('x = encoded("a")', { index, functions: new Set(['encoded']) })).toEqual(['132 encoded a x']);
+    });
+
+    test('5b.4 only texts that are written out', () => {
+      for (const value of ['name', 'f()', '"a" + "b"', '["a", name]', 'page.start.text', '[["a"]]', 'true', 'encoded("a")']) expect(problem(`x = encoded(${value})`)).toContain('What people type');
+      for (const value of ['"Hi {name}"', '["a", "{t.1}"]', String.raw`"\{x\}"`]) expect(problem(`x = encoded(${value})`)).toContain('No {variables}');
+      for (const value of ['""', '[]', '["a", ""]']) expect(problem(`x = encoded(${value})`)).toContain('nothing to encode');
+      for (const value of ['', '"a", "b"', 'text="a"']) expect(problem(`x = encoded(${value})`)).toContain('one text or one list');
+      expect(problem('x = encoded("5%")')).toContain('encoded("…") + "%"');
+      expect(problem('x = encoded(["a", "😀"])')).toContain('no number for: 😀');
+      expect(problem('x = encoded(["a,b", "c.d"])')).toContain('two lists');
+      expect(problem('spawn encoded(["a"])')).toContain('encoded is a command');
+      // One mistake is one message
+      expect(problems('when loaded:\n  x = encoded([name])\n  encoded("")\n  log(len(x))').length).toBe(2);
+      for (const line of ['encoded = 5', 'x = "encoded"', 'log(encoded)', 'x = json({"type": "call"})', 'page.title.text = encoded("Cat")']) expect(problem(line)).toBe('');
     });
   });
 

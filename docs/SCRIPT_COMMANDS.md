@@ -154,6 +154,7 @@ There is no `continue`: put the rest of the loop into an `if`.
 | `l!name = value` | Only for this run of the event |
 | `name += 1` | Also -= *= /= %= **= |
 | `"Hi {name}"` | A text with a variable in it |
+| `text = encoded("words")` | Harmless words of your own that Roblox censors by mistake, written as numbers. The page needs a decoder for it |
 | `del name` | Removes a variable |
 | `number = random(from, to)` | Sets a variable to a random whole number. |
 | `text = round(text)` | Rounds a variable to the nearest whole number. |
@@ -248,6 +249,7 @@ The first entry is number 1. `"{list.1}"` and `"{prices.apple}"` also work insid
 |---|---|
 | `list = [1, 2, 3]` | A table with entries in order, the first one is number 1 |
 | `table = {"name": "Mia"}` | A table with names |
+| `list = encoded(["a", "b", "c"])` | A long list of words in three blocks. The page needs a decoder for it |
 | `table["name"] = value` | Also reads: value = table["name"] |
 | `del table["name"]` | Removes an entry |
 | `list.insert(position, value)` | Adds a value to an array, at the end when no position is given. |
@@ -271,6 +273,7 @@ The first entry is number 1. `"{list.1}"` and `"{prices.apple}"` also work insid
 |---|---|
 | `page.box` | An element by its name |
 | `page["my box"]` | An element whose name is not one word, or its ID |
+| `page.box.property[name] = value` | A property whose name is in a variable, as CatWeb writes it: "Text Color" |
 | `object("{found}")` | An element that a variable holds, where only an element fits |
 | `var("my name")` | A variable whose name is not one word |
 | `call("my function", value)` | Runs a function whose name is not one word |

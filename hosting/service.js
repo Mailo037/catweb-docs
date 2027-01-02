@@ -19,6 +19,7 @@ import { compilePage, isPageCode, problemText } from '../web-runner/src/language
 import { isCodeFile, MAIN_FILES } from '../web-runner/src/language/page_files.js';
 import { splitPage } from '../web-runner/src/language/page_printer.js';
 import { askRoblox } from '../web-runner/src/roblox_thumbnails.js';
+import { withWords } from '../web-runner/src/scripting/block_words.js';
 
 const MOST_IDS = 50;
 const MOST_BYTES = 1_000_000;
@@ -26,6 +27,16 @@ const ANYONE = { 'access-control-allow-origin': '*' };
 
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { ...ANYONE, ...headers } });
 const handlers = new Map();
+
+/** A switch in the address: true, 1, yes or only its name is on. Undefined when it isn't there or something else. */
+function isOn(query, name) {
+  const value = query.get(name)?.toLowerCase();
+  if (['', 'true', '1', 'yes', 'on'].includes(value)) return true;
+  return ['false', '0', 'no', 'off'].includes(value) ? false : undefined;
+}
+
+/** `&small=true` and `&values=…` in the address, as in code_to_json. */
+const wordsOf = (query) => ({ small: isOn(query, 'small'), values: isOn(query, 'values') });
 
 /**
  * @param {string} site - Address of the website with the docs and templates
@@ -59,7 +70,7 @@ export async function answerBuild(request) {
   if (typeof files !== 'object' || files === null) return json({ ok: false, errors: ['“files” has to be an object of texts'] }, 400);
   const { doc, errors, warnings, stats } = compilePage(code, { files, numbers: query.get('names') !== 'keep' });
   const texts = (problems) => problems.map((problem) => problemText(problem));
-  return json({ ok: Boolean(doc), errors: texts(errors), warnings: texts(warnings), ...(doc && { stats, json: doc }) }, doc ? 200 : 422);
+  return json({ ok: Boolean(doc), errors: texts(errors), warnings: texts(warnings), ...(doc && { stats, json: withWords(doc, wordsOf(query)) }) }, doc ? 200 : 422);
 }
 
 const PRIVATE = { 'cache-control': 'private, max-age=3600', 'x-robots-tag': 'noindex' };
@@ -108,12 +119,14 @@ export async function answerPage(request, pages) {
   }
   if (!isPageCode(kept.text)) {
     try {
-      return json(JSON.parse(kept.text), 200, asFile('page.json'));
+      const own = JSON.parse(kept.text);
+      // Somebody's own JSON stays as it is, unless the address asks for something else
+      return json(Object.values(wordsOf(query)).some((value) => value !== undefined) ? withWords(own, wordsOf(query)) : own, 200, asFile('page.json'));
     } catch { /* then it is page code without anything typical in it */ }
   }
-  const { doc, errors } = compilePage(kept.text, { files: kept.files, numbers: true });
+  const { doc, errors } = compilePage(kept.text, { files: kept.files, numbers: query.get('names') !== 'keep' });
   if (!doc) return json({ error: errors.map((problem) => problemText(problem)) }, 422);
-  return json(doc, 200, asFile('page.json'));
+  return json(withWords(doc, wordsOf(query)), 200, asFile('page.json'));
 }
 
 async function keepFile(request, pages) {

@@ -442,6 +442,19 @@ describe('The window', () => {
       expect(copied).toEqual(['1', '1']);
       expect(await inApp((app) => app.store.index.scripts[0].content[0].actions[0].text[1].value)).toBe('count');
     });
+
+    works('5.3 writes what belongs into a field beside it, or leaves out the words', async () => {
+      await load(scriptPage());
+      const words = await inApp(async (app) => {
+        const copies = [];
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value) => { copies.push(value); } } });
+        for (const options of [{}, { small: true }, { small: true, values: true }]) await app.documents.copyForGame(options);
+        const firstWords = copies.map((text) => JSON.parse(text).at(-1).content[0].actions[0].text[0]);
+        const opened = copies.map((text) => { app.documents.open(text); return app.store.index.scripts[0].content[0].actions[0].text[0]; });
+        return [firstWords, opened];
+      });
+      expect(words).toEqual([['Set (count)', '', '(count)'], ['Set (count)', 'Set', 'Set']]);
+    });
   });
 
   describe('6. Links and tools from outside', () => {

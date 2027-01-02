@@ -2,7 +2,9 @@
 import { compilePage, problemText } from '../web-runner/src/language/page_compiler.js';
 import { MAIN_FILES, isCodeFile, plainName, takeMain } from '../web-runner/src/language/page_files.js';
 import { printPage, splitPage } from '../web-runner/src/language/page_printer.js';
+import { DECODER, decoded, decodeText, encodeText } from '../web-runner/src/language/text_code.js';
 import { rootsOf } from '../web-runner/src/model/document.js';
+import { withWords } from '../web-runner/src/scripting/block_words.js';
 import { validateCatWeb } from '../web-runner/src/validator.js';
 import { Pages } from './pages.js';
 import { prepare, prepareAssets, search } from './search.js';
@@ -287,15 +289,21 @@ export const TOOLS = [
       ...AGAIN,
       files: PAGE.files,
       with_json: { type: 'boolean', default: true, description: 'false leaves the JSON out of the answer, which makes it short. For everything before the last version' },
-      keep_names: { type: 'boolean', default: false, description: 'Keep the names of variables. Without it they become numbers, because Roblox censors names like chat messages' }
+      keep_names: { type: 'boolean', default: false, description: 'Keep the names of variables. Without it they become numbers, because Roblox censors names like chat messages' },
+      small: { type: 'boolean', default: false, description: 'true: blocks without their words, about 14 % less JSON. The game adds the words itself when the page is loaded again' },
+      values: { type: 'boolean', description: 'Write beside every field of a block what belongs into it, as "to (Hello)", so that the user can type it in again when Roblox censored it in the import. They have to do that before they load the page again, because then the notes are gone. Default: true, and false with small. With small: true only texts that can be censored have a note' }
     }),
-    async run(site, { keep_names: keepNames, with_json: withJson, ...args }) {
+    async run(site, { keep_names: keepNames, with_json: withJson, small = false, values = !small, ...args }) {
       const { given: code, files, page, links } = await readPage(site, 'code_to_json', args, 'code');
       if (isJson(code)) throw new ToolError('This is JSON already. To check it use validate_page_or_script, and to change it json_to_code');
       const { doc, errors, warnings } = compilePage(code, { files, numbers: !keepNames });
       const list = (problems) => problems.slice(0, MOST_PROBLEMS).map((problem) => problemText(problem));
       if (!doc) throw new ToolError(`Nothing was built. Fix this and call code_to_json again${withId(page)}:\n${list(errors).join('\n')}${errors.length > MOST_PROBLEMS ? `\nand ${errors.length - MOST_PROBLEMS} more` : ''}`);
-      const json = JSON.stringify(doc);
+      const json = JSON.stringify(withWords(doc, { small, values }));
+      // The link gives the same JSON
+      if (links.json_url && keepNames) links.json_url += '&names=keep';
+      if (links.json_url && small) links.json_url += '&small=true';
+      if (links.json_url && values === small) links.json_url += `&values=${values}`;
       const long = Object.keys(files).length ? null : `${site.url}#code=${encodeURIComponent(code)}`;
       const facts = {
         ...(page && { page }),
@@ -352,8 +360,57 @@ export const TOOLS = [
       const { text: part, ...facts } = partOf(code, name, fromLine);
       return [JSON.stringify({ page, ...facts, ...(name === main && { files: lineCounts(kept.files) }) }, null, 2), part];
     }
+  },
+  {
+    name: 'encode_text',
+    title: 'Write text as numbers',
+    description: `Turn text into the number code of the "${DECODER.title}" by ${DECODER.author}, whose function ${DECODER.name} shows it as text again in the game. Only for words the owner of the site wrote, when Roblox wrongly censors harmless ones to ####, or for long lists of words. Never for what users type, for broadcasts, or for words the filter is right to block. Write all other text normally. Never work such a code out yourself.`,
+    inputSchema: input({
+      text: text('The text, with real line breaks. A list goes into one text with a sign between its entries, e.g. "apple,banana,cherry". Letters, digits, accents and common signs work, but no emoji, no tab and no %')
+    }, ['text']),
+    run(site, { text: given }) {
+      return [
+        `Make sure first that the user has imported the decoder into this page, or the text never appears: in the editor of CatWeb open the page, press Import (the arrow down into a tray at the top right of the Elements panel) and enter the upload code ${DECODER.upload_code}. Every page that uses codes needs it once. Tell the user that it is a script of ${DECODER.author} that does more than decoding (get_doc "Assets", section "4.4").`,
+        tryCode(() => encodeText(given)),
+        DECODER_USE
+      ];
+    }
+  },
+  {
+    name: 'decode_text',
+    title: 'Read text written as numbers',
+    description: `Turn a number code of encode_text, or of the function e of the "${DECODER.title}", back into text, to read or check what a page shows. The codes of the decoder script in get_doc "Assets", section "4.2", are others from "(" on and come out wrong.`,
+    inputSchema: input({ code: text('The code, e.g. "0330690910"') }, ['code']),
+    run: (site, { code }) => tryCode(() => {
+      const meant = decodeText(code);
+      const shown = decoded(code.trim());
+      return shown === meant ? meant : [
+        `The page does not show the text that was meant, because the function ${DECODER.name} replaces one number after the other, and shows % twice. Take a new code from encode_text, and write a % beside it as plain text. Below is first the text that was meant, then what the page shows:`,
+        meant,
+        shown
+      ];
+    })
   }
 ];
+
+/** What encode_text says behind the code. */
+const DECODER_USE = `In page code you don't need this tool, code_to_json makes the codes itself:
+  page.label.text = encoded("Slow and heavy")
+  names = encoded(["apple", "banana", "cherry"])
+The code from above goes into the function ${DECODER.name}:
+  page.label.text = ${DECODER.name}("…")
+  names = split(${DECODER.name}("…"), ",")
+Building the page warns once that it needs the decoder. That is right as long as the decoder is a script of its own in CatWeb: don't define ${DECODER.name} yourself, and name nothing else ${DECODER.name}. The Web Runner and render_page decode the text by themselves.
+The text has to be looked at in the game. If it is empty or garbled there, or the event stops, move the event that calls ${DECODER.name} into the script of the decoder.`;
+
+/** What is wrong with a text or code is for the AI to correct. */
+function tryCode(run) {
+  try {
+    return run();
+  } catch (error) {
+    throw new ToolError(error.message);
+  }
+}
 
 const linesOf = (code) => code.replace(/\n$/, '').split('\n');
 const lineCounts = (files) => Object.fromEntries(Object.entries(files).map(([name, code]) => [name, `${linesOf(code).length} lines`]));
@@ -473,17 +530,18 @@ function openCode(code, files) {
   const lines = code.replace(/\r\n/g, '\n').split('\n');
   const outer = lines.filter((line) => /^[^\s#]/.test(line));
   const isBare = outer.length > 0 && IN_SCRIPT.test(outer[0]);
-  const isScript = isBare || (outer.length > 0 && outer.every((line) => /^script\b/.test(line)));
+  const isScript = isBare || (outer.length > 0 && /^script\b/.test(outer[0]) && outer.every((line) => /^(script\b|inside\s*:)/.test(line)));
   // A script without the line "script:" gets it, and the places are moved back afterwards
   const { doc, errors, warnings } = compilePage(isBare ? ['script:', ...lines.map((line) => line && `  ${line}`)].join('\n') : code, { files, numbers: true });
   const texts = (problems) => problems.map((problem) => problemText(isBare && problem.line > 1 ? { ...problem, line: problem.line - 1, column: Math.max(1, problem.column - 2) } : problem));
   const isMissing = (problem) => isScript && /^No element is called /.test(problem.message);
+  const missingId = ({ message }) => (isScript && /^No element has the name or ID "([!-~]{2,3})"$/.exec(message)?.[1]) || null;
   return {
     kind: isScript ? 'script code' : 'page code',
     doc,
     errors: texts(errors.filter((problem) => !isMissing(problem))),
-    warnings: texts(warnings),
-    needs: [...new Set(errors.filter(isMissing).map(({ message }) => /^No element is called (.+?)\.(?:\s|$)/.exec(message)?.[1] ?? message))]
+    warnings: texts(warnings.filter((problem) => !missingId(problem))),
+    needs: [...new Set([...errors.filter(isMissing).map(({ message }) => /^No element is called (.+?)\.(?:\s|$)/.exec(message)?.[1] ?? message), ...warnings.map(missingId).filter(Boolean)])]
   };
 }
 

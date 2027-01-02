@@ -19,6 +19,7 @@ script main:
 ```
 
 - [Build it](#build-it)
+  - [When Roblox censors something](#when-roblox-censors-something)
 - [Elements](#elements)
 - [Values](#values)
 - [Short forms](#short-forms)
@@ -48,6 +49,19 @@ FAIL page.catweb:12:30: “border_radius” doesn’t exist. Write corner=12
 FAIL page.catweb:20:14: No element is called coutn. Did you mean page.count?
 ```
 
+### When Roblox censors something
+
+Roblox turns some texts in blocks into `###` while a page is imported. So that you don't have to look for the original, it stands beside its field: `Set (1)` … `to (catweb.rbx/users/1)`. These notes aren't censored. **Type the text into the field again before you load the page in CatWeb anew:** after that the game shows its own words, and the notes are gone. The blocks themselves work the same with and without them.
+
+| `catweb build page.catweb` with | In a block | For |
+|---|---|---|
+| nothing | `Set (1)` … `to (Hello)` | the normal case |
+| `--no-values` | `Set` … `to` | blocks as the game shows them |
+| `--small` | only the fields | about 14 % less JSON, the least of all. The blocks have no words until the page is loaded anew |
+| `--small --values` | `(Hello)`, only beside texts that are likely to be censored | less JSON, and still something to type in again. Plain numbers and single variables have no note, and Roblox rarely censors those as well |
+
+Elements, choices from a list and long lists of numbers have no note. Texts are cut after 200 characters. In `code_to_json` the same options are called `small` and `values`, and in the Web Runner they are under **Export** → **Copy with less text**.
+
 ## Elements
 
 `Class name("text", key=value, …)`. The name is what scripts use, so it has to be there only once. Without a script that needs it, leave it out. With a `:` at the end, everything indented below lies inside.
@@ -72,7 +86,7 @@ All keys of the JSON work, as they are in [UI JSON](../game/UIGPT.md). These hav
 | `color` | `font_color`, or `image_color` on a picture | `clip` | `canvas` |
 | `image` | `image_id` and `image` | `weight` | `font_weight` |
 
-The line with `site(…)` stands at the top: `title` (the first value), `icon`, `background`, `thumbnail`. Without it the result is a component to paste into a page.
+The line with `site(…)` stands at the top: `title` (the first value), `icon`, `background`, `thumbnail`, `description`. A thumbnail can have both of its numbers, like the picture of an `Image`: `thumbnail=(85951345076197, 119092658260980)`. Without this line the result is a component to paste into a page.
 
 Values can go on over several lines inside of the parentheses. `#` with a space begins a comment.
 
@@ -145,6 +159,53 @@ script find:
             page.result.text = "Nothing found for {query}"
 ```
 
+**To switch a script off,** write `enabled=false` behind its name. It is imported with everything in it, but it doesn't run until somebody enables it in the editor of CatWeb. Without the value a script is on.
+
+```catweb
+testing = false
+
+script cheats(enabled=testing):
+    when key("P"):
+        coins = 1000
+
+script old_menu(enabled=false):
+    when loaded:
+        log("This doesn't run")
+```
+
+Use it for tests, for parts that aren't ready, and for an old version you want to keep. It works in components and in files of their own as well. A script can't switch another one on or off while the page runs: use a variable and an `if` for that.
+
+**Addresses in scripts get censored.** Expect the text filter of Roblox to turn an address in a script, such as `"catweb.rbx/users"`, into `###` when the page is imported, without a message. Write it normally all the same: the build takes every `.rbx` address in a script apart, and the page puts it together while it runs. No decoder is needed.
+
+```catweb
+Link profile("Profile", size=(200, 44))
+
+script links:
+    when loaded:
+        id = user_id()
+        page.profile.reference = "catweb.rbx/users/{id}"
+```
+
+- In the blocks there are two more in front, `Set l!9001 to "catweb."` and `Set l!9001 to "{l!9001}rbx"`. When a variable follows, as `{id}` here, a `Concatenate` puts it behind them, because Roblox often censors a field with two variables. Back in page code it is one address again.
+- What stands behind `.rbx` is still read by the filter. Use numbers or short IDs there.
+- An event has room for 360 blocks. Where these two don't fit any more, the address stays whole and the build tells you.
+- `redirect("mysite.rbx/shop")` is taken apart as well: in the game its field was censored on import (January 2027). The `href` of a `Link` stays as it is.
+- This helps, but is no guarantee: in one import even `{l!9002}rbx` became `###`. Search the scripts for `##` after every import and [type such a field in again](#when-roblox-censors-something).
+- Only scripts are changed. For an address that people read on the page, set the text in a script: `page.label.text = "mysite.rbx"`.
+
+**Elements inside of a script** exist in some pages from the game. They follow the script below the line `inside:`, as far to the left as the script itself:
+
+```catweb
+script spawner:
+    when loaded:
+        log("ready")
+inside:
+    Folder templates:
+        Frame enemy(size=(40, 40))
+```
+
+That is there so that such a page stays as it is. The Web Runner doesn't draw them, so put the elements of a new page into a `Folder` or `Frame`, and not into a script.
+
 **Properties have other names here than on an element.** A script sets what CatWeb calls them in its blocks:
 
 | On the element | In a script |
@@ -159,6 +220,8 @@ script find:
 | | `canvas_position` of a `Scroll`, as `"0, 520"` |
 
 Colors and places are texts there: `page.card.background_color = "#18181b"` (the `#` may be left out in scripts), `page.card.position = "{0.5,0},{0,80}"`. A value from the page code goes in with a dollar: `"$accent"`. Some names differ: `color` is `text_color` on a text and `tint` on an image. [Script commands](SCRIPT_COMMANDS.md#properties) has all of them.
+
+When the name of a property is in a variable, write `page.card.property[name] = value`. The variable has to hold the name as CatWeb writes it, `"Background Color"` and not `"background_color"`.
 
 **`tween` changes one property and doesn't wait.** Write one line for each property: they run at the same time. `wait(0.3)` behind it waits until it is done.
 
@@ -184,6 +247,8 @@ script logic:
 
 > [!IMPORTANT]
 > **`broadcast()` is only for talking to other players.** It is like an HTTP POST to the servers of Roblox, which hand the message to everybody on the page or site. Never use it to make scripts of the same page work together: it arrives late, for everybody, and only 5 times in 2 seconds. Call a function or set a variable instead.
+
+If Roblox censors harmless words of your own, or for a long list of words, `encoded("…")` and `encoded(["…", "…"])` write them as numbers. The page then needs a decoder, which you import in CatWeb: [Words written as numbers](CODE.md#words-written-as-numbers).
 
 Name variables as you like. They get numbers in the JSON, because Roblox censors names like chat messages.
 
@@ -349,4 +414,4 @@ script item:
 - `Scroll` scrolls up and down as far as its content goes. `canvassize=auto_x` scrolls sideways.
 - A single number for a picture also gets the address Roblox draws it from.
 - A local variable that is first set inside of an `if` or a loop is set to 0 before it, because the game forgets it after the block.
-- The result goes through the same checks as `node tools/validate.js`.
+- The result goes through the same checks as `node tools/validate.js`. One is milder: when a script of an existing page names an element that was deleted, as in `page["k3"]`, that is a warning. `validate.js` still calls it an error.

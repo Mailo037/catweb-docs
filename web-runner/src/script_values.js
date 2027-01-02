@@ -331,6 +331,67 @@ export function tableEntries(table) {
   return entries.filter(([, v]) => v !== undefined).map(([k, v]) => [k, currentTable(v)]);
 }
 
+/**
+ * Iterate through: what the next round gets. The game reads the table again from its variable before
+ * every round, so it can have changed or be another one by then.
+ *
+ * In a list it goes on with the next number. With keys it takes one it didn't have yet, and begins
+ * anew in another table that doesn't have the last key.
+ */
+export class TableWalk {
+  table = null;
+  key = undefined;
+  seen = new Set();
+  /** The keys that are still to come, as they were when they were last looked up. */
+  keys = [];
+  at = 0;
+
+  /** @returns {[string|number, any]|null} */
+  next(table) {
+    let entry;
+    if (Array.isArray(table)) {
+      let at = Number.isInteger(Number(this.key)) ? Math.max(0, Number(this.key)) : 0;
+      while (at < table.length && table[at] === undefined) at++;
+      if (at < table.length) entry = [at + 1, currentTable(table[at])];
+    } else {
+      if (this.table !== table) {
+        if (this.table && currentTable(this.table) !== table) {
+          const keys = Object.keys(table);
+          this.seen = new Set(keys.slice(0, keys.indexOf(String(this.key)) + 1));
+        }
+        this._lookUp(table);
+      }
+      entry = this._nextKey(table);
+      if (!entry) {
+        // Some can have been added since
+        this._lookUp(table);
+        entry = this._nextKey(table);
+      }
+    }
+    if (!entry) return null;
+    this.table = table;
+    [this.key] = entry;
+    this.seen.add(String(this.key));
+    return entry;
+  }
+
+  /** @private */
+  _lookUp(table) {
+    this.keys = Object.keys(table).filter((key) => !this.seen.has(key));
+    this.at = 0;
+  }
+
+  /** @private The next key that wasn't deleted since. */
+  _nextKey(table) {
+    while (this.at < this.keys.length) {
+      const key = this.keys[this.at++];
+      const value = getEntry(table, key);
+      if (value !== undefined) return [key, value];
+    }
+    return null;
+  }
+}
+
 /* ============================================================
  * MATH
  * ============================================================ */

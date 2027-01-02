@@ -293,6 +293,23 @@ export function slotsOf(block) {
   return (Array.isArray(block?.text) ? block.text : []).filter((part) => part && typeof part === 'object');
 }
 
+/**
+ * Does this slot take a result, as the ones behind "→" and "Get URL →" do? The words can have a note behind them or
+ * be empty (block_words.js), so they are only asked when the block isn't a known one.
+ * @param {number} at - Where the slot is in `block.text`
+ */
+export function takesResult(block, at, isEvent = false) {
+  if (!Array.isArray(block?.text)) return false;
+  if (typeof block.text[at - 1] === 'string' && /→( \(|$)/.test(block.text[at - 1])) return true;
+  const spec = (isEvent ? EVENT_BY_ID : ACTION_BY_ID).get(String(block.id));
+  const wanted = spec ? slotsOf(spec) : [];
+  if (wanted.length !== slotsOf(block).length) return false;
+  let place = spec?.text.indexOf(wanted[slotsOf({ text: block.text.slice(0, at) }).length]) ?? -1;
+  // Run function protected has two results, one right behind the other
+  while (place > 0 && typeof spec.text[place - 1] === 'object') place--;
+  return place > 0 && spec.text[place - 1].endsWith('→');
+}
+
 /** Name of a block for menus and search: "Set … of … to …". */
 export function labelOf(spec) {
   return spec.text

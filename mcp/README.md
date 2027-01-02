@@ -66,12 +66,16 @@ Then ask something like "How do I animate the position of a frame in CatWeb?", "
 | `render_page` | Shows the page as pictures, with its scripts running |
 | `json_to_code` | Turns CatWeb JSON into page code, to read or change it. A long page comes back in files: the elements, and every long script on its own |
 | `read_page` | Shows the code behind an ID, one file at a time |
+| `encode_text` | Writes text as numbers, for harmless words that Roblox censors by mistake and for long lists of words. The page needs a [decoder](../game/Assets.md#44-the-decoder-to-import-and-its-codes) for it |
+| `decode_text` | Turns such numbers back into text |
 
 `validate_page_or_script` and `render_page` take page code or JSON as `content`, or the slug of a `template`. A script alone needs no page around it: `validate_page_or_script` lists the elements it uses.
 
 **Send a page once.** Every answer about a page has an ID in `page`. The next call takes this ID, for example `validate_page_or_script` first and then `render_page`, and `edits` such as `[{"old": "font_size=14", "new": "font_size=16"}]` instead of the whole code. An edit gives a new ID, so the page before it is still there.
 
 **Long pages are a folder.** `files` takes a whole page as `{"index.catweb": "…", "scripts/shop.catweb": "…"}`, where `index.catweb` has `include "scripts"` in it. After that the AI reads a single file with `read_page`, changes it with `edits`, or sends only this one file again. So it never has to take in or write all of a large page. [How it works](../docs/PAGE_CODE.md#several-files-and-several-agents)
+
+**Censored texts.** Roblox turns some texts in blocks into `###` during the import. The JSON from `code_to_json` has the original beside each field, so you can type it in again before you load the page anew. `small: true` leaves out all words of the blocks for less JSON, and `values` turns the originals on or off. [More about it](../docs/PAGE_CODE.md#when-roblox-censors-something).
 
 **Links for you.** Online, the answer has `preview_url` (`…/?id=…`, opens the page in the Web Runner), `json_url` (the JSON to import) and `links_expire`, so the AI app can say until when they work.
 

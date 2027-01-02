@@ -601,6 +601,7 @@ const { PRELOADED_SAMPLES } = require('./model/samples.js');
 const { DocumentStore } = require('./model/store.js');
 const { COMPONENTS, ELEMENTS, LAYOUTS } = require('./model/templates.js');
 const { limitOf } = require('./scripting/block_edit.js');
+const { fillWords } = require('./scripting/block_words.js');
 const { makeEvent } = require('./scripting/blocks.js');
 const { freePlace, SourceCache } = require('./scripting/code_sync.js');
 const { namedVariables, variablesOf } = require('./scripting/variables.js');
@@ -1245,7 +1246,7 @@ class CatWebRunnerApp {
     this.selection.keys = [];
     this.view.cookies.clear?.();
     this.dock.clear();
-    this.store.load(doc, { origin });
+    this.store.load(fillWords(doc), { origin });
     this.panels.layers.collapseForSize();
   }
 
@@ -1693,6 +1694,10 @@ class CatWebRunnerApp {
     return [
       { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.documents.copyForGame() },
       namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.documents.copyForGame({ numbers: true }) },
+      { label: 'Copy with less text', icon: 'copy', items: () => [
+        { label: 'Only the blocks', hint: 'The game adds their words', action: () => this.documents.copyForGame({ small: true }) },
+        { label: 'With what can be censored', hint: 'To type it in again', action: () => this.documents.copyForGame({ small: true, values: true }) }
+      ] },
       { label: 'Copy as page code', icon: 'code', hint: 'Short text for AI apps', action: () => this.documents.copyPageCode() },
       { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.documents.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
@@ -4650,11 +4655,13 @@ exports.snippetBackground = snippetBackground;
  * the result goes through the validator, so what comes out without errors can be imported.
  */
 
+const { MAX_ACTIONS } = require('./allowed_values.js');
 const { baseClass } = require('./properties.js');
 const { CLASSES, MODIFIERS, SITE_FIELDS, fieldOf } = require('./model/element_schema.js');
 const { DocumentIndex, hasPlace } = require('./model/document.js');
 const { nodeAtPath } = require('./model/repair.js');
-const { compileCode, functionName, suggest } = require('./scripting/code_compiler.js');
+const { compileCode, functionName, missingElement, suggest } = require('./scripting/code_compiler.js');
+const { findAddress, splitAddresses } = require('./scripting/addresses.js');
 const { freePlace } = require('./scripting/code_sync.js');
 const { keepLocals } = require('./scripting/local_scope.js');
 const { numberVariables } = require('./scripting/variables.js');
@@ -4678,6 +4685,8 @@ const SEE_THROUGH = new Set(['TextLabel', 'ImageLabel', 'ImageButton']);
 /** Where the text is when nothing says it. */
 const TEXT_SIDES = exports.TEXT_SIDES = { TextButton: { align_x: 'Center', align_y: 'Center' }, TextBox: { align_y: 'Center' } };
 const ALONG = { row: 'Horizontal', horizontal: 'Horizontal', column: 'Vertical', vertical: 'Vertical' };
+/** Texts in scripts that can be an ID: page["k3"], object("k3"), x = "k3" */
+const NAMED_ID = /(["'])([A-Za-z0-9]{2,3})\1/g;
 const SIDES = { left: 'x', right: 'x', top: 'y', bottom: 'y' };
 
 /**
@@ -4725,6 +4734,10 @@ class PageCompiler {
     /** Nodes that say themselves where they stand in a list */
     this.ordered = new WeakSet();
     this.ids = new Map();
+    /** IDs that scripts name. No other element may get one of them by chance */
+    this.named = new Set();
+    /** Which event was already told that an element is missing */
+    this.said = new Set();
     this.elements = 0;
     this.steps = 0;
     this.codeLength = 0;
@@ -4779,6 +4792,7 @@ class PageCompiler {
     }
     const doc = this.site ? { title: '', ...this.site, webcontent: roots } : roots;
     if (this.site && !this.site.title) delete doc.title;
+    for (const { lines } of this.codes.values()) for (const { text } of lines) for (const [, , id] of text.matchAll(NAMED_ID)) this.named.add(id);
     if (!this.site && !roots.length && !this.errors.length) this.errors.push(this.problem('There is no element in this code'));
     this.giveIds(roots);
     const index = new DocumentIndex(doc);
@@ -4804,7 +4818,7 @@ class PageCompiler {
         let id = '';
         for (let n = count++ + ID_CHARS.length; n > 0 || id.length < 2; n = Math.floor(n / ID_CHARS.length)) id = ID_CHARS[n % ID_CHARS.length] + id;
         // “by” and “be” would look like words of the blocks
-        if (!this.ids.has(id) && !/^[a-z]+$/.test(id)) return id;
+        if (!this.ids.has(id) && !this.named.has(id) && !/^[a-z]+$/.test(id)) return id;
       }
     };
     const visit = (node) => {
@@ -4818,13 +4832,24 @@ class PageCompiler {
 
   /** The last look: what the validator finds, at the line it comes from. */
   check(doc, index) {
-    if (this.numbers) numberVariables(index.scripts).scripts.forEach((script, i) => { index.scripts[i].content = script.content; });
+    if (this.numbers) numberVariables(index.scripts).scripts.forEach((script, i) => {
+      // An event with other names in it is a new object in the same place
+      script.content?.forEach((event, at) => this.events.set(event, this.events.get(index.scripts[i].content[at])));
+      index.scripts[i].content = script.content;
+    });
     const result = validateCatWeb(doc);
     for (const [found, list] of [[result.errors, this.errors], [result.warnings, this.warnings]]) {
-      for (const { path, code, message, suggestion } of found) {
+      for (const { path, code, message, suggestion, reference } of found) {
         // Names get numbers when they go to the game, and a page without a title is fine
         if (code === 'POTENTIAL_MODERATION_VARIABLE' || code === 'MISSING_ROOT_KEY' || code === 'EMPTY_WEBCONTENT') continue;
         const { node, event } = nodeAtPath(doc, path);
+        // Pages from the game name elements that were deleted. Only a made up name is a mistake
+        if (code === 'UNRESOLVED_OBJECT_REFERENCE' && (!reference || GLOBAL_ID_REGEX.test(reference))) {
+          const text = missingElement(reference);
+          if (!this.said.has(`${event?.globalid} ${text}`)) this.warnings.push(this.problem(text, this.events.get(event) ?? this.places.get(node), { code }));
+          continue;
+        }
+        if (this.said.has(`${event?.globalid} ${code}`)) continue;
         if (code === 'DUPLICATE_ALIAS') {
           // A component used twice has its names twice. Scripts that use one are warned on their own
           const first = this.places.get(index.byAlias.get(node?.alias)?.[0]);
@@ -4925,6 +4950,12 @@ class PageCompiler {
         const value = evaluate(arg.value, env.names, env.file);
         if (value === null) return;
         const field = SITE_FIELDS[key] ?? { type: 'text' };
+        if (key === 'thumbnail_id' && Array.isArray(value)) {
+          const [asset, picture] = value.map(pictureId);
+          if (value.length !== 2 || !asset || !picture) fail('thumbnail needs the number of a picture, or both of its numbers: (image_id, image)', arg.value.from);
+          Object.assign(this.site, { thumbnail_id: asset, thumbnail: `rbxassetid://${picture}` });
+          return;
+        }
         this.site[key] = toJson(key, field, value, (wanted) => fail(`${arg.key ?? key} needs ${wanted}`, arg.value.from))[key];
       });
     }
@@ -5011,6 +5042,8 @@ class PageCompiler {
     this.codeLength += lines.reduce((sum, line) => sum + line.text.length + 1, 0);
     if (this.codeLength > MOST_CODE) throw Object.assign(new PageError('The scripts are too long', node.from, env.file), { isLast: true });
     this.codes.set(made, { lines, changed, file: env.file });
+    const children = node.inside ? this.run(node.inside, env) : [];
+    if (children.length) made.children = children;
     return made;
   }
 
@@ -5258,20 +5291,31 @@ class PageCompiler {
         if (!line) return this.places.get(script);
         return { file, from: line.from + (changed.has(i) ? line.text.length - line.text.trimStart().length : Math.min(at - starts[i], line.text.length)) };
       };
-      const { events, errors, warnings } = compileCode(code, { index, functions });
+      const { events, errors, warnings } = compileCode(code, { index, functions, splitsAddresses: true, keepsLocals: true });
       for (const [found, list] of [[errors, this.errors], [warnings, this.warnings]]) {
         for (const error of found) list.push(this.problem(error.message, placeOf(error.from)));
       }
       script.content = [];
       if (errors.length) continue;
-      for (const { event, from } of events) {
-        const { id, text, actions, ...rest } = event;
+      for (const [i, { event, from }] of events.entries()) {
+        const { id, text, actions: compiled, ...rest } = event;
+        // The blocks for an address must not push an event over the limit, so there it stays as it is
+        const apart = splitAddresses(compiled);
+        const isTooLong = apart.length > MAX_ACTIONS && compiled.length <= MAX_ACTIONS;
+        const actions = isTooLong ? compiled : apart;
         const made = {
           id, text, ...rest, globalid: this.nextId(), ...freePlace(script.content, actions.length),
           actions: actions.map((action) => ({ ...action, globalid: this.nextId() }))
         };
         this.events.set(made, placeOf(from));
         script.content.push(made);
+        if (isTooLong) {
+          const address = compiled.map(findAddress).find(Boolean);
+          this.said.add(`${made.globalid} CENSORED_ADDRESS`);
+          this.warnings.push(this.problem(`This event has ${compiled.length} blocks, and ${MAX_ACTIONS} fit. There is no room to take “${address}” apart, so Roblox turns it into ### when this is imported. Move some lines into a function`, placeOf(from), { code: 'CENSORED_ADDRESS' }));
+        }
+        const end = events[i + 1]?.from ?? Infinity;
+        for (const warning of warnings) if (warning.from >= from && warning.from < end) this.said.add(`${made.globalid} ${warning.message}`);
       }
     }
   }
@@ -5434,8 +5478,11 @@ const FOREIGN_KEYS = {
   hidden: 'Write visible=false', z: 'Write layer=2', x: 'Write position=(x, y)', y: 'Write position=(x, y)'
 };
 
+/** How somebody may want to switch a script off. */
+const FOREIGN_SCRIPT_KEYS = Object.fromEntries(['disabled', 'disable', 'off', 'on', 'active', 'inactive', 'enable'].map((name) => [name, 'Write enabled=false to switch the script off']));
+
 const withoutPrototype = (table) => Object.setPrototypeOf(table, null);
-[SHORT_CLASSES, FOREIGN_CLASSES, SHORT_KEYS, FOREIGN_KEYS, BY_CLASS, ...Object.values(BY_CLASS)].forEach(withoutPrototype);
+[SHORT_CLASSES, FOREIGN_CLASSES, SHORT_KEYS, FOREIGN_KEYS, FOREIGN_SCRIPT_KEYS, BY_CLASS, ...Object.values(BY_CLASS)].forEach(withoutPrototype);
 
 /** The class behind a name, or null. */
 function classFromCode(name) {
@@ -5468,6 +5515,7 @@ function keyFromCode(cls, name) {
   if (isVisual(cls) || MODIFIERS[cls] || cls === 'script') {
     if (keysOf(cls).includes(key) || (key === 'visible' && isVisual(cls)) || (key !== 'alias' && hasPropertyKey(node, key))) return { key };
   }
+  if (cls === 'script' && FOREIGN_SCRIPT_KEYS[name]) return { problem: `“${name}” doesn’t exist. ${FOREIGN_SCRIPT_KEYS[name]}` };
   if (FOREIGN_KEYS[name] && isVisual(cls)) return { problem: `“${name}” doesn’t exist. ${FOREIGN_KEYS[name]}` };
   const names = [...keysOf(cls), ...Object.keys(BY_CLASS[baseClass(node)] ?? {}), ...Object.keys(SHORT_KEYS).filter((short) => takesKey(node, SHORT_KEYS[short])), ...(isVisual(cls) ? EXTRAS : []), 'name', 'id'];
   return { problem: `${classToCode(cls)} has no “${name}”.${suggest(name, names)}` };
@@ -5502,7 +5550,8 @@ exports.keyToCode = keyToCode;
  *           coins -= 20
  *
  * One line is one element, and what is indented below it lies inside of it. The body of a
- * script is CatWeb Code and is only cut out here, see scripting/code_compiler.js.
+ * script is CatWeb Code and is only cut out here, see scripting/code_compiler.js. Elements that
+ * lie inside of a script follow it below the line "inside:".
  *
  * Every node carries `from`, its place in the text. A mistake is noted in `errors`, and reading
  * goes on with the next line.
@@ -5750,7 +5799,7 @@ class Parser {
         this.spaces();
         if (!this.take(':')) this.fail('A script has to end with ":", and its code is indented below it');
         this.endOfLine();
-        return { ...node, type: 'script', name, args, code: this.code(indent) };
+        return { ...node, type: 'script', name, args, code: this.code(indent), inside: this.insideScript(indent, depth) };
       }
       case 'when':
       case 'def':
@@ -5768,10 +5817,22 @@ class Parser {
       this.endOfLine();
       return { ...node, type: 'set', name: word, value };
     }
+    if (word === 'inside' && this.text[this.at] === ':') this.fail('“inside:” belongs directly behind a script, as far to the left as the line “script main:”', from);
     const nameAt = this.at;
     const name = this.match(ELEMENT_NAME) ?? '';
     const args = this.args() ?? [];
     return { ...node, type: 'element', cls: word, name, nameAt, args, body: this.rest(indent, depth) };
+  }
+
+  /** The elements below "inside:", or null when the script isn't followed by it. */
+  insideScript(indent, depth) {
+    const start = this.at;
+    if (this.nextLine() === indent) {
+      this.at = this.wordAt;
+      if (this.match(CLASS_NAME) === 'inside' && this.spaces() && this.text[this.at] === ':') return this.rest(indent, depth);
+    }
+    this.at = start;
+    return null;
   }
 
   /** The body of a script, moved to the left, and where its lines were. */
@@ -6147,6 +6208,7 @@ const { baseClass } = require('./properties.js');
 const { CLASSES, FONTS, MODIFIERS, fieldOf, keysOf, takesKey, valueOf } = require('./model/element_schema.js');
 const { DocumentIndex, eventsOf, findsByName, hasPlace, isModifier, isScript, isSite, rootsOf } = require('./model/document.js');
 const { readSequence, toHexColor } = require('./script_values.js');
+const { joinAddresses } = require('./scripting/addresses.js');
 const { ElementNames } = require('./scripting/code_names.js');
 const { INDENT, printEvent } = require('./scripting/code_printer.js');
 const { GLOBAL_ID_REGEX } = require('./validator.js');
@@ -6298,11 +6360,12 @@ class PagePrinter {
   page() {
     const out = [];
     if (isSite(this.doc)) {
-      const { title, favicon, background, thumbnail_id: thumbnail, description } = this.doc;
+      const { title, favicon, background, thumbnail_id: asset, thumbnail: address, description } = this.doc;
       const args = [quoteText(title ?? '')];
       if (/^0*[1-9]\d*$/.test(favicon ?? '')) args.push(`icon=${favicon}`);
       if (toHexColor(String(background ?? ''))) args.push(`background=${toHexColor(background)}`);
-      if (/^\d+$/.test(thumbnail ?? '')) args.push(`thumbnail=${thumbnail}`);
+      const picture = /^rbxassetid:\/\/(\d+)$/.exec(address ?? '')?.[1];
+      if (/^0*[1-9]\d*$/.test(asset ?? '')) args.push(`thumbnail=${Number(picture) ? `(${asset}, ${picture})` : asset}`);
       if (typeof description === 'string' && description) args.push(`description=${quoteText(description)}`);
       out.push(`site(${args.join(', ')})`, GAP);
     }
@@ -6365,7 +6428,7 @@ class PagePrinter {
       // A name that only one element has is enough
       const code = this.names.toCode(id);
       const isNamed = code === `page.${node.alias}` || code === `page["${node.alias}"]`;
-      if (!isNamed || this.saysId(id)) out.push(`id=${quoteText(id)}`);
+      if (!isNamed || this.saysId(id)) out.push(`id="${id.split('\r').map((part) => quoteText(part).slice(1, -1)).join('\\u000d')}"`); // quoteText makes \r a line break
     }
     return out;
   }
@@ -6551,10 +6614,14 @@ class PagePrinter {
   script(node, pad) {
     const alone = this.files && this.scriptLines(node, '');
     // Two of the lines are only gaps
-    const out = alone && alone.length - 2 > SHORT_SCRIPT ? [`${pad}include ${quoteText(this.fileFor(node, alone))}`] : this.scriptLines(node, pad);
-    // The game lets elements lie inside of a script. Here they come right behind it
-    for (const child of Array.isArray(node.children) ? node.children : []) out.push(...this.element(child, pad));
-    return out;
+    if (alone && alone.length - 2 > SHORT_SCRIPT) return [`${pad}include ${quoteText(this.fileFor(node, [...alone, ...this.inside(node, '')]))}`];
+    return [...this.scriptLines(node, pad), ...this.inside(node, pad)];
+  }
+
+  /** The game lets elements lie inside of a script. */
+  inside(node, pad) {
+    const lines = (Array.isArray(node.children) ? node.children : []).flatMap((child) => this.element(child, pad + INDENT));
+    return lines.length ? [`${pad}inside:`, ...lines, GAP] : [];
   }
 
   scriptLines(node, pad) {
@@ -6566,7 +6633,7 @@ class PagePrinter {
     events.forEach((event, i) => {
       if (i) out.push('');
       let open = '';
-      for (const line of printEvent(event, { index: this.index }).split('\n')) {
+      for (const line of printEvent({ ...event, actions: joinAddresses(event.actions) }, { index: this.index }).split('\n')) {
         // The lines of a long text belong to the text
         out.push(open || !line ? line : pad + INDENT + line);
         open = openText(line, open);
@@ -6984,6 +7051,114 @@ exports.Names = Names;
 exports.isLength = isLength;
 exports.plain = plain;
 exports.isTrue = isTrue;
+
+  },
+
+  './language/text_code.js': function(module, exports, require) {
+/**
+ * Text as numbers, which Roblox doesn't censor: the code of the "Text Encoder/Decoder" in
+ * library/text-encoder-decoder. Its function d(code) makes the text out of it again in the game.
+ *
+ * A code is the number of each character with a 0 in front of, between and behind them. The older
+ * decoder in game/Assets.md has "()" as one character, so its numbers from "(" on are others.
+ */
+
+/** The script a page needs for these codes. */
+const DECODER = exports.DECODER = { name: 'd', upload_code: 'RlBByg', title: 'Text Encoder/Decoder', author: '@StudioCompile' };
+
+/** What the template has where no character is. */
+const NOTHING = '!!';
+/** In the order of their numbers, as in the template. */
+const CHARACTERS = [
+  ' ',
+  ...String.raw`! " # $ % ' ( ) + , - . / { | } @ ~ → ’ — & : ; ? = A B C D E F G H I J K L M N O P Q R S T U V W X Y Z [ \ ] ^ _`.split(' '), '`',
+  ...'< > * a b c d e f g h i j k l m n o p q r s t u v w x y z 1 2 3 4 5 6 7 8 9 0'.split(' '),
+  ...'⌦ € ƒ „ … † ‡ ˆ ‰ Š ‹ Œ Ž ‘ !! “ ” • – !! ˜ ™ š › œ ž Ÿ ¡ ¢ £ ¤ ¥ ¦ § ¨ © ª « ¬ ® ¯ ° ± ² ³ ´ µ ¶ · ¸ ¹ º » ¼ ½ ¾ ¿'.split(' '),
+  ...'À Á Â Ã Ä Å Æ Ç È É Ê Ë Ì Í Î Ï Ð Ñ Ò Ó Ô Õ Ö × Ø Ù Ú Û Ü Ý Þ ß à á â ã ä å æ ç è é ê ë ì í î ï ð ñ ò ó ô õ ö ÷ ø ù ú û ü ý þ ÿ'.split(' '),
+  '\n'
+];
+/** All numbers without a 0. There are more of them than characters. */
+const NUMBERS = Array.from({ length: 499 }, (_, i) => String(i + 1)).filter((number) => !number.includes('0'));
+/** The decoder replaces this one last and has no character for it, so nothing is left of it. */
+const GAP = NUMBERS.at(-1);
+
+const numberOf = new Map(CHARACTERS.map((character, i) => [character, NUMBERS[i]]).filter(([character]) => character !== NOTHING));
+const characterOf = new Map([...numberOf].map(([character, number]) => [number, character]));
+characterOf.set(GAP, '');
+
+/** Every character that has a number, also the percent sign, which encodeText refuses. */
+const SUPPORTED = exports.SUPPORTED = [...numberOf.keys()];
+
+const join = (numbers) => (numbers.length ? `0${numbers.join('0')}0` : '0');
+
+/** What the function d of the template makes of a code, step by step. */
+function decoded(code) {
+  let data = code.split('0').join('\f\f');
+  // The table of the template has the percent sign twice
+  NUMBERS.forEach((number, i) => { data = data.split(`\f${number}\f`).join(CHARACTERS[i] === '%' ? '%%' : CHARACTERS[i] ?? ''); });
+  return data.slice(1, -1);
+}
+
+/** A character for a message. Most of those without a number can't be seen. */
+function nameOf(character) {
+  const code = `U+${character.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+  if (character === '\t') return 'tab';
+  return /^[\p{C}\p{Z}\p{M}]$/u.test(character) ? code : `${character} (${code})`;
+}
+
+/**
+ * Turns text into a code for the function d.
+ * @param {string} text
+ * @returns {string}
+ * @throws {Error} Names the characters that the decoder can't show
+ */
+function encodeText(text) {
+  const characters = [...text.replace(/\r\n/g, '\n')];
+  const unknown = [...new Set(characters)].filter((character) => !numberOf.has(character));
+  if (unknown.length) throw new Error(`The code has no number for: ${unknown.map(nameOf).join(', ')}`);
+  // The template writes it as %%, and a code can't hold a plain character
+  if (characters.includes('%')) throw new Error('The decoder shows % twice, as %%. Leave it out of the code and add it as plain text: d("…") + "%"');
+
+  const code = join(characters.map((character) => numberOf.get(character)));
+  if (decoded(code) === characters.join('')) return code;
+  // The decoder replaces one number after the other. A 123 in the text that is ready while later
+  // numbers are still beside it looks like the number 123 then, so its digits are kept apart
+  const apart = characters.join('').replace(/\d{3,}/g, (digits) => [...digits].join('\0'));
+  return join([...apart].map((character) => numberOf.get(character) ?? GAP));
+}
+
+/** Is this a code with something in it? A lone 0 is more likely to be a number. */
+function isCode(text) {
+  if (!/^0[1-9]\d*0$/.test(text)) return false;
+  try {
+    return decodeText(text) !== '';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The way back.
+ * @param {string} code
+ * @returns {string}
+ * @throws {Error} When it is no such code
+ */
+function decodeText(code) {
+  const digits = code.trim();
+  if (!/^0(?:[1-9]{1,3}0)*$/.test(digits)) throw new Error('This is no code. A code only has digits, begins and ends with 0, and has a single 0 between its numbers, such as 0330690910');
+  const numbers = digits.split('0').slice(1, -1);
+  const unknown = [...new Set(numbers)].filter((number) => !characterOf.has(number));
+  if (unknown.length) throw new Error(`This is no code of the "${DECODER.title}": no character has the number ${unknown.join(', ')}`);
+  return numbers.map((number) => characterOf.get(number)).join('');
+}
+
+/* Module Exports */
+exports.decoded = decoded;
+exports.encodeText = encodeText;
+exports.isCode = isCode;
+exports.decodeText = decodeText;
+exports.DECODER = DECODER;
+exports.SUPPORTED = SUPPORTED;
 
   },
 
@@ -10535,13 +10710,18 @@ const ROWS = [
 const normalize = (name) => String(name ?? '').replace(/[\s_]+/g, '').toLowerCase();
 
 const PROPERTIES = new Map();
+const EXACT_NAMES = new Map();
 for (const [names, classes, key, type = 'string', fallback = ''] of ROWS) {
   for (const name of names.split(',')) {
     const id = normalize(name);
     if (!PROPERTIES.has(id)) PROPERTIES.set(id, []);
+    if (!EXACT_NAMES.has(id)) EXACT_NAMES.set(id, name.trim());
     PROPERTIES.get(id).push({ classes, key, type, fallback });
   }
 }
+
+/** "Text Color" for "text_color", as the blocks of CatWeb write it. */
+const exactName = exports.exactName = (name) => EXACT_NAMES.get(normalize(name)) ?? name;
 
 /** Class of an element without its ?link / ?donation subtype. */
 function baseClass(node) {
@@ -10679,6 +10859,7 @@ exports.hasPropertyKey = hasPropertyKey;
 exports.propertyNames = propertyNames;
 exports.toPropertyValue = toPropertyValue;
 exports.readProperty = readProperty;
+exports.exactName = exactName;
 
   },
 
@@ -10945,7 +11126,8 @@ const { cssEscape } = require('./dom.js');
 const { AudioPlayer } = require('./audio_player.js');
 const { getElementNode, measureElement, moveElement, refreshElement, renderElement } = require('./elements.js');
 const { isModifierClass, isVisualClass } = require('./layout.js');
-const { baseClass, findProperty, readProperty, toPropertyValue } = require('./properties.js');
+const { DECODER, decoded, isCode } = require('./language/text_code.js');
+const { baseClass, exactName, findProperty, readProperty, toPropertyValue } = require('./properties.js');
 const {
   ObjectRef,
   SoundRef,
@@ -10980,7 +11162,7 @@ const {
   setEntry,
   splitTemplate,
   stripBraces,
-  tableEntries,
+  TableWalk,
   readNumber,
   toNumber,
   toNumberIfNumeric,
@@ -11786,9 +11968,9 @@ class CatWebRuntime {
     const p = params(act);
 
     if (id === '61' || id === '113') {
-      const table = this._table(p[0], ctx, act);
-      // Entries can be added or removed inside the loop, so walk a copy.
-      for (const [key, value] of tableEntries(table)) {
+      const walk = new TableWalk();
+      for (let entry; (entry = walk.next(this._table(p[0], ctx, act)));) {
+        const [key, value] = entry;
         if (id === '113') {
           ctx.locals.set('index', key);
           ctx.locals.set('value', value);
@@ -11832,14 +12014,25 @@ class CatWebRuntime {
     const p = params(act);
     const name = this._str(p.find((s) => s.l === 'function') ?? p[0], ctx);
     const fn = this._findFunction(name, ctx);
+    const tuple = p.find((s) => s.t === 'tuple');
+    const output = p.find((s) => s.l === 'variable?' || s.l === 'variable');
+    const success = p.find((s) => s.l === 'success_variable?' || s.l === 'success_variable');
     if (!fn) {
+      const code = name === DECODER.name && Array.isArray(tuple?.value) ? this._str(tuple.value[0], ctx) : '';
+      if (isCode(code)) {
+        // The decoder is a script that people import in the game, so it is hardly ever in the page here
+        this._reportOnce('decoder', `The Web Runner decodes this text by itself. In CatWeb, import "${DECODER.title}" by ${DECODER.author} into this page, upload code ${DECODER.upload_code}.`, ctx, act);
+        yield DEFER;
+        if (success?.value) this._writeVar(this._name(success, ctx), 'true', ctx);
+        if (output?.value && mode !== 'background') this._writeVar(this._name(output, ctx), decoded(code), ctx);
+        return undefined;
+      }
       const message = `Function "${name}" is not defined`;
       if (!LENIENT_CALLS.has(String(act.id))) throw new ScriptError(`${message} (Run function stops the event in strict mode).`, act);
       this._log('warn', `${message}.`, ctx, act);
       return undefined;
     }
 
-    const tuple = p.find((s) => s.t === 'tuple');
     const names = Array.isArray(fn.node.variable_overrides) ? fn.node.variable_overrides : [];
     const locals = new Map();
     (Array.isArray(tuple?.value) ? tuple.value : []).forEach((arg, i) => {
@@ -11867,7 +12060,6 @@ class CatWebRuntime {
     }
 
     if (ctx.run.depth >= MAX_CALL_DEPTH) throw new ScriptError(`Function "${name}" calls itself too often without a Wait.`, act);
-    const output = p.find((s) => s.l === 'variable?' || s.l === 'variable');
     const isOutermost = !ctx.run.calls.has(fn.node);
     ctx.run.calls.add(fn.node);
     ctx.run.depth++;
@@ -11880,7 +12072,6 @@ class CatWebRuntime {
         return undefined;
       }
 
-      const success = p.find((s) => s.l === 'success_variable?' || s.l === 'success_variable');
       let failure;
       let value;
       ctx.run.guards++;
@@ -12459,7 +12650,11 @@ class CatWebRuntime {
   _property(node, name, ctx, act) {
     const { known, property } = findProperty(name, node);
     const isMissing = (property?.key === 'alias' && node === this.page) || (property?.key === 'href' && !/\?.*link/i.test(String(node.class)));
-    if (property && !isMissing) return property;
+    if (property && !isMissing) {
+      // Only a name from a variable gets here like this, the validator sees the others
+      if (/^[a-z]|_/.test(name)) this._reportOnce(`name-${name}`, `CatWeb calls this property "${exactName(name)}", not "${name}".`, ctx, act, 'warn');
+      return property;
+    }
     if (known) throw new ScriptError(`${baseClass(node)} has no property "${name}".`, act);
     this._reportOnce(`prop-${name}`, `Property "${name}" isn't simulated in the Web Runner.`, ctx, act);
     return null;
@@ -13489,6 +13684,67 @@ function tableEntries(table) {
   return entries.filter(([, v]) => v !== undefined).map(([k, v]) => [k, currentTable(v)]);
 }
 
+/**
+ * Iterate through: what the next round gets. The game reads the table again from its variable before
+ * every round, so it can have changed or be another one by then.
+ *
+ * In a list it goes on with the next number. With keys it takes one it didn't have yet, and begins
+ * anew in another table that doesn't have the last key.
+ */
+class TableWalk {
+  table = null;
+  key = undefined;
+  seen = new Set();
+  /** The keys that are still to come, as they were when they were last looked up. */
+  keys = [];
+  at = 0;
+
+  /** @returns {[string|number, any]|null} */
+  next(table) {
+    let entry;
+    if (Array.isArray(table)) {
+      let at = Number.isInteger(Number(this.key)) ? Math.max(0, Number(this.key)) : 0;
+      while (at < table.length && table[at] === undefined) at++;
+      if (at < table.length) entry = [at + 1, currentTable(table[at])];
+    } else {
+      if (this.table !== table) {
+        if (this.table && currentTable(this.table) !== table) {
+          const keys = Object.keys(table);
+          this.seen = new Set(keys.slice(0, keys.indexOf(String(this.key)) + 1));
+        }
+        this._lookUp(table);
+      }
+      entry = this._nextKey(table);
+      if (!entry) {
+        // Some can have been added since
+        this._lookUp(table);
+        entry = this._nextKey(table);
+      }
+    }
+    if (!entry) return null;
+    this.table = table;
+    [this.key] = entry;
+    this.seen.add(String(this.key));
+    return entry;
+  }
+
+  /** @private */
+  _lookUp(table) {
+    this.keys = Object.keys(table).filter((key) => !this.seen.has(key));
+    this.at = 0;
+  }
+
+  /** @private The next key that wasn't deleted since. */
+  _nextKey(table) {
+    while (this.at < this.keys.length) {
+      const key = this.keys[this.at++];
+      const value = getEntry(table, key);
+      if (value !== undefined) return [key, value];
+    }
+    return null;
+  }
+}
+
 /* ============================================================
  * MATH
  * ============================================================ */
@@ -13749,8 +14005,224 @@ exports.keyNames = keyNames;
 exports.keyMatches = keyMatches;
 exports.ObjectRef = ObjectRef;
 exports.SoundRef = SoundRef;
+exports.TableWalk = TableWalk;
 exports.isTable = isTable;
 exports.UNKNOWN_MATH = UNKNOWN_MATH;
+
+  },
+
+  './scripting/addresses.js': function(module, exports, require) {
+/**
+ * Keeps addresses in scripts readable for the game. When a page is imported, the text filter of
+ * Roblox turns "catweb.rbx/users" in a block into ###. Sites in the game put the address together
+ * while the script runs, and so does a page built from page code:
+ *
+ *   Set l!9001 to "catweb."
+ *   Set l!9001 to "{l!9001}rbx"
+ *   Set x to "{l!9001}/users"
+ *
+ * A field with two variables gets censored as well, so "catweb.rbx/users/{1}" goes on with
+ *
+ *   Concatenate "{l!9001}/users/" with "{1}" → l!9002
+ *   Set x to "{l!9002}"
+ *
+ * Only addresses of CatWeb (.rbx) are taken apart. Everything behind them stays as it is written,
+ * so the filter still reads it. It is no guarantee: "{l!9002}rbx" was censored in one import, too.
+ */
+const { makeAction, mapSlots, slotKind } = require('./scripting/blocks.js');
+
+/** "shop.mysite." in front of "rbx". {item.rbx} is a variable, "a.rbxm" something else. It only starts where a word does, or long texts take seconds. */
+const ADDRESS = /(?<![\w.-])((?:(?:\{[^{}]*\}|[\w-])+\.)+)rbx(?![\w-]|[\w.]*\})/gi;
+/** \n, \x41, \u{41}, \{: an address only begins behind them, or the n of \n would belong to it. */
+const ESCAPE = /(\\(?:u\{[^{}]*\}|x[\da-f]{2}|[^]))/i;
+/** Names, and the site a cross-site message goes to. The field of Redirect to is censored like any text (measured in January 2027). */
+const LEFT_OUT = new Set(['variable', 'table', 'url', 'object', 'key', 'property', 'sound-property', 'function', 'math', 'comment', 'color']);
+/** What one Set block adds to an address. */
+const PART = /^(?:\{[^{}]*\}|[\w-])+\.?$/;
+const PART_OR_END = /^(?:(?:\{[^{}]*\}|[\w-])+\.|rbx)$/i;
+const NEVER = /(?!)/;
+const COMMENT = '124';
+const REDIRECT = '4';
+const SET = '11';
+const CONCATENATE = '109';
+const FIRST = 9001;
+
+const slotsOf = (action) => (Array.isArray(action?.text) ? action.text.filter((part) => part && typeof part === 'object') : []);
+
+const isLeftOut = (action, slot) => String(action?.id) !== REDIRECT && LEFT_OUT.has(slotKind(action, slot));
+
+/** Replaces every address of a text. */
+const replaceAddresses = (text, change) => text.split(ESCAPE).map((part, i) => (i % 2 ? part : part.replace(ADDRESS, change))).join('');
+
+/** Changes every text of a block in which an address can stand. */
+function mapTexts(action, change) {
+  if (String(action?.id) === COMMENT) return action;
+  return mapSlots(action, (slot) => {
+    if (slotKind(action, slot) === 'tuple') {
+      if (!Array.isArray(slot.value)) return slot;
+      const value = slot.value.map((one) => {
+        if (typeof one?.value !== 'string' || isLeftOut(action, one)) return one;
+        const text = change(one.value);
+        return text === one.value ? one : { ...one, value: text };
+      });
+      return value.every((one, i) => one === slot.value[i]) ? slot : { ...slot, value };
+    }
+    if (typeof slot.value !== 'string' || isLeftOut(action, slot)) return slot;
+    const text = change(slot.value);
+    return text === slot.value ? slot : { ...slot, value: text };
+  });
+}
+
+/** Names l!9001, l!9002 … that no block of the event uses. */
+function freeNames(actions) {
+  const used = new Set(JSON.stringify(actions.map(slotsOf)).match(/l!\d+/g));
+  return (n) => {
+    for (let number = FIRST; ; number++) if (!used.has(`l!${number}`) && n-- === 0) return `l!${number}`;
+  };
+}
+
+/**
+ * A text in pieces with one variable each. Null when it can stay, or when Concatenate could change
+ * it: that block reads \n in its first part, also in what a variable there holds.
+ */
+function piecesOf(text, isAddress) {
+  if (text.includes('\\')) return null;
+  const variables = [...text.matchAll(/\{([^{}]+)\}/g)];
+  if (variables.length < 2 || !isAddress(variables[0][1])) return null;
+  // An address has no \n in it, but what people type could
+  if (/\s/.test(text) && variables.slice(1, -1).some(([, name]) => !isAddress(name))) return null;
+  return variables.map(({ index }, i) => text.slice(i && index, variables[i + 1]?.index));
+}
+
+/**
+ * @param {object[]} actions - Of one event
+ * @returns {object[]} The same, with blocks in front of those that have an address in them
+ */
+function splitAddresses(actions) {
+  let nameOf = null;
+  return actions.flatMap((action) => {
+    const names = new Map();
+    const before = [];
+    let count = 0;
+    const nextName = () => (nameOf ??= freeNames(actions))(count++);
+    const changed = mapTexts(action, (text) => {
+      const short = replaceAddresses(text, (address, labels) => {
+        if (!names.has(address)) {
+          const name = nextName();
+          names.set(address, name);
+          // "my.", "{1}-", "{2}." and "rbx": a dot ends a part, and each has one variable at most
+          const parts = [...labels.match(/[\w-]*(?:\{[^{}]*\}[\w-]*)?\.?/g).filter(Boolean), address.slice(labels.length)];
+          parts.forEach((part, i) => before.push(i && part.includes('{')
+            ? makeAction(CONCATENATE, undefined, [`{${name}}`, part, name])
+            : makeAction(SET, undefined, [name, i ? `{${name}}${part}` : part])));
+        }
+        return `{${names.get(address)}}`;
+      });
+      const pieces = short === text ? null : piecesOf(short, (name) => [...names.values()].includes(name));
+      if (!pieces) return short;
+      const name = nextName();
+      pieces.slice(1).forEach((piece, i) => before.push(makeAction(CONCATENATE, undefined, [i ? `{${name}}` : pieces[0], piece, name])));
+      return `{${name}}`;
+    });
+    return before.length ? [...before, changed] : [action];
+  });
+}
+
+/** The first address in the texts of a block, or null. */
+function findAddress(action) {
+  let found = null;
+  mapTexts(action, (text) => {
+    return replaceAddresses(text, (address) => {
+      found ??= address;
+      return address;
+    });
+  });
+  return found;
+}
+
+/** What a block does, with the variables of its addresses called by their place. Words and the order of keys don't matter. */
+function meaning(actions, names) {
+  const number = new Map(names.map((name, i) => [name, `l!#${i}`]));
+  const rename = (text) => (typeof text === 'string' ? text.replace(/l!\d+/g, (name) => number.get(name) ?? name) : text);
+  const slot = ({ value, t, l }) => [Array.isArray(value) ? value.map((one) => (one && typeof one === 'object' ? slot(one) : one)) : rename(value), t, l];
+  return JSON.stringify(actions.map((action) => [String(action.id), slotsOf(action).map(slot)]));
+}
+
+const isA = (id, action) => String(action?.id) === id;
+/** The names that the blocks in front give a value, each once. */
+const namesOf = (actions) => [...new Set(actions.map((action) => slotsOf(action)[isA(SET, action) ? 0 : 2]?.value))];
+
+/** The blocks from `at` on that put addresses together for the block behind them, as one block. Null when they are something else. */
+function groupAt(actions, at) {
+  const whole = new Map();
+  const fill = (text) => text.replace(/\{(l!\d+)\}/g, (found, name) => whole.get(name) ?? found);
+  /** As many blocks as possible come first: the block behind can be a Concatenate itself. */
+  const found = [];
+  for (let end = at; actions[end]; end++) {
+    const action = actions[end];
+    const joined = whole.size ? mapTexts(action, fill) : action;
+    if (joined !== action) {
+      const names = [...whole.keys()];
+      const again = splitAddresses([joined]);
+      if (meaning(again, namesOf(again.slice(0, -1))) === meaning(actions.slice(at, end + 1), names)) found.push({ at, end, names, joined });
+    }
+    const values = slotsOf(action).map((slot) => slot.value);
+    if (values.some((value) => typeof value !== 'string')) break;
+    if (isA(SET, action)) {
+      const [name, value] = values;
+      if (!/^l!9\d{3}$/.test(name)) break;
+      const before = whole.get(name);
+      const next = before === undefined ? value : value?.startsWith(`{${name}}`) ? value.slice(name.length + 2) : '';
+      if (!(before === undefined ? PART : before.endsWith('.') ? PART_OR_END : NEVER).test(next)) break;
+      whole.set(name, (before ?? '') + next);
+    } else if (isA(CONCATENATE, action) && whole.size) {
+      const [first, second, name] = values;
+      if (!/^l!9\d{3}$/.test(name)) break;
+      whole.set(name, fill(first) + fill(second));
+    } else break;
+  }
+  return found.at(-1) ?? null;
+}
+
+/**
+ * The way back, for showing the blocks as code. Only takes what splitAddresses makes again, and
+ * leaves a variable alone that another block reads.
+ * @param {object[]} actions
+ * @returns {object[]}
+ */
+function joinAddresses(actions) {
+  if (!Array.isArray(actions)) return actions;
+  let groups = [];
+  for (let at = 0; at < actions.length; at++) {
+    const group = groupAt(actions, at);
+    if (!group) continue;
+    groups.push(group);
+    at = group.end;
+  }
+  // A group that stays as it is uses its names as well, so others with the same ones have to stay
+  for (let before = -1; groups.length && groups.length !== before;) {
+    before = groups.length;
+    const inside = new Set(groups.flatMap(({ at, end }) => Array.from({ length: end - at + 1 }, (_, i) => at + i)));
+    // The block behind an address can read the one of another group, too
+    const left = [...actions.filter((_, i) => !inside.has(i)), ...groups.map(({ joined }) => joined)];
+    const outside = new Set(JSON.stringify(left.map(slotsOf)).match(/l!\d+/g));
+    groups = groups.filter(({ names }) => !names.some((name) => outside.has(name)));
+  }
+  if (!groups.length) return actions;
+  const byStart = new Map(groups.map((group) => [group.at, group]));
+  const out = [];
+  for (let at = 0; at < actions.length; at++) {
+    const group = byStart.get(at);
+    out.push(group ? group.joined : actions[at]);
+    if (group) at = group.end;
+  }
+  return out;
+}
+
+/* Module Exports */
+exports.splitAddresses = splitAddresses;
+exports.findAddress = findAddress;
+exports.joinAddresses = joinAddresses;
 
   },
 
@@ -14037,6 +14509,142 @@ exports.turnBlock = turnBlock;
 exports.readBlocks = readBlocks;
 exports.MAX_ARGUMENTS = MAX_ARGUMENTS;
 exports.isKnown = isKnown;
+
+  },
+
+  './scripting/block_words.js': function(module, exports, require) {
+/**
+ * The words of the blocks in a finished page. CatWeb doesn't read them, so they can say what belongs
+ * into the slot behind them. Roblox censors the slots while importing, but not the words:
+ *
+ *   ["Set (score)", {score}, "to (Hello)", {Hello}]   words and values, the default
+ *   ["Set", {score}, "to", {Hello}]                   { values: false }
+ *   ["", {score}, "", {Hello}]                        { small: true }: the game adds its words itself
+ *   ["(score)", {score}, "(Hello)", {Hello}]          { small: true, values: true }
+ *
+ * The places of the words have to stay: the game counts them to find a slot. Without them it says
+ * "attempt to index nil with 'value'" and the event doesn't run.
+ *
+ * The game writes its own words again when the page is loaded anew, so the values are only there
+ * until then.
+ */
+const { ACTION_BY_ID, EVENT_BY_ID, slotKind, slotsOf } = require('./scripting/blocks.js');
+
+/** Roblox doesn't censor IDs, numbers of colours, and what people choose from a list. */
+const SAFE_KINDS = new Set(['object', 'property', 'sound-property', 'math', 'key', 'color', 'audio', 'image', 'style', 'direction', 'resolution', 'format', 'info']);
+/** Only digits: a number, a list of numbers, an encoded text. */
+const DIGITS = /^[-\d.,\s]*$/;
+/** A number or one numbered variable: 12, l!12, {o!12}. */
+const NUMBERED = /^(-?[\d.]+|\{?([lo]!)?\d+\}?)$/;
+/** Longer digits stay without a note, and longer texts are cut: a block has to fit on the screen. */
+const LONG_DIGITS = 60;
+const LONG_TEXT = 200;
+
+const isSlot = (part) => Boolean(part) && typeof part === 'object';
+
+function noteOf(block, slot, small) {
+  const kind = slotKind(block, slot);
+  if (SAFE_KINDS.has(kind)) return '';
+  if (kind === 'tuple') {
+    const values = Array.isArray(slot.value) ? slot.value.filter((item) => item?.t !== 'object').map((item) => String((isSlot(item) ? item.value : item) ?? '')) : [];
+    return values.map((value) => noteFor(value, small)).join(' ').trim();
+  }
+  return isSlot(slot.value) ? '' : noteFor(String(slot.value ?? ''), small);
+}
+
+function noteFor(value, small) {
+  if (!value.trim() || (small && NUMBERED.test(value)) || (DIGITS.test(value) && value.length > LONG_DIGITS)) return '';
+  // Not in the middle of an emoji, which is two characters here
+  return `(${value.length > LONG_TEXT ? `${value.slice(0, LONG_TEXT).replace(/[\uD800-\uDBFF]$/, '')}...` : value})`;
+}
+
+/** The text of one block, or the same one when it is built in a way we don't know. */
+function textOf(block, isEvent, { small, values }) {
+  const spec = (isEvent ? EVENT_BY_ID : ACTION_BY_ID).get(String(block.id));
+  const slots = slotsOf(block);
+  const wanted = spec ? slotsOf(spec) : [];
+  if (!spec || !Array.isArray(block.text) || slots.length !== wanted.length || wanted.some((slot, i) => slot.t !== slots[i].t)) return block.text;
+  const text = [];
+  let words = -1; // where the words before the next slot are
+  for (const part of spec.text) {
+    if (!isSlot(part)) {
+      words = text.push(small ? '' : part) - 1;
+      continue;
+    }
+    const slot = slots.shift();
+    const note = values && words >= 0 ? noteOf(block, slot, small) : '';
+    // A slot right behind another one has no words of its own, so its note goes to the one before
+    if (note) text[words] = `${text[words]} ${note}`.trim();
+    text.push(slot);
+  }
+  return text;
+}
+
+/** The text of a block with the words that the game would show. Is it written in another way than withWords does it, then it stays. */
+function plainText(block, isEvent = false) {
+  const text = textOf(block, isEvent, { small: false, values: false });
+  if (text === block.text || text.length !== block.text.length) return block.text;
+  const isOurs = text.every((part, i) => {
+    const old = block.text[i];
+    return isSlot(part) ? part === old : typeof old === 'string' && (old === part || old === '' || /^\([^]*\)$/.test(old) || (old.startsWith(`${part} (`) && old.endsWith(')')));
+  });
+  return isOurs ? text : block.text;
+}
+
+/** For showing a page: blocks without words of their own get them, as in the game. All others stay as they are. */
+const fillWords = exports.fillWords = (doc) => mapBlocks(doc, shownText);
+
+/** The text of a block for showing it, also when its words were left out. */
+function shownText(block, isEvent = false) {
+  if (!Array.isArray(block?.text)) return [];
+  const first = block.text.find((part) => typeof part === 'string');
+  return first !== undefined && /^(\(|$)/.test(first) ? plainText(block, isEvent) : block.text;
+}
+
+/**
+ * For saving a page that was changed: blocks with notes get new ones, so that they say what is in the
+ * slots now. The name of an element, "(Object "button")", is from the game and stays.
+ */
+const freshNotes = exports.freshNotes = (doc) => mapBlocks(doc, (item, isEvent) => {
+  const words = item.text.filter((part) => typeof part === 'string');
+  const plain = plainText(item, isEvent);
+  if (plain === item.text || words.some((word) => /\(Object "/.test(word)) || plain.every((part, i) => part === item.text[i])) return item.text;
+  return textOf(item, isEvent, { small: false, values: true });
+});
+
+/**
+ * A copy of the page (or component) with other words in its blocks.
+ * @param {{ small?: boolean, values?: boolean }} [options] `values` is on, and off with `small`
+ */
+function withWords(doc, { small = false, values = !small } = {}) {
+  return mapBlocks(doc, (item, isEvent) => textOf(item, isEvent, { small, values }));
+}
+
+function mapBlocks(doc, change) {
+  const block = (item, isEvent) => {
+    if (!isSlot(item) || Array.isArray(item)) return item;
+    const copy = { ...item };
+    if (Array.isArray(item.text)) copy.text = change(item, isEvent);
+    if (Array.isArray(item.actions)) copy.actions = item.actions.map((action) => block(action, false));
+    return copy;
+  };
+  const element = (item) => {
+    if (!isSlot(item) || Array.isArray(item)) return item;
+    const copy = { ...item };
+    if (Array.isArray(item.children)) copy.children = item.children.map(element);
+    if (item.class === 'script' && Array.isArray(item.content)) copy.content = item.content.map((event) => block(event, true));
+    return copy;
+  };
+  if (Array.isArray(doc)) return doc.map(element);
+  return Array.isArray(doc?.webcontent) ? { ...doc, webcontent: doc.webcontent.map(element) } : element(doc);
+}
+
+/* Module Exports */
+exports.plainText = plainText;
+exports.shownText = shownText;
+exports.withWords = withWords;
+exports.fillWords = fillWords;
+exports.freshNotes = freshNotes;
 
   },
 
@@ -14336,6 +14944,23 @@ function slotsOf(block) {
   return (Array.isArray(block?.text) ? block.text : []).filter((part) => part && typeof part === 'object');
 }
 
+/**
+ * Does this slot take a result, as the ones behind "→" and "Get URL →" do? The words can have a note behind them or
+ * be empty (block_words.js), so they are only asked when the block isn't a known one.
+ * @param {number} at - Where the slot is in `block.text`
+ */
+function takesResult(block, at, isEvent = false) {
+  if (!Array.isArray(block?.text)) return false;
+  if (typeof block.text[at - 1] === 'string' && /→( \(|$)/.test(block.text[at - 1])) return true;
+  const spec = (isEvent ? EVENT_BY_ID : ACTION_BY_ID).get(String(block.id));
+  const wanted = spec ? slotsOf(spec) : [];
+  if (wanted.length !== slotsOf(block).length) return false;
+  let place = spec?.text.indexOf(wanted[slotsOf({ text: block.text.slice(0, at) }).length]) ?? -1;
+  // Run function protected has two results, one right behind the other
+  while (place > 0 && typeof spec.text[place - 1] === 'object') place--;
+  return place > 0 && spec.text[place - 1].endsWith('→');
+}
+
 /** Name of a block for menus and search: "Set … of … to …". */
 function labelOf(spec) {
   return spec.text
@@ -14518,6 +15143,7 @@ function endOfBlock(actions, index) {
 /* Module Exports */
 exports.categoryOf = categoryOf;
 exports.slotsOf = slotsOf;
+exports.takesResult = takesResult;
 exports.labelOf = labelOf;
 exports.makeEvent = makeEvent;
 exports.makeAction = makeAction;
@@ -14639,7 +15265,7 @@ const GIVES_TABLE = exports.GIVES_TABLE = new Set(['split', 'objects_at', 'get_c
 const BUILT_IN = exports.BUILT_IN = new Set([
   ...COMMANDS.keys(), ...Object.keys(COMMAND_ALIASES),
   'exists', 'key_down', 'mouse_down', 'dark_theme',
-  'call', 'function', 'range', 'str', 'int', 'float', 'math_call', 'comment', 'object', 'var', 'block', 'json', 'event', 'legacy', 'key'
+  'call', 'encoded', 'function', 'range', 'str', 'int', 'float', 'math_call', 'comment', 'object', 'var', 'block', 'json', 'event', 'legacy', 'key'
 ]);
 
 /** element.name(…). `self` is the slot of the thing in front of the dot. */
@@ -14769,10 +15395,17 @@ const {
   ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, propertyHint, scopeOf, textFromCode
 } = require('./scripting/code_names.js');
 const { CodeError, parseCode } = require('./scripting/code_parser.js');
+const { DECODER, encodeText, isCode } = require('./language/text_code.js');
+const { findAddress } = require('./scripting/addresses.js');
+const { isSetHere } = require('./scripting/local_scope.js');
 const { DocumentIndex } = require('./model/document.js');
 
 const FIRST_TEMP = 9001;
 const MAX_ARGUMENTS = 6;
+/** Numbers, and what is made of them, such as "0.5,0" */
+const ONLY_NUMBERS = /^[-.,]*\d[-.,\d]*$/;
+/** What can stand between the numbers of a list. That Roblox censors neither of them was only seen with short lists. */
+const SEPARATORS = [',', '.'];
 /** Properties that only are true or false, so `if page.box.visible:` can compare them. */
 const FLAGS = new Set(['Visible', 'Editable', 'Rich', 'Wrap Text', 'Automatic Color', 'Clips Descendants', 'Wrap List', 'Is Loaded']);
 
@@ -14781,6 +15414,8 @@ const FLAGS = new Set(['Visible', 'Editable', 'Rich', 'Wrap Text', 'Automatic Co
  * @param {object} [options]
  * @param {DocumentIndex} [options.index] - Places of the elements the code talks about
  * @param {Set<string>} [options.functions] - Functions of the other scripts
+ * @param {boolean} [options.splitsAddresses] - The caller uses splitAddresses, so nothing has to be said about them
+ * @param {boolean} [options.keepsLocals] - The caller uses keepLocals, which needs fewer blocks than keep() here
  * @returns {{
  *   events: Array<{event: object, lines: Map<object, {from: number, to: number}>, from: number, to: number,
  *     node: object, statements: Array<{node: object, first: number, end: number}>, bodies: Map<object[], number[]>}>,
@@ -14792,6 +15427,8 @@ const FLAGS = new Set(['Visible', 'Editable', 'Rich', 'Wrap Text', 'Automatic Co
 function compileCode(text, options = {}) {
   const tree = parseCode(text);
   const compiler = new Compiler(options, tree);
+  compiler.text = String(text);
+  if (text.includes('encoded')) compiler.encode(tree.events);
   compiler.survey(tree.events);
   const events = [];
   for (const node of tree.events) {
@@ -14821,6 +15458,8 @@ class Compiler {
     this.index = options.index ?? new DocumentIndex([]);
     this.elements = new ElementNames(this.index);
     this.problems = [];
+    this.splitsAddresses = Boolean(options.splitsAddresses);
+    this.keepsLocals = Boolean(options.keepsLocals);
     this.scope = NO_PARAMS;
     this.functions = new Set(options.functions ?? []);
     for (const node of tree.events) if (node.type === 'def') this.functions.add(functionName(node.name));
@@ -14875,9 +15514,80 @@ class Compiler {
     const event = this.guard(() => (node.type === 'def' ? this.definition(node) : this.trigger(node)));
     this.block(node.body);
     this.scope = NO_PARAMS;
+    // Page code takes addresses apart afterwards, see addresses.js
+    for (const action of this.splitsAddresses ? [] : this.actions) {
+      const address = findAddress(action);
+      const cut = address?.length - 3;
+      if (address) this.warn(`Roblox turns “${address}” into ### when this is imported into CatWeb. Put it together while the script runs: l!site = "${address.slice(0, cut)}", then l!site += "${address.slice(cut)}", and use {l!site}. Page code does that by itself`, this.placeOf(address, this.lines.get(action)));
+    }
     if (!event) return null;
     const { lines, statements, bodies } = this;
     return { event: { ...event, actions: this.actions }, lines, from: node.from, to: node.to, headTo: node.headTo, node, statements, bodies };
+  }
+
+  /** Where a text stands in a statement, which can have many lines. */
+  placeOf(text, { from, to }) {
+    const at = this.text.indexOf(text, from);
+    return at < 0 || at >= to ? { from, to } : { from: at, to: at + text.length };
+  }
+
+  /**
+   * encoded("…") becomes a call of the decoder, d("0330690910"), and encoded(["…", "…"]) a split
+   * of one. From then on they are calls like any other.
+   */
+  encode(node, seen = new Set()) {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    if (node.type !== 'call' || node.callee?.type !== 'name' || node.callee.name !== 'encoded') {
+      for (const value of Object.values(node)) this.encode(value, seen);
+      return;
+    }
+    const place = { from: node.from, to: node.to };
+    if (this.functions.has('encoded')) {
+      // A function of their own was there first
+      node.args = [{ type: 'string', value: 'encoded', from: node.from, to: node.callee.to }, ...node.args.map((arg) => (this.encode(arg, seen), arg))];
+      node.callee = { ...node.callee, name: 'call' };
+      return;
+    }
+    const [value] = node.args;
+    const isList = value?.type === 'list';
+    // After a mistake the rest is still read, so there has to be something in its place
+    const { code, separator } = this.guard(() => this.encoded(node)) ?? { code: encodeText(' '), separator: ',' };
+    const call = (name, ...args) => ({ type: 'call', callee: { type: 'name', name, from: node.from, to: node.callee.to }, args, named: {}, encoded: true, ...place });
+    const string = (of) => ({ type: 'string', value: of, ...place });
+    const decoding = call(DECODER.name, string(code));
+    Object.assign(node, isList ? call('split', decoding, string(separator)) : decoding);
+  }
+
+  /**
+   * The code for what encoded(…) gets. Only what is written out: words that somebody types have to
+   * go through the filter of Roblox.
+   * @returns {{code: string, separator?: string}}
+   */
+  encoded(node) {
+    const [value] = node.args;
+    if (node.args.length !== 1 || Object.keys(node.named).length) throw this.error('encoded takes one text or one list: encoded("text") or encoded(["a", "b"])', node);
+    const textOf = (item) => {
+      if (item.type !== 'string' && item.type !== 'number') throw this.error('encoded(…) only takes texts in quotes and numbers, no names and no calls. What people type can’t be encoded', item);
+      const text = item.value ?? item.text;
+      if (/\{[^{}]*\}|\\[{}]/.test(text)) throw this.error('No {variables} inside of encoded(…). Put them beside it: encoded("Hello ") + name', item);
+      if (text === '') throw this.error('There is nothing to encode in an empty text', item);
+      if (text.includes('%')) throw this.error('The decoder shows % twice. Leave it out of encoded(…) and add it as plain text: encoded("…") + "%"', item);
+      return text;
+    };
+    const codeOf = (text, item) => {
+      try {
+        return encodeText(text);
+      } catch (error) {
+        throw this.error(error.message, item);
+      }
+    };
+    if (value.type !== 'list') return { code: codeOf(textOf(value), value) };
+    if (!value.items.length) throw this.error('There is nothing to encode in an empty list', value);
+    const items = value.items.map(textOf);
+    const separator = SEPARATORS.find((sign) => !items.some((item) => item.includes(sign)));
+    if (!separator) throw this.error('Some entries have a comma in them and some a dot, so no sign is left to put between them. Make two lists', value);
+    return { code: codeOf(items.join(separator), value), separator };
   }
 
   /**
@@ -14897,7 +15607,7 @@ class Compiler {
           if (this.canBeFalse(value) && this.kindKey(target)) this.flags.add(this.kindKey(target));
         }
         if (node.type === 'change' && !isText(node.value)) this.note(node.target, node.op === '+=' ? null : 'number');
-        if (node.type === 'expression' && ['append', 'insert'].includes(node.value.callee?.name)) this.note(node.value.callee.object, 'table');
+        if (node.type === 'expression' && ['append', 'insert'].includes(node.value.callee?.name) && node.value.callee.object) this.note(node.value.callee.object, 'table');
         if (node.type === 'return' && node.value && this.current.type === 'def' && this.canBeFalse(node.value)) this.flags.add(`${this.current.name.value}()`);
         if (node.body) visit(node.body);
         if (node.otherwise) visit(node.otherwise);
@@ -14953,7 +15663,7 @@ class Compiler {
     if (params.length > MAX_ARGUMENTS) throw this.error(`A function has at most ${MAX_ARGUMENTS} parameters`, node.params[MAX_ARGUMENTS]);
     this.scope = new Scope(params);
     const name = functionName(node.name);
-    if (!node.name.quoted && BUILT_IN.has(node.name.value)) {
+    if (!node.name.quoted && BUILT_IN.has(node.name.value) && node.name.value !== 'encoded') {
       this.warn(`${node.name.value} is a command already. Run this function with call("${node.name.value}")`, node.name);
     }
     const event = makeEvent(FUNCTION_ID, undefined, [name]);
@@ -15013,6 +15723,12 @@ class Compiler {
   /** A free local variable for a value in between. */
   temp() {
     return `l!${FIRST_TEMP + this.temps++}`;
+  }
+
+  /** Sets a local variable before an If that gives it its value, or it is gone after the end, see local_scope.js. */
+  keep(name) {
+    if (this.keepsLocals || !/^l![^.]+$/.test(name) || this.scope.toCode.has(name) || isSetHere(this.actions, name)) return;
+    this.emit('11', [name, '0']);
   }
 
   /* ---------------- statements ---------------- */
@@ -15143,11 +15859,22 @@ class Compiler {
     let table;
     if (['list', 'table', 'call'].includes(source.type) && !isVar(source)) table = this.helper(source);
     else table = this.tableName(source);
+    const variables = names.map((name) => this.variableName(name));
+    if (['l!value', 'l!index', ...variables].includes(table.split('.')[0])) {
+      // The game reads the table again before every round, and by then this is an entry of its own
+      const copy = this.temp();
+      this.emit('11', [copy, `{${table}}`]);
+      table = copy;
+    }
     const at = this.at;
     this.emit('113', [table]);
     const from = names.length === 2 ? ['l!index', 'l!value'] : ['l!value'];
-    names.forEach((name, i) => {
-      const variable = this.variableName(name);
+    for (const name of ['value', 'index']) {
+      if (this.scope.toRaw.get(name) === `l!${name}` && variables.some((variable, i) => variable !== from[i])) {
+        this.warn(`The parameter ${name} has another value inside of this loop and none behind it, because every loop uses l!${name} itself. Give the parameter another name`, node.names[0]);
+      }
+    }
+    variables.forEach((variable, i) => {
       if (variable !== from[i] && variable !== '_') this.emit('11', [variable, `{${from[i]}}`]);
     });
     this.holding(node.body);
@@ -15270,7 +15997,7 @@ class Compiler {
         return;
       }
       if (object.type === 'attribute' && object.name === 'property') {
-        this.emit('31', [this.value(target.key), this.element(object.object), this.value(value)]);
+        this.emit('31', [this.propertyName(target.key), this.element(object.object), this.value(value)]);
         return;
       }
       if (object.type === 'attribute' && object.name === 'sound') {
@@ -15588,10 +16315,11 @@ class Compiler {
       return { name: node.args[0].type === 'string' ? textFromCode(node.args[0].value, this.scope) : this.value(node.args[0]), args: this.args(rest) };
     }
     if (BUILT_IN.has(callee.name)) {
-      throw this.error(`${callee.name} is a command, not a function made with "def"`, callee);
+      throw this.error(`${node.encoded ? 'encoded' : callee.name} is a command, not a function made with "def"`, callee);
     }
     const name = functionName({ value: callee.name });
-    if (!this.functions.has(name)) {
+    // The validator says once per page that the decoder is missing
+    if (!this.functions.has(name) && !isDecoding(node)) {
       const near = suggest(callee.name, [...COMMANDS.keys(), ...CHECKS.keys(), ...[...this.functions].map(functionCode)]);
       this.warn(`No function is called ${callee.name}.${near || ` Define it with "def ${callee.name}():"`}`, callee);
     }
@@ -15709,7 +16437,7 @@ class Compiler {
         return;
       }
       if (object.type === 'attribute' && object.name === 'property') {
-        this.emit('39', [this.value(node.key), this.element(object.object), target]);
+        this.emit('39', [this.propertyName(node.key), this.element(object.object), target]);
         return;
       }
       if (object.type === 'attribute' && object.name === 'sound') {
@@ -15762,6 +16490,7 @@ class Compiler {
       }
       case 'choice': {
         const result = this.mentions(node.test, target) || this.mentions(node.otherwise, target) ? this.temp() : target;
+        if (!this.mentions(node.value, result)) this.keep(result);
         this.condition(node.test);
         this.begin(result, node.value);
         this.emit('112');
@@ -15778,9 +16507,15 @@ class Compiler {
         this.truth(target, node);
         return;
       case 'list': {
+        const numbers = this.numberList(node);
+        if (numbers) {
+          this.emit('57', [numbers.text, numbers.separator, target]);
+          return;
+        }
         const table = node.items.some((item) => this.mentions(item, target)) ? this.temp() : target;
         this.emit('54', [table]);
-        for (const item of node.items) this.listItem(table, item);
+        if (node.items.every((item) => this.isElement(item))) node.items.forEach((item, i) => this.emit('66', [String(i + 1), table, this.element(item)]));
+        else for (const item of node.items) this.listItem(table, item);
         if (table !== target) this.emit('11', [target, `{${table}}`]);
         return;
       }
@@ -15825,6 +16560,7 @@ class Compiler {
       }
     } else if (!isSame && (this.isVariable(left) || isTest(left))) {
       if (this.isVariable(right)) this.emit('11', [result, '']);
+      this.keep(result);
       this.condition(left);
       this.begin(result, isTest(left) ? { ...left, type: 'bool', value: 'true' } : left);
       this.emit('112');
@@ -15836,6 +16572,18 @@ class Compiler {
     }
     this.emit('25');
     if (result !== target) this.emit('11', [target, `{${result}}`]);
+  }
+
+  /**
+   * A list of nothing but numbers is one text that Split cuts up, instead of a block for each
+   * entry. Words keep their own blocks, because Roblox could censor the whole text for one of them.
+   * @returns {{text: string, separator: string} | null}
+   */
+  numberList(node) {
+    const items = node.items.map((item) => (item.type === 'number' || item.type === 'string' ? this.plain(item) : ''));
+    if (!items.length || !items.every((item) => ONLY_NUMBERS.test(item))) return null;
+    const separator = SEPARATORS.find((sign) => !items.some((item) => item.includes(sign)));
+    return separator ? { text: items.join(separator), separator } : null;
   }
 
   listItem(table, item) {
@@ -15863,10 +16611,22 @@ class Compiler {
       return;
     }
     if (op === '+') this.warnAboutTexts(left, right, node);
+    // 6 * (1 - x) is (1 - x) * 6, which needs no variable in between. Functions keep their order. Only for
+    // local variables: a block that stops with an error leaves half of it behind, and others could read that
+    if ((op === '+' || op === '*') && /^l![^.]+$/.test(target) && left.type === 'number' && right.type === 'binary' && !isText(right) && !callsFunction(right) && this.onlyBegins(right, target)) {
+      this.into(target, right);
+      this.emit(ASSIGN_IDS[`${op}=`], [target, this.value(left)]);
+      return;
+    }
     // The right side is worked out first if it needs the old value of the target
     const amount = this.mentions(right, target) ? `{${this.helper(right)}}` : null;
     this.begin(target, left);
     this.emit(ASSIGN_IDS[`${op}=`], [target, amount ?? this.value(right)]);
+  }
+
+  /** A calculation that needs the old value of the variable for nothing but its first number. */
+  onlyBegins(node, variable) {
+    return node.type !== 'binary' || (!this.mentions(node.right, variable) && this.onlyBegins(node.left, variable));
   }
 
   /** Nobody can tell two variables with text from two with numbers, so the block adds them. */
@@ -16124,6 +16884,7 @@ class Compiler {
   tableName(node) {
     if (node.type === 'raw-name') return node.name;
     if (CAN_BE_TABLE.has(node.type) && !this.isElement(node)) return this.readable(node);
+    if (this.isElement(node)) throw this.error('An element is not a table. Write page.box.property[name] when the name of a property is in a variable, and page.box.attributes["price"] for own data', node);
     throw this.error('Expected the name of a table', node);
   }
 
@@ -16159,7 +16920,7 @@ class Compiler {
       if (node.key.type !== 'string' && node.key.type !== 'json') throw this.error('Put the name or ID in quotes: page["my button"]', node.key);
       const name = String(node.key.value);
       const id = this.elements.find(name);
-      if (id === null) this.warn(name ? `No element has the name or ID "${name}"` : 'No element is chosen here', node);
+      if (id === null) this.warn(missingElement(name), node);
       return id ?? name;
     }
     if (node.type === 'call' && node.callee.type === 'name' && node.callee.name === 'object') {
@@ -16224,6 +16985,9 @@ const isStr = (node) => node.type === 'call' && node.callee.type === 'name' && n
 /** A call of a function that somebody defined. */
 const isOwnCall = (node) => node.type === 'call' && node.callee.type === 'name' && (node.callee.name === 'call' || !BUILT_IN.has(node.callee.name));
 
+/** d("0330690910"), a call of the decoder somebody can import */
+const isDecoding = ({ callee, args }) => callee.name === DECODER.name && args.length === 1 && isCode(args[0].value ?? args[0].text);
+
 /** What can stand where a table belongs. */
 const CAN_BE_TABLE = new Set(['raw-name', 'name', 'index', 'call', 'list', 'table', 'choice', 'gate']);
 
@@ -16242,7 +17006,7 @@ function isText(node) {
   // "-{x}" with quotes is how the block "Increase by -{x}" looks
   if (node.type === 'string') return !/^-\{[^{}]+\}$/.test(node.value);
   if (node.type === 'binary') return node.op === '+' && (isText(node.left) || isText(node.right));
-  return isStr(node) || GIVES_TEXT.has(commandOf(node));
+  return isStr(node) || GIVES_TEXT.has(commandOf(node)) || (node.encoded && commandOf(node) === DECODER.name);
 }
 
 /** What a value is, as far as it can be seen: 'text', 'number', 'table' or null. */
@@ -16268,6 +17032,12 @@ function isReference(inner) {
 
 function conjunction(node) {
   return node.type === 'gate' && node.op === 'and' ? [...conjunction(node.left), ...conjunction(node.right)] : [node];
+}
+
+/** Does a function that somebody defined run in here? */
+function callsFunction(node) {
+  if (!node || typeof node !== 'object') return false;
+  return (node.type === 'call' && isOwnCall(node)) || node.type === 'try' || Object.values(node).some(callsFunction);
 }
 
 function negated(node) {
@@ -16297,6 +17067,9 @@ function signature(name, spec) {
 }
 
 const count = (n, what) => (n === 0 ? `no ${what}s` : n === 1 ? `one ${what}` : `${n} ${what}s`);
+
+/** What is said about page["k3"] when nothing has that name or ID. */
+const missingElement = exports.missingElement = (name) => (name ? `No element has the name or ID "${name}"` : 'No element is chosen here');
 
 /** " Did you mean …?" for a name with a typo, otherwise "". */
 function suggest(name, names, prefix = '') {
@@ -16337,6 +17110,7 @@ exports.compileActions = compileActions;
 exports.functionName = functionName;
 exports.functionCode = functionCode;
 exports.suggest = suggest;
+exports.missingElement = missingElement;
 
   },
 
@@ -16689,6 +17463,7 @@ const variables = () => [
   entry('l!name = value', 'l!name = |', 'Only for this run of the event'),
   entry('name += 1', 'name += 1|', 'Also -= *= /= %= **='),
   entry('"Hi {name}"', 'text = "Hi {|}"', 'A text with a variable in it'),
+  entry('encoded("words")', 'text = encoded("|")', 'Harmless words of your own that Roblox censors by mistake, written as numbers. The page needs a decoder for it'),
   entry('del name', 'del |', 'Removes a variable'),
   ...inCategory(COMMANDS, 'variables', commandEntry),
   ...MATH_FUNCTIONS.map(mathEntry),
@@ -16712,6 +17487,7 @@ const functions = () => [
 const tables = () => [
   entry('list = [1, 2, 3]', 'list = [|]', 'A table with entries in order, the first one is number 1'),
   entry('table = {"name": "Mia"}', 'table = {"|": ""}', 'A table with names'),
+  entry('encoded(["a", "b", "c"])', 'list = encoded(["|"])', 'A long list of words in three blocks. The page needs a decoder for it'),
   entry('table["name"] = value', 'table["|"] = ', 'Also reads: value = table["name"]'),
   entry('del table["name"]', 'del table["|"]', 'Removes an entry'),
   ...inCategory(METHODS, 'tables', methodEntry),
@@ -16735,6 +17511,7 @@ const audio = () => [
 const special = () => [
   entry('page.box', 'page.|', 'An element by its name'),
   entry('page["my box"]', 'page["|"]', 'An element whose name is not one word, or its ID'),
+  entry('page.box.property[name] = value', 'page.|.property[] = ', 'A property whose name is in a variable, as CatWeb writes it: "Text Color"'),
   entry('object("{found}")', 'object("{|}")', 'An element that a variable holds, where only an element fits'),
   entry('var("my name")', 'var("|")', 'A variable whose name is not one word'),
   entry('call("my function", value)', 'call("|")', 'Runs a function whose name is not one word'),
@@ -17178,6 +17955,8 @@ const OPERATORS = ['**=', '++', '--', '==', '!=', '<=', '>=', '+=', '-=', '*=', 
   '+', '-', '*', '/', '%', '<', '>', '=', '(', ')', '[', ']', '{', '}', ',', ':', '.', ';', '!', '&', '|'];
 const NAME = /[lo]![\p{L}\p{N}_]+|[\p{L}_][\p{L}\p{N}_]*/uy;
 const NUMBER = /\d+(?:\.\d+)?|\.\d+/y;
+/** Entries of `[0] * 12` */
+const MAX_REPEATED = 1000;
 /** These take plain JSON between their parentheses. */
 const JSON_CALLS = new Set(['block', 'event', 'json']);
 const TAB = 4;
@@ -17571,6 +18350,7 @@ class Parser {
       const hint = HINTS[this.token.value];
       if (hint && this.token.value !== 'end') this.fail(hint);
     }
+    if (this.token.value === 'inside') this.fail('“inside:” belongs behind the script, as far to the left as the line “script main:”. A file that begins with “when” or “def” needs that line first');
     if (this.token.value === 'for') this.fail('A loop can’t stand around events. Write it inside of one. To make one script for each element, page code has the loop around the script: "for i in range(1, 5):" and indented below it "script:"');
     return this.fail('Blocks need an event around them. Start with "when loaded:" or "def name():"');
   }
@@ -17917,7 +18697,7 @@ class Parser {
     while (this.op('*') || this.op('/') || this.op('%') || this.op('//')) {
       const op = this.next().value;
       const right = this.unary();
-      left = { type: 'binary', op, left, right, from: left.from, to: right.to };
+      left = op === '*' && (left.type === 'list' || right.type === 'list') ? repeated(left, right) : { type: 'binary', op, left, right, from: left.from, to: right.to };
     }
     return left;
   }
@@ -18048,6 +18828,20 @@ class Parser {
     if (this.op('=')) this.fail('Something is missing in front of "="');
     return this.fail(`Expected a value ${this.where()}`);
   }
+}
+
+/** `[0] * 12` is the list written out 12 times. */
+function repeated(left, right) {
+  const place = { from: left.from, to: right.to };
+  const [list, count] = left.type === 'list' ? [left, right] : [right, left];
+  const fail = (message) => { throw new CodeError(message, place.from, place.to); };
+  if (count.type !== 'number' || !/^\d+$/.test(count.text) || Number(count.text) === 0) fail('A list can only be repeated by a whole number from 1 up that is written out: [0] * 12');
+  const times = Number(count.text);
+  if (times * list.items.length > MAX_REPEATED) fail(`A repeated list has at most ${MAX_REPEATED} entries. Add them in a loop`);
+  const items = [];
+  // Every entry is a piece of code of its own, a function in it runs again
+  if (list.items.length) for (let i = 0; i < times; i++) items.push(...structuredClone(list.items));
+  return { type: 'list', items, ...place };
 }
 
 /** `x in [1, 2]` is `x == 1 or x == 2`. The block "contains" only looks into texts. */
@@ -18408,6 +19202,7 @@ exports.align = align;
 const {
   ACTION_BY_ID, END_ID, EVENT_BY_ID, FUNCTION_ID, MODERN_ID, NAME_KINDS, isOptional, slotKind, slotsOf, toTree
 } = require('./scripting/blocks.js');
+const { plainText } = require('./scripting/block_words.js');
 const {
   ASSIGN_IDS, BUILT_IN, CHECKS, COMMANDS, COMPARE_IDS, ELEMENT_TRIGGERS, GATE_IDS, METHODS, METHOD_CHECKS, MOUSE_BUTTONS,
   OPPOSITE, TRIGGERS, byId
@@ -18541,7 +19336,7 @@ class Printer {
 
   firstLine(event) {
     const head = this.head(event);
-    return head && this.readsAs(head, eventKey(event)) ? head : `when event(${raw(event)}):`;
+    return head && this.readsAs(head, eventKey(event)) ? head : `when event(${raw(event, true)}):`;
   }
 
   readsAs(head, key) {
@@ -18588,8 +19383,14 @@ class Printer {
 
   statement(action) {
     const values = valuesOf(action);
-    const candidates = values ? [() => this.simple(String(action.id), values)] : [];
+    const candidates = values ? [() => this.numberList(String(action.id), values), () => this.simple(String(action.id), values)] : [];
     return this.pick(candidates, [action]) ?? `block(${raw(action)})`;
+  }
+
+  /** `t = [1, 2, 3]` for a Split of numbers. Whether it is one shows when it is read back. */
+  numberList(id, values) {
+    if (id !== '57' || !values[1] || !values[2] || !/^[-.,\d]+$/.test(values[0])) return null;
+    return `${variableToCode(values[2], this.scope)} = [${values[0].split(values[1]).map((item) => valueToCode(item, this.scope)).join(', ')}]`;
   }
 
   /* ---------------- blocks with a body ---------------- */
@@ -18850,8 +19651,8 @@ class Printer {
 }
 
 /** The JSON of a block that has no code of its own. A function keeps its parameters. */
-function raw(block) {
-  const text = block?.text ?? [];
+function raw(block, isEvent = false) {
+  const text = Array.isArray(block?.text) ? plainText(block, isEvent) : block?.text ?? [];
   return JSON.stringify({ id: String(block?.id), text, ...(paramsOf(block).length ? { variable_overrides: block.variable_overrides } : {}) });
 }
 
@@ -19818,6 +20619,71 @@ exports.freePlace = freePlace;
 
   },
 
+  './scripting/decoder_check.js': function(module, exports, require) {
+/**
+ * Encoded text only shows with the function d of a script that people import in CatWeb, see
+ * language/text_code.js. This finds out whether a page has text like that, but not the script.
+ */
+const { DECODER, isCode } = require('./language/text_code.js');
+const { FUNCTION_ID, isLoop } = require('./scripting/blocks.js');
+
+/** Run function, in all its forms */
+const CALL_IDS = new Set(['132', '133', '134', '87', '63', '128']);
+const RETURN = '115';
+const REPLACE = '43';
+
+const actionsOf = (event) => (Array.isArray(event?.actions) ? event.actions : []);
+/** What is in a slot of an event or an action */
+const slotValue = (block, role) => (Array.isArray(block?.text) ? block.text.find((slot) => slot?.l === role)?.value : undefined);
+
+/** Nobody can make text out of a code without going through it and giving something back. */
+const canDecode = (event) => {
+  const actions = actionsOf(event);
+  return actions.some((action) => String(action?.id) === RETURN) && actions.some((action) => String(action?.id) === REPLACE || isLoop(action));
+};
+
+/**
+ * @param {Array<{ event: object, path: string }>} events - All events of the scripts that are switched on
+ * @returns {{ path: string, globalid: string, code: string, message: string, suggestion: string } | null}
+ */
+function findDecoderProblem(events) {
+  let first = null;
+  for (const { event, path } of events) {
+    const at = actionsOf(event).findIndex((action) => {
+      if (!CALL_IDS.has(String(action?.id)) || slotValue(action, 'function') !== DECODER.name) return false;
+      const given = action.text.find((slot) => slot?.t === 'tuple')?.value;
+      return Array.isArray(given) && isCode(given[0]?.value);
+    });
+    if (at < 0) continue;
+    first = { path: `${path}.actions[${at}]`, globalid: event.actions[at].globalid };
+    break;
+  }
+  if (!first) return null;
+
+  const named = events.map(({ event }) => event).filter((event) => String(event?.id) === FUNCTION_ID && slotValue(event, 'function') === DECODER.name);
+  const own = named.find((event) => !(event.variable_overrides?.length > 0) || !canDecode(event));
+  if (named.length && !own && named.length < 2) return null;
+  const script = `"${DECODER.title}" by ${DECODER.author}`;
+  const where = `into this page in CatWeb, upload code ${DECODER.upload_code}`;
+  let message = `This page has encoded text. Import the script ${script} ${where}. Without it, the event stops at that text.`;
+  if (named.length > 1) message = `This page has encoded text and ${named.length} functions called ${DECODER.name}. Only the one of ${script} can show it, so give the others another name.`;
+  else if (own) {
+    const reason = own.variable_overrides?.length > 0 ? 'makes no text out of it' : 'takes no value';
+    message = `This page has encoded text, but its own function ${DECODER.name} ${reason}, so it can't be the decoder for it. Give that function another name, and import ${script} ${where}.`;
+  }
+  return {
+    ...first,
+    code: 'MISSING_DECODER',
+    message,
+    suggestion: `In the editor of CatWeb, press Import at the top right of the Elements panel and enter ${DECODER.upload_code}.`
+  };
+}
+
+/* Module Exports */
+exports.findDecoderProblem = findDecoderProblem;
+
+  },
+
   './scripting/local_scope.js': function(module, exports, require) {
 /**
  * Local variables live in the block they are first set in. In the game, what an If, an else or a loop
@@ -19830,7 +20696,7 @@ exports.freePlace = freePlace;
  *
  * Setting the variable once before the block makes it last.
  */
-const { opens } = require('./scripting/blocks.js');
+const { opens, takesResult } = require('./scripting/blocks.js');
 
 /** Blocks that set the variable in their first slot. Increase and the like need its old value, so they read it. */
 const WRITES_FIRST = new Set(['11', '27', '54']);
@@ -19838,18 +20704,52 @@ const SLOT = (part) => part !== null && typeof part === 'object';
 
 /** The locals a block reads, and the ones it sets. */
 function usesOf(block) {
+  const { reads, writes } = namesOf(block);
+  for (const [, name] of JSON.stringify((Array.isArray(block.text) ? block.text : []).filter(SLOT)).matchAll(/\{(l![^{}."\\]+)/g)) reads.add(name);
+  return { reads, writes };
+}
+
+/** Only those that stand in slots for a variable. */
+function namesOf(block) {
   const reads = new Set();
   const writes = new Set();
   const text = Array.isArray(block.text) ? block.text : [];
-  for (const [, name] of JSON.stringify(text).matchAll(/\{(l![^{}."\\]+)/g)) reads.add(name);
   const first = text.findIndex(SLOT);
+  const result = text.findIndex((part, at) => SLOT(part) && takesResult(block, at));
   text.forEach((part, at) => {
-    if (!SLOT(part) || typeof part.value !== 'string' || !/^l!/.test(part.value) || !/^(?:var|table|array|success)/.test(part.l ?? '')) return;
-    const isOut = text.slice(0, at).includes('→') || (at === first && WRITES_FIRST.has(String(block.id)));
+    if (!SLOT(part) || typeof part.value !== 'string' || !/^l!/.test(part.value)) return;
+    const isOut = (result >= 0 && at >= result) || (at === first && WRITES_FIRST.has(String(block.id)));
+    // The results of Get cursor position are called x and y
+    if (!isOut && !/^(?:var|table|array|success)/.test(part.l ?? '')) return;
     const [name, entry] = part.value.split('.');
     (isOut && entry === undefined ? writes : reads).add(name);
   });
   return { reads, writes };
+}
+
+/**
+ * A loop over l!value or l!index, or over an entry of one. The game reads the table again before every
+ * round, and by then the loop has put an entry of its own there, so the event stops.
+ */
+const loopsOverEntry = exports.loopsOverEntry = (block) => String(block?.id) === '113' && Array.isArray(block.text)
+  && /^\{?l!(?:value|index)(?:[.}]|$)/.test(block.text.find(SLOT)?.value ?? '');
+
+/**
+ * Is a local variable set in front of the next block, where that one can read it?
+ * @param {object[]} actions - The blocks so far, also of an If or a loop that isn't closed yet
+ * @param {string} name
+ */
+function isSetHere(actions, name) {
+  let closed = 0;
+  for (let at = actions.length - 1; at >= 0; at--) {
+    const id = String(actions[at].id);
+    if (id === '25') closed++;
+    // What is above an else belongs to another block
+    else if (id === '112') closed += closed ? 0 : 1;
+    else if (opens(actions[at])) closed -= closed ? 1 : 0;
+    else if (!closed && namesOf(actions[at]).writes.has(name)) return true;
+  }
+  return false;
 }
 
 /**
@@ -19920,8 +20820,10 @@ function keepLocals(event, nextId) {
 }
 
 /* Module Exports */
+exports.isSetHere = isSetHere;
 exports.lostLocals = lostLocals;
 exports.keepLocals = keepLocals;
+exports.loopsOverEntry = loopsOverEntry;
 
   },
 
@@ -22693,6 +23595,7 @@ const { actionsOf, familyOf, MAX_ARGUMENTS, placedTree } = require('./scripting/
 const {
   ACTION_BY_ID, CATEGORIES, categoryOf, COMMENT_ID, countBlocks, EVENT_BY_ID, FUNCTION_ID, isOld, slotKind
 } = require('./scripting/blocks.js');
+const { shownText } = require('./scripting/block_words.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 const { h, icon } = require('./ui/dom.js');
 
@@ -22763,7 +23666,7 @@ function nodeEl(node, context) {
 
 /** The words and slots of a block. */
 function parts(block, context, isEvent = false) {
-  const text = Array.isArray(block?.text) ? block.text : [];
+  const text = shownText(block, isEvent);
   const spec = (isEvent ? EVENT_BY_ID : ACTION_BY_ID).get(String(block?.id));
   const family = context.preview ? [] : familyOf(block, isEvent);
   let slot = -1;
@@ -23956,6 +24859,7 @@ const { DocumentIndex, documentName, keyOf, patched, replaceNode, rootsOf } = re
 const { isTaken, keepSite, keptAt, LastDocument, newSiteId, readDraft } = require('./model/library.js');
 const { PRELOADED_SAMPLES } = require('./model/samples.js');
 const { readBlocks } = require('./scripting/block_edit.js');
+const { freshNotes, withWords } = require('./scripting/block_words.js');
 const { namedVariables, numberVariables } = require('./scripting/variables.js');
 const { copyText, debounce, h, isTyping, saveFile } = require('./ui/dom.js');
 const { confirm, dialogOpen, toast } = require('./ui/dialog.js');
@@ -24347,7 +25251,7 @@ class Documents {
   saveFile() {
     const { studio } = this;
     studio.flush();
-    saveFile(`${this.fileName}.json`, JSON.stringify(studio.store.doc, null, 2), 'application/json');
+    saveFile(`${this.fileName}.json`, JSON.stringify(freshNotes(studio.store.doc), null, 2), 'application/json');
     this.tellUnfinished('Saved');
   }
 
@@ -24365,8 +25269,10 @@ class Documents {
   /**
    * Copies the site so that it can be pasted into the game.
    * @param {boolean} [numbers] - With numbers instead of the names of variables
+   * @param {boolean} [small] - Without the words of the blocks
+   * @param {boolean} [values] - With what belongs into the slots beside them: see block_words.js
    */
-  async copyForGame({ numbers = false } = {}) {
+  async copyForGame({ numbers = false, small = false, values } = {}) {
     const { studio } = this;
     studio.flush();
     studio.validate();
@@ -24376,13 +25282,13 @@ class Documents {
     const named = namedVariables(scripts);
     const numbered = numbers && named.length ? numberVariables(scripts) : null;
     numbered?.scripts.forEach((script, i) => { doc = replaceNode(doc, new DocumentIndex(doc), keyOf(scripts[i]), patched(scripts[i], { content: script.content })); });
-    if (!await copyText(JSON.stringify(doc))) {
+    if (!await copyText(JSON.stringify(withWords(doc, { small, values })))) {
       toast('The browser didn’t allow the clipboard. Save it as a file instead.', { kind: 'problem', action: { label: 'Save', run: () => this.saveFile() } });
       return;
     }
     if (this.tellUnfinished('Copied')) return;
     if (errors) toast(`Copied, but CatWeb may refuse it: ${errors === 1 ? '1 problem' : `${errors} problems`}`, { kind: 'problem', action: { label: 'Show', run: () => studio.dock.open('problems') } });
-    else if (named.length && !numbers) toast(`Copied. Roblox can censor names like “${named[0].replace(/^[lo]!/, '')}”.`, { action: { label: 'Use numbers', run: () => this.copyForGame({ numbers: true }) } });
+    else if (named.length && !numbers) toast(`Copied. Roblox can censor names like “${named[0].replace(/^[lo]!/, '')}”.`, { action: { label: 'Use numbers', run: () => this.copyForGame({ numbers: true, small, values }) } });
     else if (numbered?.kept) toast(`Copied. ${numbered.names.size ? 'Some names' : 'The names'} had to stay, because scripts put them together while they run.`);
     else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
   }
@@ -25935,6 +26841,7 @@ const {
 const { num, parseUDim, parseUDim2, parseVector2, readSize, sizeChanges, udim2Text, udimText, vectorText } = require('./model/geometry.js');
 const { baseClass } = require('./properties.js');
 const { hexToRgb } = require('./script_values.js');
+const { shownText } = require('./scripting/block_words.js');
 const { EVENT_BY_ID, labelOf } = require('./scripting/blocks.js');
 const { parseColorSequence, parseNumberSequence } = require('./styling.js');
 const { h, icon, perFrame, storage } = require('./ui/dom.js');
@@ -26713,7 +27620,7 @@ function elementName(value, index) {
 
 /** "When button pressed" as text, for lists. */
 function eventLabel(event, index) {
-  const parts = Array.isArray(event?.text) ? event.text : [];
+  const parts = shownText(event, true);
   const word = (part) => (part?.t === 'object' ? elementName(String(part.value ?? ''), index) : part?.value ?? '');
   const text = parts.map((part) => (typeof part === 'string' ? part : word(part))).join(' ').replace(/\s*\.\.\.$/, '').replace(/\s+/g, ' ').trim();
   if (String(event?.id) === '6') return `Function ${parts.find((part) => part && typeof part === 'object')?.value ?? ''}`.trim();
@@ -31965,8 +32872,11 @@ exports.initTooltips = initTooltips;
 
 const { MAX_ACTIONS, MAX_EVENTS, VALID_VALUES } = require('./allowed_values.js');
 const { UDIM2_REGEX, UDIM_REGEX } = require('./coordinates.js');
+const { findAddress } = require('./scripting/addresses.js');
 const { takesKey } = require('./model/element_schema.js');
-const { lostLocals } = require('./scripting/local_scope.js');
+const { takesResult } = require('./scripting/blocks.js');
+const { findDecoderProblem } = require('./scripting/decoder_check.js');
+const { lostLocals, loopsOverEntry } = require('./scripting/local_scope.js');
 const { parseCatWebJson } = require('./parser.js');
 const { isWholeSequence } = require('./script_values.js');
 
@@ -32265,6 +33175,7 @@ function validateCatWeb(input, options = {}) {
   const referencedObjectIds = [];     // { id, path, context }
   const dynamicObjectVariables = new Set(); // Variables storing dynamically created or assigned object references
   const reportedVariables = new Set(); // Names that already got a moderation warning
+  const runningEvents = [];            // { event, path } of every script that is switched on
 
   // Recursive element traversal
   function validateElement(element, currentPath) {
@@ -32605,6 +33516,7 @@ function validateCatWeb(input, options = {}) {
       }
 
       stats.eventsCount++;
+      if (scriptEl.enabled !== 'false') runningEvents.push({ event: block, path: blockPath });
 
       // Event ID
       if (typeof block.id !== 'string' || !EVENT_IDS.has(block.id)) {
@@ -32653,7 +33565,7 @@ function validateCatWeb(input, options = {}) {
           globalid: block.globalid
         });
       } else {
-        inspectTextArray(block.text, `${blockPath}.text`, block.globalid);
+        inspectTextArray(block, true, `${blockPath}.text`);
       }
 
       // Actions array
@@ -32766,14 +33678,36 @@ function validateCatWeb(input, options = {}) {
                   globalid: action.globalid
                 });
               } else {
-                inspectTextArray(action.text, `${actPath}.text`, action.globalid);
+                inspectTextArray(action, false, `${actPath}.text`);
+                const address = findAddress(action);
+                if (address) {
+                  const end = address.length - 3;
+                  warnings.push({
+                    path: `${actPath}.text`,
+                    code: 'CENSORED_ADDRESS',
+                    message: `Roblox normally turns "${address}" into ### when this is imported, without a message.`,
+                    suggestion: `Put it together while the script runs: Set l!9001 to "${address.slice(0, end)}", Set l!9001 to "{l!9001}${address.slice(end)}", then use {l!9001}. Page code does that by itself.`,
+                    globalid: action.globalid
+                  });
+                }
+                if (loopsOverEntry(action)) {
+                  warnings.push({
+                    path: `${actPath}.text`,
+                    code: 'LOOP_OVER_ENTRY',
+                    message: 'This loop goes through {l!value} or {l!index}, which it changes itself. In the game it breaks in the second round.',
+                    suggestion: 'Set another variable to it in front of the loop, and go through that one. Page code does that by itself.',
+                    globalid: action.globalid
+                  });
+                }
 
                 // Special Check: Property Manipulation (31 Set, 39 Get, 88 Tween)
                 if (['31', '39', '88'].includes(action.id)) {
                   const propItem = action.text.find(it => it && typeof it === 'object' && it.l === 'property');
                   if (propItem && typeof propItem.value === 'string') {
                     const val = propItem.value;
-                    if (!VALID_SCRIPT_PROPERTIES.has(val) && !LEGACY_SCRIPT_PROPERTIES.has(val)) {
+                    // {l!1} holds the name while the page runs
+                    const isVariable = /\{[^{}]+\}/.test(val);
+                    if (!isVariable && !VALID_SCRIPT_PROPERTIES.has(val) && !LEGACY_SCRIPT_PROPERTIES.has(val)) {
                       const match = Array.from(VALID_SCRIPT_PROPERTIES).find(
                         p => p.toLowerCase().replace(/\s+/g, '') === val.toLowerCase().replace(/[_\s]+/g, '')
                       );
@@ -32793,7 +33727,8 @@ function validateCatWeb(input, options = {}) {
                 // Special Check: Wait block action ID
                 if (action.id === '22' || action.id === '23' || action.id === '24') {
                   const firstString = action.text[0];
-                  if (typeof firstString === 'string' && firstString.toLowerCase().includes('wait')) {
+                  // Behind a parenthesis is the value of the slot, which can be {waits}
+                  if (typeof firstString === 'string' && firstString.split('(')[0].toLowerCase().includes('wait')) {
                     errors.push({
                       path: `${actPath}.id`,
                       code: 'WRONG_WAIT_BLOCK_ID',
@@ -32826,7 +33761,8 @@ function validateCatWeb(input, options = {}) {
   }
 
   // Inspect parameter slots in action/event text arrays
-  function inspectTextArray(textArray, arrayPath, parentGlobalId) {
+  function inspectTextArray(owner, isEvent, arrayPath) {
+    const { text: textArray, globalid: parentGlobalId } = owner;
     for (let i = 0; i < textArray.length; i++) {
       const item = textArray[i];
       const itemPath = `${arrayPath}[${i}]`;
@@ -32858,7 +33794,7 @@ function validateCatWeb(input, options = {}) {
       }
 
       // Any block with a "→ variable" slot can put an object into that variable
-      if (textArray[i - 1] === '→' && typeof item.value === 'string') {
+      if (typeof item.value === 'string' && takesResult(owner, i, isEvent)) {
         dynamicObjectVariables.add(item.value.trim().replace(/^\{|\}$/g, ''));
       }
 
@@ -32913,9 +33849,24 @@ function validateCatWeb(input, options = {}) {
         code: 'UNRESOLVED_OBJECT_REFERENCE',
         message: `Script references object with globalid "${ref.id}", but no element with this globalid exists in the document!`,
         suggestion: `Ensure the target element exists and has "globalid": "${ref.id}", or use a valid object variable like "{o!my_var}".`,
+        reference: ref.id,
         globalid: ref.parentGlobalId
       });
     }
+  }
+
+  // Encoded text only shows with a script that isn't made here
+  const decoderProblem = findDecoderProblem(runningEvents);
+  if (decoderProblem) warnings.push(decoderProblem);
+
+  // Measured in the game: 4478 blocks could be published, 4613 not. 4696 with many repeated ones worked, so the compressed size seems to count
+  if (stats.actionsCount >= 4500) {
+    warnings.push({
+      path: '$',
+      code: 'MANY_BLOCKS',
+      message: `The page has ${stats.actionsCount} blocks. CatWeb refused to publish one with 4613 ("Publish Failed"), while one with 4478 still worked. Blocks that repeat seem to count less.`,
+      suggestion: 'Put a part of it onto a page of its own, or use loops instead of many blocks that are alike.'
+    });
   }
 
   return {

@@ -37,6 +37,8 @@ const SUITES = [
   'scheduling_and_input',
   'code_language',
   'page_code',
+  'block_words',
+  'iterate',
   'document_model',
   'block_edits',
   'game_look',

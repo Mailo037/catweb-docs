@@ -9,6 +9,7 @@
 import {
   ACTION_BY_ID, END_ID, EVENT_BY_ID, FUNCTION_ID, MODERN_ID, NAME_KINDS, isOptional, slotKind, slotsOf, toTree
 } from './blocks.js';
+import { plainText } from './block_words.js';
 import {
   ASSIGN_IDS, BUILT_IN, CHECKS, COMMANDS, COMPARE_IDS, ELEMENT_TRIGGERS, GATE_IDS, METHODS, METHOD_CHECKS, MOUSE_BUTTONS,
   OPPOSITE, TRIGGERS, byId
@@ -141,7 +142,7 @@ export class Printer {
 
   firstLine(event) {
     const head = this.head(event);
-    return head && this.readsAs(head, eventKey(event)) ? head : `when event(${raw(event)}):`;
+    return head && this.readsAs(head, eventKey(event)) ? head : `when event(${raw(event, true)}):`;
   }
 
   readsAs(head, key) {
@@ -188,8 +189,14 @@ export class Printer {
 
   statement(action) {
     const values = valuesOf(action);
-    const candidates = values ? [() => this.simple(String(action.id), values)] : [];
+    const candidates = values ? [() => this.numberList(String(action.id), values), () => this.simple(String(action.id), values)] : [];
     return this.pick(candidates, [action]) ?? `block(${raw(action)})`;
+  }
+
+  /** `t = [1, 2, 3]` for a Split of numbers. Whether it is one shows when it is read back. */
+  numberList(id, values) {
+    if (id !== '57' || !values[1] || !values[2] || !/^[-.,\d]+$/.test(values[0])) return null;
+    return `${variableToCode(values[2], this.scope)} = [${values[0].split(values[1]).map((item) => valueToCode(item, this.scope)).join(', ')}]`;
   }
 
   /* ---------------- blocks with a body ---------------- */
@@ -450,7 +457,7 @@ export class Printer {
 }
 
 /** The JSON of a block that has no code of its own. A function keeps its parameters. */
-function raw(block) {
-  const text = block?.text ?? [];
+function raw(block, isEvent = false) {
+  const text = Array.isArray(block?.text) ? plainText(block, isEvent) : block?.text ?? [];
   return JSON.stringify({ id: String(block?.id), text, ...(paramsOf(block).length ? { variable_overrides: block.variable_overrides } : {}) });
 }

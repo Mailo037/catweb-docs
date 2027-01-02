@@ -9,6 +9,7 @@ import { actionsOf, familyOf, MAX_ARGUMENTS, placedTree } from '../scripting/blo
 import {
   ACTION_BY_ID, CATEGORIES, categoryOf, COMMENT_ID, countBlocks, EVENT_BY_ID, FUNCTION_ID, isOld, slotKind
 } from '../scripting/blocks.js';
+import { shownText } from '../scripting/block_words.js';
 import { paramsOf } from '../scripting/code_printer.js';
 import { h, icon } from '../ui/dom.js';
 
@@ -79,7 +80,7 @@ export function nodeEl(node, context) {
 
 /** The words and slots of a block. */
 export function parts(block, context, isEvent = false) {
-  const text = Array.isArray(block?.text) ? block.text : [];
+  const text = shownText(block, isEvent);
   const spec = (isEvent ? EVENT_BY_ID : ACTION_BY_ID).get(String(block?.id));
   const family = context.preview ? [] : familyOf(block, isEvent);
   let slot = -1;

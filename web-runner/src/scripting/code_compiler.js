@@ -15,10 +15,17 @@ import {
   ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, propertyHint, scopeOf, textFromCode
 } from './code_names.js';
 import { CodeError, parseCode } from './code_parser.js';
+import { DECODER, encodeText, isCode } from '../language/text_code.js';
+import { findAddress } from './addresses.js';
+import { isSetHere } from './local_scope.js';
 import { DocumentIndex } from '../model/document.js';
 
 const FIRST_TEMP = 9001;
 const MAX_ARGUMENTS = 6;
+/** Numbers, and what is made of them, such as "0.5,0" */
+const ONLY_NUMBERS = /^[-.,]*\d[-.,\d]*$/;
+/** What can stand between the numbers of a list. That Roblox censors neither of them was only seen with short lists. */
+const SEPARATORS = [',', '.'];
 /** Properties that only are true or false, so `if page.box.visible:` can compare them. */
 const FLAGS = new Set(['Visible', 'Editable', 'Rich', 'Wrap Text', 'Automatic Color', 'Clips Descendants', 'Wrap List', 'Is Loaded']);
 
@@ -27,6 +34,8 @@ const FLAGS = new Set(['Visible', 'Editable', 'Rich', 'Wrap Text', 'Automatic Co
  * @param {object} [options]
  * @param {DocumentIndex} [options.index] - Places of the elements the code talks about
  * @param {Set<string>} [options.functions] - Functions of the other scripts
+ * @param {boolean} [options.splitsAddresses] - The caller uses splitAddresses, so nothing has to be said about them
+ * @param {boolean} [options.keepsLocals] - The caller uses keepLocals, which needs fewer blocks than keep() here
  * @returns {{
  *   events: Array<{event: object, lines: Map<object, {from: number, to: number}>, from: number, to: number,
  *     node: object, statements: Array<{node: object, first: number, end: number}>, bodies: Map<object[], number[]>}>,
@@ -38,6 +47,8 @@ const FLAGS = new Set(['Visible', 'Editable', 'Rich', 'Wrap Text', 'Automatic Co
 export function compileCode(text, options = {}) {
   const tree = parseCode(text);
   const compiler = new Compiler(options, tree);
+  compiler.text = String(text);
+  if (text.includes('encoded')) compiler.encode(tree.events);
   compiler.survey(tree.events);
   const events = [];
   for (const node of tree.events) {
@@ -67,6 +78,8 @@ class Compiler {
     this.index = options.index ?? new DocumentIndex([]);
     this.elements = new ElementNames(this.index);
     this.problems = [];
+    this.splitsAddresses = Boolean(options.splitsAddresses);
+    this.keepsLocals = Boolean(options.keepsLocals);
     this.scope = NO_PARAMS;
     this.functions = new Set(options.functions ?? []);
     for (const node of tree.events) if (node.type === 'def') this.functions.add(functionName(node.name));
@@ -121,9 +134,80 @@ class Compiler {
     const event = this.guard(() => (node.type === 'def' ? this.definition(node) : this.trigger(node)));
     this.block(node.body);
     this.scope = NO_PARAMS;
+    // Page code takes addresses apart afterwards, see addresses.js
+    for (const action of this.splitsAddresses ? [] : this.actions) {
+      const address = findAddress(action);
+      const cut = address?.length - 3;
+      if (address) this.warn(`Roblox turns “${address}” into ### when this is imported into CatWeb. Put it together while the script runs: l!site = "${address.slice(0, cut)}", then l!site += "${address.slice(cut)}", and use {l!site}. Page code does that by itself`, this.placeOf(address, this.lines.get(action)));
+    }
     if (!event) return null;
     const { lines, statements, bodies } = this;
     return { event: { ...event, actions: this.actions }, lines, from: node.from, to: node.to, headTo: node.headTo, node, statements, bodies };
+  }
+
+  /** Where a text stands in a statement, which can have many lines. */
+  placeOf(text, { from, to }) {
+    const at = this.text.indexOf(text, from);
+    return at < 0 || at >= to ? { from, to } : { from: at, to: at + text.length };
+  }
+
+  /**
+   * encoded("…") becomes a call of the decoder, d("0330690910"), and encoded(["…", "…"]) a split
+   * of one. From then on they are calls like any other.
+   */
+  encode(node, seen = new Set()) {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    if (node.type !== 'call' || node.callee?.type !== 'name' || node.callee.name !== 'encoded') {
+      for (const value of Object.values(node)) this.encode(value, seen);
+      return;
+    }
+    const place = { from: node.from, to: node.to };
+    if (this.functions.has('encoded')) {
+      // A function of their own was there first
+      node.args = [{ type: 'string', value: 'encoded', from: node.from, to: node.callee.to }, ...node.args.map((arg) => (this.encode(arg, seen), arg))];
+      node.callee = { ...node.callee, name: 'call' };
+      return;
+    }
+    const [value] = node.args;
+    const isList = value?.type === 'list';
+    // After a mistake the rest is still read, so there has to be something in its place
+    const { code, separator } = this.guard(() => this.encoded(node)) ?? { code: encodeText(' '), separator: ',' };
+    const call = (name, ...args) => ({ type: 'call', callee: { type: 'name', name, from: node.from, to: node.callee.to }, args, named: {}, encoded: true, ...place });
+    const string = (of) => ({ type: 'string', value: of, ...place });
+    const decoding = call(DECODER.name, string(code));
+    Object.assign(node, isList ? call('split', decoding, string(separator)) : decoding);
+  }
+
+  /**
+   * The code for what encoded(…) gets. Only what is written out: words that somebody types have to
+   * go through the filter of Roblox.
+   * @returns {{code: string, separator?: string}}
+   */
+  encoded(node) {
+    const [value] = node.args;
+    if (node.args.length !== 1 || Object.keys(node.named).length) throw this.error('encoded takes one text or one list: encoded("text") or encoded(["a", "b"])', node);
+    const textOf = (item) => {
+      if (item.type !== 'string' && item.type !== 'number') throw this.error('encoded(…) only takes texts in quotes and numbers, no names and no calls. What people type can’t be encoded', item);
+      const text = item.value ?? item.text;
+      if (/\{[^{}]*\}|\\[{}]/.test(text)) throw this.error('No {variables} inside of encoded(…). Put them beside it: encoded("Hello ") + name', item);
+      if (text === '') throw this.error('There is nothing to encode in an empty text', item);
+      if (text.includes('%')) throw this.error('The decoder shows % twice. Leave it out of encoded(…) and add it as plain text: encoded("…") + "%"', item);
+      return text;
+    };
+    const codeOf = (text, item) => {
+      try {
+        return encodeText(text);
+      } catch (error) {
+        throw this.error(error.message, item);
+      }
+    };
+    if (value.type !== 'list') return { code: codeOf(textOf(value), value) };
+    if (!value.items.length) throw this.error('There is nothing to encode in an empty list', value);
+    const items = value.items.map(textOf);
+    const separator = SEPARATORS.find((sign) => !items.some((item) => item.includes(sign)));
+    if (!separator) throw this.error('Some entries have a comma in them and some a dot, so no sign is left to put between them. Make two lists', value);
+    return { code: codeOf(items.join(separator), value), separator };
   }
 
   /**
@@ -143,7 +227,7 @@ class Compiler {
           if (this.canBeFalse(value) && this.kindKey(target)) this.flags.add(this.kindKey(target));
         }
         if (node.type === 'change' && !isText(node.value)) this.note(node.target, node.op === '+=' ? null : 'number');
-        if (node.type === 'expression' && ['append', 'insert'].includes(node.value.callee?.name)) this.note(node.value.callee.object, 'table');
+        if (node.type === 'expression' && ['append', 'insert'].includes(node.value.callee?.name) && node.value.callee.object) this.note(node.value.callee.object, 'table');
         if (node.type === 'return' && node.value && this.current.type === 'def' && this.canBeFalse(node.value)) this.flags.add(`${this.current.name.value}()`);
         if (node.body) visit(node.body);
         if (node.otherwise) visit(node.otherwise);
@@ -199,7 +283,7 @@ class Compiler {
     if (params.length > MAX_ARGUMENTS) throw this.error(`A function has at most ${MAX_ARGUMENTS} parameters`, node.params[MAX_ARGUMENTS]);
     this.scope = new Scope(params);
     const name = functionName(node.name);
-    if (!node.name.quoted && BUILT_IN.has(node.name.value)) {
+    if (!node.name.quoted && BUILT_IN.has(node.name.value) && node.name.value !== 'encoded') {
       this.warn(`${node.name.value} is a command already. Run this function with call("${node.name.value}")`, node.name);
     }
     const event = makeEvent(FUNCTION_ID, undefined, [name]);
@@ -259,6 +343,12 @@ class Compiler {
   /** A free local variable for a value in between. */
   temp() {
     return `l!${FIRST_TEMP + this.temps++}`;
+  }
+
+  /** Sets a local variable before an If that gives it its value, or it is gone after the end, see local_scope.js. */
+  keep(name) {
+    if (this.keepsLocals || !/^l![^.]+$/.test(name) || this.scope.toCode.has(name) || isSetHere(this.actions, name)) return;
+    this.emit('11', [name, '0']);
   }
 
   /* ---------------- statements ---------------- */
@@ -389,11 +479,22 @@ class Compiler {
     let table;
     if (['list', 'table', 'call'].includes(source.type) && !isVar(source)) table = this.helper(source);
     else table = this.tableName(source);
+    const variables = names.map((name) => this.variableName(name));
+    if (['l!value', 'l!index', ...variables].includes(table.split('.')[0])) {
+      // The game reads the table again before every round, and by then this is an entry of its own
+      const copy = this.temp();
+      this.emit('11', [copy, `{${table}}`]);
+      table = copy;
+    }
     const at = this.at;
     this.emit('113', [table]);
     const from = names.length === 2 ? ['l!index', 'l!value'] : ['l!value'];
-    names.forEach((name, i) => {
-      const variable = this.variableName(name);
+    for (const name of ['value', 'index']) {
+      if (this.scope.toRaw.get(name) === `l!${name}` && variables.some((variable, i) => variable !== from[i])) {
+        this.warn(`The parameter ${name} has another value inside of this loop and none behind it, because every loop uses l!${name} itself. Give the parameter another name`, node.names[0]);
+      }
+    }
+    variables.forEach((variable, i) => {
       if (variable !== from[i] && variable !== '_') this.emit('11', [variable, `{${from[i]}}`]);
     });
     this.holding(node.body);
@@ -516,7 +617,7 @@ class Compiler {
         return;
       }
       if (object.type === 'attribute' && object.name === 'property') {
-        this.emit('31', [this.value(target.key), this.element(object.object), this.value(value)]);
+        this.emit('31', [this.propertyName(target.key), this.element(object.object), this.value(value)]);
         return;
       }
       if (object.type === 'attribute' && object.name === 'sound') {
@@ -834,10 +935,11 @@ class Compiler {
       return { name: node.args[0].type === 'string' ? textFromCode(node.args[0].value, this.scope) : this.value(node.args[0]), args: this.args(rest) };
     }
     if (BUILT_IN.has(callee.name)) {
-      throw this.error(`${callee.name} is a command, not a function made with "def"`, callee);
+      throw this.error(`${node.encoded ? 'encoded' : callee.name} is a command, not a function made with "def"`, callee);
     }
     const name = functionName({ value: callee.name });
-    if (!this.functions.has(name)) {
+    // The validator says once per page that the decoder is missing
+    if (!this.functions.has(name) && !isDecoding(node)) {
       const near = suggest(callee.name, [...COMMANDS.keys(), ...CHECKS.keys(), ...[...this.functions].map(functionCode)]);
       this.warn(`No function is called ${callee.name}.${near || ` Define it with "def ${callee.name}():"`}`, callee);
     }
@@ -955,7 +1057,7 @@ class Compiler {
         return;
       }
       if (object.type === 'attribute' && object.name === 'property') {
-        this.emit('39', [this.value(node.key), this.element(object.object), target]);
+        this.emit('39', [this.propertyName(node.key), this.element(object.object), target]);
         return;
       }
       if (object.type === 'attribute' && object.name === 'sound') {
@@ -1008,6 +1110,7 @@ class Compiler {
       }
       case 'choice': {
         const result = this.mentions(node.test, target) || this.mentions(node.otherwise, target) ? this.temp() : target;
+        if (!this.mentions(node.value, result)) this.keep(result);
         this.condition(node.test);
         this.begin(result, node.value);
         this.emit('112');
@@ -1024,9 +1127,15 @@ class Compiler {
         this.truth(target, node);
         return;
       case 'list': {
+        const numbers = this.numberList(node);
+        if (numbers) {
+          this.emit('57', [numbers.text, numbers.separator, target]);
+          return;
+        }
         const table = node.items.some((item) => this.mentions(item, target)) ? this.temp() : target;
         this.emit('54', [table]);
-        for (const item of node.items) this.listItem(table, item);
+        if (node.items.every((item) => this.isElement(item))) node.items.forEach((item, i) => this.emit('66', [String(i + 1), table, this.element(item)]));
+        else for (const item of node.items) this.listItem(table, item);
         if (table !== target) this.emit('11', [target, `{${table}}`]);
         return;
       }
@@ -1071,6 +1180,7 @@ class Compiler {
       }
     } else if (!isSame && (this.isVariable(left) || isTest(left))) {
       if (this.isVariable(right)) this.emit('11', [result, '']);
+      this.keep(result);
       this.condition(left);
       this.begin(result, isTest(left) ? { ...left, type: 'bool', value: 'true' } : left);
       this.emit('112');
@@ -1082,6 +1192,18 @@ class Compiler {
     }
     this.emit('25');
     if (result !== target) this.emit('11', [target, `{${result}}`]);
+  }
+
+  /**
+   * A list of nothing but numbers is one text that Split cuts up, instead of a block for each
+   * entry. Words keep their own blocks, because Roblox could censor the whole text for one of them.
+   * @returns {{text: string, separator: string} | null}
+   */
+  numberList(node) {
+    const items = node.items.map((item) => (item.type === 'number' || item.type === 'string' ? this.plain(item) : ''));
+    if (!items.length || !items.every((item) => ONLY_NUMBERS.test(item))) return null;
+    const separator = SEPARATORS.find((sign) => !items.some((item) => item.includes(sign)));
+    return separator ? { text: items.join(separator), separator } : null;
   }
 
   listItem(table, item) {
@@ -1109,10 +1231,22 @@ class Compiler {
       return;
     }
     if (op === '+') this.warnAboutTexts(left, right, node);
+    // 6 * (1 - x) is (1 - x) * 6, which needs no variable in between. Functions keep their order. Only for
+    // local variables: a block that stops with an error leaves half of it behind, and others could read that
+    if ((op === '+' || op === '*') && /^l![^.]+$/.test(target) && left.type === 'number' && right.type === 'binary' && !isText(right) && !callsFunction(right) && this.onlyBegins(right, target)) {
+      this.into(target, right);
+      this.emit(ASSIGN_IDS[`${op}=`], [target, this.value(left)]);
+      return;
+    }
     // The right side is worked out first if it needs the old value of the target
     const amount = this.mentions(right, target) ? `{${this.helper(right)}}` : null;
     this.begin(target, left);
     this.emit(ASSIGN_IDS[`${op}=`], [target, amount ?? this.value(right)]);
+  }
+
+  /** A calculation that needs the old value of the variable for nothing but its first number. */
+  onlyBegins(node, variable) {
+    return node.type !== 'binary' || (!this.mentions(node.right, variable) && this.onlyBegins(node.left, variable));
   }
 
   /** Nobody can tell two variables with text from two with numbers, so the block adds them. */
@@ -1370,6 +1504,7 @@ class Compiler {
   tableName(node) {
     if (node.type === 'raw-name') return node.name;
     if (CAN_BE_TABLE.has(node.type) && !this.isElement(node)) return this.readable(node);
+    if (this.isElement(node)) throw this.error('An element is not a table. Write page.box.property[name] when the name of a property is in a variable, and page.box.attributes["price"] for own data', node);
     throw this.error('Expected the name of a table', node);
   }
 
@@ -1405,7 +1540,7 @@ class Compiler {
       if (node.key.type !== 'string' && node.key.type !== 'json') throw this.error('Put the name or ID in quotes: page["my button"]', node.key);
       const name = String(node.key.value);
       const id = this.elements.find(name);
-      if (id === null) this.warn(name ? `No element has the name or ID "${name}"` : 'No element is chosen here', node);
+      if (id === null) this.warn(missingElement(name), node);
       return id ?? name;
     }
     if (node.type === 'call' && node.callee.type === 'name' && node.callee.name === 'object') {
@@ -1470,6 +1605,9 @@ const isStr = (node) => node.type === 'call' && node.callee.type === 'name' && n
 /** A call of a function that somebody defined. */
 const isOwnCall = (node) => node.type === 'call' && node.callee.type === 'name' && (node.callee.name === 'call' || !BUILT_IN.has(node.callee.name));
 
+/** d("0330690910"), a call of the decoder somebody can import */
+const isDecoding = ({ callee, args }) => callee.name === DECODER.name && args.length === 1 && isCode(args[0].value ?? args[0].text);
+
 /** What can stand where a table belongs. */
 const CAN_BE_TABLE = new Set(['raw-name', 'name', 'index', 'call', 'list', 'table', 'choice', 'gate']);
 
@@ -1488,7 +1626,7 @@ function isText(node) {
   // "-{x}" with quotes is how the block "Increase by -{x}" looks
   if (node.type === 'string') return !/^-\{[^{}]+\}$/.test(node.value);
   if (node.type === 'binary') return node.op === '+' && (isText(node.left) || isText(node.right));
-  return isStr(node) || GIVES_TEXT.has(commandOf(node));
+  return isStr(node) || GIVES_TEXT.has(commandOf(node)) || (node.encoded && commandOf(node) === DECODER.name);
 }
 
 /** What a value is, as far as it can be seen: 'text', 'number', 'table' or null. */
@@ -1514,6 +1652,12 @@ function isReference(inner) {
 
 function conjunction(node) {
   return node.type === 'gate' && node.op === 'and' ? [...conjunction(node.left), ...conjunction(node.right)] : [node];
+}
+
+/** Does a function that somebody defined run in here? */
+function callsFunction(node) {
+  if (!node || typeof node !== 'object') return false;
+  return (node.type === 'call' && isOwnCall(node)) || node.type === 'try' || Object.values(node).some(callsFunction);
 }
 
 function negated(node) {
@@ -1543,6 +1687,9 @@ function signature(name, spec) {
 }
 
 const count = (n, what) => (n === 0 ? `no ${what}s` : n === 1 ? `one ${what}` : `${n} ${what}s`);
+
+/** What is said about page["k3"] when nothing has that name or ID. */
+export const missingElement = (name) => (name ? `No element has the name or ID "${name}"` : 'No element is chosen here');
 
 /** " Did you mean …?" for a name with a typo, otherwise "". */
 export function suggest(name, names, prefix = '') {

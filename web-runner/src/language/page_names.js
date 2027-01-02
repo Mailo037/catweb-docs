@@ -70,8 +70,11 @@ const FOREIGN_KEYS = {
   hidden: 'Write visible=false', z: 'Write layer=2', x: 'Write position=(x, y)', y: 'Write position=(x, y)'
 };
 
+/** How somebody may want to switch a script off. */
+const FOREIGN_SCRIPT_KEYS = Object.fromEntries(['disabled', 'disable', 'off', 'on', 'active', 'inactive', 'enable'].map((name) => [name, 'Write enabled=false to switch the script off']));
+
 const withoutPrototype = (table) => Object.setPrototypeOf(table, null);
-[SHORT_CLASSES, FOREIGN_CLASSES, SHORT_KEYS, FOREIGN_KEYS, BY_CLASS, ...Object.values(BY_CLASS)].forEach(withoutPrototype);
+[SHORT_CLASSES, FOREIGN_CLASSES, SHORT_KEYS, FOREIGN_KEYS, FOREIGN_SCRIPT_KEYS, BY_CLASS, ...Object.values(BY_CLASS)].forEach(withoutPrototype);
 
 /** The class behind a name, or null. */
 export function classFromCode(name) {
@@ -104,6 +107,7 @@ export function keyFromCode(cls, name) {
   if (isVisual(cls) || MODIFIERS[cls] || cls === 'script') {
     if (keysOf(cls).includes(key) || (key === 'visible' && isVisual(cls)) || (key !== 'alias' && hasPropertyKey(node, key))) return { key };
   }
+  if (cls === 'script' && FOREIGN_SCRIPT_KEYS[name]) return { problem: `“${name}” doesn’t exist. ${FOREIGN_SCRIPT_KEYS[name]}` };
   if (FOREIGN_KEYS[name] && isVisual(cls)) return { problem: `“${name}” doesn’t exist. ${FOREIGN_KEYS[name]}` };
   const names = [...keysOf(cls), ...Object.keys(BY_CLASS[baseClass(node)] ?? {}), ...Object.keys(SHORT_KEYS).filter((short) => takesKey(node, SHORT_KEYS[short])), ...(isVisual(cls) ? EXTRAS : []), 'name', 'id'];
   return { problem: `${classToCode(cls)} has no “${name}”.${suggest(name, names)}` };
