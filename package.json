@@ -21,6 +21,7 @@
     "test:engine": "node web-runner/tests/core_engine.test.js",
     "test:visual": "node web-runner/tests/visual_elements.test.js",
     "test:examples": "node tools/validate_examples.js",
+    "check:icons": "node tools/check_icons.js",
     "validate": "node tools/validate.js",
     "serve": "node tools/serve.js",
     "api": "node tools/api_server.js"

@@ -1,8 +1,8 @@
-# Navigation and arrows: 369 icons
+# Navigation and arrows: 340 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 101 icons
+## Preferred: 76 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
@@ -10,10 +10,6 @@ Look here first. High-quality Material Symbols that all match each other.
 |---|---|---|---|---|
 | arrow-bounce-left | outline, white | `126846414220469` | `rbxassetid://94913938377208` | call missed, rebound, return |
 | arrow-bounce-right | outline, white | `99794199102128` | `rbxassetid://132199278594053` | call missed outgoing, rebound, trend |
-| arrow-circle-down | filled, white | `79764798602654` | `rbxthumb://type=Asset&id=79764798602654&w=420&h=420` | download, scroll down |
-| arrow-circle-left | filled, white | `135852794150883` | `rbxthumb://type=Asset&id=135852794150883&w=420&h=420` | back, previous |
-| arrow-circle-right | filled, white | `102111017982260` | `rbxthumb://type=Asset&id=102111017982260&w=420&h=420` | next, continue |
-| arrow-circle-up | filled, white | `77494925736861` | `rbxthumb://type=Asset&id=77494925736861&w=420&h=420` | upload, back to top |
 | arrow-down | outline, white | `119447597518956` | `rbxassetid://87531034195703` | download, below, pfeil, descend, arrow downward |
 | arrow-down-left | outline, white | `105589644950995` | `rbxassetid://96339992291794` | call received, incoming, diagonal, south west |
 | arrow-left | outline, white | `101385593254440` | `rbxassetid://74012981875411` | back, previous, return, zurück, arrow back |
@@ -26,49 +22,37 @@ Look here first. High-quality Material Symbols that all match each other.
 | arrow-right-to-line | outline, white | `98319859656670` | `rbxassetid://131099007191188` | tab key, skip, end, indent, keyboard tab |
 | arrow-split | outline, white | `116677018513523` | `rbxassetid://96332015211452` | call split, fork, branch, divide |
 | arrow-u-turn-right | outline, white | `127875558488989` | `rbxassetid://136572809842013` | forward, redo, hook right, return, prompt suggestion |
-| arrow-up | outline, white | `83899038536812` | `rbxthumb://type=Asset&id=83899038536812&w=420&h=420` | top, sort ascending, arrow upward |
+| arrow-up | outline, white | `84685034330615` | `rbxassetid://80288952107972` | scroll to top, upload, north, hoch |
 | arrow-up-down | outline, white | `96796955729240` | `rbxassetid://130384565398845` | height, vertical, resize, double arrow |
-| arrow-up-left | outline, white | `116182332458491` | `rbxthumb://type=Asset&id=116182332458491&w=420&h=420` | diagonal, corner, north west |
-| arrow-up-long | outline, white | `87817584639249` | `rbxthumb://type=Asset&id=87817584639249&w=420&h=420` | top, north |
 | arrow-up-right | outline, white | `99737548841001` | `rbxassetid://81265411293874` | external, open link, arrow outward |
 | arrow-up-right | outline, white | `96544705273231` | `rbxassetid://136392962109838` | outgoing, external, call made, north east |
-| arrow-up-right-circle | filled, white | `86827199755575` | `rbxthumb://type=Asset&id=86827199755575&w=420&h=420` | external, outgoing, outbound |
-| arrows-branch | filled, white | `84808762764267` | `rbxthumb://type=Asset&id=84808762764267&w=420&h=420` | split paths, merge, mediation |
 | arrows-merge | outline, white | `112085133020673` | `rbxassetid://85611500709719` | call merge, combine, join, unite |
 | caret-down | outline, white | `107444422589270` | `rbxassetid://103494810784091` | dropdown, triangle, select, expand, arrow drop down |
 | caret-down-circle | filled, white | `121964230104698` | `rbxassetid://77640765808426` | dropdown, expand, arrow, select, arrow drop down circle |
 | caret-left | outline, white | `118420033634721` | `rbxassetid://73006643205524` | triangle, previous, back, collapse, arrow left |
 | caret-right | outline, white | `107182817492084` | `rbxassetid://80299154109187` | triangle, next, play, expand, arrow right |
 | caret-up | outline, white | `100485663883597` | `rbxassetid://126811543057236` | triangle, collapse, dropdown, sort, arrow drop up |
-| chevron-circle-down | filled, white | `120704884038752` | `rbxthumb://type=Asset&id=120704884038752&w=420&h=420` | dropdown, show more, expand circle down |
 | chevron-down | outline, white | `72464454138335` | `rbxassetid://134271374549103` | dropdown, expand more, arrow, runter |
 | chevron-down | outline, white | `111925185042014` | `rbxassetid://89464383065052` | dropdown, expand more, arrow, runter, keyboard arrow down |
 | chevron-down | outline, white | `128424399069668` | `rbxassetid://80813996117360` | dropdown, expand more, arrow, runter, stat minus 1 |
 | chevron-left | outline, white | `106736684731881` | `rbxassetid://116316038081416` | back, previous, arrow, zurück, arrow back ios |
 | chevron-left | outline, white | `139693273441232` | `rbxassetid://109913640091201` | back, previous, arrow, zurück, chevron backward, keyboard arrow left, navigate before |
-| chevron-left | outline, white | `75252589947253` | `rbxthumb://type=Asset&id=75252589947253&w=420&h=420` | back, previous, zurück, arrow back ios new |
 | chevron-right | outline, white | `110369366014847` | `rbxassetid://137800873455939` | next, forward, arrow, weiter, arrow forward ios |
 | chevron-right | outline, white | `89820329941528` | `rbxassetid://97416374500784` | next, forward, arrow, weiter, chevron forward, keyboard arrow right, navigate next |
 | chevron-up | outline, white | `95113135392432` | `rbxassetid://125024459962092` | collapse, expand less, arrow, hoch |
 | chevron-up | outline, white | `112965684250711` | `rbxassetid://70481446045905` | collapse, expand less, arrow, hoch, keyboard arrow up |
 | chevron-up | outline, white | `135068405315555` | `rbxassetid://139029907586032` | collapse, expand less, arrow, hoch, stat 1 |
 | chevrons-down | outline, white | `119569888720124` | `rbxassetid://72996897238171` | double arrow, low priority, scroll down, more, stat minus 2 |
-| chevrons-down | outline, white | `123998919887934` | `rbxthumb://type=Asset&id=123998919887934&w=420&h=420` | scroll down, jump to end, keyboard double arrow down |
 | chevrons-down-triple | outline, white | `118811736518202` | `rbxassetid://125505880842503` | very low, rank, stat minus 3 |
-| chevrons-left | outline, white | `93118333410371` | `rbxthumb://type=Asset&id=93118333410371&w=420&h=420` | collapse, first, fast back, keyboard double arrow left |
-| chevrons-right | outline, white | `104612207254314` | `rbxthumb://type=Asset&id=104612207254314&w=420&h=420` | fast, skip, next, double arrow |
-| chevrons-right | outline, white | `131454133307331` | `rbxthumb://type=Asset&id=131454133307331&w=420&h=420` | expand, last, fast forward, keyboard double arrow right |
 | chevrons-up | outline, white | `129628116187338` | `rbxassetid://71290278560109` | double arrow, priority, rank up, scroll to top, stat 2 |
-| chevrons-up | outline, white | `93403459034751` | `rbxthumb://type=Asset&id=93403459034751&w=420&h=420` | scroll up, jump to top, keyboard double arrow up |
 | chevrons-up-triple | outline, white | `83732653076681` | `rbxassetid://129154750620663` | very high, boost, rank, stat 3 |
-| circle-arrow-next | filled, white | `120163710899569` | `rbxthumb://type=Asset&id=120163710899569&w=420&h=420` | next step, skip, next plan |
 | collapse | outline, white | `138499999982059` | `rbxassetid://130031715858372` | minimize, shrink, exit fullscreen, corners, collapse content |
 | compare-arrows | outline, white | `78334796114826` | `rbxassetid://134585607955329` | swap, exchange, left right, switch |
 | compass-off | filled, white | `97619436530972` | `rbxassetid://91227619058272` | no exploring, compass disabled, explore off |
 | dashboard | filled, white | `109821329462277` | `rbxassetid://131195306876003` | layout, tiles, widgets, overview |
 | directional-pad | outline, white | `95352919128001` | `rbxassetid://106187036281480` | control camera, move, pan, arrows |
 | directions-off | filled, white | `81640456466230` | `rbxassetid://72574555700951` | no route, navigation off |
-| dots-arrow-swap | outline, white | `140059996115983` | `rbxthumb://type=Asset&id=140059996115983&w=420&h=420` | stops, transfer, multiple stop, ellipsis, more |
+| ellipsis | outline, white | `139825203386447` | `rbxassetid://80127264936861` | 3-dot overflow menu (horizonta |
 | expand-content | outline, white | `77500010508870` | `rbxassetid://111316303736867` | fullscreen, maximize, corners, resize |
 | expand-diagonal | outline, white | `102189428613829` | `rbxassetid://115558082558028` | fullscreen, resize, maximize, open in full |
 | external-link | outline, white | `103735983210679` | `rbxassetid://86308989595310` | open in new tab, launch, arrow, url, open in new |
@@ -91,26 +75,17 @@ Look here first. High-quality Material Symbols that all match each other.
 | label-important | filled, white | `102393194962140` | `rbxassetid://74570908426621` | chevron, tag, next, step |
 | last-page | outline, white | `93214515858822` | `rbxassetid://97533416317390` | skip to end, chevron right, pagination, next |
 | layout-mosaic | filled, white | `130667998655045` | `rbxassetid://112792697648726` | dashboard, grid, sections, template, auto awesome mosaic |
-| list | outline, white | `78553364215326` | `rbxthumb://type=Asset&id=78553364215326&w=420&h=420` | bullets, menu, items |
+| list | outline, white | `126181252830019` | `rbxassetid://101168527004234` | list format, tasks, menu |
 | list-bulleted | outline, white | `105562297869317` | `rbxassetid://92487039142919` | items, menu, contents, liste, format list bulleted |
-| location-arrow | filled, white | `119859483621850` | `rbxthumb://type=Asset&id=119859483621850&w=420&h=420` | gps, direction, share location, near me |
-| location-arrow-off | filled, white | `84472682569799` | `rbxthumb://type=Asset&id=84472682569799&w=420&h=420` | gps off, near me disabled |
 | menu | outline, white | `79255772679253` | `rbxassetid://133861962933866` | hamburger, lines, dehaze |
 | menu | outline, white | `107359063917704` | `rbxassetid://122697795237262` | hamburger, three lines, bars, navigation |
 | menu-open | outline, white | `88466953301800` | `rbxassetid://83336503449219` | sidebar, collapse, hamburger, drawer |
-| merge-arrows | outline, white | `120564492614415` | `rbxthumb://type=Asset&id=120564492614415&w=420&h=420` | join, combine |
-| merge-up | outline, white | `121201395096062` | `rbxthumb://type=Asset&id=121201395096062&w=420&h=420` | join, combine, merge type |
-| more-horizontal | outline, white | `108217407384152` | `rbxthumb://type=Asset&id=108217407384152&w=420&h=420` | ellipsis, options, more horiz, dots |
-| more-vertical | outline, white | `87863372361529` | `rbxthumb://type=Asset&id=87863372361529&w=420&h=420` | ellipsis, options, more vert, dots |
 | move | outline, white | `114804107060669` | `rbxassetid://94225529221725` | drag, four arrows, pan, verschieben, drag pan |
-| navigation-arrow | filled, white | `116549213442184` | `rbxthumb://type=Asset&id=116549213442184&w=420&h=420` | gps arrow, direction |
-| route-split | outline, white | `75965542548837` | `rbxthumb://type=Asset&id=75965542548837&w=420&h=420` | alternative route, detour, branch, alt route |
 | shrink-diagonal | outline, white | `102488266287369` | `rbxassetid://103624489836882` | minimize, exit fullscreen, close fullscreen |
 | view-day | filled, white | `129967621853743` | `rbxassetid://94903385032192` | layout, carousel vertical, calendar day, rows, calendar view day |
 | widgets | outline, white | `100442833602985` | `rbxassetid://111404462821217` | components, squares, diamond, apps |
-| window-arrow-up | filled, white | `135316958453424` | `rbxthumb://type=Asset&id=135316958453424&w=420&h=420` | open page, launch, open in browser |
 
-## More: 268 icons
+## More: 264 icons
 
 Only when nothing above fits, or when the page needs another style.
 
@@ -177,7 +152,6 @@ Only when nothing above fits, or when the page needs another style.
 | arrow-up | outline, white | `12764047389` | `rbxassetid://12764047315` | scroll to top, upload, north, hoch |
 | arrow-up | filled, white | `131444549369998` | `rbxassetid://70499664986995` | scroll to top, upload, north, hoch |
 | arrow-up | filled, white | `11207519224` | `rbxassetid://11207519213` | scroll to top, upload, north, hoch |
-| arrow-up | outline, white | `84685034330615` | `rbxassetid://80288952107972` | scroll to top, upload, north, hoch |
 | arrow-up | cartoon | `17157845986` | `rbxassetid://17157845963` | upload, top, raise, pfeil |
 | arrow-up | cartoon, favicon | `11270565987` | `rbxassetid://11270565916` | upload, level up, boost, blue, pfeil |
 | arrow-up | cartoon | `77041884199946` | `rbxassetid://89938583631693` | upgrade, level up, increase, gold, pfeil |
@@ -273,7 +247,6 @@ Only when nothing above fits, or when the page needs another style.
 | door-exit | filled | `77810343361414` | `rbxassetid://103319045965229` | log out, leave, quit, abmelden |
 | dots-circle | filled, white | `4534517021` | `rbxassetid://4534517011` | menu, apps, more, six dots, ellipsis |
 | double-caret-up | filled, white | `131551852199586` | `rbxassetid://89479540144003` | arrows, scroll to top, rank up, triangle |
-| ellipsis | outline, white | `139825203386447` | `rbxassetid://80127264936861` | 3-dot overflow menu (horizonta |
 | ellipsis-vertical | outline, white | `81626897936532` | `rbxassetid://108878172190549` | 3-dot overflow menu (vertical) |
 | entrance-sign | color | `140474853100527` | `rbxassetid://85333577665968` | log in, enter, door, eingang |
 | expand-diagonal | filled, white | `115443342386366` | `rbxassetid://97880448391331` | zoom, resize, maximize, arrows |
@@ -308,13 +281,11 @@ Only when nothing above fits, or when the page needs another style.
 | home | cartoon, favicon | `80939825470931` | `rbxassetid://129503697377473` | house, start, homepage, haus |
 | home | filled | `113364446974623` | `rbxassetid://86025674791028` | house, start, homepage, haus |
 | home-square | color | `18756103452` | `rbxassetid://18756103410` | house, main page, app icon, startseite |
-| house | outline, white | `128490289676597` | `rbxthumb://type=Asset&id=128490289676597&w=420&h=420` | home, navbar brand, dashboard |
 | layout-dashboard | filled | `73760737799931` | `rbxassetid://140612624396491` | gui, window, interface, panel |
 | layout-grid | outline, white | `94828998904657` | `rbxassetid://108933046463814` | dashboard, workspace overview |
 | layout-panel-left | outline, white | `130643030964223` | `rbxassetid://109565795562608` | dashboard, sidebar, template, sections |
 | layout-panel-left | outline, white | `96140958199506` | `rbxassetid://73608335773077` | dashboard, panels, template, widgets |
 | layout-panel-top | outline, white | `77038338415780` | `rbxassetid://88195770017771` | dashboard, grid, template, sections |
-| list | outline, white | `126181252830019` | `rbxassetid://101168527004234` | list format, tasks, menu |
 | list-bulleted | filled, white | `15567843411` | `rbxassetid://15567843390` | items, menu, contents, liste |
 | list-bulleted | filled, white | `8622237918` | `rbxassetid://8622237899` | items, menu, contents, liste |
 | list-bulleted | filled, white | `71778551560881` | `rbxassetid://138305795178307` | items, menu, contents, liste |

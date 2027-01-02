@@ -1,19 +1,22 @@
-# Animals: 190 icons
+# Animals: 186 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 4 icons
+## Preferred: 7 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
-| bug | outline, white | `97124942343221` | `rbxthumb://type=Asset&id=97124942343221&w=420&h=420` | insect, debug, käfer, pest control |
-| paw-print | filled, white | `89754784333747` | `rbxthumb://type=Asset&id=89754784333747&w=420&h=420` | pet, dog, cat, pfote, pets |
-| rabbit | outline, white | `140632739544497` | `rbxthumb://type=Asset&id=140632739544497&w=420&h=420` | bunny, vegan, hase, cruelty free |
-| rat | filled, white | `116176798963562` | `rbxthumb://type=Asset&id=116176798963562&w=420&h=420` | mouse, rodent, maus, pest control rodent |
+| butterfly | filled, white | `128711177807457` | `rbxassetid://84377288211109` | insect, wings, spring, schmetterling |
+| cat-sitting | filled, white | `100748951455275` | `rbxassetid://92506174873054` | kitten, pet, catweb, katze |
+| dog | filled, white | `5430508007` | `rbxassetid://5430507957` | puppy, pet, cute, hund |
+| horse | filled, white | `13173845268` | `rbxassetid://13173845248` | pony, riding, stable, pferd |
+| paw-print | filled, white | `13001190578` | `rbxassetid://13001190533` | cat, dog, pet, pfote |
+| peace-dove | filled, white | `123456685638063` | `rbxassetid://125420263507873` | bird, olive branch, freedom, friedenstaube |
+| whale | filled, white | `131722879456205` | `rbxassetid://89295449730144` | ocean, sea, humpback, wal |
 
-## More: 186 icons
+## More: 179 icons
 
 Only when nothing above fits, or when the page needs another style.
 
@@ -33,7 +36,6 @@ Only when nothing above fits, or when the page needs another style.
 | bunny-face | outline, dark | `11690527290` | `rbxassetid://11690527250` | rabbit, ears, whiskers, easter, hase |
 | bunny-head | filled, white | `74561828284440` | `rbxassetid://135540547583162` | rabbit, ears, cute, hase |
 | bunny-head | filled, white | `11554805664` | `rbxassetid://11554805568` | rabbit, easter, cute, hase |
-| butterfly | filled, white | `128711177807457` | `rbxassetid://84377288211109` | insect, wings, spring, schmetterling |
 | butterfly | filled, white | `13875044503` | `rbxassetid://13875044490` | insect, wings, spring, schmetterling |
 | butterfly | 3d | `84333960662607` | `rbxassetid://79852088763765` | insect, wings, spring, schmetterling |
 | butterfly | cartoon | `104117508234642` | `rbxassetid://102748987230600` | insect, wings, emerald, schmetterling |
@@ -52,7 +54,6 @@ Only when nothing above fits, or when the page needs another style.
 | cat-head | pixel, white | `16464798031` | `rbxassetid://16464797980` | silhouette, kitty, ears, katze |
 | cat-paw | color | `7102038745` | `rbxassetid://7102038732` | kitty, beans, cute, pfote |
 | cat-search | outline, white | `139614559645112` | `rbxassetid://132517277684313` | magnifier, find, catweb, katze, magnifying glass |
-| cat-sitting | filled, white | `100748951455275` | `rbxassetid://92506174873054` | kitten, pet, catweb, katze |
 | chick-easter-egg | pixel | `94692282275755` | `rbxassetid://83744838392284` | bird, chicken, hatched, kueken, ostern |
 | chicken | outline, white | `81005711560446` | `rbxassetid://82290905786607` | hen, farm, bird, huhn |
 | chicken | emoji | `14813375239` | `rbxassetid://14813375231` | hen, rooster, farm, huhn |
@@ -68,7 +69,6 @@ Only when nothing above fits, or when the page needs another style.
 | crab | cartoon | `71971547238954` | `rbxassetid://121936658676303` | claws, sea, seafood, krabbe |
 | crab | color, favicon | `100430298196390` | `rbxassetid://139727073151009` | claws, sea, beach, krabbe |
 | dinosaur | pixel | `11083286480` | `rbxassetid://11083286458` | t-rex, tyrannosaurus, jurassic, dino |
-| dog | filled, white | `5430508007` | `rbxassetid://5430507957` | puppy, pet, cute, hund |
 | dog | pixel | `124879719130116` | `rbxassetid://76926361822032` | puppy, pet, hund, sitting |
 | dog-and-cat | outline, white | `16986052802` | `rbxassetid://16986052777` | pets, puppy, kitten, haustiere |
 | dog-barking | outline, white | `15332139730` | `rbxassetid://15332139712` | bark, loud, pet, hund |
@@ -98,7 +98,6 @@ Only when nothing above fits, or when the page needs another style.
 | frog-face | emoji | `10551498110` | `rbxassetid://10551498091` | toad, smile, green, frosch |
 | hamster | cartoon | `12194612145` | `rbxassetid://12194612106` | pet, rodent, sunflower seed, cute |
 | hatching-crab | color | `18642078963` | `rbxassetid://18642078928` | eggshell, baby, claws, krabbe |
-| horse | filled, white | `13173845268` | `rbxassetid://13173845248` | pony, riding, stable, pferd |
 | horse | 3d | `18216102823` | `rbxassetid://18216102794` | pony, farm, riding, pferd |
 | horse-face | color | `17646548623` | `rbxassetid://17646548572` | pony, farm, head, pferd |
 | horse-head | filled, white | `98786177595395` | `rbxassetid://126014568565029` | pony, chess knight, stable, pferd |
@@ -119,7 +118,6 @@ Only when nothing above fits, or when the page needs another style.
 | panda-eyepatch | filled, dark | `124898665877752` | `rbxassetid://86421346203782` | bear, pirate, face, cute |
 | panda-face | filled, dark | `15944277227` | `rbxassetid://15944277201` | angry, bear, mask, head |
 | panda-rainbow | cartoon | `100770865413994` | `rbxassetid://80962082636811` | bear, cloud, cute, happy |
-| paw-print | filled, white | `13001190578` | `rbxassetid://13001190533` | cat, dog, pet, pfote |
 | paw-print | outline, white | `11863143216` | `rbxassetid://11863143185` | sketch, cat, dog, pfote |
 | paw-print | filled, white | `6936800792` | `rbxassetid://6936800778` | pet, cat, dog, pfote |
 | paw-print | filled, white | `14441841856` | `rbxassetid://14441841815` | pet, cat, dog, pfote |
@@ -137,7 +135,6 @@ Only when nothing above fits, or when the page needs another style.
 | paw-print-upside-down | filled, white | `11564221126` | `rbxassetid://11564221090` | cat, dog, pet, pfote |
 | paw-print-upside-down | filled, white | `130900541588638` | `rbxassetid://113846205620944` | cat, dog, pet, pfote |
 | paw-print-upside-down | color | `18609776134` | `rbxassetid://18609776100` | cat, pet, kitty, cute, pfote |
-| peace-dove | filled, white | `123456685638063` | `rbxassetid://125420263507873` | bird, olive branch, freedom, friedenstaube |
 | peace-dove | cartoon | `15048183679` | `rbxassetid://15048183651` | olive branch, bird, pigeon, friedenstaube |
 | penguin | cartoon | `13715980763` | `rbxassetid://13715980718` | bird, arctic, antarctica, pinguin |
 | penguin | cartoon | `121628775840243` | `rbxassetid://75969247880457` | bird, arctic, happy, pinguin |
@@ -193,7 +190,6 @@ Only when nothing above fits, or when the page needs another style.
 | unicorn | 3d | `132514702985057` | `rbxassetid://127703432141098` | magic, fantasy, horse, low poly, einhorn |
 | unicorn-circle | color | `4485241342` | `rbxassetid://4485241335` | magic, fantasy, rainbow, space, einhorn |
 | unicorn-head | filled | `13620174891` | `rbxassetid://13620174857` | magic, fantasy, horse, gold, einhorn |
-| whale | filled, white | `131722879456205` | `rbxassetid://89295449730144` | ocean, sea, humpback, wal |
 | whale | filled, white | `18860980484` | `rbxassetid://18860980452` | ocean, sea, humpback, wal |
 | whale | color, favicon | `92838514405977` | `rbxassetid://70600569104730` | sea, ocean, docker style, blue, wal |
 | whale-bubbles | emoji | `83987650492458` | `rbxassetid://131112837072261` | sea, ocean, water, cute, wal |

@@ -3,7 +3,7 @@
 import { fileURLToPath } from 'node:url';
 import { createSite } from '../../tools/serve.js';
 import { describe, expect } from './harness.js';
-import { page, useEditor, works, inApp } from './editor_page.js';
+import { INDEX, page, useEditor, works, inApp } from './editor_page.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** A red square, as Roblox would send it */
@@ -118,9 +118,41 @@ describe('Pictures of Roblox', () => {
         };
       }, RED);
       await inApp((app, doc) => app.loadDocument(doc), [image('a', '111'), image('b', 'avatar:1'), image('c', '999')]);
-      await page.until(() => document.querySelectorAll('.cw-image-picture').length === 2);
+      await page.until(() => document.querySelectorAll('.cw-image-picture').length === 2 && document.querySelector('.cw-image-badge'));
       expect(await kinds()).toEqual(['cw-image-picture', 'cw-image-picture', 'cw-image-badge']);
       expect((await page.run(() => window.asked)).sort()).toEqual([['assets', 'omit', 'no-referrer'], ['users/avatar-headshot', 'omit', 'no-referrer']]);
+    });
+  });
+
+  works('1.2c asks RoProxy from file:// as well, and once more when there was no answer', async () => {
+    await page.open(INDEX);
+    await page.until(() => window.__CATWEB_APP__?.store.doc);
+    await page.run((red) => {
+      const real = window.fetch;
+      window.asked = [];
+      window.fetch = async (address, options) => {
+        const url = String(address);
+        if (url.startsWith('data:')) return real(address, options);
+        const ids = (new URL(url).searchParams.get('assetIds') ?? '').split(',');
+        // The page that was open before has pictures too
+        if (ids.includes('111')) window.asked.push(url.split('/v1/')[0]);
+        if (window.asked.length === 1) return new Response('', { status: 429 });
+        return Response.json({ data: ids.map((id) => ({ targetId: Number(id), state: 'Completed', imageUrl: red })) });
+      };
+    }, RED);
+    await inApp((app, doc) => app.loadDocument(doc), [image('a', '111')]);
+    await page.until(() => document.querySelector('.cw-image-picture'));
+    expect(await page.run(() => window.asked)).toEqual(['https://thumbnails.roproxy.com', 'https://thumbnails.roproxy.com']);
+  });
+
+  works('1.2d waits for a picture that Roblox is still drawing, without holding up the others', async () => {
+    let round = 0;
+    await served(async (ids) => Object.fromEntries(ids.map((id) => [id, id === '222' && ++round < 3 ? '' : RED])), async () => {
+      await inApp((app, doc) => app.loadDocument(doc), [image('a', '111'), image('b', '222')]);
+      await page.until(() => document.querySelectorAll('.cw-image-picture').length === 1);
+      expect(await kinds()).toEqual(['cw-image-picture']);
+      await page.until(() => document.querySelectorAll('.cw-image-picture').length === 2);
+      expect(round).toBe(3);
     });
   });
 

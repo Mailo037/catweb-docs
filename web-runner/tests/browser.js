@@ -25,13 +25,15 @@ const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-export async function openBrowser({ width = 1440, height = 900 } = {}) {
+export async function openBrowser({ width = 1440, height = 900, offline = false } = {}) {
   const app = PLACES.find((place) => place && existsSync(place));
   if (!app) throw new Error('No Chrome, Chromium or Edge found. Install one of them or set CHROME_PATH.');
   const profile = mkdtempSync(path.join(tmpdir(), 'web-runner-'));
   const child = spawn(app, [
     '--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-default-apps',
+    // The tests are the same with and without a connection
+    ...(offline ? ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost'] : []),
     '--mute-audio', '--force-color-profile=srgb', '--allow-file-access-from-files',
     // The sandbox of the browser doesn't start for root and in most containers
     ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []), 'about:blank'

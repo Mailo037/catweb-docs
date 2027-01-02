@@ -9,7 +9,7 @@ let browser;
 
 describe('Scripts do what they do in the game', () => {
   beforeAll(async () => {
-    browser = await openBrowser({ width: 1558, height: 871 });
+    browser = await openBrowser({ width: 1558, height: 871, offline: true });
     // The game showed dates in the time of the computer it ran on
     await browser.page.send('Emulation.setTimezoneOverride', { timezoneId: ZONE });
     await browser.page.open(new URL('../index.html', import.meta.url).href);

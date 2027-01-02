@@ -1,8 +1,8 @@
-# Files, time and data: 479 icons
+# Files, time and data: 426 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 174 icons
+## Preferred: 121 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
@@ -11,9 +11,7 @@ Look here first. High-quality Material Symbols that all match each other.
 | account-tree | filled, white | `120462237173812` | `rbxassetid://135848341734780` | hierarchy, flowchart, sitemap, organization |
 | alarm-clock | filled, white | `71888392136632` | `rbxassetid://117781735177405` | time, timer, reminder, wecker |
 | alarm-plus | filled, white | `114875183141715` | `rbxassetid://122150145838858` | add alarm, reminder, wecker, alarm add, add |
-| archive-box | filled, white | `119815613703704` | `rbxthumb://type=Asset&id=119815613703704&w=420&h=420` | storage, stock, lager, inventory 2 |
 | archive-box-arrow-down | filled, white | `76875821569330` | `rbxassetid://137812101678661` | download, storage, archiv |
-| area-chart | filled, white | `96755064576295` | `rbxthumb://type=Asset&id=96755064576295&w=420&h=420` | graph, statistics, analytics |
 | article | filled, white | `139081042256204` | `rbxassetid://91962179812846` | document, text, news, post |
 | ballot | filled, white | `86338682318741` | `rbxassetid://127409484360516` | poll, list, options, survey |
 | bar-chart | filled, white | `126232909328611` | `rbxassetid://81422973331991` | analytics, stats, graph, leaderboard |
@@ -25,10 +23,7 @@ Look here first. High-quality Material Symbols that all match each other.
 | book-marked | filled, white | `83652031062931` | `rbxassetid://82629296020624` | read, bookmark, notebook, buch |
 | book-open | filled, white | `78053831387912` | `rbxassetid://99896145832350` | read, story, library, buch, auto stories |
 | book-open | filled, white | `108511101312565` | `rbxassetid://94745323987141` | read, guide, contacts, library, import contacts |
-| book-open | filled, white | `92021077017740` | `rbxthumb://type=Asset&id=92021077017740&w=420&h=420` | read, recipe, menu card, menu book |
 | book-reader | filled, white | `126677191903540` | `rbxassetid://74312516133108` | reader mode, article, read, chrome reader mode |
-| book-stack | filled, white | `140615694325386` | `rbxthumb://type=Asset&id=140615694325386&w=420&h=420` | articles, collection, library, library books |
-| book-stack-bookmark | filled, white | `137256019338971` | `rbxthumb://type=Asset&id=137256019338971&w=420&h=420` | library, saved books, collections bookmark |
 | bookmark | filled, white | `78628980762436` | `rbxassetid://90090926258384` | save, favorite, read later, lesezeichen |
 | bookmark-check | filled, white | `109938076734905` | `rbxassetid://131278635447776` | saved, favorite, added, done |
 | bookmarks | filled, white | `119082044148137` | `rbxassetid://129923194833029` | saved, favorites, collection, lesezeichen |
@@ -43,44 +38,29 @@ Look here first. High-quality Material Symbols that all match each other.
 | border-style | outline, white | `112841929183832` | `rbxassetid://100994409622234` | table, dotted, frame, format |
 | border-top | outline, white | `124675163718953` | `rbxassetid://97936725078292` | table, dotted, cell, format |
 | border-vertical | outline, white | `123645842235386` | `rbxassetid://97945694314750` | table, dotted, cell, format |
-| briefcase-arrow | filled, white | `107054042983560` | `rbxthumb://type=Asset&id=107054042983560&w=420&h=420` | postpone, later, next week |
 | bubble-chart | filled, white | `133809000290480` | `rbxassetid://124334972718785` | circles, bubbles, graph, dots |
-| calculator-square | filled, white | `92788361814379` | `rbxthumb://type=Asset&id=92788361814379&w=420&h=420` | math, rechner, sum, calculate |
 | calendar | filled, white | `135736049068217` | `rbxassetid://132555445115846` | month, date, schedule, event, calendar month |
 | calendar | filled, white | `119185232833174` | `rbxassetid://88952521029045` | today, date, schedule, event, calendar today |
 | calendar | filled, white | `72309907018234` | `rbxassetid://126769953247248` | today, date, schedule, event, date range |
 | calendar | filled, white | `130484846169839` | `rbxassetid://81031924133483` | event, date, schedule, kalender |
 | calendar-check | filled, white | `70694449666301` | `rbxassetid://78052559911190` | event, available, date, booked, event available |
-| calendar-edit | filled, white | `137324763068990` | `rbxthumb://type=Asset&id=137324763068990&w=420&h=420` | change date, schedule, pencil |
-| calendar-month | filled, white | `101662010990086` | `rbxthumb://type=Asset&id=101662010990086&w=420&h=420` | month view, grid, kalender, calendar view month |
 | calendar-note | filled, white | `110171119962450` | `rbxassetid://100979441855295` | event, schedule, date, kalender, event note |
-| calendar-repeat | filled, white | `136313656629631` | `rbxthumb://type=Asset&id=136313656629631&w=420&h=420` | recurring, schedule, event repeat |
-| calendar-week | filled, white | `118618456863009` | `rbxthumb://type=Asset&id=118618456863009&w=420&h=420` | week view, columns, calendar view week |
 | calendar-x | filled, white | `129985212757401` | `rbxassetid://128523589811254` | event, busy, cancelled, date, event busy, close |
 | calendar-x | filled, white | `118788883339383` | `rbxassetid://106209837378433` | cancel booking, storno, free cancellation, close |
-| candlestick-chart | filled, white | `71210647172622` | `rbxthumb://type=Asset&id=71210647172622&w=420&h=420` | trading, stocks, börse |
 | card-text | filled, white | `92648790849630` | `rbxassetid://136351418482133` | featured, playlist, message, description, featured play list |
-| chart-circle | filled, white | `113905914947028` | `rbxthumb://type=Asset&id=113905914947028&w=420&h=420` | analytics, trend, insight, data exploration |
-| chart-legend | outline, white | `93938434985977` | `rbxthumb://type=Asset&id=93938434985977&w=420&h=420` | toggle legend, lines, legend toggle |
 | chart-plus | filled, white | `135027481780838` | `rbxassetid://134931130822749` | add chart, statistics, bar graph, analytics, add |
 | chart-search | outline, white | `82591241309102` | `rbxassetid://83718822202145` | query stats, analytics, magnifier, trend, magnifying glass |
 | chart-search | outline, white | `111902303701523` | `rbxassetid://78900462353834` | analyse data, bar chart, search insights, magnifying glass |
-| chart-sparkles | outline, white | `123002915902563` | `rbxthumb://type=Asset&id=123002915902563&w=420&h=420` | ai analytics, smart trend, auto graph |
-| chart-threshold | filled, white | `87281717300479` | `rbxthumb://type=Asset&id=87281717300479&w=420&h=420` | limit, data range, data thresholding |
 | clipboard | filled, white | `131696414437291` | `rbxassetid://75400899493915` | paste, notes, task, zwischenablage, content paste |
 | clipboard-alert | filled, white | `140393060756462` | `rbxassetid://136952016404252` | assignment late, exclamation, task, warning |
 | clipboard-arrow-down | filled, white | `82947573649074` | `rbxassetid://96921516143349` | returned task, receive, assignment returned |
 | clipboard-arrow-left | filled, white | `87255076811270` | `rbxassetid://75941823697079` | return task, hand back, assignment return |
 | clipboard-check | filled, white | `88449680656511` | `rbxassetid://72439727098505` | task done, assignment, complete, todo, assignment turned in |
 | clipboard-check | outline, white | `127681237831130` | `rbxassetid://106707282237647` | tasks, inventory, done, checklist |
-| clipboard-clock | filled, white | `100048023731006` | `rbxthumb://type=Asset&id=100048023731006&w=420&h=420` | waiting tasks, due, pending actions |
-| clipboard-edit | filled, white | `120201659086439` | `rbxthumb://type=Asset&id=120201659086439&w=420&h=420` | write note, form, note alt, pencil |
 | clipboard-list | filled, white | `98867671010637` | `rbxassetid://103729240975677` | assignment, task, notes |
 | clock | filled, white | `111592904404918` | `rbxassetid://106876808365302` | time, hour, watch, uhr, schedule |
 | clock-dashed | outline, white | `109391263589506` | `rbxassetid://120833980977861` | history, pending, time, schedule, history toggle off |
 | clock-fast | filled, white | `140309433129702` | `rbxassetid://81642765362591` | acute, speed, quick, time |
-| clock-plus | outline, white | `76509144678659` | `rbxthumb://type=Asset&id=76509144678659&w=420&h=420` | add time, extend, more time, add |
-| clock-stack | filled, white | `106662026030477` | `rbxthumb://type=Asset&id=106662026030477&w=420&h=420` | recent, timeline, history, browse gallery |
 | cloud-check | filled, white | `93764689146156` | `rbxassetid://131297139089211` | saved, synced, uploaded, backup done, cloud done |
 | cloud-circle | filled, white | `105779461205263` | `rbxassetid://108097176884459` | online, storage |
 | cloud-download | filled, white | `118757441041468` | `rbxassetid://78393947430649` | save, storage, arrow, herunterladen |
@@ -92,15 +72,10 @@ Look here first. High-quality Material Symbols that all match each other.
 | donut-chart | outline, white | `129771830161323` | `rbxassetid://121394440062919` | ring, segments, statistics, diagramm, donut large |
 | donut-chart | filled, white | `82078536351580` | `rbxassetid://95663631229484` | ring, segments, statistics, diagramm, donut small |
 | drive-plus | filled, white | `110234321188186` | `rbxassetid://112725172997196` | google drive, cloud storage, save to drive, add to drive, add |
-| drive-plus | outline, white | `106267569736571` | `rbxthumb://type=Asset&id=106267569736571&w=420&h=420` | google drive, cloud storage, save to drive, add to drive, add |
 | file | filled, white | `108846404653909` | `rbxassetid://70666623636106` | document, page, blank, datei, draft, note |
 | file-attachment | filled, white | `95216118539060` | `rbxassetid://76082499870220` | paperclip, document, attach, anhang, file present |
-| file-diff | filled, white | `111058248391581` | `rbxthumb://type=Asset&id=111058248391581&w=420&h=420` | compare files, plus minus, changes, difference |
 | file-download | filled, white | `122008861028074` | `rbxassetid://88852210207454` | save document, arrow down, datei, speichern, file save, save |
-| file-music | filled, white | `128798769906661` | `rbxthumb://type=Asset&id=128798769906661&w=420&h=420` | sound file, mp3, song, audio file |
 | file-open | filled, white | `95853098582108` | `rbxassetid://86285277424548` | document, arrow, import, load |
-| file-pdf | filled, white | `117830564362592` | `rbxthumb://type=Asset&id=117830564362592&w=420&h=420` | document, adobe, picture as pdf |
-| file-plus | filled, white | `104712478668553` | `rbxthumb://type=Asset&id=104712478668553&w=420&h=420` | new document, neue datei, note add, add |
 | file-question | filled, white | `78359300233304` | `rbxassetid://99851205146389` | unknown document, help, missing, datei |
 | file-save-off | filled, white | `103371685949101` | `rbxassetid://89678008671375` | no download, disabled, document, datei |
 | file-search | filled, white | `101615717111775` | `rbxassetid://78086381285206` | find in file, review, document search, magnifying glass |
@@ -108,53 +83,38 @@ Look here first. High-quality Material Symbols that all match each other.
 | file-text | filled, white | `137448628897896` | `rbxassetid://87242767706153` | document, description, page, datei |
 | file-text | outline, white | `129697053873755` | `rbxassetid://98359085392262` | document, page, description, datei |
 | file-upload | filled, white | `125837427725742` | `rbxassetid://82458166451087` | document, arrow up, attach, hochladen |
-| file-user | filled, white | `73033034866244` | `rbxthumb://type=Asset&id=73033034866244&w=420&h=420` | cv, resume, profile document, contact page, profile |
 | folder | outline, white | `115690234118509` | `rbxassetid://74169124489941` | directory, files, storage, ordner |
 | folder | filled, white | `104449283580911` | `rbxassetid://137882818389597` | directory, files, storage, ordner |
 | folder-blocked | filled, white | `111141538129905` | `rbxassetid://134388073989899` | limited, forbidden, no access, ordner, folder limited |
 | folder-check | filled, white | `130364580937766` | `rbxassetid://93973373262842` | saved, completed, verified, ordner |
 | folder-code | filled, white | `98348584539571` | `rbxassetid://128823601655228` | source, project, developer, ordner |
 | folder-delete | filled, white | `118838702124660` | `rbxassetid://127863541405931` | trash, remove directory, bin, ordner |
-| folder-images | filled, white | `78022483727445` | `rbxthumb://type=Asset&id=78022483727445&w=420&h=420` | photos folder, gallery, perm media |
 | folder-lines | filled, white | `106924042806138` | `rbxassetid://83392275947253` | category, subject, topic |
 | folder-move | filled, white | `135340566370533` | `rbxassetid://106200178297675` | arrow right, transfer, directory, ordner, drive file move |
 | folder-off | filled, white | `134594108688890` | `rbxassetid://101294119689887` | no folder, hidden folder |
 | folder-open | filled, white | `133559308837986` | `rbxassetid://75437512737704` | directory, files, browse, ordner |
-| folder-plus | filled, white | `90189515344317` | `rbxthumb://type=Asset&id=90189515344317&w=420&h=420` | new folder, add directory, create new folder, add |
 | folder-star | filled, white | `72239417924628` | `rbxassetid://102653147440428` | favorite, special, bookmark, ordner, folder special |
-| folder-upload | filled, white | `73173306660742` | `rbxthumb://type=Asset&id=73173306660742&w=420&h=420` | import, drive folder upload |
 | folder-user | filled, white | `122789331385615` | `rbxassetid://77767149197280` | shared folder, team files, directory, ordner, folder shared, profile |
 | folder-zip | filled, white | `121417016262220` | `rbxassetid://74283091713038` | archive, compressed, rar, ordner |
-| folders | filled, white | `114190344193600` | `rbxthumb://type=Asset&id=114190344193600&w=420&h=420` | duplicate folder, copies, folder copy |
 | font-family | outline, white | `72799694912018` | `rbxassetid://139144611542640` | typography, typeface, letters, text style, brand family |
 | font-size | filled, white | `84830501657338` | `rbxassetid://100108929379319` | text size, typography, letter t, format, format size |
-| form-bolt | filled, white | `118640718442082` | `rbxthumb://type=Asset&id=118640718442082&w=420&h=420` | smart form, automation, dynamic form, zap |
 | format-clear | outline, white | `75518530403102` | `rbxassetid://93948622334305` | remove formatting, text, letter t, editor |
 | history | outline, white | `128696132977708` | `rbxassetid://126804025702964` | clock, restore, recent, undo |
 | history-delete | outline, white | `123402538686032` | `rbxassetid://74797484813167` | clear, clock, remove, verlauf |
 | history-edu | filled, white | `126436166666820` | `rbxassetid://117294267313197` | scroll, quill, education, contract |
-| history-settings | outline, white | `103151474466772` | `rbxthumb://type=Asset&id=103151474466772&w=420&h=420` | activity settings, log, manage history |
 | hourglass-bottom | filled, white | `140104614998993` | `rbxassetid://70986295827083` | timer, time running out, wait, sanduhr |
 | hourglass-empty | outline, white | `82949724189657` | `rbxassetid://88880092924313` | timer, loading, wait, sanduhr |
 | hourglass-full | filled, white | `76038828660563` | `rbxassetid://119347638979208` | timer, loading, wait, sanduhr |
 | hourglass-off | outline, white | `137456582402171` | `rbxassetid://117947622487335` | no timer, time disabled, wait, sanduhr, hourglass disabled |
 | hourglass-top | filled, white | `102879372162772` | `rbxassetid://93939397768976` | timer, time start, wait, sanduhr |
 | insights | outline, white | `92289167624081` | `rbxassetid://87573792088599` | analytics, line chart, sparkle, statistics |
-| join-full | filled, white | `74257907924109` | `rbxthumb://type=Asset&id=74257907924109&w=420&h=420` | sql join, venn |
-| join-inner | outline, white | `129458340773859` | `rbxthumb://type=Asset&id=129458340773859&w=420&h=420` | sql join, venn |
-| join-left | filled, white | `105160893442810` | `rbxthumb://type=Asset&id=105160893442810&w=420&h=420` | sql join, venn |
-| join-right | filled, white | `77257439885506` | `rbxthumb://type=Asset&id=77257439885506&w=420&h=420` | sql join, venn |
 | layers-feed | outline, white | `91960840599298` | `rbxassetid://92484196954297` | news feed, posts, stream, dynamic feed |
 | layers-star | filled, white | `85575901441354` | `rbxassetid://76122809133696` | favourite collection, stack star |
 | line-axis | outline, white | `77653637417406` | `rbxassetid://76516595689086` | line chart, zigzag, graph, statistics |
-| line-chart-multi | outline, white | `83320317301618` | `rbxthumb://type=Asset&id=83320317301618&w=420&h=420` | graph, compare, statistics, multiline chart |
 | line-spacing | outline, white | `115971937228479` | `rbxassetid://79883869906488` | text format, line height, paragraph, list, format line spacing |
-| list-box | filled, white | `118686229072821` | `rbxthumb://type=Asset&id=118686229072821&w=420&h=420` | document list, form, list alt |
 | list-check-badge | outline, white | `87167101062967` | `rbxassetid://121326983291533` | data ok, verified list, data check |
 | list-check-star | outline, white | `116052720080389` | `rbxassetid://101805645159020` | grade, score, bewertung, grading |
 | list-check-x | filled, white | `120946378359625` | `rbxassetid://90815434947320` | verify, review, checklist, fact check, close |
-| list-checks | outline, white | `123927360893321` | `rbxthumb://type=Asset&id=123927360893321&w=420&h=420` | tasks, to-do, aufgaben, checklist |
-| list-checks-right | outline, white | `94328186205264` | `rbxthumb://type=Asset&id=94328186205264&w=420&h=420` | tasks, to-do, checklist rtl |
 | list-numbered | outline, white | `139896483538913` | `rbxassetid://98368892101909` | ordered list, ranking, steps, format, format list numbered |
 | list-numbered-right | outline, white | `72768949498970` | `rbxassetid://139957925715914` | ordered list, rtl, format, ranking, format list numbered rtl |
 | news-page | filled, white | `129336559876569` | `rbxassetid://82416411923229` | article, feed, nachrichten |
@@ -162,25 +122,12 @@ Look here first. High-quality Material Symbols that all match each other.
 | note-plus | filled, white | `138797418580941` | `rbxassetid://80231321038478` | add note, new document, neue notiz, add notes, add |
 | note-stack | filled, white | `84406468830396` | `rbxassetid://77226016070720` | sticky notes, copies, pages, cards |
 | page-break | filled, white | `84778759275357` | `rbxassetid://131708761402240` | document, split page, insert page break |
-| page-search | filled, white | `74713023618510` | `rbxthumb://type=Asset&id=74713023618510&w=420&h=420` | inspect page, preview, pageview, magnifying glass |
 | page-star-corners | filled, white | `83467403579399` | `rbxassetid://134067155369223` | document, sparkle, pages |
 | paperclip | outline, white | `130182781419685` | `rbxassetid://116950167823640` | attach, attachment, clip, anhang, attach file |
 | paperclip | outline, white | `72171618474976` | `rbxassetid://104590763405333` | attachment, attach, clip, anhang |
-| pie-chart | filled, white | `125647144064188` | `rbxthumb://type=Asset&id=125647144064188&w=420&h=420` | statistics, share, diagramm |
-| pie-three-quarter | filled, white | `120520502278490` | `rbxthumb://type=Asset&id=120520502278490&w=420&h=420` | progress, unfinished, incomplete circle |
-| pivot-table | filled, white | `96557757772129` | `rbxthumb://type=Asset&id=96557757772129&w=420&h=420` | spreadsheet, transpose, pivot table chart |
-| printer | filled, white | `93225817919701` | `rbxthumb://type=Asset&id=93225817919701&w=420&h=420` | drucken, paper, print |
-| scan-document | filled, white | `111000618472779` | `rbxthumb://type=Asset&id=111000618472779&w=420&h=420` | ocr, document scanner |
 | signature | outline, white | `85940301327783` | `rbxassetid://139488993342385` | sign, contract, writing, unterschrift |
-| stamp | filled, white | `73617329733065` | `rbxthumb://type=Asset&id=73617329733065&w=420&h=420` | approve, official, stempel, approval |
-| table-cells | filled, white | `70550383760453` | `rbxthumb://type=Asset&id=70550383760453&w=420&h=420` | data grid, records, dataset |
-| table-link | filled, white | `93135084332274` | `rbxthumb://type=Asset&id=93135084332274&w=420&h=420` | linked data, relation, dataset linked |
-| table-stack | outline, white | `116784590559565` | `rbxthumb://type=Asset&id=116784590559565&w=420&h=420` | copy table, backup, backup table |
-| text-lines | outline, white | `94586581516888` | `rbxthumb://type=Asset&id=94586581516888&w=420&h=420` | paragraph, description, notes |
 | text-short | outline, white | `108625998106278` | `rbxassetid://129763505626901` | two lines, summary |
-| timeline-dots | outline, white | `88485578274876` | `rbxthumb://type=Asset&id=88485578274876&w=420&h=420` | steps, scale, range, linear scale, ellipsis, more |
 | timer | outline, white | `106118647363687` | `rbxassetid://75701268283481` | countdown, clock, gauge, kitchen, av timer |
-| trend-up | filled, white | `99427084068492` | `rbxthumb://type=Asset&id=99427084068492&w=420&h=420` | growth, increase, rising, moving |
 | trending-up-square | filled, white | `140566307749398` | `rbxassetid://82470988576688` | growth, line chart, analytics, increase, chart data |
 
 ## More: 305 icons

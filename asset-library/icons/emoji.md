@@ -1,8 +1,8 @@
-# Emoji and faces: 161 icons
+# Emoji and faces: 159 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 7 icons
+## Preferred: 5 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
@@ -11,9 +11,7 @@ Look here first. High-quality Material Symbols that all match each other.
 | baby-face | filled, white | `96159225827947` | `rbxassetid://114500885607813` | kid, toddler, child care |
 | emoticon-smile | outline, white | `122787718414321` | `rbxassetid://75158808507576` | happy, text face, smiley, colon |
 | sad-face | filled, white | `133786231915311` | `rbxassetid://79600447869561` | unhappy, frown, dissatisfied, traurig, sentiment sad |
-| sad-face | filled, white | `108413499220905` | `rbxthumb://type=Asset&id=108413499220905&w=420&h=420` | unhappy, frown, traurig, mood bad |
 | smiley-face | filled, white | `102909005381918` | `rbxassetid://128220331183530` | happy, emoticon, smile, mood |
-| smiley-plus | filled, white | `127321222931703` | `rbxthumb://type=Asset&id=127321222931703&w=420&h=420` | add emoji, react, add reaction, add |
 | sticker-smiley | filled, white | `110001559399035` | `rbxassetid://130614780735577` | emote, face, happy, peel |
 
 ## More: 154 icons

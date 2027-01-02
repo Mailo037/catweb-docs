@@ -1,40 +1,20 @@
-# Food and drink: 259 icons
+# Food and drink: 239 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 27 icons
+## Preferred: 7 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
-| bbq-grill | filled, white | `82496468314998` | `rbxthumb://type=Asset&id=82496468314998&w=420&h=420` | barbecue, grillen, outdoor grill |
-| bento-box | filled, white | `87944577627264` | `rbxthumb://type=Asset&id=87944577627264&w=420&h=420` | lunch box, meal, grid layout |
-| brunch | filled, white | `102076605163915` | `rbxthumb://type=Asset&id=102076605163915&w=420&h=420` | breakfast, drink and meal, brunch dining |
-| burger | filled, white | `92814547574982` | `rbxthumb://type=Asset&id=92814547574982&w=420&h=420` | hamburger, fast food, lunch, lunch dining |
 | burger-drink | filled, white | `131413418471995` | `rbxassetid://81823186916624` | fast food, hamburger, soda, restaurant, fastfood |
 | cake | filled, white | `94621583414135` | `rbxassetid://98499978513701` | birthday, candle, party, kuchen |
 | coffee-cup | filled, white | `73781592846007` | `rbxassetid://122044936595725` | breakfast, tea, mug, cafe, local cafe |
-| coffee-cup | filled, white | `134069172363586` | `rbxthumb://type=Asset&id=134069172363586&w=420&h=420` | tea, café, kaffee |
 | cookie | filled, white | `123282617502300` | `rbxassetid://94102718179225` | biscuit, sweet, consent, keks |
-| croissant | filled, white | `131458689237631` | `rbxthumb://type=Asset&id=131458689237631&w=420&h=420` | bakery, breakfast, bäcker, bakery dining |
-| cutlery-off | filled, white | `90685802595341` | `rbxthumb://type=Asset&id=90685802595341&w=420&h=420` | no eating, fork knife off, no meals |
-| drink-off | outline, white | `86381681134456` | `rbxthumb://type=Asset&id=86381681134456&w=420&h=420` | drinks not allowed, no drinks |
-| egg | filled, white | `94678755526299` | `rbxthumb://type=Asset&id=94678755526299&w=420&h=420` | breakfast, ei, easter |
-| egg-fried | filled, white | `112476861551926` | `rbxthumb://type=Asset&id=112476861551926&w=420&h=420` | breakfast, spiegelei, egg alt |
-| food-off | filled, white | `120820606856879` | `rbxthumb://type=Asset&id=120820606856879&w=420&h=420` | no eating, essen verboten, no food |
 | fork-knife | filled, white | `92950875771872` | `rbxassetid://99290877111287` | eat, dining, essen, restaurant |
-| fork-knife-crossed | filled, white | `137925746598893` | `rbxthumb://type=Asset&id=137925746598893&w=420&h=420` | restaurant, eat, essen, local dining |
 | fork-knife-pair | filled, white | `73443323737499` | `rbxassetid://93328239558834` | cutlery, besteck, flatware |
 | home-fork-spoon | filled, white | `73292055675911` | `rbxassetid://123243354309212` | donation, shelter, restaurant, food bank, house |
-| ice-cream | filled, white | `131184935009603` | `rbxthumb://type=Asset&id=131184935009603&w=420&h=420` | dessert, eis, summer, icecream |
-| kebab | filled, white | `98316967183265` | `rbxthumb://type=Asset&id=98316967183265&w=420&h=420` | skewer, grill, döner, kebab dining |
-| noodle-bowl | filled, white | `88743463592837` | `rbxthumb://type=Asset&id=88743463592837&w=420&h=420` | spaghetti, dinner, pasta, dinner dining |
-| person-eating | filled, white | `121060900769653` | `rbxthumb://type=Asset&id=121060900769653&w=420&h=420` | eat, restaurant, essen, dining |
-| pizza-slice | filled, white | `133933445039919` | `rbxthumb://type=Asset&id=133933445039919&w=420&h=420` | fast food, italian, local pizza |
-| tea-cup | filled, white | `73258995706359` | `rbxthumb://type=Asset&id=73258995706359&w=420&h=420` | drink, mug, tee, emoji food beverage |
-| toast-bread | filled, white | `81635807186213` | `rbxthumb://type=Asset&id=81635807186213&w=420&h=420` | breakfast, frühstück, breakfast dining |
-| water-glass | filled, white | `105327547622500` | `rbxthumb://type=Asset&id=105327547622500&w=420&h=420` | drink, cup, wasser, local drink |
 
 ## More: 232 icons
 

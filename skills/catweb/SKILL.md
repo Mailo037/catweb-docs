@@ -581,7 +581,7 @@ Example flat structure:
 
 ## 6. Curated Asset Quick Reference
 
-For anything not listed here, search [`asset-library/`](https://github.com/Mailo037/catweb-docs/tree/main/asset-library) (6,873 labelled icons, 2,406 UI sounds): open the category file, take an icon from its "Preferred" table if one fits, and copy `image_id` **and** `image` exactly (they are different). Never invent an ID.
+For anything not listed here, search [`asset-library/`](https://github.com/Mailo037/catweb-docs/tree/main/asset-library) (6,242 labelled icons, 2,406 UI sounds): open the category file, take an icon from its "Preferred" table if one fits, and copy `image_id` **and** `image` exactly (they are different). Never invent an ID.
 
 ### High-Frequency Icons (Preferred Set, Pure White)
 Use these first. They match each other, and `image_color` tints them.
@@ -592,7 +592,7 @@ Use these first. They match each other, and `image_color` tints them.
 | `search` | `77505819126275` | `rbxassetid://122573675988962` | Search bar, lookup |
 | `menu` | `79255772679253` | `rbxassetid://133861962933866` | Mobile menu |
 | `x` | `96089977023576` | `rbxassetid://76491990024731` | Close, dismiss |
-| `user` | `140246647292328` | `rbxthumb://type=Asset&id=140246647292328&w=420&h=420` | Profile, account |
+| `user` | `76527276016929` | `rbxassetid://81489458260315` | Profile, account |
 | `users` | `109610668768803` | `rbxassetid://83629360001062` | Friends, team, members |
 | `gear` | `134405362843996` | `rbxassetid://132952243561816` | Settings |
 | `bell` | `110813859893297` | `rbxassetid://108376802555749` | Notifications |
@@ -612,11 +612,11 @@ Use these first. They match each other, and `image_color` tints them.
 | `arrow-left` | `101385593254440` | `rbxassetid://74012981875411` | Back |
 | `arrow-right` | `77232814417592` | `rbxassetid://98966134143954` | Next, CTA suffix |
 | `chevron-down` | `72464454138335` | `rbxassetid://134271374549103` | Dropdown |
-| `shopping-cart` | `73363753909122` | `rbxthumb://type=Asset&id=73363753909122&w=420&h=420` | Cart, checkout |
+| `shopping-cart` | `11385395257` | `rbxassetid://11385395241` | Cart, checkout |
 | `trophy` | `75409943362283` | `rbxassetid://111619666750400` | Leaderboard, win |
 | `play` | `96618943241588` | `rbxassetid://138745967577280` | Play, start |
 | `globe` | `138987262346737` | `rbxassetid://101622691313973` | Language, website |
-| `sun` | `110897343168895` | `rbxthumb://type=Asset&id=110897343168895&w=420&h=420` | Light mode |
+| `sun` | `80788164629601` | `rbxassetid://134247383335888` | Light mode |
 | `crescent-moon` | `113935425136725` | `rbxassetid://84442069486927` | Dark mode |
 
 ### UI Audio Asset IDs (Confirmed from Assets.md)

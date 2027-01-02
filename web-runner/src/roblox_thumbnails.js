@@ -4,7 +4,7 @@ export const ROBLOX = 'https://thumbnails.roblox.com/v1';
 /** RoProxy passes the same question on to Roblox, and lets browsers ask, which Roblox doesn't. */
 export const PROXY = 'https://thumbnails.roproxy.com/v1';
 
-/** Asks Roblox for one kind of picture: a Map of ID → address. What isn't ready yet is asked for again. */
+/** Asks Roblox for one kind of picture: a Map of ID → address. What isn't ready yet is asked for again, and has '' in the end. */
 async function thumbnails(address, ids) {
   const found = new Map();
   let open = ids;
@@ -16,13 +16,14 @@ async function thumbnails(address, ids) {
     for (const { targetId, state, imageUrl } of data) if (state === 'Completed' && imageUrl) found.set(String(targetId), imageUrl);
     open = data.filter(({ state }) => state === 'Pending').map(({ targetId }) => String(targetId));
   }
+  for (const id of open) found.set(id, '');
   return found;
 }
 
 /**
  * @param {string[]} ids - Digits, or "avatar:" with digits
  * @param {string} [api] - ROBLOX, or PROXY in a browser
- * @returns {Promise<Record<string, string>>} ID → address of the picture
+ * @returns {Promise<Record<string, string>>} ID → address of the picture, '' when Roblox is still drawing it
  */
 export async function askRoblox(ids, api = ROBLOX) {
   const images = ids.filter((id) => !id.startsWith('avatar:'));

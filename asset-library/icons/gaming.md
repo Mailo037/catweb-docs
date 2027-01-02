@@ -1,8 +1,8 @@
-# Gaming and sports: 400 icons
+# Gaming and sports: 394 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 13 icons
+## Preferred: 7 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
@@ -13,13 +13,7 @@ Look here first. High-quality Material Symbols that all match each other.
 | dpad | filled, white | `130504913814096` | `rbxassetid://136388899251336` | controller, directions, gamepad |
 | dumbbell | filled, white | `130370391036821` | `rbxassetid://127958178551825` | fitness, gym, workout, strength, fitness center |
 | golf-flag | outline, white | `129899559558495` | `rbxassetid://99301191041705` | hole, sport, golf course |
-| ice-skate | filled, white | `94851576083545` | `rbxthumb://type=Asset&id=94851576083545&w=420&h=420` | winter sports, schlittschuh, ice skating |
-| kayak | outline, white | `108693409476697` | `rbxthumb://type=Asset&id=108693409476697&w=420&h=420` | canoe, paddle, water sports, kayaking |
-| kitesurf | outline, white | `94894639850104` | `rbxthumb://type=Asset&id=94894639850104&w=420&h=420` | water sports, kite, kitesurfing |
 | lightning-fast | outline, white | `98887223808075` | `rbxassetid://106764806705788` | boost, speed, bolt, energy, bolt boost, zap |
-| paragliding | filled, white | `86880933012269` | `rbxthumb://type=Asset&id=86880933012269&w=420&h=420` | parachute, sport, gleitschirm |
-| podium-bars | filled, white | `76899251191690` | `rbxthumb://type=Asset&id=76899251191690&w=420&h=420` | ranking, scores, rangliste, leaderboard |
-| skiing | outline, white | `105203722066888` | `rbxthumb://type=Asset&id=105203722066888&w=420&h=420` | ski, winter sports, downhill skiing |
 | strategy | outline, white | `102230304506166` | `rbxassetid://83996935091113` | plan, flag, hexagon tiles, conquer |
 
 ## More: 387 icons

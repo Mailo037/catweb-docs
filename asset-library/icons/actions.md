@@ -1,48 +1,31 @@
-# Actions: 583 icons
+# Actions: 558 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 115 icons
+## Preferred: 90 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
 | 3d-rotation | outline, white | `97466881304444` | `rbxassetid://101352348827002` | rotate, spin, view, model |
-| apps-edit | filled, white | `102046376578936` | `rbxthumb://type=Asset&id=102046376578936&w=420&h=420` | register app, customize, grid edit, app registration, pencil |
 | backspace | filled, white | `101463356980460` | `rbxassetid://101479262572262` | delete, erase, clear, keyboard |
 | ballot-box | filled, white | `118491292677368` | `rbxassetid://92087848009528` | vote, election, poll, wahl, how to vote |
-| bookmark-check | filled, white | `82476032525357` | `rbxthumb://type=Asset&id=82476032525357&w=420&h=420` | saved, favorite, bookmark added |
-| bookmark-minus | filled, white | `133676317463112` | `rbxthumb://type=Asset&id=133676317463112&w=420&h=420` | unsave, remove favorite, bookmark remove, remove |
-| bookmark-plus | filled, white | `125927813059047` | `rbxthumb://type=Asset&id=125927813059047&w=420&h=420` | save, add favorite, merken, bookmark add, add |
 | bookmark-star | filled, white | `84301000808890` | `rbxassetid://73873251275367` | favorite, saved |
 | brightness | filled, white | `138319888349903` | `rbxassetid://101343514917711` | sun, light mode, display, theme, brightness 5 |
 | brightness | filled, white | `120863519631980` | `rbxassetid://109460907566374` | light mode, sun, display, theme, brightness 7, brightness high |
 | brightness-auto | filled, white | `116037133824245` | `rbxassetid://128079051311817` | automatic, display, theme, letter a |
 | brightness-dark | filled, white | `103011037558688` | `rbxassetid://115650154181954` | dark mode, night, moon, theme, brightness 4 |
 | brightness-dark | filled, white | `108991969908095` | `rbxassetid://111714450706081` | dark mode, night, moon, theme, brightness 6, brightness medium |
-| check-circle-plus | outline, white | `90203819222156` | `rbxthumb://type=Asset&id=90203819222156&w=420&h=420` | new task, to-do, add task, add |
-| circle-plus-corner | filled, white | `99167393539735` | `rbxthumb://type=Asset&id=99167393539735&w=420&h=420` | add, zoom, magnify, loupe |
 | circle-refresh | outline, white | `84415979984971` | `rbxassetid://110003085276322` | swap, convert, update, change circle, reload |
-| circle-refresh | filled, white | `104091737145917` | `rbxthumb://type=Asset&id=104091737145917&w=420&h=420` | swap, convert, update, change circle, reload |
-| circles-plus | filled, white | `139463165160172` | `rbxthumb://type=Asset&id=139463165160172&w=420&h=420` | duplicate, add another, control point duplicate, add |
-| clear-all | outline, white | `127964275459840` | `rbxthumb://type=Asset&id=127964275459840&w=420&h=420` | dismiss all, remove all |
-| clipboard-arrow-right | filled, white | `97183248589684` | `rbxthumb://type=Asset&id=97183248589684&w=420&h=420` | paste and go, move, content paste go |
-| clipboard-off | outline, white | `71068689188197` | `rbxthumb://type=Asset&id=71068689188197&w=420&h=420` | no paste, content paste off |
-| clipboard-search | outline, white | `78966244202014` | `rbxthumb://type=Asset&id=78966244202014&w=420&h=420` | find in clipboard, inspect, content paste search, magnifying glass |
 | clock-refresh | outline, white | `81601829513862` | `rbxassetid://118725239070204` | updated, history, aktualisieren, update, reload |
-| compress-vertical | outline, white | `81041450457689` | `rbxthumb://type=Asset&id=81041450457689&w=420&h=420` | collapse, squeeze, shrink |
 | copy | filled, white | `108742513507248` | `rbxassetid://87588920601893` | duplicate, clone, clipboard, kopieren, content copy |
 | copy | filled, white | `122723312045230` | `rbxassetid://88694986897167` | duplicate, clone, stack, squares, filter none |
-| copy-all | filled, white | `105134609900019` | `rbxthumb://type=Asset&id=105134609900019&w=420&h=420` | select and copy, duplicate |
 | copy-file | filled, white | `122479599842287` | `rbxassetid://136656200046787` | duplicate, clone, documents, kopieren |
 | download | outline, white | `80339124484731` | `rbxassetid://123012623525091` | save, get, arrow down, herunterladen, file download |
-| download-circle | filled, white | `114420294213317` | `rbxthumb://type=Asset&id=114420294213317&w=420&h=420` | save offline, herunterladen, download for offline, save |
 | download-done | outline, white | `132503758868534` | `rbxassetid://94086186744378` | check, complete, saved, underline, file download done, save |
 | download-off | outline, white | `75555400193935` | `rbxassetid://101636883173518` | no download, blocked, file download off, save |
-| download-progress | outline, white | `72436062761850` | `rbxthumb://type=Asset&id=72436062761850&w=420&h=420` | loading, in progress, downloading, save |
 | edit-off | filled, white | `136603345122513` | `rbxassetid://128886186092885` | pencil, read only, locked, disabled |
-| expand-vertical | outline, white | `135726596281004` | `rbxthumb://type=Asset&id=135726596281004&w=420&h=420` | stretch, open, increase height |
 | eye | filled, white | `135898005858456` | `rbxassetid://133911389227055` | view, visibility, show, watch |
 | filter | filled, white | `130091286186548` | `rbxassetid://76410356533457` | funnel, sort, filtern, filter alt |
 | filter-lines | outline, white | `108305514625718` | `rbxassetid://125905994976657` | sort, refine, list, sortieren, filter list, funnel |
@@ -56,14 +39,12 @@ Look here first. High-quality Material Symbols that all match each other.
 | hammer-screwdriver | outline, white | `111975677562592` | `rbxassetid://131560383222680` | tools, repair, build, werkzeug, handyman |
 | hammer-wrench | filled, white | `137321294457011` | `rbxassetid://87294831480436` | tools, construction, repair, build |
 | input-arrow | outline, white | `121574502064616` | `rbxassetid://76090551859349` | login, enter, import, sign in |
-| layers-check | filled, white | `103219826760879` | `rbxthumb://type=Asset&id=103219826760879&w=420&h=420` | added, select multiple, library add check |
 | layers-plus | filled, white | `107894716354165` | `rbxassetid://115913864595682` | add to library, add copy, library add, add to photos, add |
 | link | outline, white | `126892892365281` | `rbxassetid://75786737406833` | url, chain, hyperlink, connect |
 | link | outline, white | `109485409580601` | `rbxassetid://137478276941442` | url, chain, connect, link 2 |
 | link-off | outline, white | `111363292630417` | `rbxassetid://128053458758432` | unlink, broken link |
 | link-plus | outline, white | `92375398601458` | `rbxassetid://138640394069969` | insert link, new url, add link, add |
 | list-edit | filled, white | `132518155145325` | `rbxassetid://74675899057651` | note, pencil, write, bearbeiten, edit note |
-| list-move-down | outline, white | `124673888215508` | `rbxthumb://type=Asset&id=124673888215508&w=420&h=420` | send to back, less important, low priority |
 | list-plus | outline, white | `75213162631700` | `rbxassetid://75910215840866` | playlist, add item, notes, forms add on, docs add on, add |
 | list-search | outline, white | `95985352794798` | `rbxassetid://112577361513774` | search settings, find in list, manage search, magnifying glass |
 | log-in-box | outline, white | `140519733337574` | `rbxassetid://115554830327046` | exit, leave, ausgang, exit to app |
@@ -73,10 +54,6 @@ Look here first. High-quality Material Symbols that all match each other.
 | magic-wand-off | filled, white | `80709144404239` | `rbxassetid://89275244552234` | auto fix, disabled, effects, enhance, auto fix off |
 | magic-wand-sparkles | filled, white | `128166345782668` | `rbxassetid://140459658532154` | auto fix, enhance, ai, effects, auto fix high |
 | minus | outline, white | `127105430156452` | `rbxassetid://115689222477663` | horizontal rule, dash, line, remove |
-| move | outline, white | `119790059351958` | `rbxthumb://type=Asset&id=119790059351958&w=420&h=420` | drag, arrows all directions, verschieben, open with |
-| move-down | filled, white | `102575081214124` | `rbxthumb://type=Asset&id=102575081214124&w=420&h=420` | reorder, lower |
-| move-up | filled, white | `112838410850137` | `rbxthumb://type=Asset&id=112838410850137&w=420&h=420` | reorder, raise |
-| output-arrow | outline, white | `93113815503477` | `rbxthumb://type=Asset&id=93113815503477&w=420&h=420` | export, send out |
 | paperclip-off | outline, white | `137027537653287` | `rbxassetid://135407571340527` | no attachment, attach file off |
 | paperclip-plus | outline, white | `89732722175680` | `rbxassetid://108163507338478` | add attachment, upload file, attach file add, add |
 | pencil | outline, white | `101827047415463` | `rbxassetid://99260626349361` | edit, write, change, bearbeiten |
@@ -90,7 +67,6 @@ Look here first. High-quality Material Symbols that all match each other.
 | pushpin-off | filled, white | `79217422713872` | `rbxassetid://107435536693277` | unpin, keep off, thumbtack, lösen |
 | redo | outline, white | `129812963897500` | `rbxassetid://133663962581285` | repeat step, wiederholen |
 | refresh | outline, white | `92643432242584` | `rbxassetid://118919019469211` | reload, sync, cached, update |
-| refresh-auto | outline, white | `137774799261483` | `rbxthumb://type=Asset&id=137774799261483&w=420&h=420` | automatic, auto sync, auto mode, reload |
 | rename-pencil | filled, white | `112424245637616` | `rbxassetid://139097772813399` | edit, write, draw, file rename, edit line, drive file rename outline |
 | restore-from-trash | filled, white | `96051110954918` | `rbxassetid://78757628453430` | undelete, recover, arrow up, wiederherstellen, delete |
 | rotate-left | outline, white | `70986589923718` | `rbxassetid://92528573566202` | turn left, counterclockwise |
@@ -110,7 +86,6 @@ Look here first. High-quality Material Symbols that all match each other.
 | strategy | filled, white | `81794110169218` | `rbxassetid://85981955790157` | flag, goal, plan, hexagon |
 | sync | outline, white | `126735961165502` | `rbxassetid://120710099583967` | autorenew, refresh, cycle, aktualisieren |
 | tag-off | filled, white | `115385388242202` | `rbxassetid://110704461620582` | remove label, no tag, label off |
-| tag-plus | filled, white | `85976885959424` | `rbxthumb://type=Asset&id=85976885959424&w=420&h=420` | add tag, new label, add |
 | toolbox | filled, white | `128567735821633` | `rbxassetid://70934396890390` | tools, repair, case, werkzeugkasten, home repair service |
 | trash-can | filled, white | `134000466029585` | `rbxassetid://137246078911422` | delete, remove, bin, löschen |
 | trash-can | outline, white | `102578572418671` | `rbxassetid://88402323564912` | delete, remove, bin, löschen |

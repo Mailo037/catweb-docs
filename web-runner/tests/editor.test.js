@@ -464,6 +464,8 @@ describe('The window', () => {
       await page.keys('Delete');
       expect(await tree()).toBe('panel(title) column(one two three)');
       expect(await page.run(() => location.hash)).toBe('');
+      // The picture of the page waits for its images
+      await page.until(() => window.__CATWEB_RESULT__);
       expect(await page.run(() => window.__CATWEB_RESULT__.success)).toBe(true);
     });
 

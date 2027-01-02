@@ -1,8 +1,8 @@
-# Tech and devices: 460 icons
+# Tech and devices: 408 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 132 icons
+## Preferred: 80 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
@@ -15,34 +15,23 @@ Look here first. High-quality Material Symbols that all match each other.
 | api | outline, white | `118888678370259` | `rbxassetid://85647933473473` | integration, dpad, interface, developer |
 | ar-sticker | filled, white | `94413736441556` | `rbxassetid://86843889982604` | augmented reality, cube, face, 3d, ar stickers |
 | assistant | filled, white | `111788535951205` | `rbxassetid://108336866629605` | ai, chat, sparkle, help |
-| bluetooth | filled, white | `79399210478116` | `rbxthumb://type=Asset&id=79399210478116&w=420&h=420` | wireless, connect, pair |
 | bluetooth-audio | outline, white | `101376362305171` | `rbxassetid://126144752487352` | wireless, speaker, sound, signal, bluetooth searching |
 | bluetooth-connected | outline, white | `79701303183237` | `rbxassetid://82849225663243` | wireless, paired, dots, device |
 | bluetooth-off | outline, white | `96796883261375` | `rbxassetid://107589702707820` | wireless, disabled, disconnect, slash, bluetooth disabled |
-| braces | outline, white | `73496053690995` | `rbxthumb://type=Asset&id=73496053690995&w=420&h=420` | object, json, curly brackets, data object |
-| brackets-square | outline, white | `86125829100932` | `rbxthumb://type=Asset&id=86125829100932&w=420&h=420` | array, code, json, data array |
 | browser-off | outline, white | `121417041307573` | `rbxassetid://75029279208441` | not supported, screen off, disabled, window, web asset off |
 | browser-verified | filled, white | `86452190120933` | `rbxassetid://73719946070789` | domain verification, window, check, website |
 | bug | filled, white | `113849795710433` | `rbxassetid://119671426838532` | report, insect, debug, beetle, bug report |
-| bulb-refresh | filled, white | `89026825027543` | `rbxthumb://type=Asset&id=89026825027543&w=420&h=420` | ai training, machine learning, model training, reload |
-| bulb-signal | outline, white | `90688364475301` | `rbxthumb://type=Asset&id=90688364475301&w=420&h=420` | ai prediction, live idea, online prediction |
 | bulb-stack | filled, white | `90008318520226` | `rbxassetid://74813325772032` | ai batch, ideas, batch prediction |
-| cable | filled, white | `96573736429891` | `rbxthumb://type=Asset&id=96573736429891&w=420&h=420` | plug, wire, kabel |
-| car-bluetooth | filled, white | `90144557533111` | `rbxthumb://type=Asset&id=90144557533111&w=420&h=420` | driving, car audio, bluetooth drive |
 | cast | filled, white | `87223140941464` | `rbxassetid://85242918636846` | screen share, stream, chromecast, tv |
 | cast-connected | filled, white | `136850051328491` | `rbxassetid://110460054444132` | screen share, stream, chromecast, tv |
 | cast-education | filled, white | `78480427270893` | `rbxassetid://135222328147654` | screen share, lesson, stream, graduation, cast for education |
 | cell-tower | outline, white | `109553222908847` | `rbxassetid://107437186919633` | antenna, broadcast, signal, radio |
 | circuit-board | filled, white | `105162630228121` | `rbxassetid://98893694892371` | motherboard, electronics, platine, developer board |
-| circuit-board-off | filled, white | `132125927151657` | `rbxthumb://type=Asset&id=132125927151657&w=420&h=420` | electronics off, developer board off |
 | clipboard-code | filled, white | `128902333398847` | `rbxassetid://113013574512222` | developer guide, snippet, integration instructions |
 | code | outline, white | `125744104589329` | `rbxassetid://95239450039880` | html, xml, script, brackets, code xml |
 | code-brackets | outline, white | `121273044903228` | `rbxassetid://111849828445660` | html, script, chevrons, developer |
 | code-off | outline, white | `73055811068998` | `rbxassetid://119308996094329` | no script, disabled, brackets, slash |
 | code-square | filled, white | `111275093544430` | `rbxassetid://115407988538605` | html, script, programming, developer, code blocks |
-| computer-mouse | filled, white | `132185555359082` | `rbxthumb://type=Asset&id=132185555359082&w=420&h=420` | pc, scroll wheel, maus |
-| cpu | filled, white | `100999219341689` | `rbxthumb://type=Asset&id=100999219341689&w=420&h=420` | processor, ram, computer, memory |
-| css-text | outline, white | `89977647740318` | `rbxthumb://type=Asset&id=89977647740318&w=420&h=420` | stylesheet, web code, frontend |
 | cube-alert | outline, white | `133470683040696` | `rbxassetid://104769040369946` | deployment warning, package error, deployed code alert, warning |
 | cube-download | outline, white | `110281639734069` | `rbxassetid://110352854436849` | update package, deployment, deployed code update, save |
 | cube-history | filled, white | `128509913699714` | `rbxassetid://119055538086766` | deployed code, clock, version, package, deployed code history |
@@ -50,9 +39,6 @@ Look here first. High-quality Material Symbols that all match each other.
 | device-hub | filled, white | `136972371285570` | `rbxassetid://117395004084347` | network, nodes, branch, connection |
 | devices | filled, white | `128778791017419` | `rbxassetid://124568594747939` | laptop, phone, responsive, computer |
 | devices | filled, white | `92502958485430` | `rbxassetid://139790840168723` | watch, phone, tablet, electronics, devices other |
-| devices-off | filled, white | `120880885239906` | `rbxthumb://type=Asset&id=120880885239906&w=420&h=420` | no devices, unlink, phonelink off |
-| earbuds | filled, white | `74617377949544` | `rbxthumb://type=Asset&id=74617377949544&w=420&h=420` | headphones, wireless, kopfhörer |
-| earbuds-battery | filled, white | `92112311721194` | `rbxthumb://type=Asset&id=92112311721194&w=420&h=420` | headphones, charge |
 | electric-plug-cable | outline, white | `122497139480987` | `rbxassetid://98342173372371` | power, cord, connect, stecker, electrical services |
 | fax | filled, white | `90829854433438` | `rbxassetid://101667167277346` | fax machine, printer |
 | flow-blocks | filled, white | `118120502629732` | `rbxassetid://138116488051700` | modeling, workflow, process, arrows |
@@ -64,9 +50,6 @@ Look here first. High-quality Material Symbols that all match each other.
 | globe-question | outline, white | `107474136823899` | `rbxassetid://132413706557277` | help, world, unknown, internet, globe 2 question |
 | hard-drive | filled, white | `112994903201203` | `rbxassetid://77457389504900` | storage, disk, hdd, festplatte |
 | headphones-battery | filled, white | `122699656892193` | `rbxassetid://140668699874325` | audio device, charge, wireless, power |
-| home-camera | filled, white | `75405714750922` | `rbxthumb://type=Asset&id=75405714750922&w=420&h=420` | security camera, indoor, camera indoor, house |
-| home-camera-outdoor | filled, white | `124831130296938` | `rbxthumb://type=Asset&id=124831130296938&w=420&h=420` | security camera, surveillance, house |
-| home-devices-cast | filled, white | `129995366083389` | `rbxthumb://type=Asset&id=129995366083389&w=420&h=420` | smart home, stream, tv, broadcast on home, house |
 | html-text | outline, white | `124403583864692` | `rbxassetid://88869826447617` | web code, markup |
 | http-text | outline, white | `129905794885201` | `rbxassetid://95837054976651` | url, web protocol |
 | javascript-text | outline, white | `107104841164358` | `rbxassetid://138982850183616` | js, web code |
@@ -80,66 +63,31 @@ Look here first. High-quality Material Symbols that all match each other.
 | laptop-sync | outline, white | `120862894886351` | `rbxassetid://103618234697408` | rotate, desktop, refresh, device, sync desktop |
 | laptop-upload | filled, white | `113081456499896` | `rbxassetid://102902494128442` | computer, send, arrow up, share, computer arrow up |
 | laptop-upload | outline, white | `122548171737016` | `rbxassetid://127376657135065` | computer, arrow up, publish, hochladen, computer arrow up |
-| lock-cast | filled, white | `100502642873543` | `rbxthumb://type=Asset&id=100502642873543&w=420&h=420` | private broadcast, secure stream, broadcast on personal, security |
-| microscope | filled, white | `105643326106397` | `rbxthumb://type=Asset&id=105643326106397&w=420&h=420` | lab, science, research, biotech |
 | monitor | filled, white | `131194563717814` | `rbxassetid://85649367557215` | desktop, mac, screen, bildschirm, desktop mac |
 | monitor | filled, white | `91147012839123` | `rbxassetid://136965322848675` | desktop, windows, screen, bildschirm, desktop windows |
-| monitor | filled, white | `72351822058849` | `rbxthumb://type=Asset&id=72351822058849&w=420&h=420` | screen, display, bildschirm, mimo |
-| monitor-download | outline, white | `138617035814580` | `rbxthumb://type=Asset&id=138617035814580&w=420&h=420` | update browser, install, browser updated, screen, save |
-| monitor-install | outline, white | `124829283646990` | `rbxthumb://type=Asset&id=124829283646990&w=420&h=420` | download to pc, install desktop, screen |
 | monitor-list | filled, white | `132576419776989` | `rbxassetid://132356147402233` | recorder, log, screen, dvr |
-| monitor-off | filled, white | `91543567137930` | `rbxthumb://type=Asset&id=91543567137930&w=420&h=420` | no access, screen off, desktop access disabled, screen |
-| monitor-phone-star | filled, white | `79567028149080` | `rbxthumb://type=Asset&id=79567028149080&w=420&h=420` | main device, favourite, important devices, screen |
 | monitor-settings | filled, white | `83799258282483` | `rbxassetid://117128205092431` | screen settings, adjust display, display settings, screen |
 | network-hub | filled, white | `85784068038857` | `rbxassetid://91765945685245` | nodes, connections, center |
-| network-nat | outline, white | `86113643140243` | `rbxthumb://type=Asset&id=86113643140243&w=420&h=420` | router, address translation |
 | network-tree | filled, white | `93618574201124` | `rbxassetid://92435703302648` | ethernet, topology, sitemap, lan |
-| nfc | filled, white | `78571784964515` | `rbxthumb://type=Asset&id=78571784964515&w=420&h=420` | contactless, tap to pay |
-| php-text | outline, white | `76597139806077` | `rbxthumb://type=Asset&id=76597139806077&w=420&h=420` | web code, server |
-| ping | outline, white | `110330678840901` | `rbxthumb://type=Asset&id=110330678840901&w=420&h=420` | latency, terminal, network ping |
 | puzzle-off | filled, white | `77661366123814` | `rbxassetid://132231567038421` | plugin disabled, add-on off, extension off |
 | puzzle-piece | filled, white | `113023100144121` | `rbxassetid://97456991407964` | extension, plugin, addon, puzzleteil |
 | robot | filled, white | `128904499029937` | `rbxassetid://129869670083940` | bot, ai, npc, android, robot 2 |
-| scanner | filled, white | `87097783317187` | `rbxthumb://type=Asset&id=87097783317187&w=420&h=420` | document feeder, copier, adf scanner |
 | server | filled, white | `119542792722033` | `rbxassetid://94754375608632` | dns, hosting, database, rack |
 | signal-link | outline, white | `105564087239755` | `rbxassetid://97691573502948` | connect, waves, leak add |
-| sim-card-off | filled, white | `70791773523010` | `rbxthumb://type=Asset&id=70791773523010&w=420&h=420` | missing sim, no card, no sim |
-| smart-display | filled, white | `136708857519700` | `rbxthumb://type=Asset&id=136708857519700&w=420&h=420` | smart speaker, screen, home max |
-| smart-speaker | filled, white | `108958113629067` | `rbxthumb://type=Asset&id=108958113629067&w=420&h=420` | google home, home mini, sound |
-| smartphone | filled, white | `86392188092197` | `rbxthumb://type=Asset&id=86392188092197&w=420&h=420` | android phone, handy, mobile 2, phone android, mobile |
 | smartphone-ad | filled, white | `114925967536725` | `rbxassetid://85638737117776` | advert, mobile text, ad units, mobile |
 | smartphone-ban | filled, white | `116417858861422` | `rbxassetid://95129624565299` | app blocked, mobile, mobile block, app blocking, blocked |
 | smartphone-camera-front | filled, white | `121579790388605` | `rbxassetid://129910048825812` | selfie camera, mobile camera front, mobile |
 | smartphone-camera-rear | filled, white | `85915756380236` | `rbxassetid://140296906295825` | back camera, mobile camera rear, mobile |
-| smartphone-charging | filled, white | `135313194423893` | `rbxthumb://type=Asset&id=135313194423893&w=420&h=420` | battery, mobile, laden, mobile charge, charging station |
-| smartphone-check | filled, white | `82840442791757` | `rbxthumb://type=Asset&id=82840442791757&w=420&h=420` | mobile friendly, verified, mobile check, mobile |
 | smartphone-code | filled, white | `100854968356848` | `rbxassetid://90308332358739` | developer mode, app development, mobile code, mobile |
 | smartphone-dock | filled, white | `100511986049692` | `rbxassetid://110420748407338` | charging dock, holder, mobile |
-| smartphone-download | filled, white | `99949144836536` | `rbxthumb://type=Asset&id=99949144836536&w=420&h=420` | install app, mobile download, mobile arrow down, install mobile, mobile, save |
-| smartphone-foldable | filled, white | `133655048702834` | `rbxthumb://type=Asset&id=133655048702834&w=420&h=420` | folding phone, flip, devices fold, mobile |
-| smartphone-home-bar | filled, white | `132781886355031` | `rbxthumb://type=Asset&id=132781886355031&w=420&h=420` | iphone, handy, mobile 3, phone iphone, mobile, house |
-| smartphone-info | filled, white | `93069705700522` | `rbxthumb://type=Asset&id=93069705700522&w=420&h=420` | device information, mobile, mobile info, perm device information |
-| smartphone-lock | filled, white | `86916532826353` | `rbxthumb://type=Asset&id=86916532826353&w=420&h=420` | secure phone, mobile, mobile lock portrait, phonelink lock, security |
-| smartphone-off | filled, white | `87764766011750` | `rbxthumb://type=Asset&id=87764766011750&w=420&h=420` | no phone, handyverbot, mobile off, mobile |
 | smartphone-question | filled, white | `84942706063102` | `rbxassetid://121770088023591` | unknown device, mobile question, device unknown, mobile, help |
-| smartphone-ring | filled, white | `122424192296936` | `rbxthumb://type=Asset&id=122424192296936&w=420&h=420` | ringing, contactless, mobile, mobile sound, phonelink ring |
 | smartphone-settings | filled, white | `126051732977953` | `rbxassetid://75598433925609` | app settings, mobile, mobile gear, phonelink setup |
-| smartphone-share | filled, white | `84415607359827` | `rbxthumb://type=Asset&id=84415607359827&w=420&h=420` | mobile, screen share, app shortcut, mobile share, mobile screen share |
-| smartphone-text | filled, white | `97178441693111` | `rbxthumb://type=Asset&id=97178441693111&w=420&h=420` | always on display, mobile, mobile text 2, aod |
-| smartphone-ticket | filled, white | `100990537501251` | `rbxthumb://type=Asset&id=100990537501251&w=420&h=420` | online booking, mobile ticket, book online, mobile |
-| smartphone-training | filled, white | `98939826566501` | `rbxthumb://type=Asset&id=98939826566501&w=420&h=420` | ai on phone, machine learning, on device training, mobile |
-| smartphone-vibrate | filled, white | `106555805066210` | `rbxthumb://type=Asset&id=106555805066210&w=420&h=420` | vibration, edge sensor, mobile sensor lo, edgesensor low, mobile |
-| smartphone-x | filled, white | `77636412832350` | `rbxthumb://type=Asset&id=77636412832350&w=420&h=420` | erase phone, mobile, mobile cancel, phonelink erase, close |
-| smartphones-share | filled, white | `84752069914876` | `rbxthumb://type=Asset&id=84752069914876&w=420&h=420` | offline share, transfer, mobile share stack |
 | stream-dots | outline, white | `127786318720040` | `rbxassetid://116780386392408` | loading, radial, burst, circle, ellipsis, more |
 | terminal | outline, white | `129620346864303` | `rbxassetid://98478749190503` | console, command line, prompt, shell, terminal 2 |
 | terminal-plus | outline, white | `111631237825915` | `rbxassetid://133651504020575` | command line, console, new, add, terminal add |
 | token-sparkles | filled, white | `108538288268177` | `rbxassetid://130535048881483` | ai, generate, coin, letter t, generating tokens |
 | tv | filled, white | `131501353452208` | `rbxassetid://100958695417259` | television, screen, monitor, fernseher, tv gen |
 | tv | outline, white | `82798682313776` | `rbxassetid://70987567493623` | television, screen, monitor, fernseher, tv gen |
-| tv | filled, white | `72548639990321` | `rbxthumb://type=Asset&id=72548639990321&w=420&h=420` | television, screen, fernseher |
-| tv-wifi | filled, white | `110497958156851` | `rbxthumb://type=Asset&id=110497958156851&w=420&h=420` | smart tv, stream, connected tv |
-| webcam-stand | filled, white | `90235239809087` | `rbxthumb://type=Asset&id=90235239809087&w=420&h=420` | security camera, cctv, nest cam wired stand |
 
 ## More: 328 icons
 

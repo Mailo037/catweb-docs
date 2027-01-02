@@ -1,16 +1,14 @@
-# Brand logos: 216 icons
+# Brand logos: 214 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 5 icons
+## Preferred: 3 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
 | android-logo | filled, white | `133703595228103` | `rbxassetid://114413086311942` | robot head, mobile, google |
-| dev-logo | filled, white | `137130586721067` | `rbxthumb://type=Asset&id=137130586721067&w=420&h=420` | dev.to, developer, blog |
-| flutter-bird | outline, white | `127839891998285` | `rbxthumb://type=Asset&id=127839891998285&w=420&h=420` | dash, mascot, flutter dash |
 | google-translate-logo | outline, white | `102926033084753` | `rbxassetid://93505098931992` | language, localization, translation, multilingual, g translate |
 | polymer-logo | filled, white | `106464959676234` | `rbxassetid://118417617309597` | code brackets, web components, developer |
 

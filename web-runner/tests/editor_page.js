@@ -16,7 +16,7 @@ export let page = null;
 /** Opens the app before the tests of this group and closes it afterwards. */
 export function useEditor() {
   beforeAll(async () => {
-    browser = await openBrowser();
+    browser = await openBrowser({ offline: true });
     page = browser.page;
     await page.open(INDEX);
     if (page.errors.length) throw new Error(page.errors.join('\n'));

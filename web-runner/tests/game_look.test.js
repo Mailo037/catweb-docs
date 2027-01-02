@@ -78,7 +78,7 @@ const difference = async (name) => {
 
 describe('The look of the game', () => {
   beforeAll(async () => {
-    browser = await openBrowser({ width: WIDTH, height: HEIGHT });
+    browser = await openBrowser({ width: WIDTH, height: HEIGHT, offline: true });
     page = browser.page;
     await page.open(pathToFileURL(`${GAME}sheet.html`).href);
     await page.until(() => window.draw);

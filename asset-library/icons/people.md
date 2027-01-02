@@ -1,8 +1,8 @@
-# People and hands: 386 icons
+# People and hands: 326 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 101 icons
+## Preferred: 44 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
@@ -11,106 +11,49 @@ Look here first. High-quality Material Symbols that all match each other.
 | accessibility | filled, white | `79203865768300` | `rbxassetid://140474208463100` | person, arms out, t-pose, human |
 | accessibility | filled, white | `87359806381669` | `rbxassetid://82646376711079` | person, arms out, t-pose, human, accessibility new |
 | accessible-forward | outline, white | `91924751678804` | `rbxassetid://118360424968861` | wheelchair, disability, accessibility, rollstuhl |
-| adult-child | filled, white | `129173144551650` | `rbxthumb://type=Asset&id=129173144551650&w=420&h=420` | parent, kid, family, escalator warning |
-| baby-changing | outline, white | `78504318355679` | `rbxthumb://type=Asset&id=78504318355679&w=420&h=420` | nappy, diaper, toilet, baby changing station |
-| blood-drop | filled, white | `115175114729420` | `rbxthumb://type=Asset&id=115175114729420&w=420&h=420` | donation, medical, blut, bloodtype |
-| boy | filled, white | `133536900324029` | `rbxthumb://type=Asset&id=133536900324029&w=420&h=420` | child, kid, junge |
 | circle-group | filled, white | `136093678486540` | `rbxassetid://104861776219359` | team, collaboration, dots, group work |
-| contact-calendar | filled, white | `84118238068503` | `rbxthumb://type=Asset&id=84118238068503&w=420&h=420` | appointment, perm contact calendar |
-| contact-card-medical | filled, white | `100592077781998` | `rbxthumb://type=Asset&id=100592077781998&w=420&h=420` | emergency contact, sos, contact emergency |
-| contacts-book | filled, white | `138651439017738` | `rbxthumb://type=Asset&id=138651439017738&w=420&h=420` | address book, kontakte |
-| engineer | filled, white | `129819531466804` | `rbxthumb://type=Asset&id=129819531466804&w=420&h=420` | builder, worker, helmet, engineering |
 | face | filled, white | `89981570276980` | `rbxassetid://72976054555706` | user, avatar, person, profile |
-| face-bun | filled, white | `123286116870152` | `rbxthumb://type=Asset&id=123286116870152&w=420&h=420` | person, avatar, hairstyle, face 4 |
-| face-curly-hair | filled, white | `128032368930485` | `rbxthumb://type=Asset&id=128032368930485&w=420&h=420` | person, avatar, afro, face 2 |
-| face-hat-hair | filled, white | `120785639267937` | `rbxthumb://type=Asset&id=120785639267937&w=420&h=420` | person, avatar, hairstyle, face 6 |
-| face-long-hair | filled, white | `127128801950943` | `rbxthumb://type=Asset&id=127128801950943&w=420&h=420` | person, avatar, woman, face 3 |
-| face-mask | filled, white | `76325207108082` | `rbxthumb://type=Asset&id=76325207108082&w=420&h=420` | medical mask, covid, masks |
 | face-tied-hair | outline, white | `122678208496582` | `rbxassetid://103537449918358` | person, avatar, hairstyle, face 5 |
 | family | filled, white | `104207061325049` | `rbxassetid://101328856561940` | restroom, parents, child, group, family restroom |
-| first-aid-kit | filled, white | `102091109157572` | `rbxthumb://type=Asset&id=102091109157572&w=420&h=420` | medical bag, doctor, arzt, medical services |
 | girl | filled, white | `74981671754370` | `rbxassetid://131201377779796` | woman, female, person, restroom |
 | group-shapes | filled, white | `137526032378872` | `rbxassetid://77086496450881` | diversity, team, community, groups 3 |
 | group-women | filled, white | `125143513583173` | `rbxassetid://126591050656607` | team, community, people, groups 2 |
 | hand | filled, white | `113304079046586` | `rbxassetid://131943555201082` | stop, palm, wave, high five, front hand |
-| hand | filled, white | `131719188323237` | `rbxthumb://type=Asset&id=131719188323237&w=420&h=420` | stop, palm, grab, pan tool |
-| hand-back | filled, white | `83023897526786` | `rbxthumb://type=Asset&id=83023897526786&w=420&h=420` | stop, palm, wave |
-| hand-dry | filled, white | `140354703816293` | `rbxthumb://type=Asset&id=140354703816293&w=420&h=420` | hand dryer, trocknen |
 | hand-heart | filled, white | `128645106068714` | `rbxassetid://119995842699504` | donate, charity, spenden, volunteer activism, like |
 | hand-heart | outline, white | `74262320690964` | `rbxassetid://93382609899510` | donate, charity, spenden, volunteer activism, like |
-| hand-pointer | filled, white | `96534577602778` | `rbxthumb://type=Asset&id=96534577602778&w=420&h=420` | click, tap, finger, pan tool alt |
-| hand-wash | filled, white | `73441758988083` | `rbxthumb://type=Asset&id=73441758988083&w=420&h=420` | hygiene, sanitize, soap, clean hands |
-| hands-together | filled, white | `76633949169950` | `rbxthumb://type=Asset&id=76633949169950&w=420&h=420` | teamwork, unity, inclusion, diversity 2 |
 | handshake | filled, white | `134216464292493` | `rbxassetid://81611490538910` | deal, partner, trade, agreement |
 | hearing | outline, white | `133812983349472` | `rbxassetid://128511477987713` | ear, listen, sound, accessibility |
 | hearing-disabled | outline, white | `124866391507582` | `rbxassetid://132428730177657` | ear, deaf, accessibility, mute |
-| heart-rate-monitor | filled, white | `122073982958964` | `rbxthumb://type=Asset&id=122073982958964&w=420&h=420` | ecg, health, puls, like, screen |
-| hiking | outline, white | `78652015954687` | `rbxthumb://type=Asset&id=78652015954687&w=420&h=420` | walk, trail, wandern |
 | home-user | filled, white | `81197286550078` | `rbxassetid://98280643097307` | location away, house, person, resident, profile |
-| hospital-cross | filled, white | `82282933552583` | `rbxthumb://type=Asset&id=82282933552583&w=420&h=420` | medical, clinic, krankenhaus, local hospital |
 | id-badge | filled, white | `76806761801600` | `rbxassetid://78321291254288` | assignment, user, profile, clipboard, assignment ind |
-| id-badge | filled, white | `82434736376237` | `rbxthumb://type=Asset&id=82434736376237&w=420&h=420` | id card, employee, ausweis |
-| id-card-medical | filled, white | `108703886419261` | `rbxthumb://type=Asset&id=108703886419261&w=420&h=420` | health card, patient, medical information |
-| man | filled, white | `130274777295761` | `rbxthumb://type=Asset&id=130274777295761&w=420&h=420` | person, male, mann |
-| man-bald | filled, white | `83332112915168` | `rbxthumb://type=Asset&id=83332112915168&w=420&h=420` | person, male, man 3 |
-| man-dress-shirt | filled, white | `79759724757332` | `rbxthumb://type=Asset&id=79759724757332&w=420&h=420` | person, male, man 2 |
-| man-triangle | filled, white | `105225594919516` | `rbxthumb://type=Asset&id=105225594919516&w=420&h=420` | person, male, man 4 |
-| medical-asterisk | filled, white | `86293863031588` | `rbxthumb://type=Asset&id=86293863031588&w=420&h=420` | star of life, urgent, emergency |
-| medicine-spoon | filled, white | `121849595736289` | `rbxthumb://type=Asset&id=121849595736289&w=420&h=420` | syrup, cough medicine, medication liquid |
-| nordic-walking | outline, white | `79904863315205` | `rbxthumb://type=Asset&id=79904863315205&w=420&h=420` | hiking poles, walk, sport |
-| people-group | filled, white | `104970584082051` | `rbxthumb://type=Asset&id=104970584082051&w=420&h=420` | community, team, inclusion, diversity 3 |
-| people-heart | filled, white | `88613898469553` | `rbxthumb://type=Asset&id=88613898469553&w=420&h=420` | community, together, love, diversity 1, like |
 | people-mic | filled, white | `128730975638683` | `rbxassetid://103943602830545` | translate, speaker, karaoke, interpreter mode |
 | people-signal | outline, white | `73554172975242` | `rbxassetid://99301166561518` | contactless, social, connect without contact |
-| person-cane | outline, white | `117629915241240` | `rbxthumb://type=Asset&id=117629915241240&w=420&h=420` | visually impaired, accessibility, blind |
-| person-circle | filled, white | `120267464179048` | `rbxthumb://type=Asset&id=120267464179048&w=420&h=420` | creative commons, by, credit, attribution |
-| person-elderly | outline, white | `129499990844742` | `rbxthumb://type=Asset&id=129499990844742&w=420&h=420` | senior, old man, walking stick |
 | person-hailing | filled, white | `109655830016913` | `rbxassetid://88279093879323` | taxi, wave, suitcase, travel, hail |
-| person-injured | filled, white | `80853204568620` | `rbxthumb://type=Asset&id=80853204568620&w=420&h=420` | arm sling, accident, verletzt, personal injury |
-| person-reading | filled, white | `88221407315908` | `rbxthumb://type=Asset&id=88221407315908&w=420&h=420` | library, read, study, local library |
 | person-running | outline, white | `82619794760866` | `rbxassetid://70523947915342` | sprint, jog, directions run, fast |
-| person-walker | outline, white | `119442652528111` | `rbxthumb://type=Asset&id=119442652528111&w=420&h=420` | mobility aid, elderly, rollator, assist walker |
 | person-walking | outline, white | `124463526439297` | `rbxassetid://128150736818436` | walk, pedestrian, directions, gehen, directions walk |
-| person-waving | filled, white | `74864692719563` | `rbxthumb://type=Asset&id=74864692719563&w=420&h=420` | hello, greeting, winken, emoji people |
-| pharmacy | filled, white | `116452084477122` | `rbxthumb://type=Asset&id=116452084477122&w=420&h=420` | medicine, apotheke, local pharmacy |
-| pill-bottle | filled, white | `100672256875170` | `rbxthumb://type=Asset&id=100672256875170&w=420&h=420` | medicine, tablets, medication |
-| pinch-zoom | filled, white | `116665987253770` | `rbxthumb://type=Asset&id=116665987253770&w=420&h=420` | two fingers, gesture |
-| social-distance | outline, white | `107429358157582` | `rbxthumb://type=Asset&id=107429358157582&w=420&h=420` | 6 feet apart, keep distance, abstand, 6 ft apart |
 | star-family | filled, white | `108308958470479` | `rbxassetid://113864065037575` | kids content, family friendly |
-| stroller-off | outline, white | `133542886832762` | `rbxthumb://type=Asset&id=133542886832762&w=420&h=420` | no pram, kinderwagen, no stroller |
 | thumbs-down | filled, white | `84529575962561` | `rbxassetid://105321707534117` | dislike, downvote, bad, disagree, thumb down, like |
 | thumbs-down | outline, white | `126098787869913` | `rbxassetid://110697933381339` | dislike, downvote, bad, disagree, thumb down, like |
 | thumbs-up | filled, white | `94818844108818` | `rbxassetid://97613932016911` | like, upvote, good, approve, thumb up |
 | thumbs-up | outline, white | `114479036520068` | `rbxassetid://128033327129475` | like, upvote, good, approve, thumb up |
-| user | filled, white | `140246647292328` | `rbxthumb://type=Asset&id=140246647292328&w=420&h=420` | profile, account, benutzer, person |
+| user | filled, white | `76527276016929` | `rbxassetid://81489458260315` | account, profile, person, avatar |
 | user-check | filled, white | `80276705517586` | `rbxassetid://120156209894725` | registered, approved, member, verified, how to reg, profile |
 | user-check | filled, white | `132366774008124` | `rbxassetid://138044579030717` | friend added, verified, accept, approved, person check, profile |
 | user-circle | filled, white | `85636072945476` | `rbxassetid://119518837676132` | account, profile, avatar, person, account circle |
-| user-circle-off | filled, white | `93401946435279` | `rbxthumb://type=Asset&id=93401946435279&w=420&h=420` | no profile, account disabled, no accounts, profile |
 | user-details | filled, white | `98758436289752` | `rbxassetid://87688898497725` | profile, attributes, contact, account info, user attributes |
 | user-gear | filled, white | `106761281990104` | `rbxassetid://129385530079363` | account settings, manage, admin, profile, manage accounts, settings |
-| user-long-hair | filled, white | `119827982773338` | `rbxthumb://type=Asset&id=119827982773338&w=420&h=420` | profile, avatar, person 3 |
-| user-minus | filled, white | `127948810429374` | `rbxthumb://type=Asset&id=127948810429374&w=420&h=420` | unfriend, remove friend, person remove, profile, remove |
 | user-music | filled, white | `97531221385829` | `rbxassetid://85912194351287` | singer, musician, artist, profile |
-| user-off | filled, white | `75737769032113` | `rbxthumb://type=Asset&id=75737769032113&w=420&h=420` | no account, blocked user, person off, profile |
 | user-pen | filled, white | `116077149138298` | `rbxassetid://111919507427300` | edit profile, change account, pencil, person edit, profile, edit |
-| user-plus | filled, white | `114124965776452` | `rbxthumb://type=Asset&id=114124965776452&w=420&h=420` | add friend, invite, sign up, person add, profile, add |
-| user-plus-off | filled, white | `121419377917803` | `rbxthumb://type=Asset&id=121419377917803&w=420&h=420` | cannot add, invite blocked, person add disabled, profile, add |
-| user-presentation | filled, white | `97331210591195` | `rbxthumb://type=Asset&id=97331210591195&w=420&h=420` | present, teacher, screen share, co present, profile |
+| user-plus | filled, white | `103950189237706` | `rbxassetid://130960601097860` | add friend, invite, follow, collab, profile |
 | user-search | filled, white | `115444301688215` | `rbxassetid://139779780439666` | find people, lookup, person search, profile, magnifying glass |
-| user-short-hair | filled, white | `77211295576703` | `rbxthumb://type=Asset&id=77211295576703&w=420&h=420` | profile, avatar, person 4 |
 | user-square | filled, white | `96514189744022` | `rbxassetid://129423124736062` | profile, account, avatar, account box |
 | user-square | outline, white | `129446596642283` | `rbxassetid://110717910593931` | profile, account, avatar, account box |
-| user-woman | filled, white | `105189844385721` | `rbxthumb://type=Asset&id=105189844385721&w=420&h=420` | profile, female, avatar, person 2 |
 | users | filled, white | `109610668768803` | `rbxassetid://83629360001062` | friends, people, group, members, team |
 | users-group | filled, white | `99665942764952` | `rbxassetid://125471875135374` | team, community, people, members, groups |
 | users-off | filled, white | `101736650160011` | `rbxassetid://94769265858021` | no group, team disabled, group off, group, team |
-| weight-scale | filled, white | `96087028136445` | `rbxthumb://type=Asset&id=96087028136445&w=420&h=420` | body weight, waage, monitor weight |
 | wheelchair | outline, white | `135030716488732` | `rbxassetid://88683562767252` | accessibility, disabled, barrierefrei, accessible |
-| wheelchair-off | outline, white | `87753949426313` | `rbxthumb://type=Asset&id=87753949426313&w=420&h=420` | not accessible, stairs only |
-| woman-elderly | filled, white | `122214358338750` | `rbxthumb://type=Asset&id=122214358338750&w=420&h=420` | senior, grandma, walking stick |
 
-## More: 285 icons
+## More: 282 icons
 
 Only when nothing above fits, or when the page needs another style.
 
@@ -281,7 +224,6 @@ Only when nothing above fits, or when the page needs another style.
 | unknown-person | filled | `18416804485` | `rbxassetid://18416804427` | question mark, head, anonymous, mystery |
 | user | outline, white | `11713336333` | `rbxassetid://11713336301` | profile, account, person, classic avatar |
 | user | filled, white | `116629538641436` | `rbxassetid://102311609300514` | account, profile, person, placeholder avatar |
-| user | filled, white | `76527276016929` | `rbxassetid://81489458260315` | account, profile, person, avatar |
 | user | filled, white | `17824305431` | `rbxassetid://17824305386` | account, profile, person, avatar |
 | user | filled, white | `16630859927` | `rbxassetid://16630859858` | account, profile, person, avatar |
 | user | outline, white | `11984980825` | `rbxassetid://11984980776` | account, profile, person, avatar |
@@ -338,10 +280,8 @@ Only when nothing above fits, or when the page needs another style.
 | user-plus | filled, white | `5422934500` | `rbxassetid://5422934472` | add friend, invite, follow, new member, profile |
 | user-plus | filled, white | `11893826158` | `rbxassetid://11893826115` | add friend, invite, follow, new member, profile |
 | user-plus | filled, white | `75531532540464` | `rbxassetid://120892923327041` | add friend, invite, follow, new member, profile |
-| user-plus | filled, white | `103950189237706` | `rbxassetid://130960601097860` | add friend, invite, follow, collab, profile |
 | user-plus | cartoon | `90566142505210` | `rbxassetid://90408720616849` | add friend, invite, new player, face, profile |
 | user-premium | cartoon | `129514031347132` | `rbxassetid://90482072420557` | member, vip, star, subscription, profile |
-| user-round | outline, white | `117017076630548` | `rbxthumb://type=Asset&id=117017076630548&w=420&h=420` | profile, account, login |
 | user-scan | outline, white | `87727103609277` | `rbxassetid://132243036632765` | face id, recognition, profile, focus |
 | user-shield-circle | filled | `11212156323` | `rbxassetid://11212156305` | admin, moderator, privacy, account security, profile |
 | user-square | outline, white | `134305349745960` | `rbxassetid://103945097967277` | account box, profile, avatar, contact |

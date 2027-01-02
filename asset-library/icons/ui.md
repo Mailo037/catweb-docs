@@ -1,8 +1,8 @@
-# UI parts and key prompts: 284 icons
+# UI parts and key prompts: 270 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 40 icons
+## Preferred: 26 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
@@ -17,25 +17,14 @@ Look here first. High-quality Material Symbols that all match each other.
 | click-target | outline, white | `128223393158369` | `rbxassetid://137825885722808` | cursor click, advert, goal, ads click |
 | cursor | filled, white | `135274052902088` | `rbxassetid://73128140256723` | mouse pointer, arrow, select, mauszeiger, arrow selector tool |
 | cursor-click | outline, white | `73860910215244` | `rbxassetid://105415519701518` | web traffic, mouse pointer, press, klick |
-| dashboard-plus | filled, white | `112736085718802` | `rbxthumb://type=Asset&id=112736085718802&w=420&h=420` | add widget, layout, dashboard customize, add |
-| dock-right-bottom | outline, white | `101449676512468` | `rbxthumb://type=Asset&id=101449676512468&w=420&h=420` | snap to corner, pin end |
-| dots-grid | filled, white | `91737774702815` | `rbxthumb://type=Asset&id=91737774702815&w=420&h=420` | spacing, padding, layout, margin, ellipsis, more |
 | drag-handle | outline, white | `140130294062306` | `rbxassetid://71360381725222` | equals, two lines, reorder, menu |
 | grid | filled, white | `77549967381343` | `rbxassetid://106356301744856` | table, raster, cells, grid on, apps |
 | grid-golden-ratio | outline, white | `137655209738333` | `rbxassetid://134889464906630` | composition, layout guide, grid goldenratio |
 | grid-lines-3x3 | outline, white | `103137915783183` | `rbxassetid://113674539986704` | hash, table lines |
 | grid-lines-4x4 | filled, white | `100945915748001` | `rbxassetid://92842436072343` | table lines, raster |
 | grip-vertical | outline, white | `103462524150398` | `rbxassetid://117692085871588` | drag handle, dots, reorder, move, drag indicator |
-| key-command | filled, white | `95006784541016` | `rbxthumb://type=Asset&id=95006784541016&w=420&h=420` | mac, cmd, shortcut, keyboard command key, login |
-| key-control | outline, white | `103584767169431` | `rbxthumb://type=Asset&id=103584767169431&w=420&h=420` | ctrl, caret, shortcut, keyboard control key, login |
 | key-option | outline, white | `115703793369757` | `rbxassetid://104920100547921` | mac, alt, shortcut, keyboard option key, login |
-| lines-2 | outline, white | `108576553806268` | `rbxthumb://type=Asset&id=108576553806268&w=420&h=420` | spacing wide, row height, density large |
-| lines-3 | outline, white | `96843170166881` | `rbxthumb://type=Asset&id=96843170166881&w=420&h=420` | spacing medium, menu, row height, density medium |
-| lines-4 | outline, white | `98180773047238` | `rbxthumb://type=Asset&id=98180773047238&w=420&h=420` | spacing compact, rows, density small |
-| maximize-line | outline, white | `132671546388394` | `rbxthumb://type=Asset&id=132671546388394&w=420&h=420` | window, underscore |
-| minimize-line | outline, white | `82383453812957` | `rbxthumb://type=Asset&id=82383453812957&w=420&h=420` | window, underscore |
 | minus-square | filled, white | `93330258561206` | `rbxassetid://125772223246264` | indeterminate checkbox, remove, collapse, partial, chips, indeterminate check box |
-| padding-dots | filled, white | `123897051706012` | `rbxthumb://type=Asset&id=123897051706012&w=420&h=420` | spacing, layout, ellipsis, more |
 | plus-one-chip | filled, white | `136858624957996` | `rbxassetid://73259703112590` | vote, like, pill, add, voting chip |
 | radio-button-checked | filled, white | `91358294015729` | `rbxassetid://113716841120458` | selected, record, circle dot, option |
 | radio-unchecked | outline, white | `109568010620297` | `rbxassetid://86938535493486` | empty circle, option, radio button unchecked |
@@ -44,10 +33,7 @@ Look here first. High-quality Material Symbols that all match each other.
 | sidebar-close | filled, white | `73580892965819` | `rbxassetid://82705623383875` | collapse sidebar, hide panel, left panel close |
 | sidebar-open | filled, white | `118972977425159` | `rbxassetid://124062646667301` | expand sidebar, show panel, left panel open |
 | switch-access | filled, white | `119079100609105` | `rbxassetid://71728720598436` | accessibility, square dots, focus, selection |
-| tag-dots | filled, white | `98102918905981` | `rbxthumb://type=Asset&id=98102918905981&w=420&h=420` | more options, label, more, ellipsis |
 | timeline-tracks | filled, white | `122779378861614` | `rbxassetid://137264321841237` | pills, rows, stacked bars, layers, view object track |
-| undock-arrow | outline, white | `93121609885414` | `rbxthumb://type=Asset&id=93121609885414&w=420&h=420` | pop out, pin invoke |
-| window-bottom-bar | filled, white | `77665826053510` | `rbxthumb://type=Asset&id=77665826053510&w=420&h=420` | cta, button bar, dock, call to action |
 
 ## More: 244 icons
 

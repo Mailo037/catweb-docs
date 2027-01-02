@@ -1,15 +1,13 @@
-# Symbols and shapes: 303 icons
+# Symbols and shapes: 287 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 43 icons
+## Preferred: 27 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
-| abc-letters | outline, white | `94730770618839` | `rbxthumb://type=Asset&id=94730770618839&w=420&h=420` | alphabet, text, spelling |
-| age-rating-18 | filled, white | `130739994599475` | `rbxthumb://type=Asset&id=130739994599475&w=420&h=420` | adults only, ab 18, age limit, 18 up rating |
 | circle | filled, white | `112892337487031` | `rbxassetid://134742622364453` | dot, round, record, brightness 1, lens, panorama fish eye |
 | circle | filled, white | `113026151783147` | `rbxassetid://85992565644352` | record, dot, shape, kreis, fiber manual record |
 | circle-dot | filled, white | `79097960973851` | `rbxassetid://90112776518425` | target, focus, record, adjust, mode standby |
@@ -19,22 +17,9 @@ Look here first. High-quality Material Symbols that all match each other.
 | diamond-shape | filled, white | `70437899652968` | `rbxassetid://94513560986750` | rhombus, stat, bullet, keyframe, stat 0 |
 | emoji-symbols | outline, white | `92654628308527` | `rbxassetid://102618785880745` | characters, music note, ampersand, percent |
 | female-symbol | outline, white | `73163234517489` | `rbxassetid://140630859907061` | venus, woman, gender, weiblich |
-| hashtag | outline, white | `85940083345542` | `rbxthumb://type=Asset&id=85940083345542&w=420&h=420` | number sign, channel, raute, tag, numbers |
 | heart | filled, white | `85566723106626` | `rbxassetid://105291564639239` | favorite, like, love, herz |
 | heart-broken | filled, white | `119097548663203` | `rbxassetid://128837153732141` | breakup, sad, dislike, herz, like |
 | heart-check | filled, white | `110573620775234` | `rbxassetid://133629836804290` | health, confirmed, favorite, herz, like |
-| hexagon | filled, white | `137430683664186` | `rbxthumb://type=Asset&id=137430683664186&w=420&h=420` | shape, six sides, sechseck |
-| infinity | outline, white | `107240930238496` | `rbxthumb://type=Asset&id=107240930238496&w=420&h=420` | endless, unlimited, loop, all inclusive |
-| male-symbol | outline, white | `122575628063392` | `rbxthumb://type=Asset&id=122575628063392&w=420&h=420` | man, gender, männlich |
-| number-1-square | filled, white | `96985937570727` | `rbxthumb://type=Asset&id=96985937570727&w=420&h=420` | one, step 1, looks one |
-| number-2-square | filled, white | `106343617897275` | `rbxthumb://type=Asset&id=106343617897275&w=420&h=420` | two, step 2, looks two |
-| number-3-square | filled, white | `114199334972277` | `rbxthumb://type=Asset&id=114199334972277&w=420&h=420` | three, step 3, looks 3 |
-| number-4-square | filled, white | `132475747968493` | `rbxthumb://type=Asset&id=132475747968493&w=420&h=420` | four, step 4, looks 4 |
-| number-5-square | filled, white | `133980834864279` | `rbxthumb://type=Asset&id=133980834864279&w=420&h=420` | five, step 5, looks 5 |
-| number-6-square | filled, white | `114657809392401` | `rbxthumb://type=Asset&id=114657809392401&w=420&h=420` | six, step 6, looks 6 |
-| numbers-123 | outline, white | `95009592977492` | `rbxthumb://type=Asset&id=95009592977492&w=420&h=420` | count, digits, numeric |
-| pentagon | filled, white | `86716851002981` | `rbxthumb://type=Asset&id=86716851002981&w=420&h=420` | shape, five sides, fünfeck |
-| percent | outline, white | `137574507276606` | `rbxthumb://type=Asset&id=137574507276606&w=420&h=420` | discount, rate, prozent |
 | plus-one | outline, white | `76603382694283` | `rbxassetid://105976645364109` | +1, add 1, bonus, score, exposure plus 1, add |
 | plus-two | outline, white | `118678333316671` | `rbxassetid://73346510738599` | +2, add 2, bonus, score, exposure plus 2, add |
 | rectangle | filled, white | `71960234364955` | `rbxassetid://84015383668338` | landscape, shape, rounded, card, crop 7 5, crop landscape |
@@ -49,7 +34,6 @@ Look here first. High-quality Material Symbols that all match each other.
 | star-half | filled, white | `117386994515433` | `rbxassetid://71789510005142` | half rating, halber stern |
 | star-rounded | filled, white | `124853809220078` | `rbxassetid://72456224491515` | favorite, rating, kids, kid star |
 | star-shine | filled, white | `88286633851407` | `rbxassetid://84324957365034` | sparkle, favorite, new |
-| triangle | filled, white | `91733824099376` | `rbxthumb://type=Asset&id=91733824099376&w=420&h=420` | delta, shape, dreieck, change history |
 | triangle-split | filled, white | `128908704068929` | `rbxassetid://131148847668442` | prism, shape, details |
 
 ## More: 260 icons

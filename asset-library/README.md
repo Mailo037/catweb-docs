@@ -1,10 +1,10 @@
 # CatWeb Asset Library
 
-6,873 labelled icons and 2,406 labelled UI sounds that are already on Roblox, ready to use in CatWeb by ID.
+6,242 labelled icons and 2,406 labelled UI sounds that are already on Roblox, ready to use in CatWeb by ID.
 
 **Browse it with previews and search:** <https://mailo037.github.io/catweb-docs/asset-library/>
 
-**Take a preferred icon first.** 1,519 of the icons are marked as preferred: Google's Material Symbols in high quality. They are white, so any colour works, and they all match each other. The other icons are there for everything this set doesn't have, such as brand logos, coloured icons and game art.
+**Take a preferred icon first.** 911 of the icons are marked as preferred: nearly all of them Google's Material Symbols in high quality. They are white, so any colour works, and they all match each other. The other icons are there for everything this set doesn't have, such as brand logos, coloured icons and game art.
 
 [`game/Assets.md`](../game/Assets.md) has the short version: the most used preferred icons, 84 thin Lucide icons and 8 sounds.
 
@@ -35,7 +35,7 @@
 ```
 
 - **`image_id` and `image` are not the same value.** `image_id` is the decal, `image` is the texture inside it. Every row lists both, so copy both exactly as they are.
-- **`image` that starts with `rbxthumb://`** is normal: 631 icons are public but not on the Creator Store, so their texture ID is unknown. CatWeb's own exports use this kind of link too. It loads the picture at 420×420.
+- **Every icon here is on the Creator Store.** CatWeb refuses any other picture with "Make sure that … is a valid decal id", unless you own it. `node tools/check_icons.js` asks Roblox about all of them again and moves the ones that CatWeb would refuse to `not-on-store.json`. Don't take icons from that file.
 - **Favicon:** put the `image_id` number into the page's `favicon`. Rows marked `favicon` are bold and colourful enough to be recognised at tab size.
 - **Set image (`106`)** takes the `image_id` number.
 
@@ -51,25 +51,25 @@ The sounds were chosen and labelled from their Creator Store title, description,
 
 | Category | Entries | Preferred | Examples |
 |---|---|---|---|
-| [Navigation and arrows](icons/navigation.md) | 369 | 101 | home, menu, arrow-down, arrow-up, arrow-right, list-bulleted |
-| [Actions](icons/actions.md) | 583 | 115 | gear, search, trash-can, pencil, link, refresh |
-| [Status and alerts](icons/status.md) | 583 | 142 | lock, bell, alert-triangle, shield, info-circle, loading-spinner |
-| [People and hands](icons/people.md) | 386 | 101 | users, user, thumbs-up, user-circle, users-group, user-gear |
-| [Communication](icons/communication.md) | 212 | 64 | message-text, message-dots, mail, paper-plane, send, phone |
-| [Media and design](icons/media.md) | 647 | 285 | microphone, paintbrush, camera, music-note, volume-high, headphones |
-| [Shop and rewards](icons/commerce.md) | 419 | 47 | trophy, shopping-cart, crown, star, shopping-bag, award-ribbon |
-| [Files, time and data](icons/files.md) | 479 | 174 | book-open, calendar, file-text, folder, stopwatch, scroll-text |
-| [Tech and devices](icons/tech.md) | 460 | 132 | gamepad, laptop, monitor, atom, globe, smartphone |
-| [Places and transport](icons/places.md) | 355 | 144 | map-pin, airplane, bicycle, car, anchor, compass |
-| [Nature and weather](icons/nature.md) | 342 | 37 | lightning-bolt, fire, crescent-moon, cloud, sun, snowflake |
-| [Animals](icons/animals.md) | 190 | 4 | paw-print, butterfly, penguin, snail, tiger-face, dragon-head |
-| [Food and drink](icons/food.md) | 259 | 27 | apple, egg, cheese, cherries, bread, burger |
-| [Gaming and sports](icons/gaming.md) | 400 | 13 | crosshair, sword, backpack, crossed-swords, gamepad, pickaxe |
-| [Symbols and shapes](icons/symbols.md) | 303 | 43 | heart, sparkles, sparkle, cube, triangle, halo |
-| [Emoji and faces](icons/emoji.md) | 161 | 7 | smiley-face, ghost, skull, sad-face, angry-face, crying-face |
-| [Brand logos](icons/brands.md) | 216 | 5 | roblox-premium-logo, roblox-logo, roblox-studio-logo, twitter-logo, roblox-plus-logo, robux-logo |
-| [Everyday objects](icons/objects.md) | 225 | 38 | flashlight, package, lightbulb, backpack, t-shirt, binoculars |
-| [UI parts and key prompts](icons/ui.md) | 284 | 40 | cursor, cursor-click, hand-pointer, hand-click, hand-tap, toggle-off |
+| [Navigation and arrows](icons/navigation.md) | 340 | 76 | home, menu, arrow-down, arrow-up, arrow-right, list-bulleted |
+| [Actions](icons/actions.md) | 558 | 90 | gear, search, trash-can, pencil, link, refresh |
+| [Status and alerts](icons/status.md) | 524 | 84 | lock, bell, alert-triangle, shield, info-circle, loading-spinner |
+| [People and hands](icons/people.md) | 326 | 44 | users, user, thumbs-up, user-circle, users-group, user-gear |
+| [Communication](icons/communication.md) | 186 | 38 | message-text, message-dots, mail, paper-plane, send, phone |
+| [Media and design](icons/media.md) | 530 | 170 | microphone, paintbrush, camera, music-note, volume-high, headphones |
+| [Shop and rewards](icons/commerce.md) | 393 | 24 | trophy, shopping-cart, crown, star, shopping-bag, award-ribbon |
+| [Files, time and data](icons/files.md) | 426 | 121 | book-open, calendar, file-text, folder, stopwatch, scroll-text |
+| [Tech and devices](icons/tech.md) | 408 | 80 | gamepad, laptop, monitor, atom, globe, smartphone |
+| [Places and transport](icons/places.md) | 273 | 63 | map-pin, airplane, bicycle, car, anchor, compass |
+| [Nature and weather](icons/nature.md) | 323 | 20 | lightning-bolt, fire, crescent-moon, cloud, sun, snowflake |
+| [Animals](icons/animals.md) | 186 | 7 | paw-print, butterfly, penguin, snail, tiger-face, dragon-head |
+| [Food and drink](icons/food.md) | 239 | 7 | apple, egg, cheese, cherries, bread, burger |
+| [Gaming and sports](icons/gaming.md) | 394 | 7 | crosshair, sword, backpack, crossed-swords, gamepad, pickaxe |
+| [Symbols and shapes](icons/symbols.md) | 287 | 27 | heart, sparkles, sparkle, cube, triangle, halo |
+| [Emoji and faces](icons/emoji.md) | 159 | 5 | smiley-face, ghost, skull, sad-face, angry-face, crying-face |
+| [Brand logos](icons/brands.md) | 214 | 3 | roblox-premium-logo, roblox-logo, roblox-studio-logo, twitter-logo, roblox-plus-logo, robux-logo |
+| [Everyday objects](icons/objects.md) | 206 | 19 | flashlight, package, lightbulb, backpack, t-shirt, binoculars |
+| [UI parts and key prompts](icons/ui.md) | 270 | 26 | cursor, cursor-click, hand-pointer, hand-click, hand-tap, toggle-off |
 
 ## Sounds
 
@@ -109,7 +109,7 @@ The sounds were chosen and labelled from their Creator Store title, description,
 | Key | Meaning |
 |---|---|
 | `id` | Icon: decal ID, for `image_id`, `favicon` and `Set image`. Sound: audio ID |
-| `image` | Icon: the full value for `image`, either `rbxassetid://` with the texture ID or an `rbxthumb://` link |
+| `image` | Icon: the full value for `image`, `rbxassetid://` with the texture ID |
 | `name`, `category`, `tags` | Labels, written by looking at the picture. Icons that show the same thing share a name |
 | `style` | `outline`, `filled`, `color`, `cartoon`, `emoji`, `3d` or `pixel` |
 | `tint` | `true` when the icon is pure white, so `image_color` can recolour it |
@@ -124,7 +124,7 @@ The sounds were chosen and labelled from their Creator Store title, description,
 
 ## Where it comes from
 
-Collected on 30 December 2026. The preferred icons come from five Roblox accounts: `google_icons`, `Ma1lo037`, `Mailo0370`, `Mailo0380` and `Mailo0390`. Their names were checked by comparing each picture with Google's official shape. Of icons uploaded more than once, one copy is listed.
+Collected on 30 December 2026. The preferred icons come from five Roblox accounts: `google_icons`, `Ma1lo037`, `Mailo0370`, `Mailo0380` and `Mailo0390`. Their names were checked by comparing each picture with Google's official shape. Of icons uploaded more than once, one copy is listed. On 2 January 2027 the 631 icons that are not on the Creator Store were taken out. For the common ones among them (`user`, `camera`, `sun` and others), similar icons from other accounts are marked as preferred instead.
 
 The rest comes from the public Creator Store search. Every entry there that is not from `game/Assets.md` was labelled once and then checked a second time by another reviewer (all of them AI agents looking at the picture, or for sounds at the text). Icons were compared by picture to remove duplicates. Copyrighted characters, flags, real people, blurry images and anything unsafe were left out.
 

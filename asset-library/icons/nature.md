@@ -1,52 +1,35 @@
-# Nature and weather: 342 icons
+# Nature and weather: 323 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 37 icons
+## Preferred: 20 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
-| bee-flower | filled, white | `137207434475610` | `rbxthumb://type=Asset&id=137207434475610&w=420&h=420` | insect, spring, emoji nature |
 | cloud | filled, white | `123230908148275` | `rbxassetid://131327431912751` | weather, sky, storage, wolke, cloud queue |
 | cloud | filled, white | `132457604802426` | `rbxassetid://121065790985680` | weather, cloudy, wolke, filter drama |
-| cloud-moon | filled, white | `98112525603497` | `rbxthumb://type=Asset&id=98112525603497&w=420&h=420` | night weather, nacht, partly cloudy night, nights stay |
 | cloud-sleet | filled, white | `120194193054250` | `rbxassetid://71796789615168` | weather, rain, snow, hail, weather mix |
-| co2 | outline, white | `98921014416765` | `rbxthumb://type=Asset&id=98921014416765&w=420&h=420` | carbon dioxide, emission, climate |
 | crescent-moon | filled, white | `113935425136725` | `rbxassetid://84442069486927` | night, sleep, mond, bedtime, dark mode |
 | crescent-moon | filled, white | `70825151444033` | `rbxassetid://72296167993286` | night, dark mode, mond, mode night, brightness 2 |
-| crescent-moon | filled, white | `96607113509956` | `rbxthumb://type=Asset&id=96607113509956&w=420&h=420` | night mode, dark theme, nacht, dark mode |
-| crescent-moon | filled, white | `84148632275139` | `rbxthumb://type=Asset&id=84148632275139&w=420&h=420` | night, sleep, mond, nightlight, dark mode |
 | crescent-moon-thin | filled, white | `124503624063456` | `rbxassetid://93963755060262` | night, dark mode, mond, brightness 3 |
-| fire | filled, white | `85070228525293` | `rbxthumb://type=Asset&id=85070228525293&w=420&h=420` | hot, heating, mode heat, local fire department, flame |
+| fire | filled, white | `106176368827844` | `rbxassetid://94862299411001` | flame, hot, streak, feuer |
 | flare | outline, white | `120646642152945` | `rbxassetid://134945793209920` | sun, light, burst, shine |
 | flood-house | filled, white | `87182609849963` | `rbxassetid://125949631441823` | water, disaster, home, waves |
 | flower | filled, white | `92132926812505` | `rbxassetid://121024669250679` | blossom, plant, petals, blume, filter vintage |
-| flower | filled, white | `93013019720136` | `rbxthumb://type=Asset&id=93013019720136&w=420&h=420` | florist, bloom, blume, local florist |
 | forest | filled, white | `79393599298571` | `rbxassetid://114819147933759` | trees, pine, woods, wald |
 | grass | outline, white | `103808771106530` | `rbxassetid://70597399365300` | plant, lawn, field, gras |
 | honeycomb | filled, white | `98830815170280` | `rbxassetid://85684604661108` | bee, cells, blockchain, hive |
-| hurricane | outline, white | `76039437364949` | `rbxthumb://type=Asset&id=76039437364949&w=420&h=420` | storm, tornado, spiral, cyclone |
-| landslide | filled, white | `131091076196455` | `rbxthumb://type=Asset&id=131091076196455&w=420&h=420` | avalanche, danger, rocks |
-| leaf-bolt | filled, white | `136903029710721` | `rbxthumb://type=Asset&id=136903029710721&w=420&h=420` | eco, green energy, power saving, energy savings leaf, zap |
 | lightning-bolt | filled, white | `117079418447477` | `rbxassetid://123379506975267` | energy, power, electric, blitz, zap |
-| lightning-bolt | filled, white | `89584800244113` | `rbxthumb://type=Asset&id=89584800244113&w=420&h=420` | energy, power, blitz, electric bolt, zap |
 | moon-clock | filled, white | `115179878856199` | `rbxassetid://102751860986795` | sleep tracking, bedtime, sleep score |
 | moon-stars | filled, white | `136138780837614` | `rbxassetid://133266534804969` | night, sleep, nacht |
 | mountains | filled, white | `107325256337720` | `rbxassetid://109694521972173` | landscape, hills, peak, berge, filter hdr |
-| person-tree | filled, white | `88312076760456` | `rbxthumb://type=Asset&id=88312076760456&w=420&h=420` | park, outdoors, nature people |
-| rainbow | outline, white | `96468055009995` | `rbxthumb://type=Asset&id=96468055009995&w=420&h=420` | arc, colours, regenbogen, looks |
 | recycle-leaf | filled, white | `84437862229279` | `rbxassetid://71030501850215` | sustainable, organic, bio, compost |
-| snowflake | outline, white | `110696250307810` | `rbxthumb://type=Asset&id=110696250307810&w=420&h=420` | winter, cold, freeze, schnee, ac unit |
-| sun | filled, white | `110897343168895` | `rbxthumb://type=Asset&id=110897343168895&w=420&h=420` | light theme, day, sonne, light mode |
-| thermometer | filled, white | `70896690104605` | `rbxthumb://type=Asset&id=70896690104605&w=420&h=420` | temperature, fever, heat, device thermostat |
-| tree | filled, white | `126413394555318` | `rbxthumb://type=Asset&id=126413394555318&w=420&h=420` | plant, forest, baum, nature |
-| trees | filled, white | `74997521846194` | `rbxthumb://type=Asset&id=74997521846194&w=420&h=420` | forest, garden, wald, park |
-| virus | filled, white | `129112342736177` | `rbxthumb://type=Asset&id=129112342736177&w=420&h=420` | covid, germ, bacteria, coronavirus |
+| sun | outline, white | `80788164629601` | `rbxassetid://134247383335888` | light mode toggle |
 | wind | outline, white | `133096751918325` | `rbxassetid://112685784531664` | breeze, blow, weather, air |
 
-## More: 305 icons
+## More: 303 icons
 
 Only when nothing above fits, or when the page needs another style.
 
@@ -121,7 +104,6 @@ Only when nothing above fits, or when the page needs another style.
 | fire | filled, white | `100155285645167` | `rbxassetid://98889659045683` | flame, hot, burn, feuer |
 | fire | filled, white | `14502433634` | `rbxassetid://14502433595` | flame, hot, trending, feuer |
 | fire | outline, white | `73788451701118` | `rbxassetid://101176859908686` | flame, hot, streak, feuer |
-| fire | filled, white | `106176368827844` | `rbxassetid://94862299411001` | flame, hot, streak, feuer |
 | fire | filled, white | `5067752094` | `rbxassetid://5067752056` | candle, burn, particle, flame |
 | fire | color | `134312877086823` | `rbxassetid://94223996014169` | flame, hot, burn, feuer |
 | fire | color, favicon | `18853828509` | `rbxassetid://18853828468` | flame, hot, trending, streak, feuer |
@@ -272,7 +254,6 @@ Only when nothing above fits, or when the page needs another style.
 | sprout | outline, white | `107468971623241` | `rbxassetid://131893714488030` | plant, grow, seedling, leaf, pflanze |
 | sprout | color | `18663209617` | `rbxassetid://18663209573` | seedling, plant, grow, eco, pflanze |
 | star-moon | filled, white | `72453675958359` | `rbxassetid://87539818724402` | night, crescent, starfish, stern |
-| sun | outline, white | `80788164629601` | `rbxassetid://134247383335888` | light mode toggle |
 | sun | filled, white | `8509432951` | `rbxassetid://8509432937` | light mode, day, brightness, sonne |
 | sun | outline, white | `134410622522060` | `rbxassetid://82174181192946` | light mode, day, brightness, sonne |
 | sun | outline, white | `4375971053` | `rbxassetid://4375971027` | light mode, day, thin, sonne |

@@ -1,51 +1,32 @@
-# Everyday objects: 225 icons
+# Everyday objects: 206 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 38 icons
+## Preferred: 19 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
 | baby-stroller | filled, white | `126526723484597` | `rbxassetid://72997203434916` | child friendly, pram, kinderwagen |
-| backpack | filled, white | `107630243606749` | `rbxthumb://type=Asset&id=107630243606749&w=420&h=420` | school bag, inventory, rucksack |
-| balance-scale | outline, white | `86049772211062` | `rbxthumb://type=Asset&id=86049772211062&w=420&h=420` | justice, law, waage |
 | bandages-crossed | filled, white | `73276873413443` | `rbxassetid://91044940401248` | healing, plaster, heal, first aid |
-| blender | filled, white | `107300383482330` | `rbxthumb://type=Asset&id=107300383482330&w=420&h=420` | mixer, kitchen, smoothie |
 | briefcase | filled, white | `80499314089231` | `rbxassetid://138381209139050` | business, work, job, suitcase, business center |
 | briefcases | filled, white | `90540621686916` | `rbxassetid://80701555582856` | cases, luggage, jobs, work |
 | cleaning-brush | filled, white | `110308992135679` | `rbxassetid://110426675295816` | broom, clean up, putzen, cleaning services, paint |
-| clothes-hanger | outline, white | `137556670229501` | `rbxthumb://type=Asset&id=137556670229501&w=420&h=420` | wardrobe, garderobe, checkroom |
-| clothes-iron | filled, white | `132030878799167` | `rbxthumb://type=Asset&id=132030878799167&w=420&h=420` | laundry, bügeln |
-| coffee-maker | filled, white | `105265164134207` | `rbxthumb://type=Asset&id=105265164134207&w=420&h=420` | espresso machine, kitchen, kaffeemaschine |
 | conveyor-belt | filled, white | `101993324677644` | `rbxassetid://77232797873154` | factory, box, production, package |
-| electric-meter | filled, white | `78555600613935` | `rbxthumb://type=Asset&id=78555600613935&w=420&h=420` | power meter, energy, stromzähler |
-| fan-off | filled, white | `120941480149430` | `rbxthumb://type=Asset&id=120941480149430&w=420&h=420` | ventilation off, no cooling, mode fan off |
 | fire-extinguisher | filled, white | `101227089450235` | `rbxassetid://85670216033471` | safety, feuerlöscher, flame |
 | flag | filled, white | `75108086015715` | `rbxassetid://90997678338026` | report, goal, marker, milestone |
 | flashlight | filled, white | `84565033496551` | `rbxassetid://103182370342400` | torch, taschenlampe, flashlight on |
 | flashlight | filled, white | `140087017739059` | `rbxassetid://127214341614238` | highlight, torch, light, taschenlampe |
 | flashlight-off | filled, white | `130996308899221` | `rbxassetid://100369109941521` | torch off, taschenlampe |
 | fluorescent-light | filled, white | `133752876081797` | `rbxassetid://109642467045731` | lamp, tube, glow, ceiling |
-| gas-meter | filled, white | `140404626141278` | `rbxthumb://type=Asset&id=140404626141278&w=420&h=420` | energy, gaszähler |
 | gavel | outline, white | `102244444771448` | `rbxassetid://91242040888744` | judge, law, rules, court |
-| handsaw | filled, white | `77332228218749` | `rbxthumb://type=Asset&id=77332228218749&w=420&h=420` | saw, wood, tool, carpenter |
-| heat-pump | filled, white | `124812867411234` | `rbxthumb://type=Asset&id=124812867411234&w=420&h=420` | heating, climate, wärmepumpe |
 | hvac | filled, white | `138154479433212` | `rbxassetid://119768585851985` | ventilation, heating, air conditioning, vent |
 | lightbulb | filled, white | `72285360601295` | `rbxassetid://73132241393548` | idea, tip, light, lamp, emoji objects |
-| lightbulb | filled, white | `132550999442927` | `rbxthumb://type=Asset&id=132550999442927&w=420&h=420` | idea, tip, glühbirne |
-| lightbulb-circle | filled, white | `94003945267920` | `rbxthumb://type=Asset&id=94003945267920&w=420&h=420` | idea, tip, hint |
-| microwave | filled, white | `91594042223280` | `rbxthumb://type=Asset&id=91594042223280&w=420&h=420` | kitchen, mikrowelle |
-| oil-barrel | filled, white | `129790102536093` | `rbxthumb://type=Asset&id=129790102536093&w=420&h=420` | fuel, drum, fass |
 | package | outline, white | `89528045721909` | `rbxassetid://126416836022196` | box, delivery, parcel, shipping, package 2 |
 | package | filled, white | `86460136593495` | `rbxassetid://94108074565091` | box, delivery, shipping, paket, package 2 |
-| party-popper | filled, white | `95631560484591` | `rbxthumb://type=Asset&id=95631560484591&w=420&h=420` | confetti, congrats, celebration |
-| power-outlet | filled, white | `131883729458886` | `rbxthumb://type=Asset&id=131883729458886&w=420&h=420` | socket, electricity, steckdose |
-| shirt-hanger | filled, white | `79398516097512` | `rbxthumb://type=Asset&id=79398516097512&w=420&h=420` | laundry, clothes, reinigung, dry cleaning |
 | suitcase | filled, white | `100340889946396` | `rbxassetid://133093895488707` | luggage, trip, bag, koffer, card travel |
 | toy-brick | filled, white | `81140729706810` | `rbxassetid://112731048117744` | building block, build, lego, stud |
-| washing-machine | filled, white | `91983820179084` | `rbxthumb://type=Asset&id=91983820179084&w=420&h=420` | laundry, waschmaschine, local laundry service |
 
 ## More: 187 icons
 

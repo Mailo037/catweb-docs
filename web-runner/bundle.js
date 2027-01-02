@@ -6791,7 +6791,7 @@ const PRELOADED_SAMPLES = exports.PRELOADED_SAMPLES = {
           { "class": "UIStroke", "globalid": "ns", "stroke_color": "#27272a", "stroke_thickness": "1", "stroke_transparency": "0" },
           { "class": "UIPadding", "globalid": "np", "top": "0,0", "bottom": "0,0", "left": "0,20", "right": "0,20" },
           { "class": "UIListLayout", "globalid": "nl", "direction": "Horizontal", "alignment_vertical": "Center", "padding": "0,16", "sort": "LayoutOrder" },
-          { "class": "ImageLabel", "globalid": "nlo", "alias": "nav_logo", "size": "{0,32},{0,32}", "order": "1", "image_id": "128490289676597", "image": "rbxassetid://128490289676597", "image_color": "#ffffff", "background_transparency": "1" },
+          { "class": "ImageLabel", "globalid": "nlo", "alias": "nav_logo", "size": "{0,32},{0,32}", "order": "1", "image_id": "133864409464783", "image": "rbxassetid://109951566071454", "image_color": "#ffffff", "background_transparency": "1" },
           { "class": "TextLabel", "globalid": "nt", "alias": "nav_title", "size": "{0,120},{1,0}", "order": "2", "text": "CatWeb", "font": "GothamBold", "font_size": "18", "font_color": "#ffffff", "align_x": "Left", "align_y": "Center", "background_transparency": "1" },
           { "class": "Frame", "globalid": "nsp", "alias": "nav_spacer", "size": "{0,0},{0,0}", "order": "3", "background_transparency": "1", "children": [{ "class": "UIFlexItem", "globalid": "nfi", "flex_mode": "Fill", "grow_ratio": "1" }] },
           { "class": "TextButton?link", "globalid": "nbl", "alias": "nav_docs_btn", "size": "{0,80},{0,36}", "order": "4", "text": "Docs", "font": "Gotham", "font_size": "14", "font_color": "#a1a1aa", "background_color": "#27272a", "auto_color": "true", "href": "docs.rbx", "children": [{ "class": "UICorner", "globalid": "nbc", "radius": "0,6" }] }
@@ -6915,7 +6915,7 @@ const PRELOADED_SAMPLES = exports.PRELOADED_SAMPLES = {
         { "class": "UIGradient", "globalid": "*w", "rotation": "45", "gradient_color": "[[0,\"222226\"],[1,\"18181b\"]]" },
         { "class": "UIPadding", "globalid": "e|", "top": "0,20", "bottom": "0,20", "left": "0,20", "right": "0,20" },
         { "class": "UIListLayout", "globalid": "K}", "direction": "Vertical", "alignment_horizontal": "Center", "padding": "0,14", "sort": "LayoutOrder" },
-        { "class": "ImageLabel", "globalid": "av", "alias": "avatar", "size": "{0,80},{0,80}", "order": "1", "image_id": "117017076630548", "children": [{ "class": "UICorner", "globalid": "ac", "radius": "1,0" }] },
+        { "class": "ImageLabel", "globalid": "av", "alias": "avatar", "size": "{0,80},{0,80}", "order": "1", "image_id": "86548511169031", "children": [{ "class": "UICorner", "globalid": "ac", "radius": "1,0" }] },
         { "class": "TextLabel", "globalid": "nm", "alias": "user_name", "size": "{1,0},{0,24}", "order": "2", "text": "Player One", "font": "GothamBold", "font_size": "18", "font_color": "#ffffff", "align_x": "Center", "background_transparency": "1" },
         { "class": "TextButton?link", "globalid": "lb", "alias": "profile_link", "size": "{1,0},{0,36}", "order": "3", "text": "View Profile", "href": "profile.rbx", "children": [{ "class": "UICorner", "globalid": "lc", "radius": "0,6" }] },
         { "class": "TextButton?transfer", "globalid": "tb", "alias": "tip_btn", "size": "{1,0},{0,36}", "order": "4", "text": "Tip Player (10 R$)", "robux_amount": "10", "transfer_id": "1", "children": [{ "class": "UICorner", "globalid": "tc", "radius": "0,6" }] },
@@ -8215,7 +8215,7 @@ exports.readProperty = readProperty;
  *
  * Roblox tells every program where the picture of an ID is, but browsers may only ask from
  * its own pages. So the server the app comes from asks (`tools/serve.js`). Where there is
- * none, as on a static host, RoProxy is asked. When that fails too, the icons of the asset
+ * none, as on a static host or when index.html is opened as a file, RoProxy is asked. When that fails too, the icons of the asset
  * library are cut out of its previews. Without all of them, and in Node, the caller draws a
  * placeholder.
  */
@@ -8225,6 +8225,11 @@ const { PROXY, askRoblox } = require('./roblox_thumbnails.js');
 /** Together in one question, and how long to wait for more of them (ms) */
 const AT_ONCE = 50;
 const WAIT = 30;
+/** How long after a question without an answer it is asked once more, and how long a picture counts as missing (ms) */
+const AGAIN = 1500;
+const MISSING = 30000;
+/** How often a picture is asked for that Roblox is still drawing */
+const ROUNDS = 4;
 /** How the pictures lie in a file of asset-library/previews */
 const ICON_SHEET = exports.ICON_SHEET = { columns: 20, count: 400, cell: 64 };
 
@@ -8232,6 +8237,8 @@ const ICON_SHEET = exports.ICON_SHEET = { columns: 20, count: 400, cell: 64 };
 const known = new Map();
 /** Who wants to know when a picture is there */
 const waiting = new Map();
+/** ID → how often Roblox was still drawing it */
+const drawing = new Map();
 let asked = [];
 let timer = 0;
 let running = 0;
@@ -8239,7 +8246,10 @@ let hasServer = true;
 let library = null;
 let places = null;
 
-const online = () => typeof location !== 'undefined' && /^https?:$/.test(location.protocol ?? '') && typeof fetch === 'function';
+const comesFrom = (protocol) => typeof location !== 'undefined' && protocol.test(location.protocol ?? '') && typeof fetch === 'function';
+const online = () => comesFrom(/^(https?|file):$/);
+/** Whether there are other files next to the app that it may read */
+const hasFiles = () => comesFrom(/^https?:$/);
 
 /**
  * @param {string} id - Digits, or "avatar:" with digits
@@ -8270,8 +8280,26 @@ async function ask() {
   if (asked.length) timer = setTimeout(ask, WAIT);
   running++;
   try {
-    const places = await fromServer(ids);
-    await Promise.all(ids.map(async (id) => settle(id, (places[id] && await read(places[id])) || await fromLibrary(id))));
+    let places = await fromServer(ids);
+    if (!places) {
+      await new Promise((done) => setTimeout(done, AGAIN));
+      places = await fromServer(ids);
+    }
+    await Promise.all(ids.map(async (id) => {
+      const address = places?.[id];
+      const round = (drawing.get(id) ?? 0) + 1;
+      if (address === '' && round < ROUNDS) {
+        drawing.set(id, round);
+        asked.push(id);
+        timer ||= setTimeout(ask, AGAIN);
+        return;
+      }
+      drawing.delete(id);
+      const picture = (address && (await read(address) ?? await read(address))) || await fromLibrary(id);
+      settle(id, picture);
+      // Roblox was only out of reach: whoever draws it later asks again
+      if (!picture && (address !== undefined || !places)) setTimeout(() => known.delete(id), MISSING);
+    }));
   } finally {
     running--;
   }
@@ -8284,22 +8312,22 @@ function settle(id, picture) {
   for (const done of all) done();
 }
 
-/** Where the pictures are: { id: address } */
+/** Where the pictures are: { id: address }, or null without an answer */
 async function fromServer(ids) {
-  if (!hasServer) return fromProxy(ids);
+  if (!hasServer || !hasFiles()) return fromProxy(ids);
   try {
     const answer = await fetch(`roblox/images?ids=${ids.map(encodeURIComponent).join(',')}`);
     if (answer.status === 404) {
       hasServer = false;
       return fromProxy(ids);
     }
-    return answer.ok ? await answer.json() : {};
+    return answer.ok ? await answer.json() : null;
   } catch {
-    return {};
+    return null;
   }
 }
 
-const fromProxy = (ids) => askRoblox(ids, PROXY).catch(() => ({}));
+const fromProxy = (ids) => askRoblox(ids, PROXY).catch(() => null);
 
 /** As text, so that the picture is also part of a picture of the page. */
 async function read(address) {
@@ -8321,7 +8349,7 @@ async function read(address) {
 
 /** All icons of the asset library, or none where it isn't published next to the app. */
 function iconLibrary() {
-  if (!online()) return Promise.resolve([]);
+  if (!hasFiles()) return Promise.resolve([]);
   library ??= fetch('asset-library/icons.json').then((answer) => (answer.ok ? answer.json() : [])).catch(() => { library = null; return []; });
   return library;
 }
@@ -8365,7 +8393,7 @@ const ROBLOX = exports.ROBLOX = 'https://thumbnails.roblox.com/v1';
 /** RoProxy passes the same question on to Roblox, and lets browsers ask, which Roblox doesn't. */
 const PROXY = exports.PROXY = 'https://thumbnails.roproxy.com/v1';
 
-/** Asks Roblox for one kind of picture: a Map of ID → address. What isn't ready yet is asked for again. */
+/** Asks Roblox for one kind of picture: a Map of ID → address. What isn't ready yet is asked for again, and has '' in the end. */
 async function thumbnails(address, ids) {
   const found = new Map();
   let open = ids;
@@ -8377,13 +8405,14 @@ async function thumbnails(address, ids) {
     for (const { targetId, state, imageUrl } of data) if (state === 'Completed' && imageUrl) found.set(String(targetId), imageUrl);
     open = data.filter(({ state }) => state === 'Pending').map(({ targetId }) => String(targetId));
   }
+  for (const id of open) found.set(id, '');
   return found;
 }
 
 /**
  * @param {string[]} ids - Digits, or "avatar:" with digits
  * @param {string} [api] - ROBLOX, or PROXY in a browser
- * @returns {Promise<Record<string, string>>} ID → address of the picture
+ * @returns {Promise<Record<string, string>>} ID → address of the picture, '' when Roblox is still drawing it
  */
 async function askRoblox(ids, api = ROBLOX) {
   const images = ids.filter((id) => !id.startsWith('avatar:'));

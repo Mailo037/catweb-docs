@@ -1,62 +1,37 @@
-# Status and alerts: 583 icons
+# Status and alerts: 524 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 142 icons
+## Preferred: 84 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
-| 1x-mobile-data | outline, white | `101226510771326` | `rbxthumb://type=Asset&id=101226510771326&w=420&h=420` | signal, cellular, network, 1x mobiledata |
-| 3g | outline, white | `124248583675236` | `rbxthumb://type=Asset&id=124248583675236&w=420&h=420` | mobile data, signal, network, 3g mobiledata |
-| 4g | outline, white | `121034643563030` | `rbxthumb://type=Asset&id=121034643563030&w=420&h=420` | mobile data, signal, network, 4g mobiledata |
-| 4g-plus | outline, white | `98953442382443` | `rbxthumb://type=Asset&id=98953442382443&w=420&h=420` | mobile data, signal, lte, 4g plus mobiledata, add |
 | alarm-check | filled, white | `105825201151327` | `rbxassetid://117532109892049` | alarm on, clock, timer, reminder |
 | alarm-off | filled, white | `127179697178083` | `rbxassetid://77703764696645` | clock, timer, disabled, wecker |
 | alert-badge | outline, white | `108512333823680` | `rbxassetid://72003714232471` | exclamation, warning, new release, notice, release alert |
 | alert-circle | filled, white | `117674511475084` | `rbxassetid://117594832241075` | error, exclamation, warning, fehler |
-| alert-circle | filled, white | `117827030247204` | `rbxthumb://type=Asset&id=117827030247204&w=420&h=420` | warning, error, fehler, error circle |
 | alert-octagon | outline, white | `139736286552641` | `rbxassetid://102155298665612` | report, stop, exclamation, melden, warning |
 | alert-triangle | filled, white | `136188578550326` | `rbxassetid://104463236123312` | warning, caution, danger, exclamation |
 | alert-triangle | outline, white | `89412273995315` | `rbxassetid://139829003087047` | warning, caution, danger, exclamation |
 | apps-alert | outline, white | `98336661665506` | `rbxassetid://72918503235087` | outage, service down, grid warning, apps outage, warning |
-| backpack-off | filled, white | `98887393747410` | `rbxthumb://type=Asset&id=98887393747410&w=420&h=420` | no bags, no backpack |
 | badge-check | filled, white | `108559944558482` | `rbxassetid://101321515713586` | been here, verified, bookmark, visited, beenhere |
 | badge-check | filled, white | `94943608587589` | `rbxassetid://140471920389251` | verified, official, verifiziert, new releases |
 | badge-check-off | filled, white | `83393672944493` | `rbxassetid://130398514670270` | not verified, verified off |
-| badge-star-shield | filled, white | `112927893590670` | `rbxthumb://type=Asset&id=112927893590670&w=420&h=420` | police, sheriff, polizei, local police |
 | ban | filled, white | `103395650282347` | `rbxassetid://132111675436441` | blocked, forbidden, verboten, block |
-| ban | outline, white | `102434913790415` | `rbxthumb://type=Asset&id=102434913790415&w=420&h=420` | blocked, forbidden, verboten, block |
-| ban-eye | outline, white | `73709228013818` | `rbxthumb://type=Asset&id=73709228013818&w=420&h=420` | hidden, not visible, disabled visible, blocked, view |
-| bank-shield | filled, white | `74519287488243` | `rbxthumb://type=Asset&id=74519287488243&w=420&h=420` | secure bank, compliance, assured workload |
-| battery-1 | filled, white | `112293532360333` | `rbxthumb://type=Asset&id=112293532360333&w=420&h=420` | low charge, akku, battery 1 bar |
-| battery-2 | filled, white | `99766162210737` | `rbxthumb://type=Asset&id=99766162210737&w=420&h=420` | charge, akku, battery 2 bar |
-| battery-3 | filled, white | `128836676723857` | `rbxthumb://type=Asset&id=128836676723857&w=420&h=420` | half charge, akku, battery 3 bar |
-| battery-4 | filled, white | `73502379805548` | `rbxthumb://type=Asset&id=73502379805548&w=420&h=420` | charge, akku, battery 4 bar |
-| battery-5 | filled, white | `110245712180475` | `rbxthumb://type=Asset&id=110245712180475&w=420&h=420` | charge, akku, battery 5 bar |
-| battery-6 | filled, white | `71536526751227` | `rbxthumb://type=Asset&id=71536526751227&w=420&h=420` | almost full, akku, battery 6 bar |
 | battery-alert | filled, white | `93170297905557` | `rbxassetid://113544554343882` | low power, exclamation, charge, akku, warning |
 | battery-charging | filled, white | `103794650848195` | `rbxassetid://139817325632615` | power, lightning, energy, akku, battery charging full |
-| battery-empty | outline, white | `90530240364616` | `rbxthumb://type=Asset&id=90530240364616&w=420&h=420` | no charge, akku leer, battery 0 bar |
 | battery-full | filled, white | `100714123154768` | `rbxassetid://105362290585012` | power, charge, energy, akku |
-| battery-plus | filled, white | `121586015590574` | `rbxthumb://type=Asset&id=121586015590574&w=420&h=420` | power saving, energy saver, battery saver, add |
 | battery-unknown | filled, white | `118162756447684` | `rbxassetid://119774438473498` | question mark, power, charge, akku |
 | bell | outline, white | `97583588538433` | `rbxassetid://122049191647082` | alert, notification, glocke, notifications |
 | bell | filled, white | `110813859893297` | `rbxassetid://108376802555749` | alert, notification, glocke, notifications |
 | bell-alert | filled, white | `78963117130466` | `rbxassetid://91047500682054` | notification, important, exclamation, glocke, notification important, warning |
 | bell-alert | outline, white | `124812207341425` | `rbxassetid://116458539338853` | important, notification, urgent, notification important, warning |
 | bell-circle | outline, white | `88667561357140` | `rbxassetid://95382911177175` | alert, notification, circle notifications |
-| bell-circle | filled, white | `81590929070445` | `rbxthumb://type=Asset&id=81590929070445&w=420&h=420` | alert, notification, circle notifications |
 | bell-dot | filled, white | `90943626844511` | `rbxassetid://70672086193734` | unread notification, new, alert, glocke, notifications unread, notification |
 | bell-dot | outline, white | `89815930925570` | `rbxassetid://94521967508252` | unread notification, new, alert, glocke, notifications unread, notification |
-| bell-edit | filled, white | `126753833022633` | `rbxthumb://type=Asset&id=126753833022633&w=420&h=420` | notification settings, edit notifications, notification, pencil |
-| bell-off | filled, white | `109833366392373` | `rbxthumb://type=Asset&id=109833366392373&w=420&h=420` | mute, stumm, notifications off, notification |
 | bell-plus | filled, white | `136744295607471` | `rbxassetid://99580974154006` | add reminder, notification, subscribe, add alert, add |
-| bell-plus | filled, white | `107956896779907` | `rbxthumb://type=Asset&id=107956896779907&w=420&h=420` | add reminder, subscribe, notification add, notification, add |
-| bell-ringing | filled, white | `113067397408309` | `rbxthumb://type=Asset&id=113067397408309&w=420&h=420` | alert, alarm, notifications active, notification |
-| bell-snooze | filled, white | `84568543286277` | `rbxthumb://type=Asset&id=84568543286277&w=420&h=420` | later, notifications paused, notification |
-| bolt-circle | filled, white | `99829242956746` | `rbxthumb://type=Asset&id=99829242956746&w=420&h=420` | offline mode, power, fast, offline bolt, zap |
 | brightness-alert | filled, white | `107758623751081` | `rbxassetid://122690772618935` | display warning, warning |
 | cellular-wifi | outline, white | `88756121731144` | `rbxassetid://94452961648365` | signal, mobile data, network, connection, cell wifi |
 | check | outline, white | `112808388077811` | `rbxassetid://114592686614728` | tick, done, success, ok |
@@ -64,7 +39,6 @@ Look here first. High-quality Material Symbols that all match each other.
 | check-alert | filled, white | `131075589665968` | `rbxassetid://127025550418186` | checkmark, warning, exclamation, done |
 | check-circle | filled, white | `136359820253042` | `rbxassetid://106855593386237` | success, done, verified, ok |
 | check-circle-off | outline, white | `75461859853643` | `rbxassetid://137855369247208` | unpublished, not done, disabled, slash |
-| check-circle-underline | filled, white | `107454983266020` | `rbxthumb://type=Asset&id=107454983266020&w=420&h=420` | available offline, saved, offline pin |
 | check-double | outline, white | `125772709620140` | `rbxassetid://77238963416315` | read, all done, delivered, done all |
 | check-outline | filled, white | `123851273238161` | `rbxassetid://74441613809060` | done, tick, haken, done outline |
 | check-square | filled, white | `75438412724982` | `rbxassetid://135040763508946` | checkbox, priority, done, selected |
@@ -75,50 +49,29 @@ Look here first. High-quality Material Symbols that all match each other.
 | cloud-lock | filled, white | `111224700978120` | `rbxassetid://128553505471877` | secure cloud, private storage, security |
 | crisis-alert | outline, white | `70585918205033` | `rbxassetid://118900358695825` | exclamation, target, emergency, danger, warning |
 | data-alert | outline, white | `76300467642815` | `rbxassetid://75543625564360` | warning, list, exclamation, sort |
-| data-saver-plus | outline, white | `85418910871714` | `rbxthumb://type=Asset&id=85418910871714&w=420&h=420` | reduce data, mobile data, data saver on, add |
 | data-usage | outline, white | `82319820013808` | `rbxassetid://114138056244929` | circle, loading, progress ring, storage |
 | disc-full | filled, white | `71286290068424` | `rbxassetid://120494516751108` | storage, alert, cd, exclamation |
-| do-not-disturb-off | filled, white | `102676512471774` | `rbxthumb://type=Asset&id=102676512471774&w=420&h=420` | notifications on, allow |
-| edge-mobile-data | outline, white | `101552972699273` | `rbxthumb://type=Asset&id=101552972699273&w=420&h=420` | e, network, signal, e mobiledata |
 | exclamation | filled, white | `116150771469977` | `rbxassetid://95634432515549` | important, urgent, ausrufezeichen, priority high |
 | eye-lock | filled, white | `80227732889323` | `rbxassetid://71529848768538` | visibility, private, hidden, privacy, visibility lock, view, security |
 | fingerprint | outline, white | `107336242856180` | `rbxassetid://79265837225739` | biometric, security, touch id, fingerabdruck |
 | fire-check | filled, white | `107453358309491` | `rbxassetid://94404397248309` | streak, daily, hot, flame |
-| fish-hook | filled, white | `129070739039229` | `rbxthumb://type=Asset&id=129070739039229&w=420&h=420` | scam, fraud, angeln, phishing |
 | flag-circle | filled, white | `93132151180279` | `rbxassetid://125943158013784` | report, goal, mark, milestone |
 | gprs-mobile-data | outline, white | `126438036556995` | `rbxassetid://98914713964309` | g, network, signal, g mobiledata |
-| hand-off | filled, white | `109326714573149` | `rbxthumb://type=Asset&id=109326714573149&w=420&h=420` | no touching, nicht berühren, do not touch |
 | hspa-mobile-data | outline, white | `102625699480600` | `rbxassetid://83180176568951` | h, network, signal, h mobiledata |
 | hspa-plus-mobile-data | outline, white | `99088045967541` | `rbxassetid://87812420583332` | h+, network, signal, h plus mobiledata, add |
 | info-circle | filled, white | `133214048711476` | `rbxassetid://106847273191219` | information, about, help, details |
 | info-circle | outline, white | `135575247950682` | `rbxassetid://131271826879872` | information, help, about |
 | key | filled, white | `78098954524916` | `rbxassetid://120472277454745` | password, login, schlüssel |
-| key-off | filled, white | `91264821797821` | `rbxthumb://type=Asset&id=91264821797821&w=420&h=420` | no access, no password, login |
 | lightning-bolt | filled, white | `82920937350458` | `rbxassetid://81038890509428` | flash, energy, power, electric, flash on, zap |
 | list-info | outline, white | `140491488491899` | `rbxassetid://97812932387415` | details, data, about, information, data info alert |
 | lock | filled, white | `99239332563166` | `rbxassetid://126222221680611` | padlock, secure, private, schloss, security |
-| lock-clock | filled, white | `85740431422139` | `rbxthumb://type=Asset&id=85740431422139&w=420&h=420` | temporary lock, timeout, security |
-| lock-off | filled, white | `118903736238309` | `rbxthumb://type=Asset&id=118903736238309&w=420&h=420` | not encrypted, insecure, no encryption, security |
 | lock-plus | filled, white | `86462743182889` | `rbxassetid://100390136357784` | secure, encryption, add lock, enhanced encryption, security, add |
-| lock-user | filled, white | `89807095417537` | `rbxthumb://type=Asset&id=89807095417537&w=420&h=420` | account locked, private, lock person, security, profile |
-| lte | outline, white | `97848264031923` | `rbxthumb://type=Asset&id=97848264031923&w=420&h=420` | network, signal, lte mobiledata |
-| lte-plus | outline, white | `125408478577061` | `rbxthumb://type=Asset&id=125408478577061&w=420&h=420` | network, signal, lte plus mobiledata, add |
 | minus-circle | filled, white | `117689220735356` | `rbxassetid://85586434672540` | total silence, do not disturb, remove, do not disturb on total silence |
 | minus-circle | outline, white | `137429471055741` | `rbxassetid://81555367759855` | total silence, do not disturb, remove, do not disturb on total silence |
-| minus-circle | filled, white | `70767175590247` | `rbxthumb://type=Asset&id=70767175590247&w=420&h=420` | do not disturb, remove, stop, do not disturb on |
-| mobile-data-off | outline, white | `126219329068504` | `rbxthumb://type=Asset&id=126219329068504&w=420&h=420` | no internet, no data, mobiledata off |
-| moon-off | filled, white | `117714091110038` | `rbxthumb://type=Asset&id=117714091110038&w=420&h=420` | do not disturb off, night mode off, bedtime off |
 | more-horizontal-circle | outline, white | `96923008253910` | `rbxassetid://71533339655212` | waiting, in progress, typing, pending, ellipsis, dots |
-| more-horizontal-circle | filled, white | `136588186604051` | `rbxthumb://type=Asset&id=136588186604051&w=420&h=420` | waiting, in progress, typing, pending, ellipsis, dots |
-| nearby-share-alert | outline, white | `118975460808410` | `rbxthumb://type=Asset&id=118975460808410&w=420&h=420` | share failed, nearby error, warning |
-| nearby-share-off | outline, white | `131875185479743` | `rbxthumb://type=Asset&id=131875185479743&w=420&h=420` | share disabled |
-| network-lock | filled, white | `72332923361319` | `rbxthumb://type=Asset&id=72332923361319&w=420&h=420` | sim lock, secured, network locked, security |
 | new-badge | filled, white | `122084740417038` | `rbxassetid://127885490845971` | label, neu, fiber new |
-| password-dots | outline, white | `77483506102663` | `rbxthumb://type=Asset&id=77483506102663&w=420&h=420` | pin, secret, passwort, ellipsis, more |
 | password-reset | outline, white | `130770720103151` | `rbxassetid://112508528940681` | forgot password, lock reset |
-| pattern-lock | outline, white | `122184786347658` | `rbxthumb://type=Asset&id=122184786347658&w=420&h=420` | unlock pattern, dots, security |
 | pin-code | filled, white | `100485830951612` | `rbxassetid://89005673099581` | password, security, badge, login, fiber pin |
-| pin-code | filled, white | `79612481103457` | `rbxthumb://type=Asset&id=79612481103457&w=420&h=420` | password, digits |
 | power | outline, white | `99228483123278` | `rbxassetid://130585682582063` | on off, shutdown, turn off, standby, power settings new |
 | presentation-cancel | filled, white | `90868411676486` | `rbxassetid://114899801343612` | close, screen, x, stop sharing |
 | question-circle | filled, white | `72469173099078` | `rbxassetid://128469685769989` | help, faq, support, hilfe |
@@ -130,28 +83,17 @@ Look here first. High-quality Material Symbols that all match each other.
 | shield-plus | filled, white | `124000091219632` | `rbxassetid://97691847717853` | health, safety, medical, insurance, health and safety, add |
 | shield-user | filled, white | `137683618049546` | `rbxassetid://72597324329563` | admin, moderator, permissions, admin panel settings, profile |
 | shield-x | filled, white | `112064324966006` | `rbxassetid://86536398850464` | unsafe, not protected, gpp bad, close |
-| shoe-off | filled, white | `140220472396251` | `rbxthumb://type=Asset&id=140220472396251&w=420&h=420` | no shoes, do not walk, do not step |
-| signal-settings | filled, white | `73546178446958` | `rbxthumb://type=Asset&id=73546178446958&w=420&h=420` | network settings, perm data setting |
-| signal-triangle | filled, white | `101018587913537` | `rbxthumb://type=Asset&id=101018587913537&w=420&h=420` | mobile network, cellular, network cell |
-| speed-test | outline, white | `127054788438130` | `rbxthumb://type=Asset&id=127054788438130&w=420&h=420` | connection test, wifi speed, network check |
 | speedometer | filled, white | `106960777149391` | `rbxassetid://97819301001780` | gauge, dashboard, performance, tacho, speed 3 |
 | speedometer | filled, white | `95326622618634` | `rbxassetid://107771804643730` | gauge, dashboard, performance, tacho, speed 4 |
 | speedometer-fast | filled, white | `104490051044362` | `rbxassetid://102125609271997` | performance, dashboard, speed |
 | speedometer-slow | filled, white | `108228788696973` | `rbxassetid://123054184345066` | gauge, dashboard, performance, tacho, speed 2 |
 | spinner | outline, white | `86194523494898` | `rbxassetid://77427995157853` | loading, progress, wait, activity, progress activity |
-| sun-dim | filled, white | `102146046801740` | `rbxthumb://type=Asset&id=102146046801740&w=420&h=420` | light, helligkeit, brightness low, light mode |
-| unlock | filled, white | `133460817992992` | `rbxthumb://type=Asset&id=133460817992992&w=420&h=420` | unlocked, access, offen, lock open |
+| unlock | filled, white | `96121551754691` | `rbxassetid://115289332203941` | open padlock, unlocked, lock open, access, entsperren |
 | warning-off | filled, white | `106339893932190` | `rbxassetid://111974731916821` | alert, triangle, mute, disabled |
-| wifi-1-bar | outline, white | `114802382422381` | `rbxthumb://type=Asset&id=114802382422381&w=420&h=420` | weak internet, wlan, network wifi 1 bar |
-| wifi-2-bar | filled, white | `106629918860930` | `rbxthumb://type=Asset&id=106629918860930&w=420&h=420` | medium internet, wlan, network wifi 2 bar |
-| wifi-3-bar | filled, white | `90614324284201` | `rbxthumb://type=Asset&id=90614324284201&w=420&h=420` | good internet, wlan, network wifi 3 bar |
-| wifi-4-bar | filled, white | `129778191169275` | `rbxthumb://type=Asset&id=129778191169275&w=420&h=420` | internet, wlan, network wifi |
-| wifi-info | filled, white | `136940570077374` | `rbxthumb://type=Asset&id=136940570077374&w=420&h=420` | wifi information, scan, perm scan wifi |
 | x-circle | filled, white | `106135440709399` | `rbxassetid://134785212085629` | cancel, close, error, delete |
 | x-octagon | filled, white | `77878391811945` | `rbxassetid://74118086773198` | dangerous, stop, error, blocked, close |
-| x-square | filled, white | `119847490715202` | `rbxthumb://type=Asset&id=119847490715202&w=420&h=420` | close, not allowed, disabled by default |
 
-## More: 441 icons
+## More: 440 icons
 
 Only when nothing above fits, or when the page needs another style.
 
@@ -520,7 +462,6 @@ Only when nothing above fits, or when the page needs another style.
 | stop-sign-post | 3d | `88445818664872` | `rbxassetid://70901435598055` | halt, warning, traffic, stoppschild |
 | triangle-alert | outline, white | `101044232164905` | `rbxassetid://102506510446985` | warning badge, alert banner |
 | unlock | filled, white | `72200073655265` | `rbxassetid://79291133140339` | open padlock, unlocked, lock open, access, entsperren |
-| unlock | filled, white | `96121551754691` | `rbxassetid://115289332203941` | open padlock, unlocked, lock open, access, entsperren |
 | unlock | filled, white | `108011937920498` | `rbxassetid://140592489474290` | open padlock, access, unlocked, entsperren |
 | unlock | filled, white | `105462256892147` | `rbxassetid://99633605982793` | open padlock, access, unlocked, entsperren |
 | unlock | filled, white | `10695825700` | `rbxassetid://10695825676` | open padlock, unlocked, lock open, keyhole, entsperren |

@@ -1,125 +1,51 @@
-# Media and design: 647 icons
+# Media and design: 530 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 285 icons
+## Preferred: 170 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
 | Name | Look | image_id | image | Also find it as |
 |---|---|---|---|---|
-| 10k | filled, white | `124135556389905` | `rbxthumb://type=Asset&id=124135556389905&w=420&h=420` | video resolution, quality |
-| 10mp | filled, white | `75642935950726` | `rbxthumb://type=Asset&id=75642935950726&w=420&h=420` | megapixel, camera resolution |
-| 11mp | filled, white | `73985878006452` | `rbxthumb://type=Asset&id=73985878006452&w=420&h=420` | megapixel, camera resolution |
-| 12mp | filled, white | `74864508472259` | `rbxthumb://type=Asset&id=74864508472259&w=420&h=420` | megapixel, camera resolution |
-| 13mp | filled, white | `95205523529980` | `rbxthumb://type=Asset&id=95205523529980&w=420&h=420` | megapixel, camera resolution |
-| 14mp | filled, white | `71832210771694` | `rbxthumb://type=Asset&id=71832210771694&w=420&h=420` | megapixel, camera resolution |
-| 15mp | filled, white | `121799611017068` | `rbxthumb://type=Asset&id=121799611017068&w=420&h=420` | megapixel, camera resolution |
-| 16mp | filled, white | `113079119101312` | `rbxthumb://type=Asset&id=113079119101312&w=420&h=420` | megapixel, camera resolution |
-| 17mp | filled, white | `74768844383857` | `rbxthumb://type=Asset&id=74768844383857&w=420&h=420` | megapixel, camera resolution |
-| 18mp | filled, white | `105425121589191` | `rbxthumb://type=Asset&id=105425121589191&w=420&h=420` | megapixel, camera resolution |
-| 19mp | filled, white | `139120097520333` | `rbxthumb://type=Asset&id=139120097520333&w=420&h=420` | megapixel, camera resolution |
-| 1k | filled, white | `117782221327264` | `rbxthumb://type=Asset&id=117782221327264&w=420&h=420` | video resolution, quality |
-| 1k-plus | filled, white | `122833365644745` | `rbxthumb://type=Asset&id=122833365644745&w=420&h=420` | video resolution, quality, add |
-| 20mp | filled, white | `88386073506419` | `rbxthumb://type=Asset&id=88386073506419&w=420&h=420` | megapixel, camera resolution |
-| 21mp | filled, white | `77583769217403` | `rbxthumb://type=Asset&id=77583769217403&w=420&h=420` | megapixel, camera resolution |
-| 22mp | filled, white | `129672033489240` | `rbxthumb://type=Asset&id=129672033489240&w=420&h=420` | megapixel, camera resolution |
-| 23mp | filled, white | `80500169959906` | `rbxthumb://type=Asset&id=80500169959906&w=420&h=420` | megapixel, camera resolution |
-| 24mp | filled, white | `133598050946720` | `rbxthumb://type=Asset&id=133598050946720&w=420&h=420` | megapixel, camera resolution |
-| 2k | filled, white | `84876344278517` | `rbxthumb://type=Asset&id=84876344278517&w=420&h=420` | video resolution, quality |
-| 2k-plus | filled, white | `110536386542322` | `rbxthumb://type=Asset&id=110536386542322&w=420&h=420` | video resolution, quality, add |
-| 2mp | filled, white | `94526678754262` | `rbxthumb://type=Asset&id=94526678754262&w=420&h=420` | megapixel, camera resolution |
-| 30fps | filled, white | `72416509573627` | `rbxthumb://type=Asset&id=72416509573627&w=420&h=420` | frame rate, video, frames per second |
-| 30fps-select | outline, white | `104504473178894` | `rbxthumb://type=Asset&id=104504473178894&w=420&h=420` | frame rate, video, frames per second |
-| 3k | filled, white | `116406154697428` | `rbxthumb://type=Asset&id=116406154697428&w=420&h=420` | video resolution, quality |
-| 3k-plus | filled, white | `106162742918708` | `rbxthumb://type=Asset&id=106162742918708&w=420&h=420` | video resolution, quality, add |
-| 3mp | filled, white | `102515734247838` | `rbxthumb://type=Asset&id=102515734247838&w=420&h=420` | megapixel, camera resolution |
-| 4k | filled, white | `97523230424630` | `rbxthumb://type=Asset&id=97523230424630&w=420&h=420` | video resolution, quality |
-| 4k-plus | filled, white | `113179628433876` | `rbxthumb://type=Asset&id=113179628433876&w=420&h=420` | video resolution, quality, add |
-| 4mp | filled, white | `140332687821698` | `rbxthumb://type=Asset&id=140332687821698&w=420&h=420` | megapixel, camera resolution |
-| 5k | filled, white | `107533201335585` | `rbxthumb://type=Asset&id=107533201335585&w=420&h=420` | video resolution, quality |
-| 5k-plus | filled, white | `138492384182229` | `rbxthumb://type=Asset&id=138492384182229&w=420&h=420` | video resolution, quality, add |
-| 5mp | filled, white | `120948025903563` | `rbxthumb://type=Asset&id=120948025903563&w=420&h=420` | megapixel, camera resolution |
-| 60fps | filled, white | `73290237635132` | `rbxthumb://type=Asset&id=73290237635132&w=420&h=420` | frame rate, video, frames per second |
-| 60fps-select | outline, white | `72373269128715` | `rbxthumb://type=Asset&id=72373269128715&w=420&h=420` | frame rate, video, frames per second |
-| 6k | filled, white | `134633781279020` | `rbxthumb://type=Asset&id=134633781279020&w=420&h=420` | video resolution, quality |
-| 6k-plus | filled, white | `76070617937011` | `rbxthumb://type=Asset&id=76070617937011&w=420&h=420` | video resolution, quality, add |
-| 6mp | filled, white | `113990044807432` | `rbxthumb://type=Asset&id=113990044807432&w=420&h=420` | megapixel, camera resolution |
-| 7k | filled, white | `127327990187472` | `rbxthumb://type=Asset&id=127327990187472&w=420&h=420` | video resolution, quality |
-| 7k-plus | filled, white | `103101201982179` | `rbxthumb://type=Asset&id=103101201982179&w=420&h=420` | video resolution, quality, add |
-| 7mp | filled, white | `92002482719546` | `rbxthumb://type=Asset&id=92002482719546&w=420&h=420` | megapixel, camera resolution |
-| 8k | filled, white | `139197332924402` | `rbxthumb://type=Asset&id=139197332924402&w=420&h=420` | video resolution, quality |
-| 8k-plus | filled, white | `97049263894485` | `rbxthumb://type=Asset&id=97049263894485&w=420&h=420` | video resolution, quality, add |
-| 8mp | filled, white | `125147948661813` | `rbxthumb://type=Asset&id=125147948661813&w=420&h=420` | megapixel, camera resolution |
-| 9k | filled, white | `108209333626108` | `rbxthumb://type=Asset&id=108209333626108&w=420&h=420` | video resolution, quality |
-| 9k-plus | filled, white | `91970091073369` | `rbxthumb://type=Asset&id=91970091073369&w=420&h=420` | video resolution, quality, add |
-| 9mp | filled, white | `103082422488080` | `rbxthumb://type=Asset&id=103082422488080&w=420&h=420` | megapixel, camera resolution |
 | abstract-shapes | filled, white | `110110525936617` | `rbxassetid://106417087270739` | draw, squiggle, circle, square, draw abstract |
 | airplay | filled, white | `139569727911485` | `rbxassetid://73577742214568` | cast, stream to screen, mirror |
 | align-center | outline, white | `98558409199914` | `rbxassetid://128035267095147` | editor, centre text, format align center |
-| align-horizontal-center | filled, white | `133020844097642` | `rbxthumb://type=Asset&id=133020844097642&w=420&h=420` | align objects, layout, distribute |
-| align-horizontal-left | outline, white | `102677170152657` | `rbxthumb://type=Asset&id=102677170152657&w=420&h=420` | align objects, layout, distribute |
-| align-horizontal-right | outline, white | `120590988350736` | `rbxthumb://type=Asset&id=120590988350736&w=420&h=420` | align objects, layout, distribute |
 | align-justify | outline, white | `96340009261415` | `rbxassetid://128562280428478` | editor, blocksatz, format align justify |
 | align-left | outline, white | `78457382904762` | `rbxassetid://122646101076690` | editor, text left, format align left |
 | align-right | outline, white | `79158089525950` | `rbxassetid://126527240773278` | text editor, right text, format align right |
-| align-vertical-bottom | outline, white | `131399752081885` | `rbxthumb://type=Asset&id=131399752081885&w=420&h=420` | align objects, layout, distribute |
-| align-vertical-center | filled, white | `126610376182891` | `rbxthumb://type=Asset&id=126610376182891&w=420&h=420` | align objects, layout, distribute |
-| align-vertical-top | outline, white | `110837887578006` | `rbxthumb://type=Asset&id=110837887578006&w=420&h=420` | align objects, layout, distribute |
 | animation | filled, white | `80743971126473` | `rbxassetid://112094949767308` | motion, circles, overlap, tween |
 | aperture | filled, white | `139007923181441` | `rbxassetid://104135876424136` | camera shutter, lens, photo, focus, camera |
 | aspect-ratio | filled, white | `106143507960712` | `rbxassetid://124150596731050` | resize, screen, fullscreen, dimensions |
 | audio-waveform | outline, white | `77766472689609` | `rbxassetid://94426613707875` | equalizer, sound, voice, music, graphic eq |
-| auto-fps | outline, white | `125734618619977` | `rbxthumb://type=Asset&id=125734618619977&w=420&h=420` | frame rate, automatic, autofps select |
 | blur | outline, white | `71156718289561` | `rbxassetid://108448031960277` | dots, effect, filter, halftone, blur on, lens blur |
 | blur-circular | filled, white | `109857321953219` | `rbxassetid://81074960753045` | dots, effect, filter, circle |
 | blur-linear | filled, white | `72489847939002` | `rbxassetid://81151104161265` | dots, gradient, effect, filter |
 | blur-off | outline, white | `129733700142452` | `rbxassetid://119679076493415` | sharp, remove blur |
 | bold | outline, white | `93030128649693` | `rbxassetid://100254593295816` | text editor, fett, b, format bold |
-| book-image | filled, white | `111507635702037` | `rbxthumb://type=Asset&id=111507635702037&w=420&h=420` | album, pictures, fotoalbum, photo album |
 | bring-to-front | outline, white | `113149266743834` | `rbxassetid://122560543012040` | layer order, above, flip to front |
-| camera | filled, white | `79191773283312` | `rbxthumb://type=Asset&id=79191773283312&w=420&h=420` | photo, picture, kamera, photo camera |
-| camera-asterisk | filled, white | `117393877677011` | `rbxthumb://type=Asset&id=117393877677011&w=420&h=420` | emergency video, sos, emergency recording |
-| camera-flash-off | filled, white | `105063824953976` | `rbxthumb://type=Asset&id=105063824953976&w=420&h=420` | no flash |
-| camera-landscape | filled, white | `90896405744492` | `rbxthumb://type=Asset&id=90896405744492&w=420&h=420` | rear camera, photo, photo camera back |
-| camera-microphone | filled, white | `100694847067396` | `rbxthumb://type=Asset&id=100694847067396&w=420&h=420` | permissions, recording, perm camera mic |
-| camera-monochrome | filled, white | `74347197617963` | `rbxthumb://type=Asset&id=74347197617963&w=420&h=420` | black and white photo, monochrome photos |
-| camera-off | filled, white | `99023174058976` | `rbxthumb://type=Asset&id=99023174058976&w=420&h=420` | no photos, fotografieren verboten, no photography |
+| camera | filled, white | `111428443201643` | `rbxassetid://98549299071448` | photo, picture, screenshot, kamera |
 | camera-plus | filled, white | `100274834856984` | `rbxassetid://140435715602775` | add photo, upload picture, add a photo, add |
 | camera-roll | filled, white | `85433683248561` | `rbxassetid://108719015966981` | film, gallery, photo, canister |
-| camera-rotate | filled, white | `90524244069089` | `rbxthumb://type=Asset&id=90524244069089&w=420&h=420` | flip camera, switch camera, cameraswitch |
-| camera-signal | filled, white | `115398963536313` | `rbxthumb://type=Asset&id=115398963536313&w=420&h=420` | wireless camera, remote, linked camera |
 | camera-sparkle | filled, white | `107743492142884` | `rbxassetid://139690292486405` | better photo, ai camera, camera enhance |
-| camera-switch | filled, white | `98195676119534` | `rbxthumb://type=Asset&id=98195676119534&w=420&h=420` | flip camera, rotate, party mode |
-| camera-user | filled, white | `124186370581697` | `rbxthumb://type=Asset&id=124186370581697&w=420&h=420` | selfie, front camera, photo camera front, profile |
 | circle-letter-a | filled, white | `128941698089646` | `rbxassetid://94543254662147` | auto mode, hdr, hdr auto |
-| circle-plus-star | filled, white | `74768549528250` | `rbxthumb://type=Asset&id=74768549528250&w=420&h=420` | camera setting, enhance, hdr plus, add |
-| clapperboard | filled, white | `114077869688707` | `rbxthumb://type=Asset&id=114077869688707&w=420&h=420` | film, cinema, video, movie |
-| closed-caption | filled, white | `99035583738362` | `rbxthumb://type=Asset&id=99035583738362&w=420&h=420` | subtitles, cc, untertitel |
-| closed-caption-off | filled, white | `76403785084965` | `rbxthumb://type=Asset&id=76403785084965&w=420&h=420` | no subtitles, cc off, closed caption disabled |
+| clapperboard | filled, white | `85786959542137` | `rbxassetid://131376996142449` | movie, film, video, scene, cinema |
 | compare-images | filled, white | `136979639119623` | `rbxassetid://115918331908353` | before after, difference |
-| contrast | filled, white | `105907038211754` | `rbxthumb://type=Asset&id=105907038211754&w=420&h=420` | half circle, theme, kontrast |
 | crop | outline, white | `72399874228757` | `rbxassetid://114497182532956` | cut image, trim, zuschneiden |
 | crop-16-9 | filled, white | `81742758853623` | `rbxassetid://116469763579143` | aspect ratio, widescreen |
 | crop-3-2 | filled, white | `137404261970538` | `rbxassetid://95796787226692` | aspect ratio, photo |
 | crop-5-4 | filled, white | `70757814811432` | `rbxassetid://91421284836225` | aspect ratio, photo |
 | crop-portrait | filled, white | `129808290928809` | `rbxassetid://77778761268687` | aspect ratio, vertical, hochformat |
 | crop-rotate | outline, white | `93331759772483` | `rbxassetid://113983999319699` | image edit, turn, photo editor, zuschneiden |
-| deblur | filled, white | `122926830991191` | `rbxthumb://type=Asset&id=122926830991191&w=420&h=420` | sharpen, focus |
 | dirty-lens | filled, white | `75423333651828` | `rbxassetid://118345879309208` | camera, splat, spot, photo |
-| distribute-horizontal | outline, white | `117106611951055` | `rbxthumb://type=Asset&id=117106611951055&w=420&h=420` | spacing, align |
 | dots-grain | outline, white | `83526506088788` | `rbxassetid://114370008714125` | noise, film grain, pattern, texture, ellipsis, more |
-| drafting-compass | outline, white | `76013475720488` | `rbxthumb://type=Asset&id=76013475720488&w=420&h=420` | geometry, design, zirkel, architecture |
-| drop-half | filled, white | `96336161982006` | `rbxthumb://type=Asset&id=96336161982006&w=420&h=420` | transparency, water level, opacity |
 | drop-off | filled, white | `119547450388588` | `rbxassetid://83149240559079` | clear colour, no fill, format color reset |
 | dvr-badge | filled, white | `89851216041177` | `rbxassetid://90924738528992` | recorder, tv, fiber dvr |
-| eject | filled, white | `131699868333853` | `rbxthumb://type=Asset&id=131699868333853&w=420&h=420` | remove disc, usb, auswerfen |
 | expand-circle-corners | filled, white | `135893894722416` | `rbxassetid://96599220688127` | focus, all out |
 | eyedropper | filled, white | `77358646989844` | `rbxassetid://115580076377675` | color picker, pipette, colorize, design |
 | face-retouch | filled, white | `121342543708623` | `rbxassetid://134712520900527` | beauty, sparkle, filter, selfie, face retouching natural |
 | face-retouch-off | filled, white | `113793071201205` | `rbxassetid://129373411454192` | beauty, filter, disabled, natural, face retouching off |
 | fast-forward | filled, white | `82802273856799` | `rbxassetid://72082376327726` | skip, speed up, next, player control |
-| film-strip | filled, white | `89052899238472` | `rbxthumb://type=Asset&id=89052899238472&w=420&h=420` | cinema, movie, kino, theaters |
 | filter-black-white | filled, white | `118706668668904` | `rbxassetid://131712400045417` | contrast, photo filter, filter b and w, funnel |
 | fit-screen | filled, white | `101936238616870` | `rbxassetid://130801194751480` | fullscreen, focus, resize, scan |
 | flash-auto | filled, white | `124441361059497` | `rbxassetid://128581944399814` | lightning, camera, bolt, automatic |
@@ -127,7 +53,6 @@ Look here first. High-quality Material Symbols that all match each other.
 | flip-camera | outline, white | `88102418334563` | `rbxassetid://74795783093986` | switch, rotate, sync, selfie, flip camera android |
 | flip-camera | filled, white | `132406106116369` | `rbxassetid://80197113611131` | switch, rotate, selfie, kamera, flip camera ios |
 | flip-horizontal | outline, white | `89980251827689` | `rbxassetid://88565299981454` | mirror, image edit, reflect, spiegeln |
-| flower-off | filled, white | `70439650075233` | `rbxthumb://type=Asset&id=70439650075233&w=420&h=420` | macro photo off, no flower, macro off |
 | focus | filled, white | `130119575646438` | `rbxassetid://80234602577811` | center focus, camera, frame, target, center focus strong |
 | focus | filled, white | `122901333290289` | `rbxassetid://102098718776939` | center focus, camera, frame, target, center focus weak |
 | focus | filled, white | `127030472048190` | `rbxassetid://107110237849005` | target, center, camera, viewfinder, filter center focus |
@@ -144,7 +69,6 @@ Look here first. High-quality Material Symbols that all match each other.
 | hdr-enhanced-select | filled, white | `120845040683766` | `rbxassetid://79800937804070` | camera setting, hdr plus |
 | hdr-off | outline, white | `73631778218752` | `rbxassetid://121631052479788` | camera setting, no hdr |
 | hdr-off-select | filled, white | `124673984441002` | `rbxassetid://70432613754558` | camera setting, no hdr |
-| hdr-on-select | filled, white | `106463388163480` | `rbxthumb://type=Asset&id=106463388163480&w=420&h=420` | camera setting, high dynamic range |
 | hdr-strong | filled, white | `95662543787378` | `rbxassetid://109606224267565` | two circles, photo, contrast, dots |
 | hdr-weak | filled, white | `97552704964353` | `rbxassetid://90956247356481` | two circles, photo, contrast, dots |
 | headphones | filled, white | `103081816845736` | `rbxassetid://110389216156709` | audio, music, headset, kopfhoerer |
@@ -164,13 +88,8 @@ Look here first. High-quality Material Symbols that all match each other.
 | image-off | filled, white | `100650442660013` | `rbxassetid://75239406141741` | no picture, hide photo, broken image, bild, hide image |
 | image-off | filled, white | `132354742996338` | `rbxassetid://86350088531234` | no picture, not supported, broken image, image not supported |
 | image-plus | filled, white | `114515383753678` | `rbxassetid://120708165411451` | add picture, upload photo, insert, add photo alternate, add |
-| image-resize-large | filled, white | `130395698206495` | `rbxthumb://type=Asset&id=130395698206495&w=420&h=420` | scale image, photo size select large |
-| image-resize-small | outline, white | `84678550577237` | `rbxthumb://type=Asset&id=84678550577237&w=420&h=420` | scale image, photo size select small |
 | image-search | filled, white | `139183507572629` | `rbxassetid://124545130263244` | find picture, reverse image search, magnifying glass |
-| image-sparkle | outline, white | `114837197569643` | `rbxthumb://type=Asset&id=114837197569643&w=420&h=420` | effect, filter, ai image, photo filter |
-| image-wide | filled, white | `77799615889612` | `rbxthumb://type=Asset&id=77799615889612&w=420&h=420` | landscape photo, picture, panorama |
 | images | filled, white | `83124572031649` | `rbxassetid://99131530129707` | pictures, photos, album, bilder, filter |
-| images | filled, white | `119673870361580` | `rbxthumb://type=Asset&id=119673870361580&w=420&h=420` | gallery, photos, galerie, photo library |
 | images-1 | filled, white | `120152704179279` | `rbxassetid://83259340521758` | counter, one photo, filter 1 |
 | images-2 | filled, white | `128174738125433` | `rbxassetid://76965054149022` | counter, two photos, filter 2 |
 | images-3 | filled, white | `118811921563405` | `rbxassetid://71013869768491` | counter, three photos, filter 3 |
@@ -193,65 +112,31 @@ Look here first. High-quality Material Symbols that all match each other.
 | letter-a-square | filled, white | `79304136861268` | `rbxassetid://70847551031344` | font, typeface, schrift, font download |
 | letter-a-square-off | filled, white | `127179878259810` | `rbxassetid://138577879313509` | font off, no typeface, font download off |
 | letter-e-square | filled, white | `102695226883978` | `rbxassetid://97282880237501` | explicit content, parental advisory, explicit |
-| line-styles | outline, white | `103794340800587` | `rbxthumb://type=Asset&id=103794340800587&w=420&h=420` | dashed, dotted, stroke, line weight, line style |
-| list-check | outline, white | `130760809730437` | `rbxthumb://type=Asset&id=130760809730437&w=420&h=420` | added to playlist, done, playlist add check |
-| list-play | outline, white | `135417909439349` | `rbxthumb://type=Asset&id=135417909439349&w=420&h=420` | play queue, wiedergabeliste, playlist play |
-| list-plus | outline, white | `95350145171877` | `rbxthumb://type=Asset&id=95350145171877&w=420&h=420` | add to playlist, add to list, playlist add, add |
 | magic-wand | filled, white | `96281795048458` | `rbxassetid://132088528953084` | ai, auto fix, zauberstab, wand stars |
-| megapixel-badge | filled, white | `137466019192214` | `rbxthumb://type=Asset&id=137466019192214&w=420&h=420` | mp, camera resolution |
 | message-music | filled, white | `98115700967680` | `rbxassetid://101752662127634` | song text, karaoke, liedtext, lyrics, chat |
 | microphone | filled, white | `134844405326971` | `rbxassetid://103024617507153` | voice, record, audio, mikrofon, mic, keyboard voice |
-| microphone-cable | filled, white | `125135492339923` | `rbxthumb://type=Asset&id=125135492339923&w=420&h=420` | external mic, karaoke, mic external on |
-| microphone-cable-off | filled, white | `114164742959790` | `rbxthumb://type=Asset&id=114164742959790&w=420&h=420` | external mic off, mic external off |
-| microphone-off | filled, white | `138490622680826` | `rbxthumb://type=Asset&id=138490622680826&w=420&h=420` | mute, stumm, mic off |
 | minus-1 | outline, white | `106919403180531` | `rbxassetid://136353748445194` | exposure, less, number, exposure neg 1, remove |
 | minus-2 | outline, white | `81448892147654` | `rbxassetid://84121385986222` | exposure, less, number, exposure neg 2, remove |
-| monitor-pause | filled, white | `88325003689569` | `rbxthumb://type=Asset&id=88325003689569&w=420&h=420` | pause sharing, screen, pause presentation |
-| monitor-plus | filled, white | `116249634016639` | `rbxthumb://type=Asset&id=116249634016639&w=420&h=420` | add to queue, add screen, screen, add |
-| motion-photo | filled, white | `123083705193000` | `rbxthumb://type=Asset&id=123083705193000&w=420&h=420` | live photo, moving image, motion photos on |
-| motion-photo-auto | filled, white | `98189949033348` | `rbxthumb://type=Asset&id=98189949033348&w=420&h=420` | live photo, automatic, motion photos auto |
-| motion-photo-paused | filled, white | `114762455811235` | `rbxthumb://type=Asset&id=114762455811235&w=420&h=420` | live photo, pause, motion photos paused |
-| movie-sparkle | filled, white | `108398139980502` | `rbxthumb://type=Asset&id=108398139980502&w=420&h=420` | film effects, ai video, movie filter |
-| music-bluetooth | filled, white | `82136443399375` | `rbxthumb://type=Asset&id=82136443399375&w=420&h=420` | wireless audio, media bluetooth on |
-| music-bluetooth-off | outline, white | `103518761125284` | `rbxthumb://type=Asset&id=103518761125284&w=420&h=420` | wireless audio off, media bluetooth off |
 | music-clock | outline, white | `125104873924669` | `rbxassetid://89092667865488` | recently played, history, music history |
 | music-library | outline, white | `124710789147128` | `rbxassetid://92870725219407` | songs, album, musik |
-| music-library | filled, white | `126544905470267` | `rbxthumb://type=Asset&id=126544905470267&w=420&h=420` | songs, album, musik |
 | music-note | filled, white | `121012679274732` | `rbxassetid://135154197447127` | song, audio, track, sound |
 | music-note | filled, white | `110963423590076` | `rbxassetid://93198344173564` | song, audio, sound, musik, music note 2 |
-| music-off | filled, white | `85051560225203` | `rbxthumb://type=Asset&id=85051560225203&w=420&h=420` | no music, mute |
 | music-plus | filled, white | `94298845932094` | `rbxassetid://98499729065346` | add song, new track, music note add, add |
 | music-queue | outline, white | `124995866347767` | `rbxassetid://95523433644204` | playlist, songs |
 | music-stream | filled, white | `70611201556981` | `rbxassetid://122492445079420` | cast song, wireless music, music cast |
-| music-video-frame | filled, white | `139489262361629` | `rbxthumb://type=Asset&id=139489262361629&w=420&h=420` | clip, song video |
-| noise-aware | outline, white | `123025895890739` | `rbxthumb://type=Asset&id=123025895890739&w=420&h=420` | noise detection, hearing |
-| noise-control-off | outline, white | `117835958128877` | `rbxthumb://type=Asset&id=117835958128877&w=420&h=420` | noise cancelling off |
-| outdent | outline, white | `136066725934301` | `rbxthumb://type=Asset&id=136066725934301&w=420&h=420` | text editor, less indent, format indent decrease |
 | overline | outline, white | `113037983054149` | `rbxassetid://84905771991629` | text editor, format overline |
 | paint-bucket | filled, white | `126300645642228` | `rbxassetid://74605084811439` | fill color, pour, design, farbe, format color fill |
-| paint-roller | filled, white | `98887475567425` | `rbxthumb://type=Asset&id=98887475567425&w=420&h=420` | painting, wall paint, farbroller, imagesearch roller |
 | paintbrush | filled, white | `136165930525263` | `rbxassetid://92400605690067` | art, draw, design, color, brush |
 | paintbrush | filled, white | `136254818239968` | `rbxassetid://117633184514761` | format paint, drip, color, roller |
 | palette | filled, white | `138032012459690` | `rbxassetid://88003022051687` | paint, color, art, theme |
-| panorama-bulge | filled, white | `96682154816675` | `rbxthumb://type=Asset&id=96682154816675&w=420&h=420` | wide angle photo, panorama wide angle |
-| panorama-tall-curve | filled, white | `125314634905531` | `rbxthumb://type=Asset&id=125314634905531&w=420&h=420` | vertical photo, panorama vertical |
-| panorama-wide-curve | filled, white | `106837810456071` | `rbxthumb://type=Asset&id=106837810456071&w=420&h=420` | wide photo, panorama horizontal |
 | pause | filled, white | `124281426674272` | `rbxassetid://108280805558912` | stop, break, wait, player control |
-| pause-circle | filled, white | `79741013819999` | `rbxthumb://type=Asset&id=79741013819999&w=420&h=420` | stop, pausieren |
-| pencil-line | filled, white | `116633321002073` | `rbxthumb://type=Asset&id=116633321002073&w=420&h=420` | sketch, write, zeichnen, draw, edit |
 | pencil-ruler | filled, white | `87455147000441` | `rbxassetid://106348199961019` | design, tools, draw, measure, design services, edit |
-| photosphere | filled, white | `109068115658899` | `rbxthumb://type=Asset&id=109068115658899&w=420&h=420` | 360 photo, sphere, panorama photosphere |
-| piano-keys | filled, white | `74167510688670` | `rbxthumb://type=Asset&id=74167510688670&w=420&h=420` | music, keyboard, klavier |
-| piano-keys-off | outline, white | `118480045721452` | `rbxthumb://type=Asset&id=118480045721452&w=420&h=420` | no music, keyboard off |
 | picture-corner | filled, white | `87222138148813` | `rbxassetid://84831198631056` | watermark, logo overlay, picture in picture, branding watermark |
 | picture-frame | filled, white | `113627745643751` | `rbxassetid://136636537212211` | image, painting, wall art, bilderrahmen, filter frames |
-| picture-in-picture | filled, white | `110796441606447` | `rbxthumb://type=Asset&id=110796441606447&w=420&h=420` | pip, small window |
-| picture-in-picture-alt | filled, white | `97123695569970` | `rbxthumb://type=Asset&id=97123695569970&w=420&h=420` | pip, small window |
 | play | filled, white | `96618943241588` | `rbxassetid://138745967577280` | start, video, triangle right, abspielen, play arrow |
 | play-circle | filled, white | `114478535268527` | `rbxassetid://87984927627654` | start, video, abspielen |
 | play-circle | outline, white | `96685653497531` | `rbxassetid://81766074270906` | start, video, abspielen |
 | play-off | outline, white | `138562614662064` | `rbxassetid://118463653774866` | disabled, no video, autoplay off, stopped, play disabled |
-| play-pause-circle | filled, white | `134150661440746` | `rbxthumb://type=Asset&id=134150661440746&w=420&h=420` | not started, resume |
 | plus-minus-square | filled, white | `132664553537381` | `rbxassetid://112970217817960` | brightness, photo setting, exposure, add, remove |
 | radio | filled, white | `116330921250143` | `rbxassetid://106743086491650` | music, fm, broadcast, receiver |
 | radio | outline, white | `76631965374315` | `rbxassetid://82442897350447` | music, fm, broadcast, receiver |
@@ -294,7 +179,7 @@ Look here first. High-quality Material Symbols that all match each other.
 | volume-off | filled, white | `113743731130375` | `rbxassetid://131152076952801` | mute, sound off, silent, speaker, sound |
 | zero | outline, white | `72359166940037` | `rbxassetid://106829712705529` | exposure, 0, number, exposure zero |
 
-## More: 362 icons
+## More: 360 icons
 
 Only when nothing above fits, or when the page needs another style.
 
@@ -323,7 +208,6 @@ Only when nothing above fits, or when the page needs another style.
 | camera | outline, white | `90172905139857` | `rbxassetid://117603141165886` | snapshot, photo capture |
 | camera | filled, white | `16060788338` | `rbxassetid://16060788318` | photo, picture, screenshot, kamera |
 | camera | filled, white | `9266631437` | `rbxassetid://9266631404` | photo, picture, screenshot, kamera |
-| camera | filled, white | `111428443201643` | `rbxassetid://98549299071448` | photo, picture, screenshot, kamera |
 | camera | filled, white | `138590741448541` | `rbxassetid://137417773346705` | photo, picture, screenshot, kamera |
 | camera | filled, white | `74229947705152` | `rbxassetid://90230812656034` | photo, picture, screenshot, kamera |
 | camera | outline, white | `120785246434774` | `rbxassetid://114399606818940` | photo, picture, freecam, kamera |
@@ -336,7 +220,6 @@ Only when nothing above fits, or when the page needs another style.
 | camera-balloon | cartoon | `73804875720054` | `rbxassetid://85965976207598` | photo, floating, fun, physics |
 | camera-flash | emoji | `131154449016296` | `rbxassetid://76158188409836` | photo, snapshot, picture, kamera |
 | cast | outline, white | `76188328264505` | `rbxassetid://125247196507853` | screen share, stream to tv, chromecast, mirror |
-| clapperboard | filled, white | `85786959542137` | `rbxassetid://131376996142449` | movie, film, video, scene, cinema |
 | clapperboard | emoji | `92915968261322` | `rbxassetid://112189300684899` | movie, film, video, scene, director |
 | clapperboard | 3d | `117136596299422` | `rbxassetid://137904313822277` | movie, film, video, cinema |
 | clapperboard-play | 3d | `136866520709032` | `rbxassetid://101746431860327` | movie, film, video, cinema |

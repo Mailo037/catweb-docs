@@ -1,8 +1,8 @@
-# Shop and rewards: 419 icons
+# Shop and rewards: 393 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 47 icons
+## Preferred: 24 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
@@ -11,52 +11,29 @@ Look here first. High-quality Material Symbols that all match each other.
 | atm | outline, white | `93849670995713` | `rbxassetid://127506562709698` | cash machine, geldautomat, bank |
 | award-ribbon | filled, white | `89176933513872` | `rbxassetid://80662817952723` | star, premium, medal, prize, workspace premium |
 | banknotes | filled, white | `130856917270423` | `rbxassetid://79818603617996` | cash, money, payments, bills |
-| banknotes | filled, white | `139085362792977` | `rbxthumb://type=Asset&id=139085362792977&w=420&h=420` | cash, bill, geldschein, local atm |
-| bitcoin | outline, white | `126469095033644` | `rbxthumb://type=Asset&id=126469095033644&w=420&h=420` | btc, crypto, coin, currency bitcoin |
 | cards-stack-star | filled, white | `90621293673514` | `rbxassetid://116302606323184` | loyalty, favourite cards, collection |
 | contactless | filled, white | `81545217559404` | `rbxassetid://105727588841643` | nfc, tap to pay, payment, wireless |
 | credit-card | filled, white | `128152576949609` | `rbxassetid://136115048806079` | payment, bank card, pay, checkout |
-| credit-card-check | filled, white | `109755398184842` | `rbxthumb://type=Asset&id=109755398184842&w=420&h=420` | payment ok, rating, credit score |
-| credit-card-off | filled, white | `105342654019287` | `rbxthumb://type=Asset&id=105342654019287&w=420&h=420` | payment declined, no card |
-| credit-card-plus | filled, white | `120725917132617` | `rbxthumb://type=Asset&id=120725917132617&w=420&h=420` | add payment, new card, add card, add |
-| currency-exchange | outline, white | `118116752711752` | `rbxthumb://type=Asset&id=118116752711752&w=420&h=420` | convert money, wechselkurs, forex |
-| delivery-truck | filled, white | `73020109379181` | `rbxthumb://type=Asset&id=73020109379181&w=420&h=420` | shipping, lieferung, local shipping |
-| diamond | filled, white | `114131764381095` | `rbxthumb://type=Asset&id=114131764381095&w=420&h=420` | gem, premium, jewel |
 | dollar-circle | outline, white | `132044406084592` | `rbxassetid://123978546011355` | money, payment, bezahlt, paid |
-| dollar-circle | filled, white | `101225868547248` | `rbxthumb://type=Asset&id=101225868547248&w=420&h=420` | money, coin, earn, monetization on |
-| dollar-circle | filled, white | `98830710067679` | `rbxthumb://type=Asset&id=98830710067679&w=420&h=420` | money, payment, bezahlt, paid |
-| dollar-off | outline, white | `87421805716721` | `rbxthumb://type=Asset&id=87421805716721&w=420&h=420` | free, no cost, kostenlos, money off |
 | dollar-pill | filled, white | `130334611448745` | `rbxassetid://101164453346831` | finance chip, price, money, badge |
 | dollar-sign | outline, white | `92670557728210` | `rbxassetid://131548303378003` | money, currency, price, usd, attach money |
 | euro | outline, white | `132478829246869` | `rbxassetid://137035282500521` | money, currency, price, geld |
-| euro-sign | filled, white | `138040666361914` | `rbxthumb://type=Asset&id=138040666361914&w=420&h=420` | money, eur, currency, euro symbol |
-| franc-sign | outline, white | `74208168024796` | `rbxthumb://type=Asset&id=74208168024796&w=420&h=420` | money, chf, currency, currency franc |
 | gift-card | filled, white | `121806224467152` | `rbxassetid://123331046963651` | present, ribbon, reward, geschenk, redeem |
 | label-tag | filled, white | `124914453357002` | `rbxassetid://85994939852873` | price, category, badge, etikett |
-| lira-sign | outline, white | `138570282615935` | `rbxthumb://type=Asset&id=138570282615935&w=420&h=420` | money, turkish, currency, currency lira |
-| medal | filled, white | `74489947812228` | `rbxthumb://type=Asset&id=74489947812228&w=420&h=420` | award, rank, medaille, military tech |
 | membership-card | filled, white | `91992954207248` | `rbxassetid://83661188948199` | subscription, certificate, member |
-| money-100 | filled, white | `105983975903408` | `rbxthumb://type=Asset&id=105983975903408&w=420&h=420` | cash, bill |
-| pound-sign | outline, white | `87943854289369` | `rbxthumb://type=Asset&id=87943854289369&w=420&h=420` | money, gbp, currency, currency pound |
-| price-tag | filled, white | `124014986743291` | `rbxthumb://type=Asset&id=124014986743291&w=420&h=420` | sale, offer, label, angebot, sell |
-| ruble-sign | outline, white | `99938463214688` | `rbxthumb://type=Asset&id=99938463214688&w=420&h=420` | money, rub, currency, currency ruble |
-| rupee-sign | outline, white | `108043526363543` | `rbxthumb://type=Asset&id=108043526363543&w=420&h=420` | money, inr, currency, currency rupee |
-| shopping-bag | filled, white | `82540798339143` | `rbxthumb://type=Asset&id=82540798339143&w=420&h=420` | shop, store, einkaufen, local mall |
-| shopping-cart | filled, white | `73363753909122` | `rbxthumb://type=Asset&id=73363753909122&w=420&h=420` | buy, basket, warenkorb |
+| price-tag | filled, white | `80071035783203` | `rbxassetid://107365379584400` | label, sale, category, preis |
+| shopping-bag | filled, white | `97295115638734` | `rbxassetid://85781702906956` | buy, shop, store, purchase |
+| shopping-cart | filled, white | `11385395257` | `rbxassetid://11385395241` | buy, shop, checkout, einkaufswagen |
 | shopping-cart-plus | outline, white | `71392016977808` | `rbxassetid://121567662431546` | add to basket, buy, shop, add shopping cart, add |
 | star | filled, white | `114977965236166` | `rbxassetid://97216314189993` | favorite, rating, grade, stern |
 | star-badge | filled, white | `77008345961415` | `rbxassetid://126603628004906` | award, achievement, premium, seal, award star |
 | stars | filled, white | `118177939656538` | `rbxassetid://138392528675637` | hotel class, rating, review, favorite |
 | store-plus | filled, white | `133763638863895` | `rbxassetid://104992810888324` | add shop, new store, add business, add |
-| tag-heart | filled, white | `99142128322149` | `rbxthumb://type=Asset&id=99142128322149&w=420&h=420` | loyalty program, favourite deal, loyalty, like |
 | ticket | filled, white | `95917166676792` | `rbxassetid://91829905503369` | coupon, pass, event, admission, confirmation number |
-| ticket-star | filled, white | `117033102157317` | `rbxthumb://type=Asset&id=117033102157317&w=420&h=420` | event ticket, coupon, local activity |
 | trophy | filled, white | `75409943362283` | `rbxassetid://111619666750400` | award, winner, cup, leaderboard, emoji events |
 | wallet | filled, white | `99367086865445` | `rbxassetid://102958845867829` | money, balance, geldbörse, account balance wallet |
-| yen-sign | outline, white | `136508439005896` | `rbxthumb://type=Asset&id=136508439005896&w=420&h=420` | money, jpy, currency, currency yen |
-| yuan-sign | outline, white | `137405009995370` | `rbxthumb://type=Asset&id=137405009995370&w=420&h=420` | money, cny, currency, currency yuan |
 
-## More: 372 icons
+## More: 369 icons
 
 Only when nothing above fits, or when the page needs another style.
 
@@ -258,7 +235,6 @@ Only when nothing above fits, or when the page needs another style.
 | price-tag | filled, white | `6405252710` | `rbxassetid://6405252690` | label, string, category, sale |
 | price-tag | filled, white | `12689979500` | `rbxassetid://12689979456` | label, cost, currency, sale |
 | price-tag | filled, white | `81512215092707` | `rbxassetid://96286428428569` | label, string, category, sale |
-| price-tag | filled, white | `80071035783203` | `rbxassetid://107365379584400` | label, sale, category, preis |
 | price-tag | color, favicon | `109373579106675` | `rbxassetid://117943484902841` | label, sale, category, preisschild |
 | price-tag-exchange | cartoon | `88340824229162` | `rbxassetid://100432249495961` | trade, swap, label, tausch |
 | receipt | 3d | `85082569164181` | `rbxassetid://90865317664517` | bill, invoice, purchase, rechnung |
@@ -289,7 +265,6 @@ Only when nothing above fits, or when the page needs another style.
 | shooting-star-badge | filled, white | `11797834426` | `rbxassetid://11797834387` | creator, featured, comet, award |
 | shopping-bag | outline, white | `110888789046931` | `rbxassetid://123412582701141` | shop, merchandise, store |
 | shopping-bag | filled, white | `107702244673396` | `rbxassetid://95941834683620` | buy, shop, store, purchase |
-| shopping-bag | filled, white | `97295115638734` | `rbxassetid://85781702906956` | buy, shop, store, purchase |
 | shopping-bag | outline, white | `127873122091291` | `rbxassetid://96226541857519` | buy, shop, handbag, purchase |
 | shopping-bag | filled, white | `133827180381282` | `rbxassetid://80264218799182` | buy, shop, store, purchase |
 | shopping-bag | filled, white | `74680018308374` | `rbxassetid://132584974220157` | buy, shop, handbag, purchase |
@@ -310,7 +285,6 @@ Only when nothing above fits, or when the page needs another style.
 | shopping-basket | filled | `105797395411956` | `rbxassetid://76981754095351` | cart, shop, buy, warenkorb |
 | shopping-cart | outline, white | `117074905498023` | `rbxassetid://88053950013393` | checkout |
 | shopping-cart | outline, white | `13465220424` | `rbxassetid://13465220396` | buy, shop, checkout, einkaufswagen |
-| shopping-cart | filled, white | `11385395257` | `rbxassetid://11385395241` | buy, shop, checkout, einkaufswagen |
 | shopping-cart | outline, white | `11385419687` | `rbxassetid://11385419674` | buy, shop, checkout, einkaufswagen |
 | shopping-cart | filled, white | `11807308307` | `rbxassetid://11807308234` | buy, shop, checkout, einkaufswagen |
 | shopping-cart | outline, white | `8644297773` | `rbxassetid://8644297761` | buy, shop, checkout, einkaufswagen |

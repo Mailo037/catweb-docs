@@ -9,7 +9,7 @@ This library provides confirmed, production-ready resources for CatWeb website c
 - **Reusable Interactive UI Patterns** (animated toggle switch, tab bar, modal, responsive header, glass panel)
 - **Anti-Filter String Decoder System** (character code mapping and drop-in decoder script to prevent `######` text tagging)
 
-Need an icon or sound that isn't here? The [**asset library**](../asset-library/README.md) lists 6,873 labelled icons (1,519 of them preferred) and 2,406 labelled UI sounds by ID ([browse it with previews](https://mailo037.github.io/catweb-docs/asset-library/)).
+Need an icon or sound that isn't here? The [**asset library**](../asset-library/README.md) lists 6,242 labelled icons (911 of them preferred) and 2,406 labelled UI sounds by ID ([browse it with previews](https://mailo037.github.io/catweb-docs/asset-library/)).
 
 ---
 
@@ -24,6 +24,7 @@ Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tintin
 - **Card / feature badge:** `size: "{0,32},{0,32}"`
 - **Tint:** white on dark (`#ffffff`), dark on light (`#1a1a1a`), muted (`#888888`), or the page accent.
 - **Icon + text:** put both in a horizontal `UIListLayout`, each with `size: "auto"`.
+- **Only pictures on the Creator Store work.** CatWeb refuses others with "Make sure that … is a valid decal id", unless the player owns them. Your own decals need "Distribute on Creator Store" ticked.
 - **Never invent an icon ID.** If you need one that isn't listed, look it up in the [asset library](../asset-library/README.md), and ask for the asset ID if it isn't there either.
 - **`image` is not the asset ID.** `image_id` is the decal, `image` is the picture inside it. Copy both from the table. If you only have an `image_id`, write `rbxthumb://type=Asset&id=<image_id>&w=420&h=420` into `image`, as CatWeb's own exports do.
 
@@ -50,9 +51,9 @@ Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tintin
 | `search` | `77505819126275` | `rbxassetid://122573675988962` | Search bar, lookup |
 | `menu` | `79255772679253` | `rbxassetid://133861962933866` | Mobile menu |
 | `x` | `96089977023576` | `rbxassetid://76491990024731` | Close, dismiss |
-| `user` | `140246647292328` | `rbxthumb://type=Asset&id=140246647292328&w=420&h=420` | Profile, account |
+| `user` | `76527276016929` | `rbxassetid://81489458260315` | Profile, account |
 | `users` | `109610668768803` | `rbxassetid://83629360001062` | Friends, team, members |
-| `user-plus` | `114124965776452` | `rbxthumb://type=Asset&id=114124965776452&w=420&h=420` | Sign up, invite, add friend |
+| `user-plus` | `103950189237706` | `rbxassetid://130960601097860` | Sign up, invite, add friend |
 | `gear` | `134405362843996` | `rbxassetid://132952243561816` | Settings |
 | `bell` | `110813859893297` | `rbxassetid://108376802555749` | Notifications |
 | `mail` | `136288862076245` | `rbxassetid://98059765995885` | Contact, email |
@@ -80,7 +81,7 @@ Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tintin
 | `trash-can` | `134000466029585` | `rbxassetid://137246078911422` | Delete |
 | `eye` | `135898005858456` | `rbxassetid://133911389227055` | Show, views |
 | `lock` | `99239332563166` | `rbxassetid://126222221680611` | Private, locked |
-| `unlock` | `133460817992992` | `rbxthumb://type=Asset&id=133460817992992&w=420&h=420` | Unlocked |
+| `unlock` | `96121551754691` | `rbxassetid://115289332203941` | Unlocked |
 | `key` | `78098954524916` | `rbxassetid://120472277454745` | Password, access |
 | `login` | `97425828520998` | `rbxassetid://137972454230468` | Log in |
 | `logout` | `87919258995977` | `rbxassetid://87499278887479` | Log out |
@@ -89,33 +90,33 @@ Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tintin
 | `filter` | `130091286186548` | `rbxassetid://76410356533457` | Filter a list |
 | `arrow-left` | `101385593254440` | `rbxassetid://74012981875411` | Back |
 | `arrow-right` | `77232814417592` | `rbxassetid://98966134143954` | Next, CTA suffix |
-| `arrow-up` | `83899038536812` | `rbxthumb://type=Asset&id=83899038536812&w=420&h=420` | Back to top |
+| `arrow-up` | `84685034330615` | `rbxassetid://80288952107972` | Back to top |
 | `chevron-left` | `106736684731881` | `rbxassetid://116316038081416` | Previous |
 | `chevron-right` | `110369366014847` | `rbxassetid://137800873455939` | Next, open item |
 | `chevron-down` | `72464454138335` | `rbxassetid://134271374549103` | Dropdown |
 | `chevron-up` | `95113135392432` | `rbxassetid://125024459962092` | Collapse |
-| `more-horizontal` | `108217407384152` | `rbxthumb://type=Asset&id=108217407384152&w=420&h=420` | More options |
+| `more-horizontal` | `139825203386447` | `rbxassetid://80127264936861` | More options |
 | `grid-view` | `90877161857058` | `rbxassetid://134855699168308` | Grid layout |
-| `list` | `78553364215326` | `rbxthumb://type=Asset&id=78553364215326&w=420&h=420` | List layout |
-| `shopping-cart` | `73363753909122` | `rbxthumb://type=Asset&id=73363753909122&w=420&h=420` | Cart, checkout |
-| `shopping-bag` | `82540798339143` | `rbxthumb://type=Asset&id=82540798339143&w=420&h=420` | Shop |
-| `price-tag` | `124014986743291` | `rbxthumb://type=Asset&id=124014986743291&w=420&h=420` | Price, sale |
+| `list` | `126181252830019` | `rbxassetid://101168527004234` | List layout |
+| `shopping-cart` | `11385395257` | `rbxassetid://11385395241` | Cart, checkout |
+| `shopping-bag` | `97295115638734` | `rbxassetid://85781702906956` | Shop |
+| `price-tag` | `80071035783203` | `rbxassetid://107365379584400` | Price, sale |
 | `credit-card` | `128152576949609` | `rbxassetid://136115048806079` | Payment |
 | `wallet` | `99367086865445` | `rbxassetid://102958845867829` | Balance |
 | `gift-card` | `121806224467152` | `rbxassetid://123331046963651` | Gift, bonus |
 | `ticket` | `95917166676792` | `rbxassetid://91829905503369` | Event, coupon |
 | `trophy` | `75409943362283` | `rbxassetid://111619666750400` | Leaderboard, win |
-| `medal` | `74489947812228` | `rbxthumb://type=Asset&id=74489947812228&w=420&h=420` | Award, rank |
+| `medal` | `89176933513872` | `rbxassetid://80662817952723` | Award, rank |
 | `play` | `96618943241588` | `rbxassetid://138745967577280` | Play, start |
 | `pause` | `124281426674272` | `rbxassetid://108280805558912` | Pause |
 | `volume-high` | `121804454049120` | `rbxassetid://84895240374465` | Sound on |
 | `volume-off` | `113743731130375` | `rbxassetid://131152076952801` | Mute |
 | `music-note` | `121012679274732` | `rbxassetid://135154197447127` | Music |
 | `microphone` | `134844405326971` | `rbxassetid://103024617507153` | Voice, podcast |
-| `camera` | `79191773283312` | `rbxthumb://type=Asset&id=79191773283312&w=420&h=420` | Photo |
+| `camera` | `111428443201643` | `rbxassetid://98549299071448` | Photo |
 | `image` | `76689869000450` | `rbxassetid://80756050981651` | Picture, gallery |
 | `palette` | `138032012459690` | `rbxassetid://88003022051687` | Theme, design |
-| `clapperboard` | `114077869688707` | `rbxthumb://type=Asset&id=114077869688707&w=420&h=420` | Video, film |
+| `clapperboard` | `85786959542137` | `rbxassetid://131376996142449` | Video, film |
 | `file-text` | `137448628897896` | `rbxassetid://87242767706153` | Document, article |
 | `folder` | `104449283580911` | `rbxassetid://137882818389597` | Folder, category |
 | `calendar` | `135736049068217` | `rbxassetid://132555445115846` | Date, events |
@@ -123,9 +124,9 @@ Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tintin
 | `bar-chart` | `126232909328611` | `rbxassetid://81422973331991` | Statistics |
 | `map-pin` | `103207134999436` | `rbxassetid://124333970450899` | Location |
 | `globe` | `138987262346737` | `rbxassetid://101622691313973` | Language, website |
-| `sun` | `110897343168895` | `rbxthumb://type=Asset&id=110897343168895&w=420&h=420` | Light mode |
+| `sun` | `80788164629601` | `rbxassetid://134247383335888` | Light mode |
 | `crescent-moon` | `113935425136725` | `rbxassetid://84442069486927` | Dark mode |
-| `fire` | `85070228525293` | `rbxthumb://type=Asset&id=85070228525293&w=420&h=420` | Trending, hot |
+| `fire` | `106176368827844` | `rbxassetid://94862299411001` | Trending, hot |
 | `lightning-bolt` | `82920937350458` | `rbxassetid://81038890509428` | Fast, energy |
 | `sparkles` | `87098442168371` | `rbxassetid://92629709486503` | New, AI |
 | `shield-check` | `140222131134233` | `rbxassetid://93618804747319` | Safe, verified |
@@ -135,9 +136,9 @@ Place an `ImageLabel` with `image_id` (numeric string), `image_color` for tintin
 | `puzzle-piece` | `113023100144121` | `rbxassetid://97456991407964` | Plugin, add-on |
 | `dpad` | `130504913814096` | `rbxassetid://136388899251336` | Games |
 | `dice-five` | `93284043531440` | `rbxassetid://102831115820268` | Random, luck |
-| `delivery-truck` | `73020109379181` | `rbxthumb://type=Asset&id=73020109379181&w=420&h=420` | Shipping |
+| `delivery-truck` | `126107760238699` | `rbxassetid://87183998145898` | Shipping |
 
-The [asset library](../asset-library/README.md) has 1,519 icons of this set, in the "Preferred" table at the top of every category file.
+The [asset library](../asset-library/README.md) has 911 preferred icons, in the "Preferred" table at the top of every category file.
 
 ### Lucide Icons (Alternative)
 
@@ -145,9 +146,9 @@ All 256×256px, pure white, 2px stroke, with rounded caps. Their `image` value i
 
 | # | Name | Asset ID | Common Uses |
 |---|---|---|---|
-| 1 | `house` | `128490289676597` | Home, navbar brand, dashboard |
+| 1 | `house` | `133864409464783` | Home, navbar brand, dashboard |
 | 2 | `search` | `76297972789266` | Search bar, find, lookup |
-| 3 | `user-round` | `117017076630548` | Profile, account, login |
+| 3 | `user-round` | `86548511169031` | Profile, account, login |
 | 4 | `settings` | `123045282429289` | Settings, preferences, configuration |
 | 5 | `mail` | `114078871101444` | Contact, email, inbox |
 | 6 | `star` | `73775766036081` | Ratings, bookmarks, favorites |

@@ -38,9 +38,10 @@ export function createSite(folder, { ask = askRoblox } = {}) {
     const missing = ids.filter((id) => !(kept.get(id)?.until > now));
     if (missing.length) {
       const found = await ask(missing);
-      for (const id of missing) kept.set(id, { url: found[id] ?? null, until: now + FRESH });
+      // '' is still being drawn and is asked for again next time
+      for (const id of missing) kept.set(id, { url: found[id] ?? null, until: found[id] === '' ? 0 : now + FRESH });
     }
-    return Object.fromEntries(ids.map((id) => [id, kept.get(id).url]).filter(([, url]) => url));
+    return Object.fromEntries(ids.map((id) => [id, kept.get(id).url]).filter(([, url]) => url !== null));
   };
 
   return http.createServer(async (request, response) => {

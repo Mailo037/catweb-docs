@@ -1,8 +1,8 @@
-# Communication: 212 icons
+# Communication: 186 icons
 
 How to use the columns: [asset library README](../README.md). `image_id` goes into `image_id` and `favicon`, `image` into `image`. "white" in Look means `image_color` can tint it to any colour.
 
-## Preferred: 64 icons
+## Preferred: 38 icons
 
 Look here first. High-quality Material Symbols that all match each other.
 
@@ -13,35 +13,22 @@ Look here first. High-quality Material Symbols that all match each other.
 | contact-card-phone | filled, white | `98689545625952` | `rbxassetid://78959781219217` | business card, address book, call, id |
 | dialpad | outline, white | `119997847360999` | `rbxassetid://107511389554983` | keypad, phone numbers, tastenfeld |
 | inbox | filled, white | `85158884813073` | `rbxassetid://113854302950494` | tray, mail, messages, archive |
-| inbox-download | filled, white | `98768543511961` | `rbxthumb://type=Asset&id=98768543511961&w=420&h=420` | archive, receive, move to inbox, save |
-| inbox-stack | filled, white | `70741392477911` | `rbxthumb://type=Asset&id=70741392477911&w=420&h=420` | all mail, archive, tray, all inbox |
 | mail | filled, white | `136288862076245` | `rbxassetid://98059765995885` | email, envelope, message, letter |
 | mail-attachment | filled, white | `109744420572499` | `rbxassetid://102703948946361` | email, paperclip, envelope, anhang, attach email |
-| mail-check | filled, white | `107307428057837` | `rbxthumb://type=Asset&id=107307428057837&w=420&h=420` | email sent, read, mark email read, email |
-| mail-dot | filled, white | `128519502143470` | `rbxthumb://type=Asset&id=128519502143470&w=420&h=420` | new email, unread, mark email unread, email |
 | mail-forward | filled, white | `130759256172109` | `rbxassetid://89341689900544` | send email, envelope, arrow right, outgoing, forward to inbox, email |
-| mail-lock | filled, white | `132695568616234` | `rbxthumb://type=Asset&id=132695568616234&w=420&h=420` | encrypted mail, secure, email, security |
 | mail-open | filled, white | `117169298604026` | `rbxassetid://95706773261398` | read mail, draft, entwurf, drafts, email |
-| mail-stack | filled, white | `74744564709904` | `rbxthumb://type=Asset&id=74744564709904&w=420&h=420` | unread mail, letters, mark as unread, email |
 | mailbox | filled, white | `105815386800336` | `rbxassetid://100556075519949` | mail, post, letter, unread, markunread mailbox |
 | megaphone | filled, white | `129698712010102` | `rbxassetid://105565986237519` | announcement, campaign, news, marketing |
 | message-alert | filled, white | `129530733656061` | `rbxassetid://72278510746080` | announcement, feedback, notice, exclamation, chat, warning |
 | message-alert | outline, white | `72500199965118` | `rbxassetid://123488353443892` | feedback, report, exclamation, comment, chat, warning |
-| message-bookmark | filled, white | `93997234579621` | `rbxthumb://type=Asset&id=93997234579621&w=420&h=420` | saved replies, templates, comment bank, chat |
-| message-check | filled, white | `81454288261528` | `rbxthumb://type=Asset&id=81454288261528&w=420&h=420` | message read, seen, mark chat read, chat |
 | message-dot | filled, white | `116845932748766` | `rbxassetid://117242331073764` | new message, unread, notification, mark unread chat alt, chat |
 | message-dot | outline, white | `92110959234735` | `rbxassetid://123332774008151` | new message, unread, notification, mark unread chat alt, chat |
-| message-dot | filled, white | `88290113446856` | `rbxthumb://type=Asset&id=88290113446856&w=420&h=420` | new message, unread, mark chat unread, chat |
 | message-edit | filled, white | `90158913772364` | `rbxassetid://73409034101155` | write review, feedback, rate review, chat, pencil |
-| message-image | filled, white | `88926902903952` | `rbxthumb://type=Asset&id=88926902903952&w=420&h=420` | picture message, photo chat, mms, chat |
 | message-list | filled, white | `83443064938671` | `rbxassetid://130773673760376` | notes, chat list, speaker notes, chat |
 | message-off | filled, white | `97828080773137` | `rbxassetid://114809670327210` | comments disabled, mute chat, no chat, speech bubble, chat |
 | message-plus | outline, white | `94967780881656` | `rbxassetid://106176488255783` | new chat, add message, chat paste go, chat, add |
-| message-plus | filled, white | `72931833137657` | `rbxthumb://type=Asset&id=72931833137657&w=420&h=420` | new message, add note, add comment, chat, add |
 | message-question | filled, white | `113499809948195` | `rbxassetid://128164961134968` | help, faq, support chat, contact support, chat |
-| message-question-square | filled, white | `100041718557564` | `rbxthumb://type=Asset&id=100041718557564&w=420&h=420` | live support, faq, live help, chat, help |
 | message-square | filled, white | `127142119129294` | `rbxassetid://120538504696201` | chat, comment, speech bubble, talk, chat bubble |
-| message-square | filled, white | `114245991813170` | `rbxthumb://type=Asset&id=114245991813170&w=420&h=420` | speech bubble, chat, nachricht, mode comment |
 | message-star | filled, white | `125350874831624` | `rbxassetid://135508751567597` | rating, testimonial, bewertung, reviews, chat |
 | message-text | filled, white | `116182575062729` | `rbxassetid://126449591926013` | chat, comment, nachricht |
 | message-text | filled, white | `104779384715149` | `rbxassetid://77036615738507` | chat, comment, speech bubble, talk |
@@ -49,29 +36,16 @@ Look here first. High-quality Material Symbols that all match each other.
 | message-x | filled, white | `129034389580666` | `rbxassetid://109952038419844` | message failed, not sent, chat error, chat, close |
 | message-x | outline, white | `109318298544304` | `rbxassetid://113616185163358` | message failed, not sent, chat error, chat, close |
 | messages | filled, white | `112809684837374` | `rbxassetid://74545330474578` | chat, forum, conversation, discussion |
-| outbox-tray | filled, white | `82008852243568` | `rbxthumb://type=Asset&id=82008852243568&w=420&h=420` | sent mail, send |
 | phone | filled, white | `94814502815639` | `rbxassetid://118529369297059` | call, telephone, contact, telefon |
-| phone-bluetooth | filled, white | `107443388177883` | `rbxthumb://type=Asset&id=107443388177883&w=420&h=420` | hands-free call, phone bluetooth speaker |
-| phone-flipped | filled, white | `106444097583558` | `rbxthumb://type=Asset&id=106444097583558&w=420&h=420` | call, telephone, phone enabled |
-| phone-forward | filled, white | `87405607736021` | `rbxthumb://type=Asset&id=87405607736021&w=420&h=420` | forward call, transfer, phone forwarded |
 | phone-hang-up | filled, white | `118754623334426` | `rbxassetid://118820819944463` | end call, decline, disconnect, auflegen, call end |
-| phone-incoming | filled, white | `139008048899954` | `rbxthumb://type=Asset&id=139008048899954&w=420&h=420` | call back, rückruf, phone callback |
-| phone-lock | filled, white | `100702583590031` | `rbxthumb://type=Asset&id=100702583590031&w=420&h=420` | private call, secured, phone locked, security |
-| phone-message | filled, white | `117549154559265` | `rbxthumb://type=Asset&id=117549154559265&w=420&h=420` | call and chat, voicemail, perm phone msg, chat |
-| phone-missed | filled, white | `71972283902967` | `rbxthumb://type=Asset&id=71972283902967&w=420&h=420` | missed call, verpasst |
-| phone-off | filled, white | `89955582834439` | `rbxthumb://type=Asset&id=89955582834439&w=420&h=420` | no calls, phone disabled |
-| phone-pause | filled, white | `104833211909790` | `rbxthumb://type=Asset&id=104833211909790&w=420&h=420` | call on hold, phone paused |
 | phone-plus | filled, white | `121377779006249` | `rbxassetid://79597083034077` | new call, add contact, add call, add |
 | phone-ringing | filled, white | `77154583223788` | `rbxassetid://118320287496163` | incoming call, klingeln, ring volume |
 | phone-sip | filled, white | `118970138032553` | `rbxassetid://84818501582070` | voip, internet call, dialer sip |
-| post-office | filled, white | `101695945831428` | `rbxthumb://type=Asset&id=101695945831428&w=420&h=420` | mail, envelope, brief, local post office |
 | quote | filled, white | `82357358054555` | `rbxassetid://127133356348314` | quotation marks, zitat, format quote |
 | reply | outline, white | `116992152100655` | `rbxassetid://70652796701968` | answer, respond, antworten |
 | send | outline, white | `137961733700981` | `rbxassetid://79859235777238` | paper plane, submit, message, senden |
 | send-cancel | filled, white | `100731855011856` | `rbxassetid://109697508926033` | schedule, message, paper plane, x, cancel schedule send |
-| user-message | filled, white | `118639426952637` | `rbxthumb://type=Asset&id=118639426952637&w=420&h=420` | third party, contact, chat person, 3p, profile, chat |
 | video-chat-circle | filled, white | `133058734138760` | `rbxassetid://129305272316270` | video call, meet, duo |
-| video-missed | filled, white | `127669109377690` | `rbxthumb://type=Asset&id=127669109377690&w=420&h=420` | missed call, camera, missed video call |
 
 ## More: 148 icons
 
