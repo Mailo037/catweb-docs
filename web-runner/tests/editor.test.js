@@ -300,18 +300,18 @@ describe('The window', () => {
       expect(await script()).toBe('0: 11 23 25');
     });
 
-    works('3.3 takes everything below along, with Shift only the one', async () => {
+    works('3.3 takes only the one, with Shift everything below along', async () => {
       const actions = () => [set('x1', 'a', '1'), set('x2', 'b', '2'), set('x3', 'c', '3')];
       await open([loaded('e1', actions())]);
       const values = () => inApp((app) => app.store.index.node(app.scriptKey).content.map((event) => event.actions.map((action) => action.text[1].value).join('')).join(' '));
       const [x, y] = await block('Set b');
       await page.drag([x, y], [x + 20, y + 260]);
-      expect(await values()).toBe('a bc');
+      expect(await values()).toBe('ac b');
       await undo();
       await page.keyDown('Shift');
       await page.drag([x, y], [x + 20, y + 260]);
       await page.keyUp('Shift');
-      expect(await values()).toBe('ac b');
+      expect(await values()).toBe('a bc');
     });
 
     works('3.4 types values and offers variables', async () => {
