@@ -11,10 +11,13 @@
  * are kept, for a day: see mcp/pages.js.
  */
 import mcp from '../mcp/package.json' with { type: 'json' };
-import { createHandler, readBody } from '../mcp/http.js';
+import { createHandler, readBody, readBytes } from '../mcp/http.js';
 import { pictureTools } from '../mcp/render_page.js';
+import { isGzip, isTar, readTar, writeTar } from '../mcp/tar.js';
 import { Site, ToolError, TOOLS } from '../mcp/tools.js';
 import { compilePage, isPageCode, problemText } from '../web-runner/src/language/page_compiler.js';
+import { isCodeFile, MAIN_FILES } from '../web-runner/src/language/page_files.js';
+import { splitPage } from '../web-runner/src/language/page_printer.js';
 import { askRoblox } from '../web-runner/src/roblox_thumbnails.js';
 
 const MOST_IDS = 50;
@@ -68,7 +71,9 @@ const asFile = (name) => ({ ...PRIVATE, 'content-disposition': `inline; filename
  * Files in both directions, for AI apps that can run commands:
  *   curl --data-binary @page.catweb …/api/page      checks and keeps the file, and answers with its ID
  *   curl -o page.json "…/api/page?id=…"             gets the JSON, or the code with &as=code
- * `{"content": "…", "files": {"kit.catweb": "…"}}` sends several files at once.
+ *   tar -cf - -C shop . | curl --data-binary @- …/api/page    the same with a folder that has index.catweb in it
+ *   curl "…/api/page?id=…&as=tar" | tar -xf - -C shop         gets a folder, with every long script as a file
+ * `{"content": "…", "files": {"kit.catweb": "…"}}` sends several files at once too.
  *
  * @param {import('../mcp/pages.js').Pages} pages
  */
@@ -79,6 +84,17 @@ export async function answerPage(request, pages) {
   const query = new URL(request.url).searchParams;
   const kept = await pages.open(query.get('id') ?? '');
   if (!kept) return json({ error: 'This page is gone. They are kept for a day: ask your AI app to build it again' }, 404);
+  if (query.get('as') === 'tar') {
+    let { main = MAIN_FILES[0], text, files } = kept;
+    if (/^\s*[[{]/.test(text)) {
+      try {
+        ({ text, files } = splitPage(JSON.parse(text)));
+      } catch (error) {
+        return json({ error: error.message }, 422);
+      }
+    }
+    return new Response(writeTar({ [main]: text, ...files }), { headers: { ...ANYONE, ...PRIVATE, 'content-disposition': 'attachment; filename="page.tar"', 'content-type': 'application/x-tar' } });
+  }
   if (query.get('as') === 'code') {
     let code = kept.text;
     if (/^\s*[[{]/.test(code)) {
@@ -101,19 +117,26 @@ export async function answerPage(request, pages) {
 }
 
 async function keepFile(request, pages) {
-  let content = await readBody(request, MOST_BYTES);
-  if (content === null) return json({ valid: false, errors: ['The file is too long'] }, 413);
+  const bytes = await readBytes(request, MOST_BYTES);
+  if (bytes === null) return json({ valid: false, errors: ['This is too long. Of a folder send only the code: tar -cf - -C shop index.catweb scripts'] }, 413);
+  if (isGzip(bytes)) return json({ valid: false, errors: ['This is compressed. Send the folder without z: tar -cf - -C shop .'] }, 400);
+  if (isTar(bytes)) return check(pages, { files: readTar(bytes, isCodeFile) });
+  let content = new TextDecoder().decode(bytes);
   if (!content.trim()) return json({ valid: false, errors: ['The body is empty. Send the file with: curl --data-binary @page.catweb'] }, 400);
   let files;
   if (/^\s*\{/.test(content)) {
     try {
       const several = JSON.parse(content);
-      if (typeof several.content === 'string') ({ content, files } = several);
+      if (typeof several.content === 'string' || (several.files && !several.webcontent && !several.class)) ({ content, files } = several);
     } catch { /* The check below says what is wrong with it */ }
   }
   if (files !== undefined && (!files || typeof files !== 'object' || Object.values(files).some((one) => typeof one !== 'string'))) return json({ valid: false, errors: ['“files” has to be an object of texts'] }, 400);
+  return check(pages, { ...(content !== undefined && { content }), ...(files && { files }) });
+}
+
+async function check(pages, args) {
   try {
-    return json(await useTool('validate_page_or_script', pages, { content, ...(files && { files }) }), 200, { 'cache-control': 'no-store' });
+    return json(await useTool('validate_page_or_script', pages, args), 200, { 'cache-control': 'no-store' });
   } catch (error) {
     if (!(error instanceof ToolError)) throw error;
     return json({ valid: false, errors: [error.message] }, 422);

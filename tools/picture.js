@@ -16,14 +16,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { compilePage, problemText } from '../web-runner/src/language/page_compiler.js';
-import { filesBeside } from './catweb.js';
+import { filesBeside, mainFile } from './catweb.js';
 import { readSize, SIZES, takePictures } from './take_pictures.js';
 import { readSteps } from './test_steps.js';
 
-const { values, positionals: [file] } = parseArgs({
+const { values, positionals: [given] } = parseArgs({
   allowPositionals: true,
   options: { size: { type: 'string', multiple: true }, out: { type: 'string', short: 'o' }, press: { type: 'string', multiple: true, default: [] }, do: { type: 'string', default: '' }, wait: { type: 'string', default: '900' }, as: { type: 'string' } }
 });
+const file = given && mainFile(given);
 const sizes = (values.size ?? SIZES).map(readSize);
 if (!file || sizes.includes(null)) {
   console.error('Usage: node tools/picture.js page.catweb [--size 1920x1080] [--press name] [--do steps] [--wait 900] [--as name] [-o folder]\nA side has 200 to 4096 pixels.');

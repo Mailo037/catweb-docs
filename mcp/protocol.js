@@ -25,13 +25,18 @@ To make a page:
 1. Read get_doc "PageCode" (the language), get_doc "ScriptCommands" (everything a script can call, on one page) and get_doc "Design" (how it looks good) once. Ready blocks are in get_doc "DesignKit", and get_doc "Code" explains scripts in full.
 2. Look for something to start from with search_templates, and take icons and sounds from search_icons_and_sounds${canRender ? ' (render_icons shows them)' : ''}. Never invent an ID.
 3. Write page code, never JSON. code_to_json names mistakes by line and returns the JSON, and a "page" ID. From then on never send the whole page again: every tool takes that ID as "page", and small changes as "edits".
+   Long scripts belong into files of their own: send "files" with index.catweb (the elements, and include "scripts") and scripts/shop.catweb, scripts/save.catweb and so on. Later read one with read_page, and send only the file you wrote again.
 ${canRender ? '4. Look at it with render_page, and correct what looks wrong. Try it out as well: its "steps" press, type, wait and reload. For a value you can\'t see, put log(…) into the script.\n5.' : '4.'} Give the user the JSON to import, or json_url to copy it from, and preview_url to look at the page. Say when they expire (links_expire): everyone who has the link can open it until then.
 
 ${online ? `If you can run commands, work with files instead of writing the page into a call: write page.catweb (or page.json), then
   curl -s --data-binary @page.catweb ${online}api/page
 It answers like validate_page_or_script, with the "page" ID for every tool here and links. After a change send the file again. To get a file: curl -s -o page.json "<json_url>", or code_url for the code.
+A page can be a folder with index.catweb in it. Send and get it with one command each:
+  tar -cf - -C shop . | curl -s --data-binary @- ${online}api/page
+  mkdir -p shop && curl -s "${online}api/page?id=p…&as=tar" | tar -xf - -C shop
+The second one also turns JSON you sent into such a folder, with every long script in a file of its own.
 
-` : ''}To change a page the user has: json_to_code, then code_to_json with its "page" ID and "edits". To check anything, also JSON or only a script without a page: validate_page_or_script.
+` : ''}To change a page the user has: json_to_code (a long page comes back in files, read_page shows each), then code_to_json with its "page" ID and "edits". To check anything, also JSON or only a script without a page: validate_page_or_script.
 CatWeb forbids chats: never send what people type to other people with broadcast (get_doc "CatWebApp", section "rules-for-sites").
 If a request is large, propose several pages instead of cramming it into one, ask the user to create them in CatWeb, and pass values like mysite.rbx/item?id=3 (get_doc "PageCode", section "a-site-with-several-pages").`;
 

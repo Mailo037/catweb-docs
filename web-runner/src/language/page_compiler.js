@@ -15,6 +15,7 @@ import { freePlace } from '../scripting/code_sync.js';
 import { keepLocals } from '../scripting/local_scope.js';
 import { numberVariables } from '../scripting/variables.js';
 import { GLOBAL_ID_REGEX, validateCatWeb } from '../validator.js';
+import { inFolder, plainName } from './page_files.js';
 import { PageError, lineOf, parsePage } from './page_parser.js';
 import { EXTRAS, LAYOUT_EXTRAS, SHORT_CLASSES, classFromCode, classToCode, keyFromCode, unknownClass } from './page_names.js';
 import { Names, choice, color, evaluate, fillIn, isTrue, pictureId, plain, toJson, toText } from './page_values.js';
@@ -40,7 +41,7 @@ const SIDES = { left: 'x', right: 'x', top: 'y', bottom: 'y' };
  *
  * @param {string} text
  * @param {object} [options]
- * @param {Record<string, string>|((name: string) => string|null)} [options.files] - What `include` finds
+ * @param {Record<string, string>|((name: string) => string|string[]|null)} [options.files] - What `include` finds. For a folder the function gives the names of its files
  * @param {boolean} [options.numbers] - Numbers instead of the names of variables, as the game needs them
  * @returns {{ doc: object|object[]|null, errors: Problem[], warnings: Problem[], stats: { elements: number, scripts: number, blocks: number } }}
  *   The document is null while there are errors. Without site(…) it is a list of elements
@@ -59,7 +60,8 @@ export const isPageCode = (text) => !/^\s*[[{<]/.test(text ?? '') && STRONG.test
 
 class PageCompiler {
   constructor(text, { files = {}, numbers = false }) {
-    this.find = typeof files === 'function' ? files : (name) => (Object.hasOwn(files, name) ? files[name] : null);
+    this.find = typeof files === 'function' ? files : (name) => (Object.hasOwn(files, name) ? files[name] : inFolder(Object.keys(files), name));
+    this.known = typeof files === 'function' ? [] : Object.keys(files);
     this.numbers = numbers;
     this.errors = [];
     this.warnings = [];
@@ -254,14 +256,16 @@ class PageCompiler {
   }
 
   include(node, env, fail) {
-    const name = node.file.replace(/^\.\//, '');
+    const name = plainName(node.file);
+    const found = this.trees.has(name) ? this.texts.get(name) : this.find(name);
+    if (Array.isArray(found) && found.length) return found.flatMap((one) => this.attempt(() => this.includeFile(one, this.find(one), env, fail)) ?? []);
+    return this.includeFile(name, found, env, fail);
+  }
+
+  includeFile(name, text, env, fail) {
     if (env.files.includes(name)) fail(`“${name}” includes itself`);
-    let tree = this.trees.get(name);
-    if (!tree) {
-      const text = this.find(name);
-      if (typeof text !== 'string') fail(`There is no file “${name}”`);
-      tree = this.read(name, text);
-    }
+    if (typeof text !== 'string') fail(`There is no file “${name}”, and no folder with .catweb files. Names go from the main file on.${suggest(name, this.known)}`);
+    const tree = this.trees.get(name) ?? this.read(name, text);
     return this.run(tree.body, { ...env, file: name, files: [...env.files, name] });
   }
 

@@ -45,7 +45,7 @@ export class PageError extends Error {
  */
 export function parsePage(text, file = '') {
   const parser = new Parser(String(text).replace(/\r\n?/g, '\n'), file);
-  const body = parser.block(-1, 0);
+  const body = file && parser.isOnlyScript() ? [parser.wholeScript()] : parser.block(-1, 0);
   return { body, errors: parser.errors, text: parser.text, file };
 }
 
@@ -106,6 +106,20 @@ class Parser {
   skipLine(from = this.at) {
     const end = this.text.indexOf('\n', from);
     this.at = end < 0 ? this.text.length : end + 1;
+  }
+
+  /** Does the file begin with `when` or `def`, without the line "script name:" above it? */
+  isOnlyScript() {
+    const isScript = this.nextLine() >= 0 && /^(?:when|def)\b/.test(this.text.slice(this.wordAt, this.wordAt + 5));
+    this.at = 0;
+    return isScript;
+  }
+
+  /** Such a file is one script, called like the file: shop.catweb becomes shop_script, so that an element can be called shop. */
+  wholeScript() {
+    const name = this.file.split('/').at(-1).replace(/\.\w+$/, '').replace(/[^\p{L}\p{N}_]+/gu, '_');
+    this.nextLine();
+    return { from: this.wordAt, type: 'script', name: `${name}_script`, args: [], code: this.code(-1) };
   }
 
   /** All statements that are further right than `outer`. */

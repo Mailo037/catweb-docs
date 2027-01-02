@@ -14,9 +14,9 @@ This page is the short version. Read it first, then open the detailed docs only 
 |---|---|
 | Make a page or a component | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md), and [`docs/CODE.md`](docs/CODE.md) for its scripts |
 | Look up a command, an event or what a property is called in a script | [`docs/SCRIPT_COMMANDS.md`](docs/SCRIPT_COMMANDS.md) |
-| Read or change a page that exists | `node tools/catweb.js code page.json -o page.catweb`, then `build` |
+| Read or change a page that exists | `node tools/catweb.js code page.json -o page.catweb`, then `build`. A long one: `code page.json --split -o folder`, then `build folder` |
 | Build something large, or hand a value to another page | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#a-site-with-several-pages) |
-| Split a page between several agents | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#several-files-and-several-agents) |
+| Keep long scripts in files of their own, or split a page between several agents | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#several-files-and-several-agents) |
 | Start from a finished page, game or component | [`library/`](library/README.md): one folder per template with `info.md` and `content.json` |
 | Lay out UI (classes, sizes, padding, lists, grids) | [`game/UIGPT.md`](game/UIGPT.md) |
 | Make it look good | [`skills/catweb-design/SKILL.md`](skills/catweb-design/SKILL.md), and ready blocks in its [kit](skills/catweb-design/KIT.md) |

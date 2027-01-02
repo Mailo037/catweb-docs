@@ -1,6 +1,6 @@
 {
   "name": "catweb-mcp",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "MCP server for CatWeb: lets AI apps search the docs, the template library and the changelogs, build pages and look at them.",
   "type": "module",
   "bin": {

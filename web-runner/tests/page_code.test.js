@@ -10,7 +10,7 @@ import path from 'node:path';
 import { describe, test, expect } from './harness.js';
 import { run } from '../../tools/catweb.js';
 import { compilePage, isPageCode, problemText } from '../src/language/page_compiler.js';
-import { printPage } from '../src/language/page_printer.js';
+import { printPage, splitPage } from '../src/language/page_printer.js';
 import { collectIds, rootsOf } from '../src/model/document.js';
 import { open } from './blocks.js';
 import { validateCatWeb } from '../src/validator.js';
@@ -193,6 +193,35 @@ describe('Page code', () => {
       expect(problems('include "loop.catweb"', { files })).toEqual(['loop.catweb:1:1: “loop.catweb” includes itself']);
       expect(problems('include "bad.catweb"', { files })).toEqual(['bad.catweb:2:7: Frame has no “sise”. Did you mean size?']);
       expect(problems('include "x.catweb"', { files })[0]).toContain('There is no file “x.catweb”');
+    });
+
+    test('4.5b folders, and files that are only a script', () => {
+      const files = { 'scripts/b.catweb': 'when loaded:\n    page.shop.hide()', 'scripts/a/shop.catweb': '# What the shop does\ndef open():\n  page.shop.show()', 'scripts/notes.txt': 'no', 'scripts2/c.catweb': 'Text()' };
+      for (const name of ['scripts', './scripts/']) {
+        const [, ...scripts] = build(`Frame shop()\ninclude "${name}"`, { files });
+        expect(scripts.map((script) => [script.class, script.alias])).toEqual([['script', 'shop_script'], ['script', 'b_script']]);
+      }
+      expect(problems('Frame()\ninclude "scripts"', { files: { 'scripts/a.catweb': '\nwhen loaded:\n  page.nope.hide()', 'scripts/b.catweb': 'Frame(sise=5)' } })).toEqual(['scripts/a.catweb:3:8: No element is called nope.', 'scripts/b.catweb:1:7: Frame has no “sise”. Did you mean size?']);
+      expect(problems('include "scripts/shp.catweb"', { files: { 'scripts/shop.catweb': '' } })[0]).toContain('Did you mean scripts/shop.catweb?');
+      expect(problems('include "scripts"', { files: { 'scripts/all.catweb': 'include "scripts"' } })[0]).toContain('includes itself');
+    });
+
+    test('4.5c a page that is split is the same page', () => {
+      const long = (head, pad = '') => `${pad}script${head}:\n${pad}  when loaded:\n${`${pad}    page.a.text = "x"\n`.repeat(12)}`;
+      const code = `site("x")\nFrame box():\n  Text a()\n${long('(name="Main Loop", enabled=false)', '  ')}${long(' main_loop')}${long(' con')}script short:\n  when loaded:\n    page.a.hide()`;
+      const { doc } = compilePage(code);
+      const { text, files } = splitPage(doc);
+      expect(Object.keys(files)).toEqual(['scripts/Main_Loop.catweb', 'scripts/main_loop_2.catweb', 'scripts/script_con.catweb']);
+      expect(text).toContain('    include "scripts/Main_Loop.catweb"');
+      expect(text).toContain('script short:');
+      expect(compilePage(text, { files }).doc).toEqual(doc);
+      for (const name of readdirSync(new URL('library', ROOT))) {
+        const file = new URL(`library/${name}/content.json`, ROOT);
+        if (!existsSync(file)) continue;
+        const template = JSON.parse(readFileSync(file, 'utf8'));
+        const split = splitPage(template);
+        expect([name, JSON.stringify(compilePage(split.text, { files: split.files }).doc)]).toEqual([name, JSON.stringify(compilePage(printPage(template)).doc)]);
+      }
     });
 
     test('4.6 a function in one script can be used in another', () => {
@@ -392,6 +421,16 @@ drawing q(200, 100):
         expect(said.slice(-2).join('\n')).toContain('bad.catweb:2:1: There is no element');
         expect(existsSync(file('bad.json'))).toBe(false);
         expect([call('build'), call('build', 'a', '--wat'), call('check', file('nope'))]).toEqual([2, 2, 2]);
+
+        // A folder
+        writeFileSync(file('long.catweb'), `Text a()\nscript main:\n  when loaded:\n${'    page.a.hide()\n'.repeat(12)}`);
+        expect([call('build', file('long.catweb')), call('code', file('long.json'), '--split'), call('build', file('long'))]).toEqual([0, 0, 0]);
+        expect(readFileSync(file('long/index.json'), 'utf8')).toBe(readFileSync(file('long.json'), 'utf8'));
+        writeFileSync(file('long/index.catweb'), 'Text a()\ninclude "scripts"');
+        expect(call('check', file('long'))).toBe(0);
+        expect(said.at(-1)).toContain('1 scripts');
+        expect([call('code', file('long.json'), '--split'), call('build', file('long.catweb'), '--split'), call('build', folder)]).toEqual([1, 2, 0]);
+        expect(readFileSync(file('long/index.catweb'), 'utf8')).toBe('Text a()\ninclude "scripts"');
       } finally {
         rmSync(folder, { recursive: true });
       }

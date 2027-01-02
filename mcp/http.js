@@ -37,7 +37,13 @@ function headerProblem(headers, { method, params }) {
 }
 
 /** The text of a request, or null when it is too long. */
-export async function readBody(request, most = MOST_BYTES) {
+export async function readBody(request, most) {
+  const bytes = await readBytes(request, most);
+  return bytes && new TextDecoder().decode(bytes);
+}
+
+/** @returns {Promise<Uint8Array|null>} Null when it is too long */
+export async function readBytes(request, most = MOST_BYTES) {
   if (Number(request.headers.get('content-length')) > most) return null;
   const parts = [];
   let size = 0;
@@ -52,7 +58,7 @@ export async function readBody(request, most = MOST_BYTES) {
     all.set(part, at);
     at += part.length;
   }
-  return new TextDecoder().decode(all);
+  return all;
 }
 
 /**

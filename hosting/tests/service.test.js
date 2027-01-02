@@ -1,10 +1,15 @@
 /** Asks the functions of Vercel as an app would, without a network. */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { answerBuild, answerImages, answerMcp, answerPage } from '../service.js';
 import { Pages } from '../../mcp/pages.js';
 import { TOOLS } from '../../mcp/tools.js';
+import { compilePage } from '../../web-runner/src/language/page_compiler.js';
 
 const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
 let site;
@@ -75,6 +80,40 @@ test('files go in and come back', async () => {
   assert.equal((await send('')).status, 400);
   assert.equal((await (await send('{')).json()).valid, false);
   assert.equal((await send('x'.repeat(1_000_001))).status, 413);
+});
+
+test('a folder goes in and comes back with tar', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'catweb-tar-'));
+  const tar = (args, options) => execFileSync('tar', args, { cwd: folder, ...options });
+  const send = async (body) => (await answerPage(new Request('https://x.test/api/page', { method: 'POST', body }), pages)).json();
+  const get = async (url) => Buffer.from(await (await answerPage(new Request(url), pages)).arrayBuffer());
+  const long = `scripts/${'long_name_'.repeat(12)}.catweb`;
+  try {
+    fs.mkdirSync(path.join(folder, 'shop/scripts'), { recursive: true });
+    const files = { 'index.catweb': 'Button buy("Büy")\ninclude "scripts"', 'scripts/buy.catweb': 'when page.buy.pressed:\n    page.buy.hide()', [long]: 'when loaded:\n    log("hi")' };
+    for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, 'shop', name), text);
+    fs.writeFileSync(path.join(folder, 'shop/index.json'), 'x'.repeat(2000));
+    for (const args of [['-cf', '-', '-C', 'shop', '.'], ['-cf', '-', 'shop']]) {
+      const sent = await send(tar(args));
+      assert.deepEqual([sent.errors, sent.stats.scripts], [[], 2]);
+      fs.mkdirSync(path.join(folder, 'back'));
+      tar(['-xf', '-', '-C', 'back'], { input: await get(sent.folder_url) });
+      for (const [name, text] of Object.entries(files)) assert.equal(fs.readFileSync(path.join(folder, 'back', name), 'utf8'), text);
+      fs.rmSync(path.join(folder, 'back'), { recursive: true });
+    }
+    assert.match((await send(tar(['-czf', '-', 'shop']))).errors[0], /without z/);
+    assert.match((await send(tar(['-cf', '-', 'shop/scripts']))).errors[0], /no index\.catweb/);
+
+    // JSON becomes a folder
+    const { doc } = compilePage(`Text a()\nscript main:\n  when loaded:\n${'    page.a.hide()\n'.repeat(12)}`);
+    const own = await send(JSON.stringify(doc));
+    fs.mkdirSync(path.join(folder, 'own'));
+    tar(['-xf', '-', '-C', 'own'], { input: await get(`${own.json_url}&as=tar`) });
+    assert.equal(fs.readFileSync(path.join(folder, 'own/index.catweb'), 'utf8'), 'Text a()\ninclude "scripts/main.catweb"\n');
+    assert.match(fs.readFileSync(path.join(folder, 'own/scripts/main.catweb'), 'utf8'), /^script main:/);
+  } finally {
+    fs.rmSync(folder, { recursive: true });
+  }
 });
 
 test('MCP: newer apps repeat the message in the headers', async () => {

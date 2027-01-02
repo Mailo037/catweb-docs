@@ -17,6 +17,8 @@ import { openText } from './page_parser.js';
 import { classToCode, keyToCode } from './page_names.js';
 
 const WIDTH = 120;
+/** Scripts up to this many lines stay where they are when a page is split. */
+const SHORT_SCRIPT = 10;
 /** An empty line between two parts. Several in a row are one. */
 const GAP = '\0';
 const NUMBER = '-?(?:\\d+\\.?\\d*|\\.\\d+)(?:e-?\\d+)?';
@@ -39,6 +41,16 @@ const isNumber = (text) => new RegExp(`^\\s*${NUMBER}\\s*$`).test(text);
  */
 export function printPage(doc) {
   return new PagePrinter(doc).page();
+}
+
+/**
+ * The same as a folder: the elements in one file, and every script that isn't short in one of its own.
+ * @returns {{ text: string, files: Record<string, string> }} text: the main file
+ */
+export function splitPage(doc) {
+  const printer = new PagePrinter(doc);
+  printer.files = new Map();
+  return { text: printer.page(), files: Object.fromEntries(printer.files) };
 }
 
 /** A text in quotes. */
@@ -157,7 +169,19 @@ class PagePrinter {
       out.push(`site(${args.join(', ')})`, GAP);
     }
     for (const node of rootsOf(this.doc)) out.push(...this.element(node, ''));
-    return `${out.filter((line, i) => line !== GAP || (i && out[i - 1] !== GAP)).map((line) => (line === GAP ? '' : line)).join('\n').trim()}\n`;
+    return toText(out);
+  }
+
+  /** Puts a script into a file of its own. */
+  fileFor(node, lines) {
+    const taken = new Set([...this.files.keys()].map((name) => name.toLowerCase()));
+    const word = String(node.alias ?? '').normalize('NFKD').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'script';
+    // Windows can't have a file called "con"
+    const start = `scripts/${/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(word) ? 'script_' : ''}${word}`;
+    let name = `${start}.catweb`;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${start}_${n}.catweb`;
+    this.files.set(name, toText(lines));
+    return name;
   }
 
   element(node, pad, { numbered = null } = {}) {
@@ -387,6 +411,15 @@ class PagePrinter {
   }
 
   script(node, pad) {
+    const alone = this.files && this.scriptLines(node, '');
+    // Two of the lines are only gaps
+    const out = alone && alone.length - 2 > SHORT_SCRIPT ? [`${pad}include ${quoteText(this.fileFor(node, alone))}`] : this.scriptLines(node, pad);
+    // The game lets elements lie inside of a script. Here they come right behind it
+    for (const child of Array.isArray(node.children) ? node.children : []) out.push(...this.element(child, pad));
+    return out;
+  }
+
+  scriptLines(node, pad) {
     const args = this.head(node);
     if (node.enabled !== undefined && String(node.enabled) !== 'true') args.push(`enabled=${String(node.enabled) === 'false' ? 'false' : 'true'}`);
     const label = this.label(node);
@@ -402,11 +435,11 @@ class PagePrinter {
       }
     });
     out.push(GAP);
-    // The game lets elements lie inside of a script. Here they come right behind it
-    for (const child of Array.isArray(node.children) ? node.children : []) out.push(...this.element(child, pad));
     return out;
   }
 }
+
+const toText = (lines) => `${lines.filter((line, i) => line !== GAP || (i && lines[i - 1] !== GAP)).map((line) => (line === GAP ? '' : line)).join('\n').trim()}\n`;
 
 /**
  * What the elements of a list get as `order` when none of them says it: node -> "1". When they

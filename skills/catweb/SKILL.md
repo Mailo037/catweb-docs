@@ -33,7 +33,7 @@ script main:
 ```
 
 - **Build:** `node tools/catweb.js build page.catweb` in the repository, `npx -y --allow-remote=root -p https://mailo037.github.io/catweb-docs/mcp/catweb-mcp.tgz catweb build page.catweb` anywhere else, or the tool `code_to_json` of the MCP server. Its `validate_page_or_script` checks JSON and single scripts as well, and `render_page` shows the page.
-- **Change a page that exists:** `node tools/catweb.js code page.json -o page.catweb`, edit, build.
+- **Change a page that exists:** `node tools/catweb.js code page.json -o page.catweb`, edit, build. With `--split -o folder` every long script gets a file of its own, and `build folder` puts it together.
 - **No chats.** CatWeb forbids everything that sends what people type to other people (chats, private messages, replies), and the site loses Broadcast for it. Say so, and offer up to 12 ready messages about the game, one every 10 seconds, without punctuation at the end. All rules: `catweb.rbx/en/rules` and `catweb.rbx/en/rules/chat`.
 - **Broadcast is only for talking to other players.** It is like an HTTP POST to the servers of Roblox, which hand the message to everybody on the page or site. Never use it to make scripts of the same page work together: call a function or set a variable.
 - **Every page is seen in landscape, on phones too.** There is no upright view, so never build a portrait or "mobile" layout with everything stacked. A phone is a wide, low screen of about 800 x 360: what gets scarce there is height.

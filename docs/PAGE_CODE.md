@@ -34,12 +34,12 @@ script main:
 
 | Where | How |
 |---|---|
-| In this repository | `node tools/catweb.js build page.catweb` writes `page.json`. `check` only looks for mistakes |
+| In this repository | `node tools/catweb.js build page.catweb` writes `page.json`. `check` only looks for mistakes. Both also take a [folder](#several-files-and-several-agents) |
 | On any computer with Node.js | `npx -y --allow-remote=root -p https://mailo037.github.io/catweb-docs/mcp/catweb-mcp.tgz catweb build page.catweb` |
 | In an AI app with the [MCP server](../mcp/README.md) | The tool `code_to_json` |
 | In the [Web Runner](https://mailo037.github.io/catweb-docs/) | Paste the code or drop the file. **Export** → **Copy for CatWeb** has the JSON |
 
-The way back is `node tools/catweb.js code page.json`, the tool `json_to_code`, or **Export** → **Copy as page code**. So an AI can read a page somebody made in the game and change it.
+The way back is `node tools/catweb.js code page.json` (with `--split` it becomes a folder with a file for every long script), the tool `json_to_code`, or **Export** → **Copy as page code**. So an AI can read a page somebody made in the game and change it.
 
 A mistake names its line, and often what was meant:
 
@@ -250,20 +250,42 @@ panel shop("Shop"):
 
 ## Several files and several agents
 
-`include "shop.catweb"` puts another file there, as if it stood in that place. All files share the names of elements, components, styles and values.
+One file is enough for a small page. When the scripts get long, make it a folder, like a website with `index.html` and its scripts beside it:
 
 ```text
-page.catweb        site(…), colors, styles, components, the frame, the includes
-hero.catweb        one section each
-shop.catweb
-shop_logic.catweb  only scripts
+shop/
+  index.catweb           site(…), colors, styles, components, the elements, the includes
+  parts/hero.catweb      a section of the page
+  scripts/buy.catweb     one script each
+  scripts/save.catweb
 ```
+
+```text
+site("Shop")
+include "parts/hero.catweb"
+Button buy("Buy", size=(200, 44))
+include "scripts"
+```
+
+- `include "parts/hero.catweb"` puts that file there, as if it stood in that place. `include "scripts"` takes all `.catweb` files of a folder and the folders in it, in the order of the alphabet. Where the order matters, name the files one by one.
+- All files share the names of elements, components, styles and values. Names of files always go from `index.catweb` on, also in a file that lies deeper.
+- A file that begins with `when` or `def` is one script and needs no `script name:` around it. `scripts/buy.catweb` becomes the script `buy_script`. With `script buy:` in the first line you choose the name and values such as `enabled=false` yourself.
+- Scripts in different files work together as always: they call each other's functions and share global variables.
+
+| You want to | In this repository | With the [MCP server](../mcp/README.md) |
+|---|---|---|
+| build the folder | `node tools/catweb.js build shop` writes `shop/index.json` | `code_to_json` with `files`: `{"index.catweb": "…", "scripts/buy.catweb": "…"}` |
+| split a page that exists | `node tools/catweb.js code page.json --split -o shop` | `json_to_code`, which splits long pages by itself |
+| read one file | open it | `read_page` with `page` and `file` |
+| change one file | edit it and build again | `code_to_json` with `page` and `edits`, or `files` with only that file |
+
+Splitting puts every script with more than 10 lines into `scripts/`, and shorter ones stay with their elements. Built again, the page is the same.
 
 So several agents can work on one page without getting into each other's way:
 
-1. One agent writes `page.catweb` with the colors, styles and components, and with the `include` lines. It also decides the names of the elements that scripts of other files use, and the names of shared variables.
+1. One agent writes `index.catweb` with the colors, styles and components, and with the `include` lines. It also decides the names of the elements that scripts of other files use, and the names of shared variables.
 2. Every other agent gets one file, the list of those names and this document. It changes nothing but its file.
-3. Each of them runs `node tools/catweb.js check page.catweb`. Mistakes name their file.
+3. Each of them runs `node tools/catweb.js check shop`. Mistakes name their file.
 4. The first agent builds the page and looks at it in the Web Runner.
 
 ## A site with several pages

@@ -1,6 +1,7 @@
 /** What the MCP server can do. Every tool only reads files of the website or works with the text it gets, which is kept for a day. */
 import { compilePage, problemText } from '../web-runner/src/language/page_compiler.js';
-import { printPage } from '../web-runner/src/language/page_printer.js';
+import { MAIN_FILES, isCodeFile, plainName, takeMain } from '../web-runner/src/language/page_files.js';
+import { printPage, splitPage } from '../web-runner/src/language/page_printer.js';
 import { rootsOf } from '../web-runner/src/model/document.js';
 import { validateCatWeb } from '../web-runner/src/validator.js';
 import { Pages } from './pages.js';
@@ -15,6 +16,8 @@ const INDEX_AGE = 60 * 60 * 1000;
 const TIMEOUT = 20_000;
 /** AI apps cut long answers off, so anything longer is offered in parts. */
 const MAX_LENGTH = 60_000;
+/** Page code longer than this is easier to work on in several files. */
+const LONG_CODE = 20_000;
 /** A mistake the AI can fix, such as a wrong name. It gets the message as the answer. */
 export class ToolError extends Error {}
 
@@ -89,7 +92,7 @@ const AGAIN = {
   edits: {
     type: 'array',
     items: { type: 'object', properties: { old: { type: 'string', description: 'Text that is in the page exactly once' }, new: { type: 'string', description: 'What stands there instead. Empty deletes it' } }, required: ['old', 'new'] },
-    description: 'Only with "page": changes to make first, one after the other, as [{"old": "font_size=16", "new": "font_size=18"}]. The answer has the ID of the changed page'
+    description: 'Only with "page": changes to make first, one after the other, as [{"old": "font_size=16", "new": "font_size=18"}]. They find the right file on their own. The answer has the ID of the changed page'
   }
 };
 /** What every tool takes that reads a page. */
@@ -97,7 +100,7 @@ export const PAGE = {
   content: text('Page code or CatWeb JSON. Which one it is gets recognized'),
   ...AGAIN,
   template: text('Instead of content: the slug of a template from search_templates'),
-  files: { type: 'object', additionalProperties: { type: 'string' }, description: 'Only for page code: other files that it includes, as {"shop.catweb": "…"}' }
+  files: { type: 'object', additionalProperties: { type: 'string' }, description: 'Only for page code in several files, as {"index.catweb": "…", "scripts/shop.catweb": "…"}. index.catweb is the page and has include "scripts" in it, which takes the whole folder. With "page" send only the files that are new or that you wrote again: the others stay, and an empty text deletes one' }
 };
 const MOST_PROBLEMS = 40;
 /** Longer addresses are cut off by some apps. */
@@ -278,9 +281,9 @@ export const TOOLS = [
   {
     name: 'code_to_json',
     title: 'Build a page',
-    description: 'Turn page code into the CatWeb JSON that the user imports. Use this instead of writing JSON: it makes the IDs, the order and the quotes, compiles the scripts, and names the line of every mistake. To correct or change a page, send its "page" ID and "edits" instead of all the code. Before your first page read get_doc "PageCode" (the language) and get_doc "Design" (how it looks good), and take ready blocks from get_doc "DesignKit".',
+    description: 'Turn page code into the CatWeb JSON that the user imports. Use this instead of writing JSON: it makes the IDs, the order and the quotes, compiles the scripts, and names the line of every mistake. To correct or change a page, send its "page" ID and "edits" instead of all the code. Put a page with long scripts into several "files", one for each script. Before your first page read get_doc "PageCode" (the language) and get_doc "Design" (how it looks good), and take ready blocks from get_doc "DesignKit".',
     inputSchema: input({
-      code: text('The page as page code, e.g. site("Shop", background=#0f0f11) and below it Text title("Hello", size=(100%, 32))'),
+      code: text('The page as page code, e.g. site("Shop", background=#0f0f11) and below it Text title("Hello", size=(100%, 32)). Leave it out when "files" has an index.catweb'),
       ...AGAIN,
       files: PAGE.files,
       with_json: { type: 'boolean', default: true, description: 'false leaves the JSON out of the answer, which makes it short. For everything before the last version' },
@@ -308,15 +311,77 @@ export const TOOLS = [
   {
     name: 'json_to_code',
     title: 'Turn JSON into page code',
-    description: 'The way back from code_to_json: turns CatWeb JSON into page code, which is about a third as long and shows scripts as text. Use it to understand or change a page the user already has: change the code with the "page" ID of the answer and "edits" in code_to_json.',
-    inputSchema: input({ json: text('The CatWeb JSON: a whole page or a list of elements') }, ['json']),
-    async run(site, { json }) {
-      const code = toCode(json);
-      const { id: page } = await site.pages.keep(code);
-      return page ? [code, JSON.stringify({ page })] : code;
+    description: 'The way back from code_to_json: turns CatWeb JSON into page code, which is about a third as long and shows scripts as text. Use it to understand or change a page the user already has: change the code with the "page" ID of the answer and "edits" in code_to_json. Of a long page you get the elements, and every long script as a file of its own that read_page shows.',
+    inputSchema: input({
+      json: text('The CatWeb JSON: a whole page or a list of elements'),
+      page: text('Instead of json: the "page" ID of JSON that was sent before, e.g. as a file'),
+      split: { type: 'boolean', description: 'true: every script with more than 10 lines gets a file of its own. false: all in one. Without it, long pages are split' }
+    }),
+    async run(site, { json, page: old, split }) {
+      if ((json === undefined) === (old === undefined)) throw new ToolError('json_to_code needs either "json" or "page"');
+      const given = json ?? (await keptPage(site, old)).text;
+      if (old && !isJson(given)) throw new ToolError(`"${old}" is page code already. Read it with read_page`);
+      const doc = parseJson(given);
+      let [code, files] = [printPage(doc), {}];
+      if (split ?? code.length > LONG_CODE) ({ text: code, files } = splitPage(doc));
+      const kept = await site.pages.keep(code, files);
+      const isSplit = Object.keys(files).length > 0;
+      // Without an ID nobody could ask for the rest
+      if (!kept.id) return isSplit ? printPage(doc) : code;
+      if (!isSplit) return [code, JSON.stringify({ page: kept.id })];
+      const { text: first, ...facts } = partOf(code, MAIN_FILES[0]);
+      return [first, JSON.stringify({ page: kept.id, ...facts, files: lineCounts(files), ...site.pages.links(kept), note: 'The scripts are in files of their own. Read the ones you need with read_page, change them with "edits" or "files" in code_to_json' }, null, 2)];
+    }
+  },
+  {
+    name: 'read_page',
+    title: 'Read a page that is kept',
+    description: 'Read the code behind a "page" ID, one file at a time: the main file and a list of the others, or the one you name. Use it before you change a page whose code you don\'t have in front of you.',
+    inputSchema: input({
+      page: text('The "page" ID from the answer of any tool'),
+      file: text('One of its files, e.g. "scripts/shop.catweb". Without it you get the main file'),
+      from_line: { type: 'integer', minimum: 1, maximum: 1_000_000, default: 1, description: 'For a long file: the line to go on with, from "next_from_line"' }
+    }, ['page']),
+    async run(site, { page, file, from_line: fromLine }) {
+      const kept = await keptPage(site, page);
+      if (isJson(kept.text)) throw new ToolError(`"${page}" is JSON. Call json_to_code with page: "${page}" to get it as code`);
+      const main = kept.main ?? MAIN_FILES[0];
+      const name = file === undefined ? main : plainName(file);
+      const code = name === main ? kept.text : Object.hasOwn(kept.files, name) ? kept.files[name] : null;
+      if (code === null) throw new ToolError(`This page has no file "${file}". It has: ${[main, ...Object.keys(kept.files)].join(', ')}`);
+      const { text: part, ...facts } = partOf(code, name, fromLine);
+      return [JSON.stringify({ page, ...facts, ...(name === main && { files: lineCounts(kept.files) }) }, null, 2), part];
     }
   }
 ];
+
+const linesOf = (code) => code.replace(/\n$/, '').split('\n');
+const lineCounts = (files) => Object.fromEntries(Object.entries(files).map(([name, code]) => [name, `${linesOf(code).length} lines`]));
+
+/** As many lines as fit into an answer. */
+function partOf(code, file, from = 1) {
+  const lines = linesOf(code);
+  if (from > lines.length) throw new ToolError(`${file} has only ${lines.length} lines`);
+  let end = from - 1;
+  for (let length = 0; end < lines.length && (length += lines[end].length + 1) <= MAX_LENGTH;) end++;
+  end = Math.max(end, from);
+  return { text: lines.slice(from - 1, end).join('\n'), file, lines: lines.length, ...(end < lines.length && { shown: `${from} to ${end}`, next_from_line: end + 1 }) };
+}
+
+async function keptPage(site, page) {
+  const kept = await site.pages.open(page);
+  if (!kept) throw new ToolError(`There is no page "${page}" any more. Pages are kept for up to a day, so it has to be sent again`);
+  return kept;
+}
+
+/** Files by their plain names, the way `include` looks for them. */
+function plainFiles(files) {
+  return Object.fromEntries(Object.entries(files).map(([name, code]) => {
+    const plain = plainName(name);
+    if (!plain || /(^|\/)\.\.?(\/|$)|[:\0-\x1f]/.test(plain)) throw new ToolError(`"${name}" can't be the name of a file. Use names such as "scripts/shop.catweb"`);
+    return [plain, code];
+  }));
+}
 
 function parseJson(json) {
   let doc;
@@ -341,7 +406,15 @@ export const withId = (page) => (page ? ` with page: "${page}" and edits` : '');
  * @returns {Promise<{ given: string, files: Record<string, string>, page: string|null, links: object }>} page: the ID to go on with. links: what the user can open
  */
 async function readPage(site, tool, args, key = 'content') {
-  const { page, edits, files } = args;
+  const { page, edits } = args;
+  const files = args.files && plainFiles(args.files);
+  const whole = files && args[key] === undefined && page === undefined ? takeMain(files) : null;
+  if (files && !whole && args[key] === undefined && page === undefined) throw new ToolError(`"files" has no index.catweb, the file the page begins with. It has: ${Object.keys(files).filter(isCodeFile).join(', ') || 'no .catweb files'}`);
+  if (whole) {
+    if (edits) throw new ToolError('"edits" only works with "page"');
+    const kept = await site.pages.keep(whole.text, whole.files, whole.main);
+    return { given: whole.text, files: whole.files, page: kept.id, links: site.pages.links(kept) };
+  }
   if ((args[key] === undefined) === (page === undefined)) throw new ToolError(`${tool} needs either "${key}"${key === 'content' ? ', "template"' : ''} or "page"`);
   if (page === undefined) {
     if (edits) throw new ToolError('"edits" only works with "page"');
@@ -351,19 +424,26 @@ async function readPage(site, tool, args, key = 'content') {
   }
   const kept = await site.pages.open(page);
   if (!kept) throw new ToolError(`There is no page "${page}" any more. Pages are kept for up to a day. Send all of it again as "${key}"`);
-  const texts = new Map([['', kept.text], ...Object.entries({ ...kept.files, ...files })]);
+  if (files && isJson(kept.text)) throw new ToolError(`"files" only works with page code. Call json_to_code with page: "${page}" first`);
+  const main = kept.main ?? MAIN_FILES[0];
+  const texts = new Map([['', kept.text], ...Object.entries(kept.files)]);
+  for (const [name, code] of Object.entries(files ?? {})) {
+    if (code) texts.set(name === main ? '' : name, code);
+    else if (name === main) throw new ToolError(`${main} is the page itself and can't be deleted`);
+    else texts.delete(name);
+  }
   (edits ?? []).forEach(({ old, new: text }, i) => {
     const number = edits.length > 1 ? `Edit ${i + 1}` : 'The edit';
     const places = [...texts].map(([name, whole]) => [name, old ? whole.split(old).length - 1 : 0]).filter(([, times]) => times);
     const times = places.reduce((sum, [, one]) => sum + one, 0);
-    if (times !== 1) throw new ToolError(`${number} was not made, and none of the others: ${times ? `its "old" is in the page ${times} times. Add more of the text around it` : 'its "old" is not in the page. It has to be exactly the same, with spaces and line ends'}:\n${old.slice(0, 200)}`);
+    if (times !== 1) throw new ToolError(`${number} was not made, and none of the others: ${times ? `its "old" is in the page ${times} times${texts.size > 1 ? ` (${places.map(([name]) => name || main).join(', ')})` : ''}. Add more of the text around it` : 'its "old" is not in the page. It has to be exactly the same, with spaces and line ends'}:\n${old.slice(0, 200)}`);
     const [[name]] = places;
     texts.set(name, texts.get(name).replace(old, () => text));
   });
   const given = texts.get('');
   texts.delete('');
   const all = Object.fromEntries(texts);
-  const now = edits?.length || files ? await site.pages.keep(given, all) : { id: page, until: kept.until };
+  const now = edits?.length || files ? await site.pages.keep(given, all, main) : { id: page, until: kept.until, files: all };
   return { given, files: all, page: now.id, links: site.pages.links(now) };
 }
 

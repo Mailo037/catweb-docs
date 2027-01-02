@@ -78,7 +78,7 @@ test('older apps: initialize keeps the version of the app, or offers the newest'
   assert.deepEqual((await ask('ping')).result, {});
   const { result: list } = await ask('tools/list');
   assert.equal(list.resultType, undefined);
-  assert.deepEqual(list.tools.map((tool) => tool.name), ['search_docs', 'get_doc', 'search_changelog', 'search_icons_and_sounds', 'search_templates', 'get_template', 'validate_page_or_script', 'code_to_json', 'json_to_code', 'render_page', 'render_icons']);
+  assert.deepEqual(list.tools.map((tool) => tool.name), ['search_docs', 'get_doc', 'search_changelog', 'search_icons_and_sounds', 'search_templates', 'get_template', 'validate_page_or_script', 'code_to_json', 'json_to_code', 'read_page', 'render_page', 'render_icons']);
   for (const tool of list.tools) {
     assert.equal(tool.inputSchema.type, 'object');
     assert.ok(tool.description && tool.title);
@@ -299,6 +299,57 @@ test('a page is sent once, and then changed with its ID', async (t) => {
   const stopped = (await call('render_page', { page: fixed.page, sizes: '400x300', steps: 'press add; press nope; press add' })).data();
   assert.match(JSON.stringify(stopped.stopped_at), /nope/);
   assert.deepEqual(stopped.script_messages, ['log: now 1']);
+});
+
+test('a page in several files: sent, read and changed one by one', async (t) => {
+  const { call } = connect(t);
+  const script = (text) => `when page.buy.pressed:\n    page.buy.text = "${text}"\n`;
+  const files = { 'shop/index.catweb': 'site("Shop")\nButton buy("Buy", size=(200, 44))\ninclude "scripts"', 'shop/scripts/buy.catweb': script('Bought'), 'shop/scripts/other.catweb': 'when loaded:\n    log("hi")' };
+  const built = (await call('code_to_json', { files, with_json: false })).data();
+  assert.deepEqual([built.stats.elements, built.stats.scripts], [1, 2]);
+  const read = await call('read_page', { page: built.page });
+  assert.deepEqual(read.data().files, { 'scripts/buy.catweb': '2 lines', 'scripts/other.catweb': '2 lines' });
+  assert.match(read.content[1].text, /^site\("Shop"\)/);
+  assert.equal((await call('read_page', { page: built.page, file: './scripts/buy.catweb', from_line: 2 })).content[1].text, '    page.buy.text = "Bought"');
+  assert.match((await call('read_page', { page: built.page, file: 'nope.catweb' })).text, /It has: index\.catweb, scripts\/buy\.catweb/);
+
+  // An edit finds its file, one file can be replaced, and an empty one goes away
+  const changed = (await call('code_to_json', { page: built.page, edits: [{ old: 'Bought', new: 'Sold' }], files: { 'scripts/other.catweb': '' } })).data();
+  assert.equal(changed.stats.scripts, 1);
+  assert.match((await call('read_page', { page: changed.page, file: 'scripts/buy.catweb' })).content[1].text, /Sold/);
+  const whole = await call('code_to_json', { page: changed.page, files: { 'index.catweb': 'Button buy("Get it")\ninclude "scripts"' } });
+  assert.match(whole.content[1].text, /Get it.*Sold/);
+  assert.match((await call('code_to_json', { page: built.page, edits: [{ old: 'buy', new: 'x' }] })).text, /3 times \(index\.catweb, scripts\/buy\.catweb\)/);
+  assert.match((await call('code_to_json', { files: { 'scripts/a.catweb': 'Frame()' } })).text, /no index\.catweb/);
+  assert.match((await call('code_to_json', { code: 'Frame()', files: { '../a.catweb': 'Frame()' } })).text, /can't be the name/);
+  assert.match((await call('code_to_json', { page: built.page, files: { 'index.catweb': '' } })).text, /can't be deleted/);
+});
+
+test('JSON with long scripts comes back in files', async (t) => {
+  const { call } = connect(t);
+  const code = (lines) => `Text a()\nscript main:\n  when loaded:\n${'    page.a.text = "some longer text"\n'.repeat(lines)}`;
+  const jsonOf = async (lines) => (await call('code_to_json', { code: code(lines) })).content[1].text;
+  const short = await jsonOf(12);
+  assert.match((await call('json_to_code', { json: short })).text, /^Text a\(\)\n\nscript main:/);
+  assert.equal((await call('json_to_code', { json: short, split: true })).text, 'Text a()\ninclude "scripts/main.catweb"');
+  const long = await jsonOf(3500);
+  assert.ok(long.length > 550_000); // as long as large pages from the game
+  const { page } = (await call('validate_page_or_script', { content: long })).data();
+  assert.match((await call('read_page', { page })).text, /is JSON\. Call json_to_code/);
+  const answer = await call('json_to_code', { page });
+  assert.equal(answer.text, 'Text a()\ninclude "scripts/main.catweb"');
+  const facts = JSON.parse(answer.content[1].text);
+  assert.deepEqual(facts.files, { 'scripts/main.catweb': '3502 lines' });
+  const read = [];
+  for (let line = 1; line;) {
+    const part = await call('read_page', { page: facts.page, file: 'scripts/main.catweb', from_line: line });
+    read.push(part.content[1].text);
+    line = part.data().next_from_line;
+  }
+  assert.ok(read.length > 1);
+  assert.equal(read.join('\n'), code(3500).slice('Text a()\n'.length).replace(/^ +/gm, (pad) => pad.repeat(2)).trimEnd());
+  assert.match((await call('json_to_code', { page: facts.page })).text, /page code already/);
+  assert.match((await call('json_to_code', {})).text, /either "json" or "page"/);
 });
 
 test('the reference of all commands is found', async (t) => {

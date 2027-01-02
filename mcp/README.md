@@ -64,11 +64,14 @@ Then ask something like "How do I animate the position of a frame in CatWeb?", "
 | `validate_page_or_script` | Finds every mistake in a page, a component or only a script, as code or JSON, and recognizes which it is |
 | `code_to_json` | Turns page code into CatWeb JSON, or names the line of every mistake. Adds a link that opens the page in the Web Runner |
 | `render_page` | Shows the page as pictures, with its scripts running |
-| `json_to_code` | Turns CatWeb JSON into page code, to read or change it |
+| `json_to_code` | Turns CatWeb JSON into page code, to read or change it. A long page comes back in files: the elements, and every long script on its own |
+| `read_page` | Shows the code behind an ID, one file at a time |
 
 `validate_page_or_script` and `render_page` take page code or JSON as `content`, or the slug of a `template`. A script alone needs no page around it: `validate_page_or_script` lists the elements it uses.
 
 **Send a page once.** Every answer about a page has an ID in `page`. The next call takes this ID, for example `validate_page_or_script` first and then `render_page`, and `edits` such as `[{"old": "font_size=14", "new": "font_size=16"}]` instead of the whole code. An edit gives a new ID, so the page before it is still there.
+
+**Long pages are a folder.** `files` takes a whole page as `{"index.catweb": "…", "scripts/shop.catweb": "…"}`, where `index.catweb` has `include "scripts"` in it. After that the AI reads a single file with `read_page`, changes it with `edits`, or sends only this one file again. So it never has to take in or write all of a large page. [How it works](../docs/PAGE_CODE.md#several-files-and-several-agents)
 
 **Links for you.** Online, the answer has `preview_url` (`…/?id=…`, opens the page in the Web Runner), `json_url` (the JSON to import) and `links_expire`, so the AI app can say until when they work.
 
@@ -80,7 +83,14 @@ curl -s -o page.json "https://catweb-docs.vercel.app/api/page?id=p…"
 curl -s -o page.catweb "https://catweb-docs.vercel.app/api/page?id=p…&as=code"
 ```
 
-The first one checks the file, page code or JSON, and answers with its mistakes, the ID and the links. The others get the JSON and the code as files. Several files go as `{"content": "…", "files": {"kit.catweb": "…"}}`. The server can't open a path on your computer by itself.
+The first one checks the file, page code or JSON, and answers with its mistakes, the ID and the links. The others get the JSON and the code as files. A folder with `index.catweb` in it goes and comes with one command as well:
+
+```bash
+tar -cf - -C shop . | curl -s --data-binary @- https://catweb-docs.vercel.app/api/page
+mkdir -p shop && curl -s "https://catweb-docs.vercel.app/api/page?id=p…&as=tar" | tar -xf - -C shop
+```
+
+The second one also works for JSON that was sent before, which makes a folder out of a page from the game. The server can't open a path on your computer by itself.
 
 A page is kept for up to a day and then deleted. Its ID can't be guessed, but everyone who gets the link can open it. On your own computer pages only stay in memory until the program stops, and there are no links. Nothing else is stored. Only the IDs of the pictures on a page go on to Roblox.
 

@@ -4659,6 +4659,7 @@ const { freePlace } = require('./scripting/code_sync.js');
 const { keepLocals } = require('./scripting/local_scope.js');
 const { numberVariables } = require('./scripting/variables.js');
 const { GLOBAL_ID_REGEX, validateCatWeb } = require('./validator.js');
+const { inFolder, plainName } = require('./language/page_files.js');
 const { PageError, lineOf, parsePage } = require('./language/page_parser.js');
 const { EXTRAS, LAYOUT_EXTRAS, SHORT_CLASSES, classFromCode, classToCode, keyFromCode, unknownClass } = require('./language/page_names.js');
 const { Names, choice, color, evaluate, fillIn, isTrue, pictureId, plain, toJson, toText } = require('./language/page_values.js');
@@ -4684,7 +4685,7 @@ const SIDES = { left: 'x', right: 'x', top: 'y', bottom: 'y' };
  *
  * @param {string} text
  * @param {object} [options]
- * @param {Record<string, string>|((name: string) => string|null)} [options.files] - What `include` finds
+ * @param {Record<string, string>|((name: string) => string|string[]|null)} [options.files] - What `include` finds. For a folder the function gives the names of its files
  * @param {boolean} [options.numbers] - Numbers instead of the names of variables, as the game needs them
  * @returns {{ doc: object|object[]|null, errors: Problem[], warnings: Problem[], stats: { elements: number, scripts: number, blocks: number } }}
  *   The document is null while there are errors. Without site(…) it is a list of elements
@@ -4703,7 +4704,8 @@ const isPageCode = exports.isPageCode = (text) => !/^\s*[[{<]/.test(text ?? '') 
 
 class PageCompiler {
   constructor(text, { files = {}, numbers = false }) {
-    this.find = typeof files === 'function' ? files : (name) => (Object.hasOwn(files, name) ? files[name] : null);
+    this.find = typeof files === 'function' ? files : (name) => (Object.hasOwn(files, name) ? files[name] : inFolder(Object.keys(files), name));
+    this.known = typeof files === 'function' ? [] : Object.keys(files);
     this.numbers = numbers;
     this.errors = [];
     this.warnings = [];
@@ -4898,14 +4900,16 @@ class PageCompiler {
   }
 
   include(node, env, fail) {
-    const name = node.file.replace(/^\.\//, '');
+    const name = plainName(node.file);
+    const found = this.trees.has(name) ? this.texts.get(name) : this.find(name);
+    if (Array.isArray(found) && found.length) return found.flatMap((one) => this.attempt(() => this.includeFile(one, this.find(one), env, fail)) ?? []);
+    return this.includeFile(name, found, env, fail);
+  }
+
+  includeFile(name, text, env, fail) {
     if (env.files.includes(name)) fail(`“${name}” includes itself`);
-    let tree = this.trees.get(name);
-    if (!tree) {
-      const text = this.find(name);
-      if (typeof text !== 'string') fail(`There is no file “${name}”`);
-      tree = this.read(name, text);
-    }
+    if (typeof text !== 'string') fail(`There is no file “${name}”, and no folder with .catweb files. Names go from the main file on.${suggest(name, this.known)}`);
+    const tree = this.trees.get(name) ?? this.read(name, text);
     return this.run(tree.body, { ...env, file: name, files: [...env.files, name] });
   }
 
@@ -5316,6 +5320,47 @@ exports.thumbnail = thumbnail;
 
   },
 
+  './language/page_files.js': function(module, exports, require) {
+/** A page that is a folder: one main file, and the files it includes. Names are relative to the main file, with "/". */
+
+/** What the main file can be called, the first one first. */
+const MAIN_FILES = exports.MAIN_FILES = ['index.catweb', 'page.catweb'];
+
+const isCodeFile = exports.isCodeFile = (name) => /\.catweb$/i.test(name) && !/(^|\/)\./.test(name);
+
+/** The page files among some names that are in a folder, in the order in which `include "folder"` takes them. */
+const inFolder = exports.inFolder = (names, folder) => names.filter((name) => name.startsWith(`${folder}/`) && isCodeFile(name)).sort();
+
+/** `./scripts\shop.catweb` and `scripts/shop.catweb` are the same. A folder may end with "/". */
+const plainName = exports.plainName = (name) => name.replace(/\\/g, '/').replace(/^(?:\.?\/)+|\/+$/g, '');
+
+/**
+ * Finds the main file, also when everything lies in one folder more.
+ * @param {Record<string, string>} files
+ * @returns {{ main: string, text: string, files: Record<string, string> }|null} The names go from the main file on
+ */
+function takeMain(files) {
+  const names = Object.keys(files);
+  const depth = (name) => name.split('/').length;
+  const [found] = names.filter((name) => MAIN_FILES.includes(name.split('/').at(-1)))
+    .sort((a, b) => depth(a) - depth(b) || MAIN_FILES.indexOf(a.split('/').at(-1)) - MAIN_FILES.indexOf(b.split('/').at(-1)) || a.localeCompare(b));
+  if (!found) return null;
+  const main = found.split('/').at(-1);
+  const folder = found.slice(0, -main.length);
+  // What lies beside the folder can't be included
+  const rest = names.filter((name) => name !== found && name.startsWith(folder)).map((name) => [name.slice(folder.length), files[name]]);
+  return { main, text: files[found], files: Object.fromEntries(rest) };
+}
+
+/* Module Exports */
+exports.takeMain = takeMain;
+exports.MAIN_FILES = MAIN_FILES;
+exports.isCodeFile = isCodeFile;
+exports.inFolder = inFolder;
+exports.plainName = plainName;
+
+  },
+
   './language/page_names.js': function(module, exports, require) {
 /**
  * What elements and their keys are called in page code.
@@ -5490,7 +5535,7 @@ class PageError extends Error {
  */
 function parsePage(text, file = '') {
   const parser = new Parser(String(text).replace(/\r\n?/g, '\n'), file);
-  const body = parser.block(-1, 0);
+  const body = file && parser.isOnlyScript() ? [parser.wholeScript()] : parser.block(-1, 0);
   return { body, errors: parser.errors, text: parser.text, file };
 }
 
@@ -5551,6 +5596,20 @@ class Parser {
   skipLine(from = this.at) {
     const end = this.text.indexOf('\n', from);
     this.at = end < 0 ? this.text.length : end + 1;
+  }
+
+  /** Does the file begin with `when` or `def`, without the line "script name:" above it? */
+  isOnlyScript() {
+    const isScript = this.nextLine() >= 0 && /^(?:when|def)\b/.test(this.text.slice(this.wordAt, this.wordAt + 5));
+    this.at = 0;
+    return isScript;
+  }
+
+  /** Such a file is one script, called like the file: shop.catweb becomes shop_script, so that an element can be called shop. */
+  wholeScript() {
+    const name = this.file.split('/').at(-1).replace(/\.\w+$/, '').replace(/[^\p{L}\p{N}_]+/gu, '_');
+    this.nextLine();
+    return { from: this.wordAt, type: 'script', name: `${name}_script`, args: [], code: this.code(-1) };
   }
 
   /** All statements that are further right than `outer`. */
@@ -6096,6 +6155,8 @@ const { openText } = require('./language/page_parser.js');
 const { classToCode, keyToCode } = require('./language/page_names.js');
 
 const WIDTH = 120;
+/** Scripts up to this many lines stay where they are when a page is split. */
+const SHORT_SCRIPT = 10;
 /** An empty line between two parts. Several in a row are one. */
 const GAP = '\0';
 const NUMBER = '-?(?:\\d+\\.?\\d*|\\.\\d+)(?:e-?\\d+)?';
@@ -6118,6 +6179,16 @@ const isNumber = (text) => new RegExp(`^\\s*${NUMBER}\\s*$`).test(text);
  */
 function printPage(doc) {
   return new PagePrinter(doc).page();
+}
+
+/**
+ * The same as a folder: the elements in one file, and every script that isn't short in one of its own.
+ * @returns {{ text: string, files: Record<string, string> }} text: the main file
+ */
+function splitPage(doc) {
+  const printer = new PagePrinter(doc);
+  printer.files = new Map();
+  return { text: printer.page(), files: Object.fromEntries(printer.files) };
 }
 
 /** A text in quotes. */
@@ -6236,7 +6307,19 @@ class PagePrinter {
       out.push(`site(${args.join(', ')})`, GAP);
     }
     for (const node of rootsOf(this.doc)) out.push(...this.element(node, ''));
-    return `${out.filter((line, i) => line !== GAP || (i && out[i - 1] !== GAP)).map((line) => (line === GAP ? '' : line)).join('\n').trim()}\n`;
+    return toText(out);
+  }
+
+  /** Puts a script into a file of its own. */
+  fileFor(node, lines) {
+    const taken = new Set([...this.files.keys()].map((name) => name.toLowerCase()));
+    const word = String(node.alias ?? '').normalize('NFKD').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'script';
+    // Windows can't have a file called "con"
+    const start = `scripts/${/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(word) ? 'script_' : ''}${word}`;
+    let name = `${start}.catweb`;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${start}_${n}.catweb`;
+    this.files.set(name, toText(lines));
+    return name;
   }
 
   element(node, pad, { numbered = null } = {}) {
@@ -6466,6 +6549,15 @@ class PagePrinter {
   }
 
   script(node, pad) {
+    const alone = this.files && this.scriptLines(node, '');
+    // Two of the lines are only gaps
+    const out = alone && alone.length - 2 > SHORT_SCRIPT ? [`${pad}include ${quoteText(this.fileFor(node, alone))}`] : this.scriptLines(node, pad);
+    // The game lets elements lie inside of a script. Here they come right behind it
+    for (const child of Array.isArray(node.children) ? node.children : []) out.push(...this.element(child, pad));
+    return out;
+  }
+
+  scriptLines(node, pad) {
     const args = this.head(node);
     if (node.enabled !== undefined && String(node.enabled) !== 'true') args.push(`enabled=${String(node.enabled) === 'false' ? 'false' : 'true'}`);
     const label = this.label(node);
@@ -6481,11 +6573,11 @@ class PagePrinter {
       }
     });
     out.push(GAP);
-    // The game lets elements lie inside of a script. Here they come right behind it
-    for (const child of Array.isArray(node.children) ? node.children : []) out.push(...this.element(child, pad));
     return out;
   }
 }
+
+const toText = (lines) => `${lines.filter((line, i) => line !== GAP || (i && lines[i - 1] !== GAP)).map((line) => (line === GAP ? '' : line)).join('\n').trim()}\n`;
 
 /**
  * What the elements of a list get as `order` when none of them says it: node -> "1". When they
@@ -6499,6 +6591,7 @@ function numbering(children) {
 
 /* Module Exports */
 exports.printPage = printPage;
+exports.splitPage = splitPage;
 exports.quoteText = quoteText;
 
   },
