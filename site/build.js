@@ -9,17 +9,19 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LIBRARY_DIR, isFile, loadLibrary } from '../tools/library.js';
 import { scriptsOf } from './code.js';
 import { assetsPage, docPage, docsHome, galleryPage, templatePage } from './layout.js';
 import { changelogToMarkdown, decode, renderMarkdown, repoTarget } from './markdown.js';
-import { PAGES, REPO_URL, SITE_URL } from './pages.js';
+import { GITHUB_PAGES, PAGES, REPO_URL, SITE_URL } from './pages.js';
 import { CHANNELS, collectUpdates } from './updates.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INDEX_FORMAT = 1;
+const SERVER_FILES = ['mcp/server.js', 'tools/catweb.js'];
 /** What the website gets as it is: [from, to] */
 const COPIES = [
   ...['index.html', 'bundle.js', 'favicon.svg', 'css', 'fonts', 'src'].map((name) => [`web-runner/${name}`, name]),
@@ -33,7 +35,10 @@ const COPIES = [
 /** The scripts of the website find the parts of the Web Runner at other addresses than in the repository. */
 const ADDRESSES = [['../../web-runner/', '../'], ['../../mcp/search.js', './search.js']];
 
-const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+/** The texts name the address on GitHub Pages. Elsewhere the website names its own. */
+const here = (text) => text.replaceAll(GITHUB_PAGES, SITE_URL);
+/** Git on Windows can write other line ends than there are in the repository. */
+const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\r\n/g, '\n');
 const exists = (file) => fs.existsSync(path.join(ROOT, file));
 
 function writer(out) {
@@ -44,13 +49,31 @@ function writer(out) {
   };
 }
 
-/** Packs mcp/ the way `npm publish` would, so npx can install it from the website. */
+/** What a program of the repository needs: the file and everything it imports. */
+export function importsOf(file, found = new Set()) {
+  if (found.has(file)) return found;
+  found.add(file);
+  for (const [, name] of read(file).matchAll(/^(?:import|export|\}).*? from '(\.[^']+)';?\r?$/gm)) importsOf(path.posix.join(path.posix.dirname(file), name), found);
+  return found;
+}
+
+/**
+ * Packs the MCP server and the command line for page code the way `npm publish` would, so npx can
+ * install them from the website. The files lie as in the repository, so their imports fit.
+ */
 function packServer(out) {
   const folder = path.join(out, 'mcp');
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'catweb-pack-'));
   fs.mkdirSync(folder, { recursive: true });
+  const files = [...SERVER_FILES.flatMap((file) => [...importsOf(file)]).map((file) => [file, file]), ['mcp/package.json', 'mcp/package.json'], ['mcp/package.json', 'package.json'], ['mcp/README.md', 'README.md']];
+  for (const [from, to] of files) {
+    fs.mkdirSync(path.dirname(path.join(staging, to)), { recursive: true });
+    fs.writeFileSync(path.join(staging, to), here(read(from)));
+  }
   const windows = process.platform === 'win32';
-  const [{ filename }] = Object.values(JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', windows ? `"${folder}"` : folder], { cwd: path.join(ROOT, 'mcp'), encoding: 'utf8', shell: windows, stdio: ['ignore', 'pipe', 'pipe'] }))); // a list up to npm 11, an object since npm 12
+  const [{ filename }] = Object.values(JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', windows ? `"${folder}"` : folder], { cwd: staging, encoding: 'utf8', shell: windows, stdio: ['ignore', 'pipe', 'pipe'] }))); // a list up to npm 11, an object since npm 12
   fs.renameSync(path.join(folder, filename), path.join(folder, 'catweb-mcp.tgz'));
+  fs.rmSync(staging, { recursive: true, force: true });
 }
 
 /**
@@ -95,7 +118,7 @@ export function buildSite(out) {
 
   // Docs
   const docs = pages.map((page) => {
-    const source = page.kind === 'changelog' ? changelogToMarkdown(read(page.file)) : read(page.file);
+    const source = page.kind === 'changelog' ? changelogToMarkdown(read(page.file)) : here(read(page.file));
     const rendered = renderMarkdown(source, { link: linkFrom(page.file, '../'), catweb: page.catweb });
     anchors.set(page.file, new Set(rendered.headings.map((heading) => heading.id)));
     for (const match of rendered.html.matchAll(/ href="#([^"]+)"/g)) wanted.push({ from: page.file, page: page.file, hash: match[1] });
@@ -159,7 +182,7 @@ export function buildSite(out) {
 
   write('llms.txt', `# CatWeb Docs
 
-> CatWeb is a Roblox game where people build 2D websites. A page is one JSON file of UI elements and block scripts, never HTML, CSS, Lua or JavaScript. These docs describe CatWeb ${catwebVersion}.
+> CatWeb is a Roblox game where people build 2D websites. A page is one JSON file of UI elements and block scripts, never HTML, CSS, Lua or JavaScript. AI apps write it as page code, which a program turns into that JSON: ${SITE_URL}docs/page-code.md. These docs describe CatWeb ${catwebVersion}.
 
 ## Docs
 
@@ -172,7 +195,8 @@ ${pages.map((page) => `- [${page.title}](${SITE_URL}docs/${page.slug}.md): ${pag
 
 ## Tools
 
-- [MCP server](${SITE_URL}docs/mcp.md): search the docs, the templates and these posts from an AI app
+- [MCP server](${SITE_URL}docs/mcp.md): search the docs, the templates and these posts from an AI app, and build pages from page code
+- Command line: npx -y --allow-remote=root -p ${SITE_URL}mcp/catweb-mcp.tgz catweb build page.catweb
 - [Web Runner](${SITE_URL}): opens a page with ?url=library/<slug>/content.json
 `);
 

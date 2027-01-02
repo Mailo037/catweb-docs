@@ -1303,7 +1303,7 @@ describe('The look', () => {
       await load(layoutPage());
       expect(await shown('[data-mode="json"]')).toBe(false);
       await page.click('.wr-export');
-      expect(await menuLabels()).toEqual(['Copy for CatWeb', 'Save as a file', 'Copy a link', 'Save a picture', 'Edit the JSON']);
+      expect(await menuLabels()).toEqual(['Copy for CatWeb', 'Copy as page code', 'Save as a file', 'Copy a link', 'Save a picture', 'Edit the JSON']);
       await menu('Edit the JSON');
       expect([await inApp((app) => app.mode), await shown('.wr-modes [data-mode="json"]')]).toEqual(['json', true]);
       await page.click('.wr-modes button', 'Page');

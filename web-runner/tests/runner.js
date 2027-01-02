@@ -36,6 +36,7 @@ const SUITES = [
   'rendering_and_objects',
   'scheduling_and_input',
   'code_language',
+  'page_code',
   'document_model',
   'block_edits',
   'game_look',
@@ -60,7 +61,7 @@ async function main() {
   const numbers = words.filter((word) => /^\d/.test(word));
   const wanted = words.filter((word) => !numbers.includes(word));
   for (const name of SUITES) {
-    if (!wanted.length || wanted.some((part) => name.includes(part))) await import(`./${name}.test.js`);
+    if (!wanted.length || wanted.some((part) => (SUITES.includes(part) ? name === part : name.includes(part)))) await import(`./${name}.test.js`);
   }
 
   const failures = [];

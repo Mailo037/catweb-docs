@@ -8,7 +8,7 @@ Everything you need to know about building in **CatWeb** (Roblox) — the Roblox
 
 ---
 
-> **AI agents:** start with [`AGENTS.md`](AGENTS.md) — the rules that break imports, the shape of a page and a script, and how to validate and test, on one page.
+> **AI agents:** start with [`AGENTS.md`](AGENTS.md) — the rules that break imports, the shape of a page and a script, and how to validate and test, on one page. Pages are written as [page code](docs/PAGE_CODE.md), not as JSON.
 
 ## Included Documents
 
@@ -20,6 +20,7 @@ Everything you need to know about building in **CatWeb** (Roblox) — the Roblox
 5. [AI Agent API & Headless Render Protocol](docs/AI_API.md) — How AI models can validate and render via GitHub Pages
 6. [Changelogs, news and sneak peeks from the CatWeb Discord](guild/README.md) — When something came out
 7. [CatWeb Code - Scripts as text, for the Web Runner](docs/CODE.md)
+8. [Page code - Whole pages as short text, made for AI apps](docs/PAGE_CODE.md)
 
 
 If you are asked to make a site with CatWeb in the context, assume a CatWeb JSON site object is required (with `favicon`, `title`, `background`, and `webcontent`), and not real-life HTML code — refer to the [UIGPT documentation](game/UIGPT.md) and [Assets & Patterns](game/Assets.md).
@@ -29,10 +30,11 @@ If you are asked to make a site with CatWeb in the context, assume a CatWeb JSON
 ## Templates, website and MCP server
 
 - [`library/`](library/): 81 ready-made pages, games, components and scripts from the community, with their authors. Look through them in the [gallery](https://mailo037.github.io/catweb-docs/library/), or [add your own](library/README.md#add-your-own).
-- [`mcp/`](mcp/): lets Claude, Cursor and other AI apps search the docs, the templates and the changelogs. It runs on your computer and reads everything from the website, so there is no server to host:
+- [`mcp/`](mcp/): lets Claude, Cursor and other AI apps search the docs, the templates and the changelogs, and build pages. It runs on your computer and reads everything from the website, so there is no server to host:
   ```bash
   claude mcp add --scope user catweb -- npx -y --allow-remote=root https://mailo037.github.io/catweb-docs/mcp/catweb-mcp.tgz
   ```
+- [`hosting/`](hosting/): the same MCP server and the page builder behind a web address, on Vercel.
 - [`site/`](site/): builds the website from the Markdown files and templates in this repository. A merge to `main` publishes it.
 
 The templates used to live in [`catweb-additional-resources`](https://github.com/Mailo037/catweb-additional-resources).

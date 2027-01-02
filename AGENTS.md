@@ -2,6 +2,8 @@
 
 CatWeb is a Roblox game where people build 2D websites. A CatWeb page is **one JSON file**: UI elements plus block scripts. It is never HTML, CSS, Lua or JavaScript.
 
+**Don't write that JSON yourself.** Write [page code](docs/PAGE_CODE.md): one short line for each element, scripts that look like Python. `node tools/catweb.js build page.catweb` turns it into the JSON, makes all IDs and names the line of every mistake. Write JSON by hand only to change a few values in a file that exists.
+
 This page is the short version. Read it first, then open the detailed docs only for the part you need.
 
 ---
@@ -10,6 +12,9 @@ This page is the short version. Read it first, then open the detailed docs only 
 
 | You need to… | Read |
 |---|---|
+| Make a page or a component | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md), and [`docs/CODE.md`](docs/CODE.md) for its scripts |
+| Read or change a page that exists | `node tools/catweb.js code page.json -o page.catweb`, then `build` |
+| Split a page between several agents | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#several-files-and-several-agents) |
 | Start from a finished page, game or component | [`library/`](library/README.md): one folder per template with `info.md` and `content.json` |
 | Lay out UI (classes, sizes, padding, lists, grids) | [`game/UIGPT.md`](game/UIGPT.md) |
 | Make it look good, responsive, or fit the element budget | [`game/UIGPT.md`](game/UIGPT.md) §8, §11, §12 |
@@ -21,6 +26,7 @@ This page is the short version. Read it first, then open the detailed docs only 
 | Look up a game limit, property name or behaviour | [`game/CatDocs.md`](game/CatDocs.md) |
 | Find out when something was added or changed | [`guild/`](guild/README.md): search `changelogs.md` for the name CatWeb shows ("Outline", not `UIStroke`, [`game/CatDocs.md`](game/CatDocs.md) has both), or use `search_updates` of the [MCP server](mcp/README.md) |
 | Render or validate from code (URL, postMessage, HTTP) | [`docs/AI_API.md`](docs/AI_API.md) |
+| Put the website, the MCP server or the builder online | [`hosting/README.md`](hosting/README.md) |
 | Change the Web Runner itself | [`web-runner/AGENTS.md`](web-runner/AGENTS.md) |
 | Read or write a script as code in the Web Runner | [`docs/CODE.md`](docs/CODE.md) |
 | Copy a complete, valid page | [`skills/catweb/examples/click_counter_minimal.json`](skills/catweb/examples/click_counter_minimal.json) |
@@ -29,11 +35,11 @@ This page is the short version. Read it first, then open the detailed docs only 
 
 ## 2. Rules that break an import
 
-Each of these makes CatWeb reject the file (`[INVALIDATED]`) or refuse to publish it. The validator catches all of them.
+Page code takes care of all of these. They matter when you write JSON yourself: each one makes CatWeb reject the file (`[INVALIDATED]`) or refuse to publish it. The validator catches all of them.
 
 1. **Every value is a string.** `"font_size": "16"`, `"visible": "true"` — never `16` or `true`.
 2. **Every `globalid` is 2–3 printable ASCII characters**, unique across the file — on elements, events *and* actions (`"bt"`, `"e1"`, `"a7"`). Not `"click_btn"`.
-3. **Scripts reference elements by `globalid`**, never by `alias`.
+3. **Scripts reference elements by `globalid`**, never by `alias`. `"(parent)"` is the element the script is in ([`JSONScript.md` §5.3](game/JSONScript.md)).
 4. **Colours keep `#`:** `"#1a1a1a"`. Exception: `UIGradient` stops drop it (`"[[0,\"4e9bff\"],[1,\"7274e0\"]]"`).
 5. **Use `order`, not `layout_order`. Use `size` (not `cell_size`) on `UIGridLayout`. Use `anchor`, not `anchor_point`.**
 6. **JSON keys are snake_case; script property names are Title Case.** `background_color` on an element, `"Background Color"` inside a Set/Get/Tween block.
@@ -42,6 +48,9 @@ Each of these makes CatWeb reject the file (`[INVALIDATED]`) or refuse to publis
 9. **Name variables with numbers** (`{1}`, `{o!2}`, `{l!3}`). Words like `{score}` can be censored to `{######}` by Roblox.
 10. **No comments in JSON.**
 11. **Only documented keys.** Any key not listed for that class fails with `default not found for property <key>`. CSS-style keys (`padding`, `gap`, `margin`, `border-radius`) don't exist; use modifier children. `tools/validate.js` only catches the keys in rule 5, so check the class tables in [`UIGPT.md`](game/UIGPT.md). The Web Runner reports every key an element can't have.
+
+> [!IMPORTANT]
+> **Broadcast is only for talking to other players.** It is like an HTTP POST to the servers of Roblox, which hand the message to everybody on the page or site. Never use it to make scripts of the same page work together: call a function or set a global variable.
 
 Also keep in mind (not import errors, but they break pages): `20` is *greater than* and `21` is *lower than* (swapping them silently inverts the condition), no emoji or arrow glyphs in site text (use icons), keep pages under ~500 elements, and center fixed-width blocks with `position` x `0.5` + `anchor` x `0.5`.
 
@@ -90,9 +99,9 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 
 ## 5. Workflow
 
-1. **Write** the JSON (start from the example file above).
-2. **Validate:** `node tools/validate.js page.json` — fix every `FAIL` until it prints `PASSED`.
-3. **Preview & test the scripts** in the Web Runner: `npm run serve`, or open [the live runner](https://mailo037.github.io/catweb-docs/) and paste the JSON.
+1. **Write** `page.catweb` in [page code](docs/PAGE_CODE.md).
+2. **Build:** `node tools/catweb.js build page.catweb` — fix every `FAIL`. It runs the validator as well. For JSON written by hand that is `node tools/validate.js page.json`.
+3. **Preview & test the scripts** in the Web Runner: `npm run serve`, or open [the live runner](https://mailo037.github.io/catweb-docs/) and paste the page code or the JSON.
    - **Run** (`Ctrl+Enter`) starts the page with its scripts, `R` starts it again.
    - **Blocks** (`2`) and **Code** (`3`) show the same script. Blocks light up while they run, and errors are marked on the block that caused them.
    - The **console** (`C`) shows `Log`/`Warn`/`Error` and runtime errors, and a second tab the variables while they change. **Problems** (`D`) lists what CatWeb would refuse and repairs what it can.

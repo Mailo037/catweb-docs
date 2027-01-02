@@ -14,7 +14,7 @@ import {
   OPPOSITE, TRIGGERS, byId
 } from './code_commands.js';
 import {
-  ElementNames, Scope, isIdentifier, paramsOf, propertyToCode, quote, textToCode, valueToCode, variableToCode
+  BROUGHT, ElementNames, isIdentifier, paramsOf, propertyToCode, quote, scopeOf, textToCode, valueToCode, variableToCode
 } from './code_names.js';
 import { compileActions, compileCode, functionCode } from './code_compiler.js';
 import { DocumentIndex, actionsOf } from '../model/document.js';
@@ -133,8 +133,9 @@ export class Printer {
   }
 
   open(event) {
+    this.event = event;
     this.params = paramsOf(event);
-    this.scope = new Scope(this.params);
+    this.scope = scopeOf(event);
     this.out = [];
   }
 
@@ -180,7 +181,7 @@ export class Printer {
   pick(candidates, actions, suffix = '') {
     for (const candidate of candidates) {
       const text = typeof candidate === 'function' ? candidate() : candidate;
-      if (text && sameActions(compileActions(text + suffix, this.options, this.params), actions)) return text;
+      if (text && sameActions(compileActions(text + suffix, this.options, [...this.params, ...(BROUGHT[this.event.id] ?? [])]), actions)) return text;
     }
     return null;
   }

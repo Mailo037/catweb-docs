@@ -1020,6 +1020,7 @@ export class CatWebRunnerApp {
     return [
       { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.documents.copyForGame() },
       namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.documents.copyForGame({ numbers: true }) },
+      { label: 'Copy as page code', icon: 'code', hint: 'Short text for AI apps', action: () => this.documents.copyPageCode() },
       { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.documents.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
       { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this.documents.fileName) },

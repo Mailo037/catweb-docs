@@ -283,6 +283,8 @@ assertEqual(gridLayout.hostStyles['grid-template-columns'], 'repeat(4, 180px)', 
 assertEqual(gridLayout.hostStyles['grid-auto-rows'], '120px', 'Grid row size matches cell height');
 assertEqual(gridLayout.hostStyles['column-gap'], '16px', 'Grid padding mapped to column-gap 16px');
 
+assertEqual(resolveGridLayoutStyles({ size: '{0,160},{0,170}', alignment_horizontal: 'Center' })['grid-template-columns'], 'repeat(auto-fit, 160px)', 'Empty grid columns take no room');
+
 const gridChildLayout = computeChildLayout(gridContainer.children[1], gridLayout.layoutType);
 assertEqual(gridChildLayout.positionMode, 'relative', 'Grid child has positionMode relative');
 assertEqual(gridChildLayout.childStyles.width, '100%', 'Grid child takes 100% cell width');

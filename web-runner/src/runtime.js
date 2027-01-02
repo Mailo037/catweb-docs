@@ -35,6 +35,7 @@ import {
   UNKNOWN_MATH,
   compare,
   copyTable,
+  describeValue,
   currentTable,
   deleteEntry,
   editArray,
@@ -170,6 +171,8 @@ const MAX_FREE_ROUNDS = 100000;
 const TOUCH_ECHO_MS = 700;
 /** Seconds a message is on its way, also to the page that sent it. */
 const BROADCAST_DELAY = 0.2;
+/** Bytes of one broadcast. The brackets, quotes and commas of a packed table count, too. */
+const BROADCAST_LIMIT = 979;
 /** CatWeb's cap for objects created with Duplicate. */
 const MAX_RUNTIME_OBJECTS = 2000;
 /** Calls inside each other without a Wait; more than that is a function without an end. */
@@ -200,7 +203,7 @@ class ScriptError extends Error {
  * State of one run, passed to every block:
  *   script, event  nodes the block belongs to
  *   locals         {l!…} variables
- *   provided       values the event brought along, also readable without "l!"
+ *   provided       values the event brought along. Only the older event 4 has them without "l!", too
  *   run            shared by an event and the functions it calls (see newRun)
  */
 export class CatWebRuntime {
@@ -425,11 +428,19 @@ export class CatWebRuntime {
     if (store.has(key)) return currentTable(store.get(key));
     if (key.includes('.')) {
       const [head, ...path] = key.split('.');
-      let value = currentTable(store.get(head)) ?? (scope === 'global' ? ctx?.provided?.get(head) : undefined);
+      let value = currentTable(store.get(head)) ?? (scope === 'global' ? this._provided(head, ctx) : undefined);
       for (const segment of path) value = getEntry(value, segment);
       return value;
     }
-    return scope === 'global' ? ctx?.provided?.get(key) : undefined;
+    return scope === 'global' ? this._provided(key, ctx) : undefined;
+  }
+
+  /** @private {messageContent} is empty in the game, where {l!messageContent} would be right. */
+  _provided(name, ctx) {
+    const value = ctx?.provided?.get(name);
+    if (value === undefined || String(ctx.event?.id) === '4') return value;
+    this._reportOnce(`provided-${name}`, `{${name}} is empty in the game. Write {l!${name}}.`, ctx, undefined, 'warn');
+    return undefined;
   }
 
   /** @private */
@@ -1242,8 +1253,8 @@ export class CatWebRuntime {
         write(Math.round(this._cursor.x), p[0]);
         write(Math.round(this._cursor.y), p[1]);
         return undefined;
-      case '32': case '33': this._broadcast(['9', '4'], this._str(p[0], ctx), 'delivered to this page only', ctx, act); return undefined;
-      case '130': this._broadcastCrossSite(this._str(p[0], ctx), this._str(p[1], ctx), ctx, act); return undefined;
+      case '32': case '33': this._broadcast(['9', '4'], this._message(p[0], ctx), 'delivered to this page only', ctx, act); return undefined;
+      case '130': this._broadcastCrossSite(this._message(p[0], ctx), this._str(p[1], ctx), ctx, act); return undefined;
 
       // Audio
       case '5': case '26': {
@@ -1383,7 +1394,8 @@ export class CatWebRuntime {
 
   /** @private Messages arrive later, so a script that answers itself can't loop on the spot. */
   _broadcast(eventIds, message, note, ctx, act, extra = {}) {
-    this._log('info', `Broadcast "${message}" (${note})`, ctx, act);
+    this._log('info', `Broadcast ${packed(message)} (${note})`, ctx, act);
+    this._checkMessageSize(message, ctx, act);
     const { id, name } = this.options.user;
     const locals = { messageContent: message, messageSenderId: id, messageSenderName: name, ...extra };
     this._later(BROADCAST_DELAY, () => { for (const eventId of eventIds) this.triggerEvent(null, eventId, { locals }); });
@@ -1393,7 +1405,26 @@ export class CatWebRuntime {
   _broadcastCrossSite(message, page, ctx, act) {
     const own = siteOf(this.options.url);
     if (siteOf(page) === own) this._broadcast(['14'], message, 'cross-site to this page', ctx, act, { sourceDomain: own });
-    else this._log('info', `Broadcast "${message}" cross-site to "${page}" (not sent in the Web Runner)`, ctx, act);
+    else {
+      this._checkMessageSize(message, ctx, act);
+      this._log('info', `Broadcast ${packed(message)} cross-site to "${page}" (not sent in the Web Runner)`, ctx, act);
+    }
+  }
+
+  /** @private Text, or a table of its own. */
+  _message(slot, ctx) {
+    const value = this._any(slot, ctx);
+    return isTable(value) ? copyTable(value) : formatValue(value);
+  }
+
+  /** @private How the game packs a table isn't known exactly, so its size is an estimate. */
+  _checkMessageSize(message, ctx, act) {
+    const table = isTable(message);
+    const size = byteLength(table ? describeValue(message) : message);
+    if (size <= BROADCAST_LIMIT) return;
+    this._log('warn', table
+      ? `This table has about ${size} bytes when it is packed, with its brackets, quotes and commas. A broadcast can have ${BROADCAST_LIMIT}.`
+      : `This message has ${size} bytes. A broadcast can have ${BROADCAST_LIMIT}.`, ctx, act);
   }
 
   /* ---------------- objects ---------------- */
@@ -2195,3 +2226,6 @@ const VALUE_HINTS = {
   color: 'It takes a hex colour like #3b82f6.',
   boolean: 'It takes true or false.'
 };
+
+/** A message as the Console shows it. */
+const packed = (message) => (isTable(message) ? describeValue(message) : `"${message}"`);

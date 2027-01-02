@@ -12,7 +12,7 @@ import {
   METHOD_CHECKS, MOUSE_BUTTONS, OPPOSITE, TRIGGERS
 } from './code_commands.js';
 import {
-  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, textFromCode
+  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, scopeOf, textFromCode
 } from './code_names.js';
 import { CodeError, parseCode } from './code_parser.js';
 import { DocumentIndex } from '../model/document.js';
@@ -210,13 +210,17 @@ class Compiler {
   trigger(node) {
     if (node.raw !== undefined) {
       if (!Array.isArray(node.raw?.text)) throw this.error('This event has no text', node);
-      this.scope = new Scope(paramsOf(node.raw));
+      this.scope = scopeOf(node.raw);
       return { ...node.raw };
     }
     const { trigger } = node;
     if (trigger.type === 'name') {
       const id = TRIGGERS.get(trigger.name);
-      if (id) return makeEvent(id);
+      if (id) {
+        const event = makeEvent(id);
+        this.scope = scopeOf(event);
+        return event;
+      }
       const element = this.index.byAlias.has(trigger.name) || ELEMENT_TRIGGERS.has(trigger.name);
       throw this.error(element
         ? 'An event of an element looks like this: when page.start.pressed:'
@@ -232,7 +236,9 @@ class Compiler {
       if (!id) throw this.error(`Elements have no event called ${target.name}.${suggest(target.name, [...ELEMENT_TRIGGERS.keys()])}`, target);
       const value = this.elementValue(target.object);
       if (value === null) throw this.error('Name an element: when page.start.pressed:', target.object);
-      return makeEvent(id, undefined, [value]);
+      const event = makeEvent(id, undefined, [value]);
+      this.scope = scopeOf(event);
+      return event;
     }
     throw this.error('This is not an event. Examples: when loaded: or when page.start.pressed:', trigger);
   }

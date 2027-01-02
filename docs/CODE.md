@@ -57,8 +57,8 @@ when message:
 | `when page.name.submitted:` | Enter is pressed in a text box |
 | `when page.name.changed:` | a property changes, its name is in `changedProperty` |
 | `when key("E"):` | a key is pressed. `when any_key:` for all keys, the key is in `key` |
-| `when message:` | a broadcast arrives, the text is in `messageContent` |
-| `when site_message:` | a broadcast from another site arrives |
+| `when message:` | a message from `broadcast` or `broadcast_site` arrives. It brings `messageContent`, `messageSenderId` and `messageSenderName` |
+| `when site_message:` | a message from `broadcast_to` arrives, sent on another site. It brings the same three and `sourceDomain` |
 | `when donated:` / `when page.name.bought:` | something was bought |
 
 ## Variables
@@ -251,9 +251,14 @@ when loaded:
     wait(5)
     music.stop()
 
-    broadcast("Hi from {visits}")
+    broadcast("Hi from {visits}")   # to all players on the page
     redirect("mysite.rbx/shop")
 ```
+
+> [!IMPORTANT]
+> **`broadcast()` is only for talking to other players.** It is like an HTTP POST to the servers of Roblox, which hand the message to everybody on the page or site. Never use it to make scripts of the same page work together: call a function or set a variable.
+
+A message has at most 979 bytes. A table is packed before it is sent, and the brackets, quotes and commas you don't see count, too: keep clearly below the limit, or send a short text with a separator such as `|` and split it.
 
 ## Special cases
 

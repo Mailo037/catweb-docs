@@ -159,6 +159,16 @@ describe('Code language', () => {
       }
     });
 
+    test('2.5b what an event brings along is a local variable', () => {
+      const index = new DocumentIndex([]);
+      for (const [head, name] of [['message', 'messageContent'], ['site_message', 'sourceDomain'], ['any_key', 'key']]) {
+        const { events, errors } = compileCode(`when ${head}:\n    last = ${name}\n    log("{${name}}")\n`, { index });
+        expect(errors).toEqual([]);
+        expect(events[0].event.actions.map((action) => action.text.at(-1).value)).toEqual([`{l!${name}}`, `{l!${name}}`]);
+        expect(printEvent(events[0].event, { index })).toContain(`last = ${name}`);
+      }
+    });
+
     test('2.5 parameters are used without "l!"', () => {
       const code = 'def add(a, b):\n    a += b\n    return a';
       const { event } = compileCode(code, { index }).events[0];
@@ -841,7 +851,7 @@ describe('Code language', () => {
   describe('9. The guide in docs/CODE.md', () => {
     test('9.1 every example is right', () => {
       const text = readFileSync(new URL('../../docs/CODE.md', import.meta.url), 'utf8');
-      const examples = [...text.matchAll(/```python\n(.*?)```/gs)].map((match) => match[1]);
+      const examples = [...text.matchAll(/```python\r?\n(.*?)```/gs)].map((match) => match[1]);
       const names = new Set([...text.matchAll(/\bpage(?:\.([a-z_]+)|\["([^"]+)"\])/g)].map((match) => match[1] ?? match[2]));
       const elements = new DocumentIndex([...names].map((alias, i) => ({ class: 'TextBox', globalid: `q${i.toString(36)}`, alias })));
       expect(examples.length > 9).toBe(true);

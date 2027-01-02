@@ -16,6 +16,8 @@
  */
 
 import { imagesLoaded } from './roblox_images.js';
+import { compilePage, isPageCode } from './language/page_compiler.js';
+import { printPage } from './language/page_printer.js';
 import { validateCatWeb } from './validator.js';
 
 const CANVAS_WIDTH = 1920;
@@ -191,6 +193,12 @@ function refused(message, code = 'DOCUMENT_IN_USE') {
   return { success: false, format: 'unknown', elementCount: 0, errors: [{ code, message, path: '$', severity: 'error' }], warnings: [] };
 }
 
+/** Mistakes in page code, in the form of every other answer. They have a line and a column. */
+function codeProblems(errors, warnings) {
+  const all = (list, severity) => list.map(({ code = 'PAGE_CODE', message, line, column }) => ({ code, message, path: `line ${line}:${column}`, line, column, severity }));
+  return { success: false, format: 'code', elementCount: 0, errors: all(errors, 'error'), warnings: all(warnings, 'warning') };
+}
+
 /** What other programs may choose. Where a document comes from isn't theirs to say. */
 function pictureOptions(options) {
   const { format, width, height } = options ?? {};
@@ -200,8 +208,16 @@ function pictureOptions(options) {
 async function renderRequest(jsonPayload, appInstance, options) {
   let parsedJson = jsonPayload;
 
-  // 1. JSON String parsing
-  if (typeof jsonPayload === 'string') {
+  // 1. Page code, or JSON as text
+  if (isPageCode(jsonPayload)) {
+    const { doc, errors, warnings } = compilePage(jsonPayload);
+    if (!doc) {
+      const result = codeProblems(errors, warnings);
+      if (typeof window !== 'undefined') window.__CATWEB_RESULT__ = result;
+      return result;
+    }
+    parsedJson = doc;
+  } else if (typeof jsonPayload === 'string') {
     try {
       parsedJson = JSON.parse(jsonPayload);
     } catch (parseErr) {
@@ -303,7 +319,9 @@ export function initAiProtocol(appInstance) {
   window.CatWebAPI = {
     render: (json, opts) => handleAiRenderRequest(json, appInstance, pictureOptions(opts)),
     captureImage: (opts) => captureCanvasImage(appInstance.previewCanvas, { page: appInstance.stage?.screen, ...opts }),
-    validate: (json) => validateCatWeb(json)
+    validate: (json) => validateCatWeb(json),
+    compile: (code, opts) => compilePage(code, opts),
+    toCode: (json) => printPage(typeof json === 'string' ? JSON.parse(json) : json)
   };
 
   // 2. Window PostMessage Listener (for Iframes & Parent Agent Automation)
@@ -344,7 +362,7 @@ export function initAiProtocol(appInstance) {
 }
 
 /**
- * True when the current page URL carries a document (?json=, ?url=, #json=, #data=).
+ * True when the current page URL carries a document (?json=, ?code=, ?url=, #json=, #code=, #data=).
  * The app uses this to skip loading its default sample, so a shared link does not
  * briefly flash the counter demo before the real payload renders.
  *
@@ -354,9 +372,9 @@ export function hasUrlPayload() {
   if (typeof window === 'undefined' || !window.location) return false;
   try {
     const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.has('json') || urlParams.has('url')) return true;
+    if (['json', 'code', 'url'].some((key) => urlParams.has(key))) return true;
     const hash = window.location.hash.slice(1);
-    return hash.startsWith('json=') || hash.startsWith('data=');
+    return /^(json|code|data)=/.test(hash);
   } catch {
     return false;
   }
@@ -367,8 +385,8 @@ export function removeUrlPayload() {
   if (typeof window === 'undefined' || !window.location || !window.history?.replaceState) return;
   try {
     const url = new URL(window.location.href);
-    for (const key of ['json', 'url', 'render', 'export']) url.searchParams.delete(key);
-    if (/^#(json|data)=/.test(url.hash)) url.hash = '';
+    for (const key of ['json', 'code', 'url', 'render', 'export']) url.searchParams.delete(key);
+    if (/^#(json|code|data)=/.test(url.hash)) url.hash = '';
     window.history.replaceState(null, '', url.href);
   } catch {
     // Some browsers don't allow it for local files. The link just stays.
@@ -405,17 +423,17 @@ export function decodeShareData(b64) {
  */
 async function readUrlPayload() {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('json')) return params.get('json');
+  for (const key of ['json', 'code']) if (params.get(key)) return params.get(key);
   const url = params.get('url');
   if (url) {
     const response = await fetch(url).catch((err) => { throw new Error(`Could not load ${url}: ${err.message}`); });
     if (!response.ok) throw new Error(`Could not load ${url} (HTTP ${response.status})`);
     return response.text();
   }
-  const [, type, data] = /^#(json|data)=(.+)$/s.exec(window.location.hash) ?? [];
+  const [, type, data] = /^#(json|code|data)=(.+)$/s.exec(window.location.hash) ?? [];
   if (!data) return null;
   try {
-    return type === 'json' ? decodeURIComponent(data) : decodeShareData(data);
+    return type === 'data' ? decodeShareData(data) : decodeURIComponent(data);
   } catch {
     throw new Error('A part of this link is missing or damaged, so its site can’t be opened');
   }
@@ -427,7 +445,7 @@ async function checkUrlPayload(app) {
   let payload = null;
   try {
     payload = await readUrlPayload();
-    if (payload !== null && !/^\s*[[{]/.test(payload)) throw new Error('This link holds no CatWeb site');
+    if (payload !== null && !/^\s*[[{]/.test(payload) && !isPageCode(payload)) throw new Error('This link holds no CatWeb site');
   } catch (err) {
     window.__CATWEB_RESULT__ = refused(err.message, 'NO_DOCUMENT');
     app?.showToast?.(err.message, 'error');
@@ -444,7 +462,10 @@ async function checkUrlPayload(app) {
   }
   const result = await handleAiRenderRequest(payload, app, { format: 'png', fromUrl: true });
   const params = new URLSearchParams(window.location.search);
-  if (!result.success) {
+  if (!result.success && result.format === 'code') {
+    app?.showToast?.(`The page code of this link has a mistake in ${result.errors[0].path}: ${result.errors[0].message}`, 'error');
+    app?.loadFallbackDocument?.();
+  } else if (!result.success) {
     // Only valid documents were drawn. A person who opens the link should see what is wrong.
     app?.loadDocument?.(payload, { fromUrl: true });
     app?.toggleDiagnostics?.(true);

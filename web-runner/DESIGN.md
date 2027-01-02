@@ -116,7 +116,7 @@ A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightn
 - What is wrong is said where it is, inside of the window: notes in the code stay in sight when a long line is scrolled, and so do the line numbers. Where there is no room beside the lines, only the line somebody writes in shows its note. The head of the code names the line and the reason.
 - A menu stays open above the keyboard of a phone. What floats is placed inside of `visibleArea()`.
 - A disabled button stays where it is. An empty section is not shown at all.
-- Texts say what happens, in plain words. "Export" is only the button that holds all ways out: "Copy for CatWeb", a file, a link, a picture, the JSON.
+- Texts say what happens, in plain words. "Export" is only the button that holds all ways out: "Copy for CatWeb", page code for AI apps, a file, a link, a picture, the JSON.
 
 ## Exceptions
 

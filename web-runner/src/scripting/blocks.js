@@ -57,8 +57,8 @@ export const EVENTS = [
   event('16', ['When any key pressed...'], 'Runs for every key. The key is in {l!key}.'),
   event('8', ['When', OBJ('input'), 'submitted...'], 'Runs when Enter is pressed in a text box.'),
   event('10', ['When', OBJ(), 'changed...'], 'Runs when a property of an element changes. Its name is in {l!changedProperty}.'),
-  event('9', ['When message received...'], 'Runs for a broadcast. The text is in {l!messageContent}.'),
-  event('14', ['When cross-site message received...'], 'Runs for a broadcast from another site.'),
+  event('9', ['When message received...'], 'Runs for a broadcast across the page or the site. The text is in {l!messageContent}.'),
+  event('14', ['When cross-site message received...'], 'Runs for a cross-site broadcast from another site. The text is in {l!messageContent}, the site in {l!sourceDomain}.'),
   event('7', ['When', OBJ('avataritem'), 'bought...'], 'Runs when an avatar item was bought with this button.'),
   event('15', ['When donation completed...'], 'Runs after a purchase with a donation button.'),
   event('6', ['Define function', FN('1')], 'Blocks you can run from anywhere with Run function.', { category: 'functions' }),
@@ -223,9 +223,9 @@ export const ACTIONS = [
   cookies('62', ['Delete cookie', TEXT('', 'cookie')], 'Removes a cookie.'),
 
   // Network
-  network('32', ['Broadcast', TEXT('', 'message'), 'across page'], 'Sends a message to everybody on this page.'),
-  network('33', ['Broadcast', TEXT('', 'message'), 'across site'], 'Sends a message to everybody on this site.'),
-  network('130', ['Broadcast', TEXT('', 'message'), 'cross-site to', slot('', 'string', 'page', { href: 'true' })], 'Sends a message to everybody on another site.'),
+  network('32', ['Broadcast', TEXT('', 'message'), 'across page'], 'Sends a message to all players on this page, over the servers of Roblox. For your own scripts, run a function instead.'),
+  network('33', ['Broadcast', TEXT('', 'message'), 'across site'], 'Sends a message to all players on this site, over the servers of Roblox.'),
+  network('130', ['Broadcast', TEXT('', 'message'), 'cross-site to', slot('', 'string', 'page', { href: 'true' })], 'Sends a message to all players on another site. It arrives there in When cross-site message received.'),
   network('51', ['Get local username →', VAR()], 'Name of the visitor.'),
   network('53', ['Get local display name →', VAR()], 'Display name of the visitor.'),
   network('52', ['Get local user ID →', VAR()], 'Roblox user ID of the visitor.'),

@@ -7,6 +7,8 @@
  */
 
 import { removeUrlPayload } from '../api_protocol.js';
+import { compilePage, isPageCode } from '../language/page_compiler.js';
+import { printPage } from '../language/page_printer.js';
 import { DocumentIndex, documentName, keyOf, patched, replaceNode, rootsOf } from '../model/document.js';
 import { isTaken, keepSite, keptAt, LastDocument, newSiteId, readDraft } from '../model/library.js';
 import { PRELOADED_SAMPLES } from '../model/samples.js';
@@ -20,9 +22,15 @@ const SAVE_DELAY = 400;
 
 /**
  * What a text from a file or the clipboard is.
- * @returns {{ kind: 'site'|'elements'|'blocks'|'broken'|'other', doc?: any, nodes?: object[] }}
+ * @returns {{ kind: 'site'|'elements'|'blocks'|'broken'|'code'|'other', doc?: any, nodes?: object[], problem?: string }}
+ *   'code' is page code with a mistake. Without one it is a site or elements like any other
  */
 export function readText(text) {
+  if (isPageCode(text)) {
+    const { doc, errors: [first] } = compilePage(text);
+    if (!doc) return { kind: 'code', problem: `line ${first.line}: ${first.message}` };
+    return Array.isArray(doc) ? { kind: 'elements', doc, nodes: doc } : { kind: 'site', doc };
+  }
   if (!/^\s*[[{]/.test(text ?? '')) return { kind: 'other' };
   let doc;
   try {
@@ -364,7 +372,7 @@ export class Documents {
    * ============================================================ */
 
   pickFile() {
-    const input = h('input', { type: 'file', accept: '.json,.txt,application/json' });
+    const input = h('input', { type: 'file', accept: '.json,.catweb,.txt,application/json' });
     input.addEventListener('change', () => { if (input.files[0]) this.openFile(input.files[0]); });
     input.click();
   }
@@ -377,8 +385,9 @@ export class Documents {
       toast(`${file.name} could not be read`, { kind: 'problem' });
       return;
     }
-    const { kind, doc } = readText(text);
-    if (kind === 'broken') {
+    const { kind, doc, problem } = readText(text);
+    if (kind === 'code') toast(`${file.name}, ${problem}`, { kind: 'problem' });
+    else if (kind === 'broken') {
       this.open(text);
       toast(`${file.name} has a mistake in its JSON`, { kind: 'problem' });
     } else if (kind === 'site' || kind === 'elements') {
@@ -435,6 +444,13 @@ export class Documents {
     else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
   }
 
+  /** Copies the site as page code, which is much shorter than its JSON. */
+  async copyPageCode() {
+    this.studio.flush();
+    if (!await copyText(printPage(this.studio.store.doc))) toast('The browser didn’t allow the clipboard', { kind: 'problem' });
+    else if (!this.tellUnfinished('Copied')) toast('Copied as page code. Paste it into an AI app or a text file.');
+  }
+
   /* ============================================================
    * CLIPBOARD AND DRAGGING
    * ============================================================ */
@@ -445,7 +461,7 @@ export class Documents {
    */
   async paste(text) {
     const { studio } = this;
-    const { kind, doc, nodes } = readText(text);
+    const { kind, doc, nodes, problem } = readText(text);
     if (kind === 'elements') {
       studio.edit.paste(nodes);
       if (studio.mode !== 'page') toast(nodes.length === 1 ? 'Added to the page' : `Added ${nodes.length} elements to the page`);
@@ -454,7 +470,8 @@ export class Documents {
     } else if (kind === 'broken') {
       this.open(text);
       toast('The pasted text has a mistake in its JSON', { kind: 'problem' });
-    } else toast(kind === 'blocks' ? 'These are blocks. Paste them into Blocks.' : 'This is not CatWeb JSON', { kind: 'problem' });
+    } else if (kind === 'code') toast(`The page code has a mistake in ${problem}`, { kind: 'problem' });
+    else toast(kind === 'blocks' ? 'These are blocks. Paste them into Blocks.' : 'This is not CatWeb JSON', { kind: 'problem' });
   }
 
   /** The clipboard has something for the page or the blocks. */
@@ -466,7 +483,7 @@ export class Documents {
       e.preventDefault();
       return;
     }
-    if (!/^\s*[[{]/.test(text)) return;
+    if (!/^\s*[[{]/.test(text) && !isPageCode(text)) return;
     e.preventDefault();
     this.paste(text);
   }
@@ -482,7 +499,7 @@ export class Documents {
       text = (blocks ? blocks.clipboard : edit.clipboard) ?? '';
     }
     if (blocks?.paste(text)) return;
-    if (/^\s*[[{]/.test(text)) this.paste(text);
+    if (/^\s*[[{]/.test(text) || isPageCode(text)) this.paste(text);
     else toast(blocks ? 'There are no blocks in the clipboard' : 'There are no CatWeb elements in the clipboard');
   }
 

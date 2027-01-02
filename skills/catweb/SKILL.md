@@ -12,6 +12,35 @@ When the user asks for a website in the context of CatWeb, **NEVER** write HTML,
 
 ---
 
+## 0. Write page code, not JSON
+
+Don't write the JSON of a page yourself. Write page code, one short line for each element and scripts that look like Python, and let the builder make the JSON. It sets every ID, quote and `order`, and names the line of every mistake.
+
+```catweb
+site("Click counter", background=#0f0f11)
+
+Frame card(size=(320, auto), position=center, fill=#18181b, corner=12, padding=20, layout=column, gap=12):
+    Text count("Clicks: 0", size=(100%, 32), font_size=24, color=#ffffff, align=center)
+    Button add("Click me", size=(100%, 44), fill=#3b82f6, color=#ffffff, corner=8)
+
+script main:
+    when loaded:
+        clicks = 0
+
+    when page.add.pressed:
+        clicks += 1
+        page.count.text = "Clicks: {clicks}"
+```
+
+- **Build:** `node tools/catweb.js build page.catweb` in the repository, `npx -y --allow-remote=root -p https://mailo037.github.io/catweb-docs/mcp/catweb-mcp.tgz catweb build page.catweb` anywhere else, or the tool `build_page` of the MCP server.
+- **Change a page that exists:** `node tools/catweb.js code page.json -o page.catweb`, edit, build.
+- **Broadcast is only for talking to other players.** It is like an HTTP POST to the servers of Roblox, which hand the message to everybody on the page or site. Never use it to make scripts of the same page work together: call a function or set a variable.
+- **The language:** https://mailo037.github.io/catweb-docs/docs/page-code.md, and https://mailo037.github.io/catweb-docs/docs/code.md for scripts. Read both before the first page.
+
+The rest of this skill explains the JSON. You need it for what elements and blocks can do, and for changing JSON by hand.
+
+---
+
 ## 1. Output Contract & Hard Invariants (CRITICAL)
 
 Breaking any of these rules causes immediate import rejection (`[INVALIDATED]`) or silent publish failure:

@@ -39,7 +39,7 @@ const FIXABLE = new Set([
 ]);
 
 /** People write these; CatWeb only knows hex colors. */
-const COLOR_NAMES = {
+export const COLOR_NAMES = {
   black: '#000000', white: '#ffffff', gray: '#808080', grey: '#808080', silver: '#c0c0c0', red: '#ff0000', green: '#008000', lime: '#00ff00', blue: '#0000ff',
   yellow: '#ffff00', orange: '#ffa500', pink: '#ffc0cb', purple: '#800080', violet: '#ee82ee', brown: '#a52a2a', cyan: '#00ffff', teal: '#008080', navy: '#000080', gold: '#ffd700'
 };

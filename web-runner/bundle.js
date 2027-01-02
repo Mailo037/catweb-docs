@@ -100,6 +100,8 @@ exports.VALID_VALUES = VALID_VALUES;
  */
 
 const { imagesLoaded } = require('./roblox_images.js');
+const { compilePage, isPageCode } = require('./language/page_compiler.js');
+const { printPage } = require('./language/page_printer.js');
 const { validateCatWeb } = require('./validator.js');
 
 const CANVAS_WIDTH = 1920;
@@ -275,6 +277,12 @@ function refused(message, code = 'DOCUMENT_IN_USE') {
   return { success: false, format: 'unknown', elementCount: 0, errors: [{ code, message, path: '$', severity: 'error' }], warnings: [] };
 }
 
+/** Mistakes in page code, in the form of every other answer. They have a line and a column. */
+function codeProblems(errors, warnings) {
+  const all = (list, severity) => list.map(({ code = 'PAGE_CODE', message, line, column }) => ({ code, message, path: `line ${line}:${column}`, line, column, severity }));
+  return { success: false, format: 'code', elementCount: 0, errors: all(errors, 'error'), warnings: all(warnings, 'warning') };
+}
+
 /** What other programs may choose. Where a document comes from isn't theirs to say. */
 function pictureOptions(options) {
   const { format, width, height } = options ?? {};
@@ -284,8 +292,16 @@ function pictureOptions(options) {
 async function renderRequest(jsonPayload, appInstance, options) {
   let parsedJson = jsonPayload;
 
-  // 1. JSON String parsing
-  if (typeof jsonPayload === 'string') {
+  // 1. Page code, or JSON as text
+  if (isPageCode(jsonPayload)) {
+    const { doc, errors, warnings } = compilePage(jsonPayload);
+    if (!doc) {
+      const result = codeProblems(errors, warnings);
+      if (typeof window !== 'undefined') window.__CATWEB_RESULT__ = result;
+      return result;
+    }
+    parsedJson = doc;
+  } else if (typeof jsonPayload === 'string') {
     try {
       parsedJson = JSON.parse(jsonPayload);
     } catch (parseErr) {
@@ -387,7 +403,9 @@ function initAiProtocol(appInstance) {
   window.CatWebAPI = {
     render: (json, opts) => handleAiRenderRequest(json, appInstance, pictureOptions(opts)),
     captureImage: (opts) => captureCanvasImage(appInstance.previewCanvas, { page: appInstance.stage?.screen, ...opts }),
-    validate: (json) => validateCatWeb(json)
+    validate: (json) => validateCatWeb(json),
+    compile: (code, opts) => compilePage(code, opts),
+    toCode: (json) => printPage(typeof json === 'string' ? JSON.parse(json) : json)
   };
 
   // 2. Window PostMessage Listener (for Iframes & Parent Agent Automation)
@@ -428,7 +446,7 @@ function initAiProtocol(appInstance) {
 }
 
 /**
- * True when the current page URL carries a document (?json=, ?url=, #json=, #data=).
+ * True when the current page URL carries a document (?json=, ?code=, ?url=, #json=, #code=, #data=).
  * The app uses this to skip loading its default sample, so a shared link does not
  * briefly flash the counter demo before the real payload renders.
  *
@@ -438,9 +456,9 @@ function hasUrlPayload() {
   if (typeof window === 'undefined' || !window.location) return false;
   try {
     const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.has('json') || urlParams.has('url')) return true;
+    if (['json', 'code', 'url'].some((key) => urlParams.has(key))) return true;
     const hash = window.location.hash.slice(1);
-    return hash.startsWith('json=') || hash.startsWith('data=');
+    return /^(json|code|data)=/.test(hash);
   } catch {
     return false;
   }
@@ -451,8 +469,8 @@ function removeUrlPayload() {
   if (typeof window === 'undefined' || !window.location || !window.history?.replaceState) return;
   try {
     const url = new URL(window.location.href);
-    for (const key of ['json', 'url', 'render', 'export']) url.searchParams.delete(key);
-    if (/^#(json|data)=/.test(url.hash)) url.hash = '';
+    for (const key of ['json', 'code', 'url', 'render', 'export']) url.searchParams.delete(key);
+    if (/^#(json|code|data)=/.test(url.hash)) url.hash = '';
     window.history.replaceState(null, '', url.href);
   } catch {
     // Some browsers don't allow it for local files. The link just stays.
@@ -489,17 +507,17 @@ function decodeShareData(b64) {
  */
 async function readUrlPayload() {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('json')) return params.get('json');
+  for (const key of ['json', 'code']) if (params.get(key)) return params.get(key);
   const url = params.get('url');
   if (url) {
     const response = await fetch(url).catch((err) => { throw new Error(`Could not load ${url}: ${err.message}`); });
     if (!response.ok) throw new Error(`Could not load ${url} (HTTP ${response.status})`);
     return response.text();
   }
-  const [, type, data] = /^#(json|data)=(.+)$/s.exec(window.location.hash) ?? [];
+  const [, type, data] = /^#(json|code|data)=(.+)$/s.exec(window.location.hash) ?? [];
   if (!data) return null;
   try {
-    return type === 'json' ? decodeURIComponent(data) : decodeShareData(data);
+    return type === 'data' ? decodeShareData(data) : decodeURIComponent(data);
   } catch {
     throw new Error('A part of this link is missing or damaged, so its site can’t be opened');
   }
@@ -511,7 +529,7 @@ async function checkUrlPayload(app) {
   let payload = null;
   try {
     payload = await readUrlPayload();
-    if (payload !== null && !/^\s*[[{]/.test(payload)) throw new Error('This link holds no CatWeb site');
+    if (payload !== null && !/^\s*[[{]/.test(payload) && !isPageCode(payload)) throw new Error('This link holds no CatWeb site');
   } catch (err) {
     window.__CATWEB_RESULT__ = refused(err.message, 'NO_DOCUMENT');
     app?.showToast?.(err.message, 'error');
@@ -528,7 +546,10 @@ async function checkUrlPayload(app) {
   }
   const result = await handleAiRenderRequest(payload, app, { format: 'png', fromUrl: true });
   const params = new URLSearchParams(window.location.search);
-  if (!result.success) {
+  if (!result.success && result.format === 'code') {
+    app?.showToast?.(`The page code of this link has a mistake in ${result.errors[0].path}: ${result.errors[0].message}`, 'error');
+    app?.loadFallbackDocument?.();
+  } else if (!result.success) {
     // Only valid documents were drawn. A person who opens the link should see what is wrong.
     app?.loadDocument?.(payload, { fromUrl: true });
     app?.toggleDiagnostics?.(true);
@@ -1577,6 +1598,7 @@ class CatWebRunnerApp {
     return [
       { label: 'Copy for CatWeb', icon: 'copy', hint: 'Paste it into the import of the game', action: () => this.documents.copyForGame() },
       namedVariables(this.store.index.scripts).length > 0 && { label: 'Copy with numbered variables', icon: 'variable', hint: 'Roblox can censor their names', action: () => this.documents.copyForGame({ numbers: true }) },
+      { label: 'Copy as page code', icon: 'code', hint: 'Short text for AI apps', action: () => this.documents.copyPageCode() },
       { label: 'Save as a file', icon: 'download', keys: 'Mod+S', action: () => this.documents.saveFile() },
       { label: 'Copy a link', icon: 'share', action: () => copyShareLink(this) },
       { label: 'Save a picture', icon: 'camera', action: () => exportPicture(this, this.documents.fileName) },
@@ -4511,6 +4533,2246 @@ exports.snippetBackground = snippetBackground;
 
   },
 
+  './language/page_compiler.js': function(module, exports, require) {
+/**
+ * Turns page code into the JSON of CatWeb.
+ *
+ * It takes care of everything the import is strict about: IDs, quotes around every value, the
+ * order in lists, `image` beside `image_id`, and modifiers as elements of their own. In the end
+ * the result goes through the validator, so what comes out without errors can be imported.
+ */
+
+const { baseClass } = require('./properties.js');
+const { CLASSES, MODIFIERS, SITE_FIELDS, fieldOf } = require('./model/element_schema.js');
+const { DocumentIndex, hasPlace } = require('./model/document.js');
+const { nodeAtPath } = require('./model/repair.js');
+const { compileCode, functionName, suggest } = require('./scripting/code_compiler.js');
+const { freePlace } = require('./scripting/code_sync.js');
+const { numberVariables } = require('./scripting/variables.js');
+const { GLOBAL_ID_REGEX, validateCatWeb } = require('./validator.js');
+const { PageError, lineOf, parsePage } = require('./language/page_parser.js');
+const { EXTRAS, LAYOUT_EXTRAS, SHORT_CLASSES, classFromCode, classToCode, keyFromCode, unknownClass } = require('./language/page_names.js');
+const { Names, choice, color, evaluate, fillIn, isTrue, pictureId, plain, toJson, toText } = require('./language/page_values.js');
+
+const ID_CHARS = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Far more than CatWeb can show, so that a mistake in a loop ends */
+const MOST_ELEMENTS = 20_000;
+const MOST_STEPS = 200_000;
+const MOST_CODE = 5_000_000;
+const DEEPEST = 50;
+/** More than this is slow in the game */
+const MANY_ELEMENTS = 500;
+const SITE_KEYS = { icon: 'favicon', favicon: 'favicon', title: 'title', background: 'background', fill: 'background', thumbnail: 'thumbnail_id', thumbnail_id: 'thumbnail_id', description: 'description' };
+/** Without a fill they would have a white box behind them. */
+const SEE_THROUGH = new Set(['TextLabel', 'ImageLabel', 'ImageButton']);
+/** Where the text is when nothing says it. */
+const TEXT_SIDES = exports.TEXT_SIDES = { TextButton: { align_x: 'Center', align_y: 'Center' }, TextBox: { align_y: 'Center' } };
+const ALONG = { row: 'Horizontal', horizontal: 'Horizontal', column: 'Vertical', vertical: 'Vertical' };
+const SIDES = { left: 'x', right: 'x', top: 'y', bottom: 'y' };
+
+/**
+ * @typedef {{ message: string, file: string, line: number, column: number, code?: string }} Problem
+ *
+ * @param {string} text
+ * @param {object} [options]
+ * @param {Record<string, string>|((name: string) => string|null)} [options.files] - What `include` finds
+ * @param {boolean} [options.numbers] - Numbers instead of the names of variables, as the game needs them
+ * @returns {{ doc: object|object[]|null, errors: Problem[], warnings: Problem[], stats: { elements: number, scripts: number, blocks: number } }}
+ *   The document is null while there are errors. Without site(…) it is a list of elements
+ */
+function compilePage(text, options = {}) {
+  return new PageCompiler(text, options).result();
+}
+
+/** "shop.catweb:12:5: There is no element “Buton”." */
+const problemText = exports.problemText = ({ file, line, column, message }, main = 'line') => `${file || main}${file || main !== 'line' ? ':' : ' '}${line}:${column}: ${message}`;
+
+const STRONG = new RegExp(`^(?:site\\s*\\(|component\\s+\\w+|style\\s+\\w+\\s*\\(|include\\s+["']|script\\b[^\\n=]*:\\s*(?:#.*)?$|(?:${[...Object.keys(SHORT_CLASSES), 'Frame', 'Folder', 'TextLabel', 'TextButton', 'TextBox', 'ScrollingFrame', 'ImageLabel', 'ImageButton'].join('|')})(?:[ \\t]+[\\w$]+)?[ \\t]*(?:\\(|:[ \\t]*$))`, 'm');
+
+/** Does a text from a file or the clipboard look like page code? */
+const isPageCode = exports.isPageCode = (text) => !/^\s*[[{<]/.test(text ?? '') && STRONG.test(text ?? '');
+
+class PageCompiler {
+  constructor(text, { files = {}, numbers = false }) {
+    this.find = typeof files === 'function' ? files : (name) => (Object.hasOwn(files, name) ? files[name] : null);
+    this.numbers = numbers;
+    this.errors = [];
+    this.warnings = [];
+    /** File -> text */
+    this.texts = new Map();
+    this.trees = new Map();
+    this.globals = new Names();
+    this.components = new Map();
+    this.styles = new Map();
+    this.site = null;
+    /** Node -> { from, file } */
+    this.places = new WeakMap();
+    /** Event -> the same */
+    this.events = new WeakMap();
+    /** Script -> { lines, file, names } */
+    this.codes = new Map();
+    /** Nodes that say themselves where they stand in a list */
+    this.ordered = new WeakSet();
+    this.ids = new Map();
+    this.elements = 0;
+    this.steps = 0;
+    this.codeLength = 0;
+    this.main = this.read('', text);
+  }
+
+  /* ============================================================
+   * PROBLEMS
+   * ============================================================ */
+
+  problem(message, { from = 0, file = '' } = {}, more = {}) {
+    return { message, file, ...lineOf(this.texts.get(file) ?? '', from), ...more };
+  }
+
+  /** Runs something that may throw a PageError, and notes it. */
+  attempt(run) {
+    try {
+      return run();
+    } catch (error) {
+      if (!(error instanceof PageError)) throw error;
+      this.errors.push(this.problem(error.message, error));
+      // Going on would only repeat it
+      if (error.isLast) throw error;
+      return undefined;
+    }
+  }
+
+  step(from, file) {
+    if (++this.steps > MOST_STEPS || this.elements > MOST_ELEMENTS) {
+      throw Object.assign(new PageError('This makes more elements than CatWeb can show', from, file), { isLast: true });
+    }
+  }
+
+  read(file, text) {
+    const tree = parsePage(text, file);
+    this.texts.set(file, tree.text);
+    this.trees.set(file, tree);
+    for (const error of tree.errors) this.errors.push(this.problem(error.message, error));
+    return tree;
+  }
+
+  /* ============================================================
+   * THE WHOLE PAGE
+   * ============================================================ */
+
+  result() {
+    const roots = [];
+    try {
+      roots.push(...this.run(this.main.body, { names: this.globals, file: '', slot: null, depth: 0, files: [''] }));
+    } catch (error) {
+      if (!error.isLast) throw error;
+    }
+    const doc = this.site ? { title: '', ...this.site, webcontent: roots } : roots;
+    if (this.site && !this.site.title) delete doc.title;
+    if (!this.site && !roots.length && !this.errors.length) this.errors.push(this.problem('There is no element in this code'));
+    this.giveIds(roots);
+    const index = new DocumentIndex(doc);
+    this.writeScripts(index);
+    const failed = this.errors.length > 0;
+    if (!failed) this.check(doc, index);
+    const order = (a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column;
+    const blocks = index.scripts.reduce((sum, script) => sum + (script.content ?? []).reduce((all, event) => all + event.actions.length, 0), 0);
+    return {
+      doc: this.errors.length ? null : doc,
+      errors: onlyOnce(this.errors).sort(order),
+      warnings: onlyOnce(this.warnings).sort(order),
+      stats: { elements: this.elements, scripts: index.scripts.length, blocks }
+    };
+  }
+
+  /** IDs in the order of the page, so that the same code always gives the same ones. */
+  giveIds(roots) {
+    let count = 0;
+    const next = () => {
+      for (;;) {
+        let id = '';
+        for (let n = count++ + ID_CHARS.length; n > 0 || id.length < 2; n = Math.floor(n / ID_CHARS.length)) id = ID_CHARS[n % ID_CHARS.length] + id;
+        // “by” and “be” would look like words of the blocks
+        if (!this.ids.has(id) && !/^[a-z]+$/.test(id)) return id;
+      }
+    };
+    const visit = (node) => {
+      if (!node.globalid) node.globalid = next();
+      tidy(node);
+      node.children?.forEach(visit);
+    };
+    roots.forEach(visit);
+    this.nextId = next;
+  }
+
+  /** The last look: what the validator finds, at the line it comes from. */
+  check(doc, index) {
+    if (this.numbers) numberVariables(index.scripts).scripts.forEach((script, i) => { index.scripts[i].content = script.content; });
+    const result = validateCatWeb(doc);
+    for (const [found, list] of [[result.errors, this.errors], [result.warnings, this.warnings]]) {
+      for (const { path, code, message, suggestion } of found) {
+        // Names get numbers when they go to the game, and a page without a title is fine
+        if (code === 'POTENTIAL_MODERATION_VARIABLE' || code === 'MISSING_ROOT_KEY' || code === 'EMPTY_WEBCONTENT') continue;
+        const { node, event } = nodeAtPath(doc, path);
+        list.push(this.problem(suggestion && list === this.errors ? `${message} ${suggestion}` : message, this.events.get(event) ?? this.places.get(node), { code }));
+      }
+    }
+    if (this.elements > MANY_ELEMENTS) this.warnings.push(this.problem(`The page has ${this.elements} elements. More than ${MANY_ELEMENTS} are slow in the game`));
+  }
+
+  /* ============================================================
+   * STATEMENTS
+   * ============================================================ */
+
+  /** @returns {object[]} The elements some statements make */
+  run(body, env) {
+    const out = [];
+    for (const node of body) {
+      this.step(node.from, env.file);
+      const made = this.attempt(() => this.statement(node, env));
+      if (made) out.push(...made);
+    }
+    return out;
+  }
+
+  statement(node, env) {
+    const { names, file } = env;
+    const fail = (message, from = node.from) => { throw new PageError(message, from, file); };
+    const isOutside = env.names === this.globals;
+    switch (node.type) {
+      case 'set':
+        names.set(node.name, evaluate(node.value, names, file));
+        return null;
+      case 'style':
+        this.styles.set(classFromCode(node.name) ?? node.name, { args: node.args, file });
+        return null;
+      case 'component': {
+        if (!isOutside) fail('A component can’t be inside of another one');
+        if (classFromCode(node.name) || ['site', 'slot'].includes(node.name)) fail(`“${node.name}” is taken. Give the component another name`);
+        this.components.set(node.name, { ...node, file });
+        return null;
+      }
+      case 'if': {
+        const branch = node.branches.find(({ test }) => isTrue(evaluate(test, names, file)));
+        const chosen = branch?.body ?? node.otherwise;
+        return chosen ? this.run(chosen, env) : null;
+      }
+      case 'for': {
+        const list = evaluate(node.list, names, file);
+        if (!Array.isArray(list)) fail('“for” needs a list: for i in range(8): or for name in ["A", "B"]:', node.list.from);
+        return list.flatMap((value) => {
+          this.step(node.from, file);
+          if (node.names.length === 1) names.set(node.names[0], value);
+          else {
+            if (!Array.isArray(value) || value.length !== node.names.length) fail(`Every entry needs ${node.names.length} values: [("A", 1), ("B", 2)]`, node.list.from);
+            node.names.forEach((name, i) => names.set(name, value[i]));
+          }
+          return this.run(node.body, env);
+        });
+      }
+      case 'include': return this.include(node, env, fail);
+      case 'slot': {
+        if (!env.slot) fail('“slot” belongs into a component. What is indented below its use goes there');
+        return env.slot();
+      }
+      case 'script': return [this.script(node, env)];
+      default: return node.cls === 'site' ? this.siteLine(node, env, fail) : this.element(node, env, fail);
+    }
+  }
+
+  include(node, env, fail) {
+    const name = node.file.replace(/^\.\//, '');
+    if (env.files.includes(name)) fail(`“${name}” includes itself`);
+    let tree = this.trees.get(name);
+    if (!tree) {
+      const text = this.find(name);
+      if (typeof text !== 'string') fail(`There is no file “${name}”`);
+      tree = this.read(name, text);
+    }
+    return this.run(tree.body, { ...env, file: name, files: [...env.files, name] });
+  }
+
+  siteLine(node, env, fail) {
+    if (this.site) fail('There can only be one site(…)');
+    if (env.names !== this.globals) fail('site(…) belongs at the top of the page');
+    if (node.body) fail('site(…) has nothing inside. Write the elements below it, without an indentation');
+    this.site = { background: '#ffffff' };
+    for (const arg of node.args) {
+      this.attempt(() => {
+        const key = !arg.key ? 'title' : Object.hasOwn(SITE_KEYS, arg.key) && SITE_KEYS[arg.key];
+        if (!key) fail(`site has no “${arg.key}”.${suggest(arg.key, Object.keys(SITE_KEYS))}`, arg.from);
+        const value = evaluate(arg.value, env.names, env.file);
+        if (value === null) return;
+        const field = SITE_FIELDS[key] ?? { type: 'text' };
+        this.site[key] = toJson(key, field, value, (wanted) => fail(`${arg.key ?? key} needs ${wanted}`, arg.value.from))[key];
+      });
+    }
+    return null;
+  }
+
+  /** What a component makes, or one element. */
+  element(node, env, fail) {
+    const component = this.components.get(node.cls);
+    if (component) return this.useComponent(component, node, env, fail);
+    const cls = classFromCode(node.cls);
+    if (!cls) fail(unknownClass(node.cls, [...this.components.keys(), 'script']));
+    if (cls === 'script') fail('Write a script in lower case: script main:');
+    this.elements++;
+    const made = { class: cls };
+    this.places.set(made, { from: node.from, file: env.file });
+    const values = this.values(cls, node, env);
+    const name = this.nameOf(node, values, env);
+    if (name) made.alias = name;
+    const extras = this.write(made, values);
+    const children = node.body ? this.run(node.body, env) : [];
+    // An outline can have a gradient, and nothing else goes into a modifier
+    if (children.some((child) => !MODIFIERS[child.class]) && !CLASSES[cls]?.holds) {
+      this.warnings.push(this.problem(`What is inside of ${classToCode(cls)} probably belongs into the element around it`, { from: node.from, file: env.file }));
+    }
+    if (extras.length || children.length) made.children = [...extras, ...children];
+    this.finish(made);
+    return [made];
+  }
+
+  nameOf(node, values, env) {
+    const given = values.get('name');
+    if (given) return toText(given.value);
+    return node.name ? fillIn(node.name, env.names, (message) => { throw new PageError(message, node.nameAt ?? node.from, env.file); }) : '';
+  }
+
+  useComponent(component, node, env, fail) {
+    if (env.depth >= DEEPEST) fail(`“${component.name}” uses itself without an end`);
+    const names = new Names(this.globals);
+    const { params } = component;
+    const open = params.map((param) => param.name);
+    const given = new Set();
+    for (const arg of node.args) {
+      const name = arg.key ?? open.find((param) => !given.has(param));
+      if (!name || !open.includes(name)) fail(`${component.name} takes ${open.join(', ') || 'no values'}${arg.key ? `, not “${arg.key}”.${suggest(arg.key, open)}` : ''}`, arg.from);
+      if (given.has(name)) fail(`“${name}” is there twice`, arg.from);
+      given.add(name);
+      names.set(name, evaluate(arg.value, env.names, env.file));
+    }
+    for (const { name, fallback } of params) {
+      if (given.has(name)) continue;
+      if (!fallback) fail(`${component.name} needs “${name}”`);
+      names.set(name, evaluate(fallback, names, component.file));
+    }
+    const ownName = this.nameOf(node, new Map(), env);
+    if (!open.includes('name')) names.set('name', ownName);
+    const made = this.run(component.body, {
+      ...env,
+      names,
+      file: component.file,
+      depth: env.depth + 1,
+      slot: () => (node.body ? this.run(node.body, env) : [])
+    });
+    const first = made.find((one) => hasPlace(one));
+    if (ownName && first && !first.alias) first.alias = ownName;
+    return made;
+  }
+
+  script(node, env) {
+    const made = { class: 'script' };
+    this.places.set(made, { from: node.from, file: env.file });
+    const values = this.values('script', node, env);
+    const name = this.nameOf(node, values, env);
+    if (name) made.alias = name;
+    made.enabled = 'true';
+    this.write(made, values);
+    // The values are filled in now, because a loop changes them
+    const changed = new Set();
+    const lines = node.code.map((line, i) => {
+      const text = fillIn(line.text, env.names, (message) => { throw new PageError(message, line.from, env.file); }, { change: inCode });
+      if (text !== line.text) changed.add(i);
+      return { ...line, text };
+    });
+    this.codeLength += lines.reduce((sum, line) => sum + line.text.length + 1, 0);
+    if (this.codeLength > MOST_CODE) throw Object.assign(new PageError('The scripts are too long', node.from, env.file), { isLast: true });
+    this.codes.set(made, { lines, changed, file: env.file });
+    return made;
+  }
+
+  /* ============================================================
+   * VALUES OF AN ELEMENT
+   * ============================================================ */
+
+  /** Key -> { value, from, file, name }. Later ones win: style of the class, styles by name, the element itself. */
+  values(cls, node, env) {
+    const values = new Map();
+    const add = (args, { names, file }, isStyle) => {
+      const taken = new Set();
+      for (const arg of args) {
+        this.attempt(() => {
+          const fail = (message) => { throw new PageError(message, arg.from, file); };
+          if (arg.key === 'style') {
+            if (isStyle) fail('A style can’t use another one');
+            return;
+          }
+          let key = arg.key;
+          if (key === null) {
+            key = isStyle ? null : { TextBox: 'placeholder', ImageLabel: 'image', ImageButton: 'image', TextLabel: 'text', TextButton: 'text' }[baseClass({ class: cls })];
+            if (!key) fail(`What is this value for? Write it as key=value`);
+            if (taken.has(key)) fail('Only the first value can be without a name');
+          }
+          const found = key === 'name' || key === 'id' ? { key } : key === 'image' && cls.startsWith('Image') ? { key } : keyFromCode(cls, key);
+          if (found.problem) fail(found.problem);
+          if (taken.has(found.key)) fail(`“${key}” is there twice`);
+          taken.add(found.key);
+          values.set(found.key, { value: evaluate(arg.value, names, file), from: arg.value.from, file, name: key });
+        });
+      }
+    };
+    const styles = [cls];
+    const wanted = node.args.find((arg) => arg.key === 'style');
+    if (wanted) {
+      const list = wanted.value.type === 'tuple' || wanted.value.type === 'list' ? wanted.value.items : [wanted.value];
+      for (const item of list) {
+        this.attempt(() => {
+          const name = item.type === 'word' && this.styles.has(item.name) ? item.name : toText(evaluate(item, env.names, env.file));
+          if (name && !this.styles.has(name)) throw new PageError(`There is no style “${name}”. Write it above: style ${name}(…).${suggest(name, [...this.styles.keys()])}`, item.from, env.file);
+          if (name) styles.push(name);
+        });
+      }
+    }
+    for (const name of styles) {
+      const style = this.styles.get(name);
+      if (style) add(style.args, { names: this.globals, file: style.file }, true);
+    }
+    add(node.args, env, false);
+    return values;
+  }
+
+  /** Writes the values as keys of the element. Returns the modifiers that come from them. */
+  write(made, values) {
+    const cls = made.class;
+    const base = baseClass(made);
+    const has = (key) => values.has(key);
+    const extras = new Map();
+    const id = values.get('id');
+    if (id) this.attempt(() => this.ownId(made, id));
+    values.delete('id');
+    values.delete('name');
+
+    if (!has('size') && has('width') && has('height')) {
+      const [width, height] = [values.get('width'), values.get('height')];
+      values.set('size', { ...width, value: [width.value, height.value] });
+      values.delete('width');
+      values.delete('height');
+    }
+    for (const [key, entry] of values) {
+      this.attempt(() => {
+        const { value, from, file, name } = entry;
+        const fail = (message) => { throw new PageError(message, from, file); };
+        const needs = (wanted) => fail(`${name} needs ${wanted}`);
+        const field = fieldOf(made, key);
+        if (key === 'order') this.ordered.add(made);
+        if (isVisualExtra(cls, key) || (key === 'align' && MODIFIERS[cls])) {
+          if (value !== null) extras.set(key, { value, needs, fail });
+          return;
+        }
+        if (value === null && key === 'background_color') {
+          if (!has('background_transparency')) made.background_transparency = '1';
+          return;
+        }
+        if (value === null && !field.options?.includes('None')) return;
+        if (key === 'attributes') {
+          if (!value?.table) needs('names with values: {"price": 20}');
+          made.attributes = value.table.map(([label, one]) => ({ name: { value: label }, value: { value: toText(one) } }));
+          return;
+        }
+        if (key === 'image') {
+          // The asset and the picture in it have a number each. With only the first, Roblox draws a thumbnail of it
+          const [asset, picture] = (Array.isArray(value) ? value : [value]).map(pictureId);
+          if (Array.isArray(value) ? value.length === 2 && asset && picture : asset && typeof value === 'number') Object.assign(made, { image_id: asset, image: picture ? `rbxassetid://${picture}` : thumbnail(asset) });
+          else if (typeof value === 'string') Object.assign(made, /^\d+$/.test(value) ? { image_id: value, image: thumbnail(value) } : { image: value });
+          else needs('the number of a picture, or both numbers from the list of icons: (image_id, image)');
+          return;
+        }
+        if (key === 'image_id' && !has('image')) {
+          const picture = pictureId(value) ?? needs('the number of a picture: 16944769468');
+          Object.assign(made, { image_id: picture, image: thumbnail(picture) });
+          return;
+        }
+        const written = toJson(key, key === 'position' ? { ...field, type: 'position' } : field, value, needs);
+        for (const [one, json] of Object.entries(written)) if (one === key || !has(one)) made[one] = json;
+      });
+    }
+
+    if (SEE_THROUGH.has(base) && !has('background_color') && !has('background_transparency')) made.background_transparency = '1';
+    if (cls === 'ScrollingFrame' && !has('canvassize')) made.canvassize = 'auto_y';
+    if (cls === 'UIGridLayout' && !has('padding')) made.padding = '0,5';
+    const more = this.modifiers(made, extras);
+    // The game puts the text of a button into the top left corner
+    const sides = TEXT_SIDES[baseClass(made)];
+    if (sides && !('align_x' in made) && !('align_y' in made)) Object.assign(made, sides);
+    return more;
+  }
+
+  ownId(made, { value, from, file }) {
+    const id = toText(value);
+    const fail = (message) => { throw new PageError(message, from, file); };
+    if (!GLOBAL_ID_REGEX.test(id)) fail('An ID has 2 or 3 letters, digits or signs: id="b1"');
+    if (this.ids.has(id)) fail(`The ID “${id}” is there twice`);
+    this.ids.set(id, made);
+    made.globalid = id;
+  }
+
+  /** corner=12 and the like as elements inside of this one. */
+  modifiers(made, extras) {
+    const out = [];
+    const add = (cls, keys) => {
+      const node = { class: cls, ...keys };
+      this.places.set(node, this.places.get(made));
+      out.push(node);
+      return node;
+    };
+    const length = (value, needs) => toJson('padding', { type: 'udim' }, value, needs).padding;
+    const use = (key, run) => {
+      const entry = extras.get(key);
+      if (entry) this.attempt(() => run(entry.value, entry.needs, entry.fail));
+    };
+
+    let list = MODIFIERS[made.class] ? made : null;
+    use('layout', (value, needs) => {
+      const word = String(value?.word ?? value).toLowerCase();
+      if (word === 'grid') {
+        if (!extras.has('cell')) needs('a cell beside it: layout=grid, cell=(160, 120)');
+        list = add('UIGridLayout', { size: '{0,100},{0,100}', padding: '0,5', sort: 'LayoutOrder' });
+      } else if (Object.hasOwn(ALONG, word)) list = add('UIListLayout', { direction: ALONG[word], padding: '0,0', sort: 'LayoutOrder' });
+      else needs('row, column or grid');
+    });
+    if (!extras.has('layout')) {
+      for (const key of LAYOUT_EXTRAS) use(key, (value, needs, fail) => fail(`“${key}” needs a layout beside it: layout=column, ${key}=…`));
+    }
+    const isGrid = list?.class === 'UIGridLayout';
+    if (extras.has('layout') && list) {
+      use('gap', (value, needs) => { list.padding = length(value, needs); });
+      use('cell', (value, needs, fail) => {
+        if (!isGrid) fail('“cell” is only for layout=grid');
+        list.size = toJson('size', { type: 'udim2' }, value, needs).size;
+      });
+      use('spread', (value, needs, fail) => {
+        if (isGrid) fail('A grid can’t spread its cells');
+        const key = list.direction === 'Horizontal' ? 'horizontal_flex' : 'vertical_flex';
+        list[key] = choice(value, fieldOf(list, key).options, needs);
+      });
+      use('wrap_list', (value, needs, fail) => {
+        if (isGrid) fail('A grid wraps on its own');
+        list.wrap_list = choice(value, ['true', 'false'], needs);
+      });
+    }
+    use('align', (value, needs, fail) => {
+      const isText = baseClass(made).startsWith('Text');
+      if (!list && !isText) fail('“align” needs a layout beside it: layout=column, align=center');
+      const target = list ?? made;
+      const [across, down] = list ? ['alignment_horizontal', 'alignment_vertical'] : ['align_x', 'align_y'];
+      const sides = Array.isArray(value) ? value : { x: [value, null], y: [null, value] }[SIDES[value?.word ?? value]] ?? [value, value];
+      if (sides.length !== 2) needs('one word, or two: (left, center)');
+      if (sides[0] !== null) target[across] = choice(sides[0], ['Left', 'Center', 'Right'], needs);
+      if (sides[1] !== null) target[down] = choice(sides[1], ['Top', 'Center', 'Bottom'], needs);
+    });
+    use('padding', (value, needs) => {
+      const sides = Array.isArray(value) ? value : [value];
+      if (sides.length < 1 || sides.length > 4) needs('one length, two (up and down, sideways) or four (top, right, bottom, left)');
+      const [top, right = top, bottom = top, left = right] = sides.map((side) => length(side, needs));
+      add('UIPadding', { top, bottom, left, right });
+    });
+    use('corner', (value, needs) => {
+      if (!Array.isArray(value)) {
+        add('UICorner', { radius: length(value, needs) });
+        return;
+      }
+      if (value.length !== 4) needs('one length or four: top left, top right, bottom right, bottom left');
+      const [first, second, third, fourth] = value.map((side) => length(side, needs));
+      add('UICorner', { radius: first, radius_top_left: first, radius_top_right: second, radius_bottom_left: fourth, radius_bottom_right: third });
+    });
+    use('stroke', (value, needs) => {
+      const parts = Array.isArray(value) ? value : [value];
+      const width = parts.find((part) => typeof part === 'number');
+      const paints = parts.filter((part) => part !== width);
+      if (paints.length > 1 || !parts.length) needs('a color and a thickness: (#27272a, 1)');
+      add('UIStroke', { stroke_color: paints.length ? color(paints[0], needs) : '#000000', stroke_thickness: plain(width ?? 1), stroke_mode: 'Border' });
+    });
+    use('gradient', (value, needs) => {
+      const [stops, angle] = Array.isArray(value) && Array.isArray(value[0]) ? value : [value, null];
+      if (angle !== null && typeof angle !== 'number') needs('colors, and maybe an angle: ([#4e9bff, #7274e0], 90)');
+      add('UIGradient', { ...toJson('gradient_color', { type: 'gradient' }, stops, needs), ...(angle && { rotation: plain(angle) }) });
+    });
+    use('aspect', (value, needs) => {
+      if (typeof value !== 'number' || !(value > 0)) needs('width divided by height: 16 / 9');
+      add('UIAspectRatioConstraint', { ratio: plain(value) });
+    });
+    return out;
+  }
+
+  /** Numbers the elements of a list, unless one of them says itself where it stands. */
+  finish(made) {
+    const layout = made.children?.find((child) => MODIFIERS[child.class]?.layout);
+    if (!layout || (layout.sort ?? 'LayoutOrder') !== 'LayoutOrder') return;
+    const items = made.children.filter((child) => CLASSES[child.class] && hasPlace(child));
+    if (items.some((item) => this.ordered.has(item))) return;
+    items.forEach((item, i) => {
+      item.order = String(i + 1);
+    });
+  }
+
+  /* ============================================================
+   * SCRIPTS
+   * ============================================================ */
+
+  writeScripts(index) {
+    const defined = new Map([...this.codes].map(([script, { lines }]) => [script, functionsIn(lines)]));
+    for (const [script, { lines, changed, file }] of this.codes) {
+      const functions = new Set();
+      for (const [other, names] of defined) if (other !== script) for (const name of names) if (!name.startsWith('o!')) functions.add(name);
+      const code = lines.map((line) => line.text).join('\n');
+      const starts = [0];
+      for (const line of lines) starts.push(starts.at(-1) + line.text.length + 1);
+      /** A place in the script as one in the file */
+      const placeOf = (at) => {
+        let i = 0;
+        while (i + 1 < lines.length && starts[i + 1] <= at) i++;
+        const line = lines[i];
+        if (!line) return this.places.get(script);
+        return { file, from: line.from + (changed.has(i) ? line.text.length - line.text.trimStart().length : Math.min(at - starts[i], line.text.length)) };
+      };
+      const { events, errors, warnings } = compileCode(code, { index, functions });
+      for (const [found, list] of [[errors, this.errors], [warnings, this.warnings]]) {
+        for (const error of found) list.push(this.problem(error.message, placeOf(error.from)));
+      }
+      script.content = [];
+      if (errors.length) continue;
+      for (const { event, from } of events) {
+        const { id, text, actions, ...rest } = event;
+        const made = {
+          id, text, ...rest, globalid: this.nextId(), ...freePlace(script.content, actions.length),
+          actions: actions.map((action) => ({ ...action, globalid: this.nextId() }))
+        };
+        this.events.set(made, placeOf(from));
+        script.content.push(made);
+      }
+    }
+  }
+}
+
+const isVisualExtra = (cls, key) => cls !== 'script' && Boolean(CLASSES[cls]) && EXTRAS.includes(key);
+
+const thumbnail = exports.thumbnail = (asset) => `rbxthumb://type=Asset&id=${asset}&w=420&h=420`;
+
+const KEY_ORDER = ['class', 'globalid', 'alias', 'text', 'size', 'width', 'height', 'position', 'anchor', 'order'];
+const placeOfKey = (key) => (key === 'children' ? 99 : (KEY_ORDER.indexOf(key) + 1 || KEY_ORDER.length + 1));
+
+/** The same element with its keys in an order that is good to read. */
+function tidy(node) {
+  const entries = Object.entries(node).sort(([a], [b]) => placeOfKey(a) - placeOfKey(b));
+  for (const [key] of entries) delete node[key];
+  Object.assign(node, Object.fromEntries(entries));
+}
+
+/** A value inside of a script. It may stand between quotes there. */
+const inCode = (text) => text.replace(/"/g, '\\"').replace(/\n/g, '\\n');
+
+/** The functions a script has, before it is compiled. */
+function functionsIn(lines) {
+  return lines.flatMap(({ text }) => {
+    const [, quoted, name] = /^def\s+(?:["']([^"']*)["']|((?:o!)?[\p{L}\p{N}_]+))/u.exec(text) ?? [];
+    return quoted ?? name ? [functionName({ value: quoted ?? name, quoted: quoted !== undefined })] : [];
+  });
+}
+
+/** A mistake in a component or a loop is only said once. */
+function onlyOnce(problems) {
+  const seen = new Set();
+  return problems.filter(({ file, line, column, message }) => {
+    const key = [file, line, column, message].join('\n');
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
+/* Module Exports */
+exports.compilePage = compilePage;
+exports.TEXT_SIDES = TEXT_SIDES;
+exports.problemText = problemText;
+exports.isPageCode = isPageCode;
+exports.thumbnail = thumbnail;
+
+  },
+
+  './language/page_names.js': function(module, exports, require) {
+/**
+ * What elements and their keys are called in page code.
+ *
+ * Every class and every key of the JSON works under its own name, too. The short names are
+ * only added, so nobody has to unlearn anything.
+ */
+
+const { baseClass, hasPropertyKey } = require('./properties.js');
+const { CLASSES, MODIFIERS, keysOf, takesKey } = require('./model/element_schema.js');
+const { suggest } = require('./scripting/code_compiler.js');
+
+/** Short name -> class. The first name of a class is the one that gets written. */
+const SHORT_CLASSES = exports.SHORT_CLASSES = {
+  Text: 'TextLabel', Button: 'TextButton', Input: 'TextBox', Image: 'ImageLabel', Scroll: 'ScrollingFrame',
+  Link: 'TextButton?link', ImageLink: 'ImageButton?link', Donate: 'TextButton?transfer', ImageDonate: 'ImageButton?transfer',
+  Item: 'TextButton?avataritem', ImageItem: 'ImageButton?avataritem',
+  Corner: 'UICorner', Stroke: 'UIStroke', Shadow: 'UIShadow', Gradient: 'UIGradient', Padding: 'UIPadding', List: 'UIListLayout', Grid: 'UIGridLayout',
+  AspectRatio: 'UIAspectRatioConstraint', SizeLimits: 'UISizeConstraint', TextSizeLimits: 'UITextSizeConstraint', FlexItem: 'UIFlexItem'
+};
+const SHORT_OF = new Map(Object.entries(SHORT_CLASSES).map(([name, cls]) => [cls, name]));
+
+/** What people know from other languages. */
+const FOREIGN_CLASSES = {
+  div: 'Frame', section: 'Frame', box: 'Frame', container: 'Frame', view: 'Frame', card: 'Frame', row: 'Frame(layout=row)', column: 'Frame(layout=column)',
+  span: 'Text', p: 'Text', h1: 'Text', h2: 'Text', h3: 'Text', label: 'Text', textlabel: 'Text', heading: 'Text', title: 'Text',
+  img: 'Image', picture: 'Image', icon: 'Image', a: 'Link', textarea: 'Input(multiline=true)', textinput: 'Input', textbox: 'Input', btn: 'Button',
+  scrollframe: 'Scroll', scrollview: 'Scroll', scrollarea: 'Scroll', border: 'the value stroke=(#27272a, 1)', outline: 'the value stroke=(#27272a, 1)'
+};
+
+/** Keys with a shorter name, for every class that has them. */
+const SHORT_KEYS = { fill: 'background_color', clip: 'canvas', layer: 'z_index', image: 'image_id', weight: 'font_weight' };
+const SHORT_KEY_OF = new Map(Object.entries(SHORT_KEYS).map(([name, key]) => [key, name]));
+
+/** The same where it depends on the class. */
+const KEYS_BY_CLASS = {
+  UIStroke: { color: 'stroke_color', thickness: 'stroke_thickness', transparency: 'stroke_transparency', mode: 'stroke_mode', type: 'stroke_type', side: 'stroke_position', offset: 'stroke_offset' },
+  UIShadow: { color: 'shadow_color', transparency: 'shadow_transparency', offset: 'shadow_offset', spread: 'shadow_spread', blur: 'blur_radius' },
+  UIGradient: { colors: 'gradient_color', transparency: 'gradient_transparency', offset: 'gradient_offset', angle: 'rotation' },
+  UIListLayout: { gap: 'padding' },
+  UIGridLayout: { gap: 'padding', cell: 'size' },
+  UISizeConstraint: { min: 'min_size', max: 'max_size' },
+  UITextSizeConstraint: { min: 'min_text_size', max: 'max_text_size' },
+  UIFlexItem: { mode: 'flex_mode', grow: 'grow_ratio', shrink: 'shrink_ratio' }
+};
+const TEXT_KEYS = { color: 'font_color' };
+const IMAGE_KEYS = { color: 'image_color' };
+const BY_CLASS = { ...KEYS_BY_CLASS, TextLabel: TEXT_KEYS, TextButton: TEXT_KEYS, TextBox: TEXT_KEYS, ImageLabel: IMAGE_KEYS, ImageButton: IMAGE_KEYS };
+const BY_CLASS_OF = new Map(Object.entries(BY_CLASS).map(([cls, keys]) => [cls, new Map(Object.entries(keys).map(([name, key]) => [key, name]))]));
+
+/** Values of an element that become elements inside of it, or several keys. See page_compiler.js. */
+const EXTRAS = exports.EXTRAS = ['corner', 'stroke', 'padding', 'gradient', 'aspect', 'layout', 'gap', 'align', 'spread', 'cell', 'wrap_list'];
+/** Those need `layout` beside them. */
+const LAYOUT_EXTRAS = exports.LAYOUT_EXTRAS = ['gap', 'spread', 'cell', 'wrap_list'];
+
+const FOREIGN_KEYS = {
+  margin: 'CatWeb has no margin. Use gap and padding on the element around it',
+  border: 'Write stroke=(#27272a, 1)', outline: 'Write stroke=(#27272a, 1)', border_color: 'Write stroke=(#27272a, 1)', border_width: 'Write stroke=(#27272a, 1)',
+  border_radius: 'Write corner=12', radius: 'Write corner=12', rounded: 'Write corner=12',
+  background: 'Write fill=#18181b', bg: 'Write fill=#18181b', bg_color: 'Write fill=#18181b',
+  text_color: 'Write color=#ffffff', text_size: 'Write font_size=16', text_align: 'Write align=center',
+  opacity: 'Write background_transparency, font_transparency or image_transparency. 0 is opaque and 1 is invisible',
+  transparency: 'Write background_transparency, font_transparency or image_transparency',
+  shadow: 'Put an element inside: Shadow(color=#000000, transparency=0.6, offset=(0, 8), blur=24)',
+  layout_order: 'The key is called order. In a layout it is counted for you', anchor_point: 'The key is called anchor', cell_size: 'Write cell=(160, 120) beside layout=grid',
+  justify: 'Write spread=between or align=center', justify_content: 'Write spread=between or align=center', align_items: 'Write align=center', flex_direction: 'Write layout=row or layout=column',
+  display: 'Write layout=row, layout=column or layout=grid', overflow: 'Use clip=true, or Scroll instead of Frame to scroll',
+  min_width: 'Put an element inside: SizeLimits(min=(320, 0))', max_width: 'Put an element inside: SizeLimits(max=(1200, inf))',
+  min_height: 'Put an element inside: SizeLimits(min=(0, 200))', max_height: 'Put an element inside: SizeLimits(max=(inf, 600))',
+  onclick: 'Use a script: when page.name.pressed:', on_click: 'Use a script: when page.name.pressed:', font_family: 'The key is called font', src: 'Write image=16944769468',
+  hidden: 'Write visible=false', z: 'Write layer=2', x: 'Write position=(x, y)', y: 'Write position=(x, y)'
+};
+
+const withoutPrototype = (table) => Object.setPrototypeOf(table, null);
+[SHORT_CLASSES, FOREIGN_CLASSES, SHORT_KEYS, FOREIGN_KEYS, BY_CLASS, ...Object.values(BY_CLASS)].forEach(withoutPrototype);
+
+/** The class behind a name, or null. */
+function classFromCode(name) {
+  return SHORT_CLASSES[name] ?? (CLASSES[name] || MODIFIERS[name] ? name : null);
+}
+
+const classToCode = exports.classToCode = (cls) => SHORT_OF.get(cls) ?? cls;
+
+function unknownClass(name, components) {
+  const known = FOREIGN_CLASSES[name.toLowerCase()];
+  if (known) return `There is no element “${name}”. Use ${known}`;
+  const names = [...components, ...Object.keys(SHORT_CLASSES), ...Object.keys(CLASSES), ...Object.keys(MODIFIERS)];
+  return `There is no element or component “${name}”.${suggest(name, names)}`;
+}
+
+/** Is it an element, and not something that changes the element around it? */
+const isVisual = (cls) => Boolean(CLASSES[cls]) && cls !== 'script' && cls !== 'Folder';
+
+/**
+ * The key behind a name.
+ * @returns {{ key: string, extra?: boolean }|{ problem: string }}
+ */
+function keyFromCode(cls, name) {
+  const node = { class: cls };
+  if (isVisual(cls) && EXTRAS.includes(name)) return { key: name, extra: true };
+  if (name === 'align' && MODIFIERS[cls]?.layout) return { key: name, extra: true };
+  if (name === 'attributes' && isVisual(cls)) return { key: name };
+  const key = BY_CLASS[baseClass(node)]?.[name] ?? (SHORT_KEYS[name] && takesKey(node, SHORT_KEYS[name]) ? SHORT_KEYS[name] : name);
+  if (['class', 'globalid', 'children', 'content', 'running'].includes(key)) return { problem: key === 'globalid' ? 'The ID is made for you. Write id="ab" if you need a certain one' : `“${key}” can’t be written as a value` };
+  if (isVisual(cls) || MODIFIERS[cls] || cls === 'script') {
+    if (keysOf(cls).includes(key) || (key === 'visible' && isVisual(cls)) || (key !== 'alias' && hasPropertyKey(node, key))) return { key };
+  }
+  if (FOREIGN_KEYS[name] && isVisual(cls)) return { problem: `“${name}” doesn’t exist. ${FOREIGN_KEYS[name]}` };
+  const names = [...keysOf(cls), ...Object.keys(BY_CLASS[baseClass(node)] ?? {}), ...Object.keys(SHORT_KEYS).filter((short) => takesKey(node, SHORT_KEYS[short])), ...(isVisual(cls) ? EXTRAS : []), 'name', 'id'];
+  return { problem: `${classToCode(cls)} has no “${name}”.${suggest(name, names)}` };
+}
+
+const keyToCode = exports.keyToCode = (cls, key) => BY_CLASS_OF.get(baseClass({ class: cls }))?.get(key) ?? SHORT_KEY_OF.get(key) ?? key;
+
+/* Module Exports */
+exports.classFromCode = classFromCode;
+exports.unknownClass = unknownClass;
+exports.keyFromCode = keyFromCode;
+exports.SHORT_CLASSES = SHORT_CLASSES;
+exports.EXTRAS = EXTRAS;
+exports.LAYOUT_EXTRAS = LAYOUT_EXTRAS;
+exports.classToCode = classToCode;
+exports.keyToCode = keyToCode;
+
+  },
+
+  './language/page_parser.js': function(module, exports, require) {
+/**
+ * Reads page code: text -> syntax tree.
+ *
+ *   site(title="Shop", background=#0f0f11)
+ *
+ *   Frame card(size=(320, auto), fill=#18181b, corner=12, layout=column, gap=8):
+ *       Text("Sword", font_size=20)
+ *       Button buy("Buy", size=(100%, 40))
+ *
+ *   script main:
+ *       when page.buy.pressed:
+ *           coins -= 20
+ *
+ * One line is one element, and what is indented below it lies inside of it. The body of a
+ * script is CatWeb Code and is only cut out here, see scripting/code_compiler.js.
+ *
+ * Every node carries `from`, its place in the text. A mistake is noted in `errors`, and reading
+ * goes on with the next line.
+ */
+
+const TAB = 4;
+const NAME = /[\p{L}_][\p{L}\p{N}_]*/uy;
+/** Also "cell_$i" and "cell_${i + 1}" */
+const ELEMENT_NAME = /(?:[\p{L}\p{N}_$]|\$\{[^}\n]*\})+/uy;
+const CLASS_NAME = /[\p{L}_][\p{L}\p{N}_]*(?:\?[a-z]+)?/uy;
+const NUMBER = /\d+(?:\.\d+)?|\.\d+/y;
+const COLOR = /#(?:[\da-fA-F]{8}|[\da-fA-F]{6}|[\da-fA-F]{3})(?![\p{L}\p{N}_])/uy;
+const COMPARE = ['==', '!=', '<=', '>=', '<', '>'];
+/** Deeper than any real page, and far from the end of the stack */
+const DEEPEST = 100;
+
+/** A mistake in page code. `file` is the one it is in, '' for the main one. */
+class PageError extends Error {
+  constructor(message, from, file = '') {
+    super(message);
+    this.from = from;
+    this.file = file;
+  }
+}
+
+/**
+ * @param {string} text
+ * @param {string} [file] - Name of an included file
+ * @returns {{ body: object[], errors: PageError[], text: string, file: string }}
+ */
+function parsePage(text, file = '') {
+  const parser = new Parser(String(text).replace(/\r\n?/g, '\n'), file);
+  const body = parser.block(-1, 0);
+  return { body, errors: parser.errors, text: parser.text, file };
+}
+
+/** One value on its own, such as what is between "${" and "}" in a text. */
+function parseValue(text, fail) {
+  const parser = new Parser(text, '');
+  try {
+    const value = parser.value();
+    parser.spaces();
+    if (parser.at === text.length) return value;
+  } catch (error) {
+    if (!(error instanceof PageError)) throw error;
+  }
+  return fail(`\${${text}} can’t be worked out`);
+}
+
+/** Line and column of a place, both from 1. */
+function lineOf(text, at) {
+  const before = text.slice(0, Math.max(0, at));
+  const line = before.split('\n').length;
+  return { line, column: before.length - before.lastIndexOf('\n') };
+}
+
+class Parser {
+  constructor(text, file) {
+    this.text = text;
+    this.file = file;
+    this.at = 0;
+    this.errors = [];
+  }
+
+  fail(message, from = this.at) {
+    throw new PageError(message, from, this.file);
+  }
+
+  /* ============================================================
+   * LINES AND BLOCKS
+   * ============================================================ */
+
+  /** Goes to the first word of the next line that says something. Returns its indentation, -1 at the end. */
+  nextLine() {
+    for (;;) {
+      let indent = 0;
+      let at = this.at;
+      for (; this.text[at] === ' ' || this.text[at] === '\t'; at++) indent += this.text[at] === '\t' ? TAB - (indent % TAB) : 1;
+      if (at >= this.text.length) {
+        this.at = at;
+        return -1;
+      }
+      if (this.text[at] !== '\n' && this.text[at] !== '#') {
+        this.wordAt = at;
+        return indent;
+      }
+      this.skipLine(at);
+    }
+  }
+
+  skipLine(from = this.at) {
+    const end = this.text.indexOf('\n', from);
+    this.at = end < 0 ? this.text.length : end + 1;
+  }
+
+  /** All statements that are further right than `outer`. */
+  block(outer, depth) {
+    const body = [];
+    let inner = null;
+    for (;;) {
+      const start = this.at;
+      const indent = this.nextLine();
+      if (indent <= outer) {
+        this.at = start;
+        return body;
+      }
+      const from = this.wordAt;
+      try {
+        if (depth > DEEPEST) this.fail('This is nested too deep', from);
+        inner ??= indent;
+        if (indent !== inner) this.note(indent > inner ? 'This line is further right than the one above, but nothing above it ends with ":"' : 'This line doesn’t line up with the ones above it', from);
+        this.at = from;
+        const node = this.statement(indent, depth);
+        if (node) body.push(node);
+      } catch (error) {
+        if (!(error instanceof PageError)) throw error;
+        this.errors.push(error);
+        // What is inside of a broken line would only give more errors
+        this.at = Math.max(this.at, from);
+        this.skipLine();
+        this.skipBlock(indent);
+      }
+    }
+  }
+
+  note(message, from) {
+    this.errors.push(new PageError(message, from, this.file));
+  }
+
+  skipBlock(outer) {
+    for (;;) {
+      const start = this.at;
+      if (this.nextLine() <= outer) {
+        this.at = start;
+        return;
+      }
+      this.skipLine(this.wordAt);
+    }
+  }
+
+  /** The end of a line, and with a ":" what is inside. Null without one. */
+  rest(indent, depth) {
+    this.spaces();
+    if (this.text[this.at] !== ':') {
+      this.endOfLine();
+      return null;
+    }
+    this.at++;
+    this.endOfLine();
+    return this.block(indent, depth + 1);
+  }
+
+  /** The same for a line that makes no sense without a block. */
+  needBody(indent, depth, what) {
+    const body = this.rest(indent, depth);
+    if (!body) this.fail(`${what} has to end with ":"`);
+    return body;
+  }
+
+  endOfLine() {
+    this.spaces();
+    const ch = this.text[this.at];
+    if (ch !== undefined && ch !== '\n' && ch !== '#') {
+      const word = /^\S+/.exec(this.text.slice(this.at, this.at + 24))[0];
+      this.fail(ch === '{' ? 'Blocks have no braces here. End the line with ":" and indent what is inside' : `“${word}” doesn’t belong here. Every element needs a line of its own`);
+    }
+    this.skipLine();
+  }
+
+  statement(indent, depth) {
+    const from = this.at;
+    const word = this.match(CLASS_NAME);
+    if (!word) this.fail('A line starts with an element such as Frame, Text or Button');
+    const node = { from };
+
+    switch (word) {
+      case 'for': {
+        const names = [this.name('the name of the loop variable')];
+        while (this.take(',')) names.push(this.name('another name'));
+        if (!this.takeWord('in')) this.fail('Write it as: for name in values:');
+        return { ...node, type: 'for', names, list: this.listWithoutBrackets(), body: this.needBody(indent, depth, '“for”') };
+      }
+      case 'if': {
+        const branches = [{ test: this.value(), body: this.needBody(indent, depth, '“if”') }];
+        let otherwise = null;
+        for (;;) {
+          const before = this.at;
+          const same = this.nextLine() === indent;
+          if (same) this.at = this.wordAt;
+          const next = same ? this.match(NAME) : null;
+          if (next === 'elif') branches.push({ test: this.value(), body: this.needBody(indent, depth, '“elif”') });
+          else if (next === 'else') {
+            otherwise = this.needBody(indent, depth, '“else”');
+            break;
+          } else {
+            this.at = before;
+            break;
+          }
+        }
+        return { ...node, type: 'if', branches, otherwise };
+      }
+      case 'elif':
+      case 'else':
+        return this.fail(`“${word}” needs an “if” above it`, from);
+      case 'slot':
+        this.endOfLine();
+        return { ...node, type: 'slot' };
+      case 'include': {
+        this.spaces();
+        const file = this.string();
+        if (file === null) this.fail('Write it as: include "shop.catweb"');
+        this.endOfLine();
+        return { ...node, type: 'include', file };
+      }
+      case 'component': {
+        const name = this.name('a name for the component');
+        const params = this.params();
+        return { ...node, type: 'component', name, params, body: this.needBody(indent, depth, '“component”') };
+      }
+      case 'style': {
+        this.spaces();
+        const name = this.match(CLASS_NAME) ?? this.fail('A style needs a name: style card(fill=#18181b)');
+        const args = this.args() ?? this.fail('A style needs its values in parentheses: style card(fill=#18181b)');
+        this.endOfLine();
+        return { ...node, type: 'style', name, args };
+      }
+      case 'script': {
+        this.spaces();
+        const name = this.match(ELEMENT_NAME) ?? '';
+        const args = this.args() ?? [];
+        this.spaces();
+        if (!this.take(':')) this.fail('A script has to end with ":", and its code is indented below it');
+        this.endOfLine();
+        return { ...node, type: 'script', name, args, code: this.code(indent) };
+      }
+      case 'when':
+      case 'def':
+        return this.fail(`“${word}” belongs into a script. Indent it, so that it lies inside of the line “script main:”`, from);
+      case 'pass':
+        this.endOfLine();
+        return null;
+      default:
+    }
+
+    this.spaces();
+    if (this.text[this.at] === '=' && this.text[this.at + 1] !== '=') {
+      this.at++;
+      const value = this.value();
+      this.endOfLine();
+      return { ...node, type: 'set', name: word, value };
+    }
+    const nameAt = this.at;
+    const name = this.match(ELEMENT_NAME) ?? '';
+    const args = this.args() ?? [];
+    return { ...node, type: 'element', cls: word, name, nameAt, args, body: this.rest(indent, depth) };
+  }
+
+  /** The body of a script, moved to the left, and where its lines were. */
+  code(outer) {
+    const lines = [];
+    let open = '';
+    let cut = null;
+    while (this.at < this.text.length) {
+      const from = this.at;
+      const end = this.text.indexOf('\n', from);
+      const line = this.text.slice(from, end < 0 ? undefined : end);
+      if (open) lines.push({ text: line, from });
+      else if (!line.trim()) lines.push({ text: '', from });
+      else {
+        const lead = /^[ \t]*/.exec(line)[0];
+        const indent = [...lead].reduce((sum, ch) => sum + (ch === '\t' ? TAB - (sum % TAB) : 1), 0);
+        if (indent <= outer) break;
+        cut ??= indent;
+        // Less than the first line: the compiler says what is wrong with it
+        lines.push({ text: ' '.repeat(Math.max(0, indent - cut)) + line.slice(lead.length), from: from + lead.length - Math.max(0, indent - cut) });
+      }
+      open = openText(line, open);
+      this.at = end < 0 ? this.text.length : end + 1;
+    }
+    while (lines.length && !lines.at(-1).text) lines.pop();
+    return lines;
+  }
+
+  /* ============================================================
+   * WORDS
+   * ============================================================ */
+
+  match(pattern) {
+    pattern.lastIndex = this.at;
+    const found = pattern.exec(this.text);
+    if (!found) return null;
+    this.at += found[0].length;
+    return found[0];
+  }
+
+  /** Spaces on the same line. */
+  spaces() {
+    while (this.text[this.at] === ' ' || this.text[this.at] === '\t') this.at++;
+    return true;
+  }
+
+  /** Spaces, and inside of brackets also line breaks and comments. */
+  gap() {
+    if (!this.depth) return this.spaces();
+    for (;;) {
+      while (/\s/.test(this.text[this.at] ?? '')) this.at++;
+      if (this.text[this.at] !== '#') return true;
+      while (this.at < this.text.length && this.text[this.at] !== '\n') this.at++;
+    }
+  }
+
+  take(sign) {
+    this.gap();
+    if (!this.text.startsWith(sign, this.at)) return false;
+    this.at += sign.length;
+    return true;
+  }
+
+  takeWord(word) {
+    this.gap();
+    return this.wordHere(word);
+  }
+
+  wordHere(word) {
+    NAME.lastIndex = this.at;
+    if (NAME.exec(this.text)?.[0] !== word) return false;
+    this.at += word.length;
+    return true;
+  }
+
+  name(what) {
+    this.gap();
+    return this.match(NAME) ?? this.fail(`Here ${what} is missing`);
+  }
+
+  /** Takes a sign that is right here. */
+  signHere(sign) {
+    if (this.text[this.at] !== sign) return false;
+    this.at++;
+    return true;
+  }
+
+  /**
+   * Runs `read` between brackets, where a line may go on below. The opening one is taken already.
+   * @param {boolean} [named] - Every item begins with a name, so a # begins a comment
+   */
+  inside(close, read, named = false) {
+    const from = this.at - 1;
+    this.depth = (this.depth ?? 0) + 1;
+    if (this.depth > DEEPEST) this.fail('This is nested too deep');
+    try {
+      const items = [];
+      for (;;) {
+        if (named) this.gap();
+        else this.lead();
+        if (this.at >= this.text.length) this.fail(`This “${this.text[from]}” is never closed`, from);
+        if (this.signHere(close)) return items;
+        items.push(read());
+        this.gap();
+        if (this.take(close)) return items;
+        if (!this.take(',')) {
+          if (this.at >= this.text.length) this.fail(`This “${this.text[from]}” is never closed`, from);
+          this.fail(`A comma or “${close}” is missing here`);
+        }
+      }
+    } finally {
+      this.depth--;
+    }
+  }
+
+  /** ("text", key=value, …), or null without parentheses. */
+  args() {
+    this.spaces();
+    if (this.text[this.at] !== '(') return null;
+    this.at++;
+    return this.inside(')', () => {
+      const from = this.at;
+      const key = this.match(NAME);
+      if (key) {
+        this.gap();
+        if (this.text[this.at] === '=' && this.text[this.at + 1] !== '=') {
+          this.at++;
+          return { key, value: this.value(), from };
+        }
+        if (this.text[this.at] === ':') this.fail(`Write ${key}=… instead of ${key}: …`);
+        this.at = from;
+      }
+      return { key: null, value: this.value(), from };
+    }, true);
+  }
+
+  params() {
+    this.spaces();
+    if (!this.take('(')) return [];
+    return this.inside(')', () => {
+      const name = this.name('a name');
+      return { name, fallback: this.take('=') ? this.value() : null };
+    }, true);
+  }
+
+  /* ============================================================
+   * VALUES
+   * ============================================================ */
+
+  /** `a if test else b`, and everything simpler. */
+  value() {
+    this.nesting = (this.nesting ?? 0) + 1;
+    try {
+      if (this.nesting > DEEPEST) this.fail('This is nested too deep');
+      const from = this.at;
+      const yes = this.or();
+      if (!this.takeWord('if')) return yes;
+      const test = this.or();
+      if (!this.takeWord('else')) this.fail('“else” is missing: a if test else b');
+      return { type: 'choose', test, yes, no: this.value(), from };
+    } finally {
+      this.nesting--;
+    }
+  }
+
+  /** `"A", "B"` after `in` is a list, too. */
+  listWithoutBrackets() {
+    const from = this.at;
+    const first = this.value();
+    if (!this.take(',')) return first;
+    const items = [first];
+    do items.push(this.value()); while (this.take(','));
+    return { type: 'list', items, from };
+  }
+
+  or() {
+    let left = this.and();
+    for (let from = this.at; this.takeWord('or'); from = this.at) left = { type: 'logic', op: 'or', left, right: this.and(), from };
+    return left;
+  }
+
+  and() {
+    let left = this.not();
+    for (let from = this.at; this.takeWord('and'); from = this.at) left = { type: 'logic', op: 'and', left, right: this.not(), from };
+    return left;
+  }
+
+  not() {
+    this.lead();
+    const from = this.at;
+    if (this.wordHere('not')) return { type: 'not', value: this.not(), from };
+    return this.comparison();
+  }
+
+  comparison() {
+    const left = this.sum();
+    this.gap();
+    const from = this.at;
+    const op = COMPARE.find((sign) => this.take(sign)) ?? (this.takeWord('in') ? 'in' : null);
+    return op ? { type: 'compare', op, left, right: this.sum(), from } : left;
+  }
+
+  sum() {
+    let left = this.product();
+    for (;;) {
+      this.gap();
+      const from = this.at;
+      const op = this.take('+') ? '+' : this.take('-') ? '-' : null;
+      if (!op) return left;
+      left = { type: 'math', op, left, right: this.product(), from };
+    }
+  }
+
+  product() {
+    let left = this.sign();
+    for (;;) {
+      this.gap();
+      const from = this.at;
+      const op = ['//', '*', '/', '%'].find((sign) => this.take(sign));
+      if (!op) return left;
+      left = { type: 'math', op, left, right: this.sign(), from };
+    }
+  }
+
+  sign() {
+    this.lead();
+    const from = this.at;
+    if (this.signHere('-')) return { type: 'negative', value: this.sign(), from };
+    const value = this.single();
+    // "50%" is half of the element around it, "50 % 8" is what is left of a division
+    if (this.text[this.at] === '%' && ['number', 'group'].includes(value.type)) {
+      this.at++;
+      return { type: 'percent', value, from };
+    }
+    return value;
+  }
+
+  single() {
+    const from = this.at;
+    const color = this.match(COLOR);
+    if (color) return { type: 'color', value: color, from };
+    const text = this.string();
+    if (text !== null) return { type: 'text', value: text, from };
+    const number = this.match(NUMBER);
+    if (number) {
+      if (/[\p{L}_]/u.test(this.text[this.at] ?? '')) this.fail(`Write ${number} without “${this.match(NAME)}”. Numbers are pixels, and 50% is a share`, from);
+      return { type: 'number', value: Number(number), from };
+    }
+    if (this.signHere('[')) return { type: 'list', items: this.inside(']', () => this.stop()), from };
+    if (this.signHere('{')) {
+      return {
+        type: 'table',
+        entries: this.inside('}', () => {
+          const key = this.string() ?? this.match(NAME) ?? this.match(NUMBER) ?? this.fail('A name in quotes belongs here');
+          if (!this.take(':')) this.fail('Write it as {"name": value}');
+          return [key, this.value()];
+        }),
+        from
+      };
+    }
+    if (this.signHere('(')) {
+      let comma = false;
+      const items = this.inside(')', () => {
+        const value = this.value();
+        this.gap();
+        comma ||= this.text[this.at] === ',';
+        return value;
+      });
+      return items.length === 1 && !comma ? { type: 'group', value: items[0], from } : { type: 'tuple', items, from };
+    }
+    const word = this.match(NAME);
+    if (word) {
+      if (this.text[this.at] !== '(') return { type: 'word', name: word, from };
+      this.at++;
+      return { type: 'call', name: word, args: this.inside(')', () => this.value()), from };
+    }
+    if (this.text[this.at] === '#') this.fail('A color has 3 or 6 digits: #fff or #18181b');
+    return this.fail('A value is missing here');
+  }
+
+  /** Like gap(), but for the place where a value begins: #fff is a color there and no comment. */
+  lead() {
+    for (;;) {
+      while (this.depth ? /\s/.test(this.text[this.at] ?? '') : this.text[this.at] === ' ' || this.text[this.at] === '\t') this.at++;
+      if (this.text[this.at] !== '#' || !this.depth) return;
+      if (/^#[\p{L}\p{N}]/u.test(this.text.slice(this.at, this.at + 2))) return;
+      this.skipLine();
+    }
+  }
+
+  /** In a list a value can have its place behind it: [#fff, #888 30%, #000] */
+  stop() {
+    const value = this.value();
+    this.gap();
+    if (!/[\d.]/.test(this.text[this.at] ?? '')) return value;
+    return { type: 'stop', value, place: this.sign(), from: value.from };
+  }
+
+  /** "text", 'text' or """text""" over several lines. Null when there is none. */
+  string() {
+    const from = this.at;
+    const quote = this.text.startsWith('"""', from) ? '"""' : /["']/.test(this.text[from] ?? '') ? this.text[from] : null;
+    if (!quote) return null;
+    let out = '';
+    let at = from + quote.length;
+    for (;;) {
+      const ch = this.text[at];
+      if (ch === undefined || (ch === '\n' && quote.length === 1)) this.fail('This text has no closing quote', from);
+      if (this.text.startsWith(quote, at)) break;
+      if (ch !== '\\') {
+        out += ch;
+        at++;
+        continue;
+      }
+      const [all, sign, hex] = /^\\(?:([^u])|u\{([\da-fA-F]{1,6})\}|u([\da-fA-F]{4}))/s.exec(this.text.slice(at, at + 12)) ?? [];
+      const code = all && sign === undefined ? parseInt(hex ?? all.slice(2), 16) : NaN;
+      if (code <= 0x10ffff) out += String.fromCodePoint(code);
+      else if (sign !== undefined && sign in ESCAPES) out += ESCAPES[sign];
+      else {
+        out += ch;
+        at++;
+        continue;
+      }
+      at += all.length;
+    }
+    this.at = at + quote.length;
+    return out;
+  }
+}
+
+const ESCAPES = { n: '\n', t: '\t', '"': '"', "'": "'", '\\': '\\', '\n': '' };
+
+/** Goes through a line of a script. Returns the quotes of a text that goes on in the next line, or ''. */
+function openText(line, open = '') {
+  let quote = open;
+  for (let i = 0; i < line.length; i++) {
+    if (quote) {
+      if (line[i] === '\\' && quote.length === 1) i++;
+      else if (line.startsWith(quote, i)) {
+        i += quote.length - 1;
+        quote = '';
+      }
+    } else if (line[i] === '#') break;
+    else if (/^(?:"""|''')/.test(line.slice(i, i + 3))) {
+      quote = line.slice(i, i + 3);
+      i += 2;
+    } else if (line[i] === '"' || line[i] === "'") quote = line[i];
+  }
+  return quote.length === 3 ? quote : '';
+}
+
+/* Module Exports */
+exports.parsePage = parsePage;
+exports.parseValue = parseValue;
+exports.lineOf = lineOf;
+exports.openText = openText;
+exports.PageError = PageError;
+
+  },
+
+  './language/page_printer.js': function(module, exports, require) {
+/**
+ * Writes a document of CatWeb as page code.
+ *
+ * It says the same in far fewer words: what the game does anyway is left out, and modifiers
+ * become values such as corner=12. IDs are only written where a script needs them.
+ */
+
+const { baseClass } = require('./properties.js');
+const { CLASSES, FONTS, MODIFIERS, fieldOf, keysOf, takesKey, valueOf } = require('./model/element_schema.js');
+const { DocumentIndex, eventsOf, findsByName, hasPlace, isModifier, isScript, isSite, rootsOf } = require('./model/document.js');
+const { readSequence, toHexColor } = require('./script_values.js');
+const { ElementNames } = require('./scripting/code_names.js');
+const { INDENT, printEvent } = require('./scripting/code_printer.js');
+const { GLOBAL_ID_REGEX } = require('./validator.js');
+const { TEXT_SIDES, thumbnail } = require('./language/page_compiler.js');
+const { openText } = require('./language/page_parser.js');
+const { classToCode, keyToCode } = require('./language/page_names.js');
+
+const WIDTH = 120;
+/** An empty line between two parts. Several in a row are one. */
+const GAP = '\0';
+const NUMBER = '-?(?:\\d+\\.?\\d*|\\.\\d+)(?:e-?\\d+)?';
+const PAIR = new RegExp(`^\\s*\\{?\\s*(${NUMBER})\\s*,\\s*(${NUMBER})\\s*\\}?\\s*$`);
+const TWO_PAIRS = new RegExp(`^\\s*\\{\\s*(${NUMBER})\\s*,\\s*(${NUMBER})\\s*\\}\\s*,\\s*\\{\\s*(${NUMBER})\\s*,\\s*(${NUMBER})\\s*\\}\\s*$`);
+const SEE_THROUGH = new Set(['TextLabel', 'ImageLabel', 'ImageButton']);
+/** What the first value of a class means. */
+const FIRST = { TextLabel: 'text', TextButton: 'text', TextBox: 'placeholder', ImageLabel: 'image', ImageButton: 'image' };
+/** The order in which the compiler makes them again */
+const SHORT_ORDER = ['UIListLayout', 'UIGridLayout', 'UIPadding', 'UICorner', 'UIStroke', 'UIGradient', 'UIAspectRatioConstraint'];
+/** These come first, because they say the most. */
+const EARLY = ['size', 'position', 'anchor', 'order', 'background_color', 'background_transparency'];
+
+const plain = (number) => String(Number(Number(number).toFixed(6)) || 0);
+const isNumber = (text) => new RegExp(`^\\s*${NUMBER}\\s*$`).test(text);
+
+/**
+ * @param {object|object[]} doc
+ * @returns {string}
+ */
+function printPage(doc) {
+  return new PagePrinter(doc).page();
+}
+
+/** A text in quotes. */
+const quoteText = exports.quoteText = (text) => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r\n?|\n/g, '\\n').replace(/\t/g, '\\t')}"`;
+
+/* ============================================================
+ * VALUES
+ * ============================================================ */
+
+const length = ([scale, offset]) => {
+  const [share, pixels] = [Number(plain(scale * 100)), Number(plain(offset))];
+  if (!share) return plain(pixels);
+  return `${share}%${pixels ? ` ${pixels < 0 ? '-' : '+'} ${Math.abs(pixels)}` : ''}`;
+};
+
+const pairOf = (text) => PAIR.exec(text)?.slice(1).map(Number) ?? null;
+const pairsOf = (text) => {
+  const numbers = TWO_PAIRS.exec(text)?.slice(1).map(Number);
+  return numbers ? [numbers.slice(0, 2), numbers.slice(2)] : null;
+};
+const isFull = (pairs) => pairs.every(([scale, offset]) => scale === 1 && offset === 0);
+
+/** One value of the JSON as code. Null when it can only stay as it is, between quotes. */
+function valueToCode(type, text) {
+  switch (type) {
+    case 'size':
+    case 'canvas':
+      if (/^auto(_[xy])?$/.test(text)) return text;
+      // falls through
+    case 'udim2': {
+      const pairs = pairsOf(text);
+      return pairs && (isFull(pairs) ? 'full' : `(${pairs.map(length).join(', ')})`);
+    }
+    case 'udim': {
+      const pair = pairOf(text);
+      return pair && length(pair);
+    }
+    case 'anchor':
+    case 'vector2':
+    case 'limits': {
+      const parts = text.split(',').map((part) => part.trim());
+      return parts.length === 2 && parts.every((part) => part === 'inf' || isNumber(part)) ? `(${parts.map((part) => (part === 'inf' ? part : plain(part))).join(', ')})` : null;
+    }
+    case 'color': return toHexColor(text.length === 9 ? text.slice(0, 7) : text);
+    case 'number':
+    case 'percent':
+    case 'degrees': return isNumber(text) ? plain(text) : null;
+    case 'textsize': return text === 'scaled' ? text : isNumber(text) ? plain(text) : null;
+    case 'boolean': return text === 'true' || text === 'false' ? text : null;
+    case 'choice': return /^[A-Za-z]+$/.test(text) ? text : null;
+    case 'font': return FONTS.includes(text) ? text : null;
+    case 'image': return /^\d+$/.test(text) ? text : null;
+    case 'gradient':
+    case 'fade': {
+      const stops = readSequence(text);
+      if (!stops || stops.length < 2) return null;
+      const values = stops.map(([, value]) => (type === 'gradient' ? toHexColor(String(value)) : isNumber(String(value)) ? plain(value) : null));
+      if (values.includes(null)) return null;
+      const isEven = stops.every(([at], i) => Math.abs(at - i / (stops.length - 1)) < 0.0006);
+      return `[${values.map((value, i) => (isEven ? value : `${value} ${plain(stops[i][0] * 100)}%`)).join(', ')}]`;
+    }
+    default: return null;
+  }
+}
+
+/** `center`, `right - 16` or `24` for one side of a place, and the anchor it stands for. */
+function sideToCode([scale, offset], anchor, names) {
+  const at = [0, 0.5, 1].indexOf(scale);
+  if (anchor === scale && at > 0) return `${names[at]}${offset ? ` ${offset < 0 ? '-' : '+'} ${plain(Math.abs(offset))}` : ''}`;
+  return anchor === 0 ? length([scale, offset]) : null;
+}
+
+/** Position and anchor together, or null when they need a value each. */
+function placeToCode(position, anchor) {
+  const [pairs, point] = [pairsOf(position), pairOf(anchor)];
+  if (!pairs || !point || !(point[0] || point[1])) return null;
+  const x = sideToCode(pairs[0], point[0], ['left', 'center', 'right']);
+  const y = sideToCode(pairs[1], point[1], ['top', 'center', 'bottom']);
+  if (x === null || y === null) return null;
+  return x === 'center' && y === 'center' ? 'center' : `(${x}, ${y})`;
+}
+
+/* ============================================================
+ * ELEMENTS
+ * ============================================================ */
+
+class PagePrinter {
+  constructor(doc) {
+    this.doc = doc;
+    this.index = new DocumentIndex(doc);
+    this.keepsNames = findsByName(doc);
+    this.names = new ElementNames(this.index);
+    /** Everything a script says, so that no ID in it gets lost */
+    this.mentioned = new Set();
+    const collect = (value) => {
+      if (typeof value === 'string') {
+        this.mentioned.add(value);
+        for (const word of value.split(/[\s,"'{}[\]()|;:.]+/)) this.mentioned.add(word);
+      } else if (Array.isArray(value)) value.forEach(collect);
+      else if (value && typeof value === 'object') collect(value.value);
+    };
+    for (const script of this.index.scripts) {
+      for (const event of eventsOf(script)) for (const block of [event, ...(Array.isArray(event.actions) ? event.actions : [])]) (Array.isArray(block?.text) ? block.text : []).forEach((part) => typeof part === 'object' && collect(part));
+    }
+  }
+
+  page() {
+    const out = [];
+    if (isSite(this.doc)) {
+      const { title, favicon, background, thumbnail_id: thumbnail, description } = this.doc;
+      const args = [quoteText(title ?? '')];
+      if (/^0*[1-9]\d*$/.test(favicon ?? '')) args.push(`icon=${favicon}`);
+      if (toHexColor(String(background ?? ''))) args.push(`background=${toHexColor(background)}`);
+      if (/^\d+$/.test(thumbnail ?? '')) args.push(`thumbnail=${thumbnail}`);
+      if (typeof description === 'string' && description) args.push(`description=${quoteText(description)}`);
+      out.push(`site(${args.join(', ')})`, GAP);
+    }
+    for (const node of rootsOf(this.doc)) out.push(...this.element(node, ''));
+    return `${out.filter((line, i) => line !== GAP || (i && out[i - 1] !== GAP)).map((line) => (line === GAP ? '' : line)).join('\n').trim()}\n`;
+  }
+
+  element(node, pad, { numbered = null } = {}) {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return [];
+    if (isScript(node)) return this.script(node, pad);
+    const cls = String(node.class ?? '');
+    if (!CLASSES[cls] && !MODIFIERS[cls]) return [`${pad}# ${cls || 'An element without a class'} can't be written as page code`];
+    const args = [];
+    const children = Array.isArray(node.children) ? node.children.filter((child) => child && typeof child === 'object') : [];
+    const { rest, written } = this.modifiers(node, children);
+    const values = this.values(node, numbered, written.some((code) => code.startsWith('layout=')));
+    // A value without a name has to be the first one
+    const named = /^\w+=/.test(values[0] ?? '') ? 0 : 1;
+    args.push(...values.slice(0, named), ...this.head(node), ...values.slice(named), ...written);
+    const layout = rest.find((child) => MODIFIERS[child.class]?.layout) ?? children.find((child) => MODIFIERS[child.class]?.layout);
+    const order = layout && valueOf(layout, 'sort') === 'LayoutOrder' ? numbering(children) : null;
+    const lines = rest.flatMap((child) => this.element(child, pad + INDENT, { numbered: order?.get(child) }));
+    return [...this.line(`${pad}${classToCode(cls)}${this.label(node)}`, args, pad, lines.length > 0), ...lines];
+  }
+
+  /** The name behind the class, if it is one word. */
+  label(node) {
+    const name = this.nameOf(node);
+    return name && /^[\p{L}\p{N}_]+$/u.test(name) ? ` ${name}` : '';
+  }
+
+  nameOf(node) {
+    if (isModifier(node) && !this.keepsNames && !this.isMentioned(node)) return '';
+    return node.alias === undefined || node.alias === null ? '' : String(node.alias);
+  }
+
+  isMentioned(node) {
+    return this.mentioned.has(String(node.globalid ?? ''));
+  }
+
+  /** Name and ID, where they have to be written as values. */
+  head(node) {
+    const out = [];
+    const name = this.nameOf(node);
+    if (name && !this.label(node)) out.push(`name=${quoteText(name)}`);
+    const id = String(node.globalid ?? '');
+    if (GLOBAL_ID_REGEX.test(id) && this.isMentioned(node) && this.index.byId.get(id) === node) {
+      // A name that only one element has is enough
+      const code = this.names.toCode(id);
+      const isNamed = code === `page.${node.alias}` || code === `page["${node.alias}"]`;
+      if (!isNamed || this.saysId(id)) out.push(`id=${quoteText(id)}`);
+    }
+    return out;
+  }
+
+  /** Is the ID used as a text, and not only where a block wants an element? */
+  saysId(id) {
+    this.texts ??= new Set(this.index.scripts.flatMap((script) => eventsOf(script)).flatMap((event) => [event, ...(Array.isArray(event.actions) ? event.actions : [])])
+      .flatMap((block) => (Array.isArray(block?.text) ? block.text : [])).filter((slot) => slot && typeof slot === 'object' && slot.t !== 'object')
+      .flatMap((slot) => (Array.isArray(slot.value) ? slot.value.map((one) => one?.value ?? one) : [slot.value])).filter((value) => typeof value === 'string')
+      .flatMap((value) => [value, ...value.split(/[\s,"'{}[\]()|;:.]+/)]));
+    return this.texts.has(id);
+  }
+
+  values(node, numbered, hasLayout) {
+    const cls = node.class;
+    const base = baseClass(node);
+    const first = FIRST[base];
+    const out = [];
+    const skip = new Set(['image', 'image_id', 'width', 'height']);
+    const text = (key) => String(node[key]);
+    const add = (key, code) => out.push(key === first ? code : `${keyToCode(cls, key)}=${code}`);
+
+    if (first === 'image') {
+      const [id, image] = [node.image_id, node.image].map((value) => (value === undefined || value === null ? '' : String(value)));
+      const picture = /^rbxassetid:\/\/(\d+)$/.exec(image)?.[1];
+      if (!/^[1-9]\d*$/.test(id)) out.push(...(image ? [quoteText(image)] : []));
+      else if (!image || image === thumbnail(id)) out.push(id);
+      else if (picture) out.push(`(${id}, ${picture})`);
+      else out.push(quoteText(image), `image_id=${id}`);
+    } else if (first && node[first] !== undefined && text(first) !== fieldOf(node, first).fallback) {
+      out.push(quoteText(text(first)));
+      skip.add(first);
+    }
+
+    const place = node.position !== undefined || node.anchor !== undefined ? placeToCode(valueOf(node, 'position'), valueOf(node, 'anchor')) : null;
+    if (place) skip.add('anchor');
+    const sides = [valueOf(node, 'align_x'), valueOf(node, 'align_y')];
+    const align = base.startsWith('Text') && !hasLayout && 'align_x' in node && 'align_y' in node && sides[0] !== 'Left' && sides[1] !== 'Top' ? sides.map((side) => side.toLowerCase()) : null;
+    if (align) skip.add('align_y');
+    const keys = [...EARLY, ...keysOf(cls), 'visible', ...Object.keys(node)];
+    for (const key of new Set(keys)) {
+      if (skip.has(key) || !(key in node) || ['class', 'globalid', 'alias', 'children', 'content', 'attributes'].includes(key) || !takesKey(node, key)) continue;
+      if (node[key] === null || typeof node[key] === 'object') continue;
+      const field = fieldOf(node, key);
+      const value = text(key);
+      if (key === 'position' && place) add(key, place);
+      else if (key === 'align_x' && align) out.push(`align=${align[0] === align[1] ? align[0] : `(${align.join(', ')})`}`);
+      else if (key === 'size' && !isModifier(node)) {
+        const code = this.size(node, value);
+        if (code) add(key, code);
+      } else if (key === 'order') {
+        if (value !== numbered) add(key, valueToCode('number', value) ?? '0');
+      } else if (key === 'canvassize' ? value === 'auto_y' : this.isUsual(node, key, field, value)) continue;
+      else add(key, valueToCode(field.type, value) ?? quoteText(value));
+    }
+    if (place && !('position' in node)) add('position', place);
+
+    // What would be added when nothing is said
+    if (cls === 'ScrollingFrame' && node.canvassize === undefined) out.push('canvassize=none');
+    if (SEE_THROUGH.has(base)) {
+      const clear = out.indexOf('background_transparency=1');
+      const has = (key) => out.some((code) => code.startsWith(`${key}=`));
+      if (clear >= 0 && !has('fill')) out.splice(clear, 1);
+      else if (clear < 0 && !has('fill') && !has('background_transparency')) out.push('fill=#ffffff');
+    }
+    const usual = TEXT_SIDES[base];
+    if (usual) {
+      const isUsual = sides[0] === (usual.align_x ?? 'Left') && sides[1] === usual.align_y;
+      const said = out.filter((code) => /^align(_[xy])?=/.test(code));
+      if (isUsual) said.forEach((code) => out.splice(out.indexOf(code), 1));
+      else if (!said.length) out.push('align_y=Top');
+    }
+    if (numbered === 'none' && !('order' in node)) out.push('order=none');
+    if (Array.isArray(node.attributes) && node.attributes.length) {
+      out.push(`attributes={${node.attributes.map((entry) => `${quoteText(entry?.name?.value ?? '')}: ${quoteText(entry?.value?.value ?? '')}`).join(', ')}}`);
+    }
+    return out;
+  }
+
+  /** Does the game do the same without this key? */
+  isUsual(node, key, field, value) {
+    if (field.optional) return false;
+    if (value === field.fallback) return true;
+    const code = valueToCode(field.type, value);
+    return code !== null && code === valueToCode(field.type, field.fallback);
+  }
+
+  size(node, value) {
+    if (value === 'auto_y' && pairOf(String(node.width ?? ''))) return `(${length(pairOf(String(node.width)))}, auto)`;
+    if (value === 'auto_x' && pairOf(String(node.height ?? ''))) return `(auto, ${length(pairOf(String(node.height)))})`;
+    const code = valueToCode('size', value);
+    return code === '(100, 100)' ? null : code ?? quoteText(value);
+  }
+
+  /** The modifiers that have a short form, and everything else that is inside. */
+  modifiers(node, children) {
+    const rest = [];
+    const used = new Map();
+    for (const child of children) {
+      const cls = child.class;
+      const short = isModifier(child) && hasPlace(node) && !child.children?.length && !used.has(cls) && !this.isMentioned(child) && !(this.keepsNames && child.alias) ? this.short(child) : null;
+      if (short) {
+        used.set(cls, short);
+      } else rest.push(child);
+    }
+    return { rest, written: SHORT_ORDER.flatMap((cls) => used.get(cls) ?? []) };
+  }
+
+  /** corner=12 and so on, or null when the modifier has more to say. */
+  short(node) {
+    const said = (...keys) => keysOf(node.class).filter((key) => node[key] !== undefined && !keys.includes(key)).every((key) => this.isUsual(node, key, fieldOf(node, key), String(node[key])));
+    const code = (key) => valueToCode(fieldOf(node, key).type, valueOf(node, key));
+    const known = (...values) => values.every((value) => value !== null && value !== undefined);
+    switch (node.class) {
+      case 'UICorner': {
+        const radius = code('radius');
+        return known(radius) && said('radius') ? [`corner=${radius}`] : null;
+      }
+      case 'UIPadding': {
+        const sides = ['top', 'right', 'bottom', 'left'].map(code);
+        if (!known(...sides)) return null;
+        const [top, right, bottom, left] = sides;
+        if (top === bottom && left === right) return [top === left ? `padding=${top}` : `padding=(${top}, ${right})`];
+        return [`padding=(${sides.join(', ')})`];
+      }
+      case 'UIStroke': {
+        const [paint, width] = [code('stroke_color'), code('stroke_thickness')];
+        return known(paint, width) && said('stroke_color', 'stroke_thickness') ? [`stroke=(${paint}, ${width})`] : null;
+      }
+      case 'UIGradient': {
+        const [stops, angle] = [code('gradient_color'), code('rotation')];
+        if (!known(stops, angle) || !said('gradient_color', 'rotation')) return null;
+        return [`gradient=${angle === '0' ? stops : `(${stops}, ${angle})`}`];
+      }
+      case 'UIAspectRatioConstraint': {
+        const ratio = code('ratio');
+        return known(ratio) && Number(ratio) > 0 ? [`aspect=${ratio}`] : null;
+      }
+      case 'UIListLayout':
+      case 'UIGridLayout': return this.layout(node, code, said, known);
+      default: return null;
+    }
+  }
+
+  layout(node, code, said, known) {
+    const gap = code('padding');
+    const align = [valueOf(node, 'alignment_horizontal'), valueOf(node, 'alignment_vertical')].map((word) => word.toLowerCase());
+    if (!known(gap)) return null;
+    const where = align[0] === 'center' && align[1] === 'center' ? ['align=center'] : align[1] === 'top' && align[0] !== 'center' ? (align[0] === 'left' ? [] : [`align=${align[0]}`]) : [`align=(${align.join(', ')})`];
+    if (node.class === 'UIGridLayout') {
+      const cell = code('size');
+      return known(cell) && said('size', 'padding', 'alignment_horizontal', 'alignment_vertical') ? ['layout=grid', `cell=${cell}`, `gap=${gap}`, ...where] : null;
+    }
+    const isRow = valueOf(node, 'direction') === 'Horizontal';
+    const flex = isRow ? 'horizontal_flex' : 'vertical_flex';
+    if (!said('direction', 'padding', 'alignment_horizontal', 'alignment_vertical', flex, 'wrap_list')) return null;
+    const spread = valueOf(node, flex);
+    return [
+      `layout=${isRow ? 'row' : 'column'}`, ...(gap === '0' ? [] : [`gap=${gap}`]), ...where,
+      ...(spread === 'None' ? [] : [`spread=${spread.replace(/^Space/, '').toLowerCase()}`]), ...(valueOf(node, 'wrap_list') === 'true' ? ['wrap_list=true'] : [])
+    ];
+  }
+
+  /** One line, or several when it gets too long. */
+  line(head, args, pad, isOpen) {
+    const end = isOpen ? ':' : '';
+    if (!args.length) return [`${head}${isOpen ? '' : '()'}${end}`];
+    const whole = `${head}(${args.join(', ')})${end}`;
+    if (whole.length <= WIDTH || args.length === 1) return [whole];
+    const inner = pad + INDENT + INDENT;
+    const lines = [`${head}(`];
+    let line = '';
+    args.forEach((arg, i) => {
+      const part = arg + (i < args.length - 1 ? ',' : '');
+      if (line && inner.length + line.length + part.length + 1 > WIDTH) {
+        lines.push(inner + line);
+        line = part;
+      } else line = line ? `${line} ${part}` : part;
+    });
+    return [...lines, inner + line, `${pad})${end}`];
+  }
+
+  script(node, pad) {
+    const args = this.head(node);
+    if (node.enabled !== undefined && String(node.enabled) !== 'true') args.push(`enabled=${String(node.enabled) === 'false' ? 'false' : 'true'}`);
+    const label = this.label(node);
+    const out = [GAP, `${pad}script${label}${args.length ? `(${args.join(', ')})` : ''}:`];
+    const events = eventsOf(node);
+    events.forEach((event, i) => {
+      if (i) out.push('');
+      let open = '';
+      for (const line of printEvent(event, { index: this.index }).split('\n')) {
+        // The lines of a long text belong to the text
+        out.push(open || !line ? line : pad + INDENT + line);
+        open = openText(line, open);
+      }
+    });
+    out.push(GAP);
+    // The game lets elements lie inside of a script. Here they come right behind it
+    for (const child of Array.isArray(node.children) ? node.children : []) out.push(...this.element(child, pad));
+    return out;
+  }
+}
+
+/**
+ * What the elements of a list get as `order` when none of them says it: node -> "1". When they
+ * have other numbers, or none, the code has to say so.
+ */
+function numbering(children) {
+  const items = children.filter((child) => CLASSES[child.class] && hasPlace(child));
+  const isCounted = items.every((item) => item.order === undefined) || items.every((item, i) => String(item.order ?? '') === String(i + 1));
+  return new Map(items.map((item, i) => [item, isCounted ? String(i + 1) : 'none']));
+}
+
+/* Module Exports */
+exports.printPage = printPage;
+exports.quoteText = quoteText;
+
+  },
+
+  './language/page_values.js': function(module, exports, require) {
+/**
+ * The values of page code: what `(100% - 32, 44)` or `#fff if big else #888` is, and how it is
+ * written in the JSON of CatWeb.
+ *
+ * While page code is built, a value is
+ *   a number, a text, true or false, null for `none`, a list, or one of
+ *   { color: '#rrggbb' }
+ *   { scale, offset, anchor? }   a length: 50%, 100% - 16, center
+ *   { word }                     anything else without quotes
+ *   { stop, place }              a value with its place in a gradient
+ *   { table }                    [name, value] pairs
+ */
+
+const { FONTS } = require('./model/element_schema.js');
+const { COLOR_NAMES } = require('./model/repair.js');
+const { readSequence, toHexColor, wholeSequence } = require('./script_values.js');
+const { suggest } = require('./scripting/code_compiler.js');
+const { PageError, parseValue } = require('./language/page_parser.js');
+
+/** Words that are a place, for positions also with the matching anchor. */
+const PLACES = {
+  left: { x: 0 }, center: { x: 0.5, y: 0.5 }, right: { x: 1 }, top: { y: 0 }, bottom: { y: 1 },
+  top_left: { x: 0, y: 0 }, top_right: { x: 1, y: 0 }, bottom_left: { x: 0, y: 1 }, bottom_right: { x: 1, y: 1 }
+};
+const LENGTHS = { left: 0, top: 0, center: 0.5, right: 1, bottom: 1 };
+const LONGEST_TEXT = 1_000_000;
+const MOST_ITEMS = 100_000;
+
+const isLength = exports.isLength = (value) => value !== null && typeof value === 'object' && 'scale' in value;
+const isColor = (value) => value !== null && typeof value === 'object' && 'color' in value;
+const isWord = (value) => value !== null && typeof value === 'object' && 'word' in value;
+/** A word without quotes, or a text. Most keys take both. */
+const wordOf = (value) => (isWord(value) ? value.word : typeof value === 'string' ? value : null);
+
+/** 0.30000000000000004 -> "0.3" */
+const plain = exports.plain = (number) => String(Number(number.toFixed(6)) || 0);
+
+/* ============================================================
+ * WORKING OUT
+ * ============================================================ */
+
+/** The names that have a value in some part of the code. */
+class Names {
+  constructor(parent = null) {
+    this.parent = parent;
+    this.values = new Map();
+  }
+
+  has(name) {
+    return this.values.has(name) || Boolean(this.parent?.has(name));
+  }
+
+  get(name) {
+    return this.values.has(name) ? this.values.get(name) : this.parent?.get(name);
+  }
+
+  set(name, value) {
+    this.values.set(name, value);
+  }
+
+  all() {
+    return [...this.values.keys(), ...(this.parent?.all() ?? [])];
+  }
+}
+
+/** What a piece of the syntax tree is worth. */
+function evaluate(node, names, file = '') {
+  const fail = (message, from = node.from) => { throw new PageError(message, from, file); };
+  const at = (part) => evaluate(part, names, file);
+  switch (node.type) {
+    case 'number': return node.value;
+    case 'text': return fillIn(node.value, names, (message) => fail(message));
+    case 'color': return { color: toHexColor(node.value.length === 9 ? node.value.slice(0, 7) : node.value) };
+    case 'group': return at(node.value);
+    case 'word': {
+      if (names.has(node.name)) return names.get(node.name);
+      const word = node.name.toLowerCase();
+      if (word === 'true' || word === 'false') return word === 'true';
+      if (word === 'none') return null;
+      return { word: node.name };
+    }
+    case 'percent': {
+      const value = at(node.value);
+      return typeof value === 'number' ? { scale: value / 100, offset: 0 } : fail('Only a number can be followed by %');
+    }
+    case 'negative': {
+      const value = at(node.value);
+      if (typeof value === 'number') return -value;
+      return isLength(value) ? { scale: -value.scale, offset: -value.offset } : fail('Only a number can have a minus');
+    }
+    case 'list':
+    case 'tuple': return node.items.map(at);
+    case 'stop': {
+      const place = at(node.place);
+      return { stop: at(node.value), place: isLength(place) ? place.scale : place };
+    }
+    case 'table': return { table: node.entries.map(([key, value]) => [fillIn(key, names, (message) => fail(message)), at(value)]) };
+    case 'choose': return isTrue(at(node.test)) ? at(node.yes) : at(node.no);
+    case 'not': return !isTrue(at(node.value));
+    case 'logic': {
+      const left = at(node.left);
+      return isTrue(left) === (node.op === 'or') ? left : at(node.right);
+    }
+    case 'compare': return compare(node.op, at(node.left), at(node.right), fail);
+    case 'math': return calculate(node.op, at(node.left), at(node.right), fail);
+    case 'call': return call(node, node.args.map(at), fail);
+    default: return fail('This can’t be worked out');
+  }
+}
+
+const isTrue = exports.isTrue = (value) => !(value === null || value === false || value === 0 || value === '' || (Array.isArray(value) && !value.length));
+
+function compare(op, left, right, fail) {
+  const key = (value) => JSON.stringify(isWord(value) ? value.word : value);
+  if (op === '==') return key(left) === key(right);
+  if (op === '!=') return key(left) !== key(right);
+  if (op === 'in') {
+    if (Array.isArray(right)) return right.some((item) => key(item) === key(left));
+    return typeof right === 'string' ? right.includes(toText(left)) : fail('“in” needs a list or a text on its right');
+  }
+  if (typeof left !== typeof right || !['number', 'string'].includes(typeof left)) fail(`Only numbers can be compared with ${op}`);
+  return { '<': left < right, '>': left > right, '<=': left <= right, '>=': left >= right }[op];
+}
+
+function calculate(op, left, right, fail) {
+  if (op === '+' && (typeof left === 'string' || typeof right === 'string')) return limited(toText(left) + toText(right), fail);
+  if (op === '+' && Array.isArray(left) && Array.isArray(right)) return few([...left, ...right], fail);
+  if (typeof left === 'number' && typeof right === 'number') {
+    if (['/', '//', '%'].includes(op) && right === 0) fail('This divides by zero');
+    return { '+': left + right, '-': left - right, '*': left * right, '/': left / right, '//': Math.floor(left / right), '%': left - right * Math.floor(left / right) }[op];
+  }
+  const [a, b] = [toLength(left), toLength(right)];
+  if (a && b) {
+    if (op === '+' || op === '-') {
+      const sign = op === '+' ? 1 : -1;
+      const anchor = a.anchor ?? (op === '+' ? b.anchor : undefined);
+      return { scale: a.scale + sign * b.scale, offset: a.offset + sign * b.offset, ...(anchor !== undefined && { anchor }) };
+    }
+    if (op === '*' && typeof left === 'number') return { scale: left * b.scale, offset: left * b.offset };
+    if (typeof right === 'number' && (op === '*' || (op === '/' && right !== 0))) {
+      const by = op === '*' ? right : 1 / right;
+      return { scale: a.scale * by, offset: a.offset * by };
+    }
+  }
+  const unknown = [left, right].find((value) => isWord(value) && !toLength(value));
+  return fail(unknown ? `There is no value called “${unknown.word}”` : `“${op}” doesn’t work between these two`);
+}
+
+/** A number, a share or a word such as `center` as a length. Null for anything else. */
+function toLength(value) {
+  if (typeof value === 'number') return { scale: 0, offset: value };
+  if (isLength(value)) return value;
+  const word = wordOf(value);
+  if (word === 'full') return { scale: 1, offset: 0 };
+  return Object.hasOwn(LENGTHS, word ?? '') ? { scale: LENGTHS[word], offset: 0, anchor: LENGTHS[word] } : null;
+}
+
+const FUNCTIONS = {
+  range: 'range(8) or range(1, 9)', enumerate: 'enumerate(list)', len: 'len(list)', rgb: 'rgb(24, 24, 27)'
+};
+
+function call(node, args, fail) {
+  const [first] = args;
+  const numbers = args.every((value) => typeof value === 'number');
+  if (node.name === 'range' && numbers && args.length >= 1 && args.length <= 3) {
+    const [from, to, step] = args.length === 1 ? [0, first, 1] : [first, args[1], args[2] ?? 1];
+    if (step === 0) fail('range() needs steps that aren’t 0');
+    const count = Math.max(0, Math.ceil((to - from) / step));
+    if (count > MOST_ITEMS) fail('This list is too long');
+    return Array.from({ length: count }, (_, i) => from + i * step);
+  }
+  if (node.name === 'enumerate' && Array.isArray(first) && args.length === 1) return first.map((value, i) => [i, value]);
+  if (node.name === 'len' && args.length === 1 && (Array.isArray(first) || typeof first === 'string')) return first.length;
+  if (node.name === 'rgb' && numbers && args.length === 3) return { color: toHexColor(args.join(', ')) };
+  if (Object.hasOwn(FUNCTIONS, node.name)) fail(`Write it as ${FUNCTIONS[node.name]}`);
+  return fail(`There is no ${node.name}() for values. Known: ${Object.keys(FUNCTIONS).map((name) => `${name}()`).join(', ')}`);
+}
+
+const limited = (text, fail) => (text.length > LONGEST_TEXT ? fail('This text is too long') : text);
+const few = (list, fail) => (list.length > MOST_ITEMS ? fail('This list is too long') : list);
+
+/** A value inside of a text. */
+function toText(value) {
+  if (value === null) return '';
+  if (typeof value === 'number') return plain(value);
+  if (isColor(value)) return value.color;
+  if (isWord(value)) return value.word;
+  if (isLength(value)) return value.offset ? `${plain(value.scale)},${plain(value.offset)}` : `${plain(value.scale * 100)}%`;
+  if (Array.isArray(value)) return value.map(toText).join(', ');
+  return String(value);
+}
+
+/**
+ * Puts values into a text while the page is built: "Item $i" and "Item ${i + 1}". Braces alone
+ * stay, they are variables of a script.
+ * @param {(value: string) => string} [change] - What to do with every value
+ */
+function fillIn(text, names, fail, { change = (value) => value } = {}) {
+  if (!text.includes('$') || !names.all().length) return text;
+  const out = text.replace(/\$(?:\{([^{}]*)\}|([\p{L}_][\p{L}\p{N}_]*))/gu, (all, sum, name) => {
+    if (name !== undefined) {
+      // In "cell_$i_$n" the names are i and n
+      let known = name;
+      while (known && !names.has(known)) known = known.slice(0, Math.max(0, known.lastIndexOf('_')));
+      return known ? change(toText(names.get(known))) + name.slice(known.length) : all;
+    }
+    if (names.has(sum.trim())) return change(toText(names.get(sum.trim())));
+    // "${coins}" is a dollar sign and a variable of the script
+    if (/^\s*(?:[lo]!)?[\p{L}\p{N}_]+(?:\.[\p{L}\p{N}_]+)*\s*$/u.test(sum)) return all;
+    return change(toText(evaluate(parseValue(sum, fail), names)));
+  });
+  return limited(out, fail);
+}
+
+/* ============================================================
+ * VALUES FOR THE JSON
+ * ============================================================ */
+
+/** "1,-32" from 100% - 32 */
+function udim(value, fail) {
+  const length = toLength(value);
+  if (length) return `${plain(length.scale)},${plain(length.offset)}`;
+  const pair = typeof value === 'string' && /^\{?\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}?$/.exec(value);
+  return pair ? `${plain(Number(pair[1]))},${plain(Number(pair[2]))}` : fail('a length: 16, 50% or 100% - 16');
+}
+
+/** "{1,0},{0,44}" from (100%, 44). One length counts for both sides. */
+function udim2(value, fail) {
+  if (typeof value === 'string') {
+    if (/^\s*\{[^{}]+\}\s*,\s*\{[^{}]+\}\s*$/.test(value)) return value.replace(/\s+/g, '');
+    fail('two lengths: (100%, 44)');
+  }
+  const pair = Array.isArray(value) ? value : [value, value];
+  if (pair.length !== 2) fail('two lengths: (100%, 44)');
+  return pair.map((side) => `{${udim(side, fail)}}`).join(',');
+}
+
+/** `auto` along one or both sides needs other keys than a plain size. */
+function size(value, fail) {
+  const word = wordOf(value);
+  if (word === 'auto' || word === 'auto_x' || word === 'auto_y') return { size: word };
+  if (Array.isArray(value) && value.length === 2) {
+    const [x, y] = value.map((side) => wordOf(side) === 'auto');
+    if (x && y) return { size: 'auto' };
+    if (y) return { size: 'auto_y', width: udim(value[0], fail) };
+    if (x) return { size: 'auto_x', height: udim(value[1], fail) };
+  }
+  return { size: udim2(value, fail) };
+}
+
+/** A place with words in it also says which point of the element lies there. */
+function position(value, fail) {
+  const word = wordOf(value);
+  if (word !== null && Object.hasOwn(PLACES, word)) {
+    const { x = 0.5, y = 0.5 } = PLACES[word];
+    return { position: `{${plain(x)},0},{${plain(y)},0}`, anchor: `${plain(x)},${plain(y)}` };
+  }
+  if (Array.isArray(value) && value.length === 2) {
+    const sides = value.map((side, i) => {
+      const name = wordOf(side);
+      if (name !== null && (i ? ['left', 'right'] : ['top', 'bottom']).includes(name)) fail('the place from the left first, then from the top: (right - 16, bottom - 16)');
+      return toLength(side);
+    });
+    const anchors = sides.map((side) => side?.anchor);
+    return { position: udim2(value, fail), ...(anchors.some((anchor) => anchor !== undefined) && { anchor: anchors.map((anchor) => plain(anchor ?? 0)).join(',') }) };
+  }
+  if (isLength(value)) fail('two lengths: (16, 50%)');
+  return { position: udim2(value, fail) };
+}
+
+function anchor(value, fail) {
+  const word = wordOf(value);
+  if (word !== null && Object.hasOwn(PLACES, word)) return `${plain(PLACES[word].x ?? 0.5)},${plain(PLACES[word].y ?? 0.5)}`;
+  if (Array.isArray(value) && value.length === 2) {
+    return value.map((side) => {
+      if (typeof side === 'number') return plain(side);
+      const length = toLength(side);
+      return length && !length.offset ? plain(length.scale) : fail('two numbers from 0 to 1: (0.5, 0.5)');
+    }).join(',');
+  }
+  return typeof value === 'string' && /^\s*-?[\d.]+\s*,\s*-?[\d.]+\s*$/.test(value) ? value.replace(/\s+/g, '') : fail('two numbers from 0 to 1: (0.5, 0.5)');
+}
+
+function color(value, fail) {
+  if (isColor(value)) return value.color;
+  const word = wordOf(value);
+  const hex = word === null ? null : COLOR_NAMES[word.toLowerCase()] ?? (/^#?(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i.test(word) ? toHexColor(word.length > 7 ? word.slice(0, -2) : word) : null);
+  return hex ?? fail(`a color such as #18181b${isWord(value) ? `. There is no value called “${word}”` : ''}`);
+}
+
+function number(value, fail) {
+  if (typeof value === 'number') return plain(value);
+  if (isLength(value) && !value.offset) return plain(value.scale);
+  return typeof value === 'string' && /^\s*-?(?:\d+\.?\d*|\.\d+)\s*$/.test(value) ? plain(Number(value)) : fail('a number');
+}
+
+/** Gradients: [#fff, #000], or with places [#fff, #888 30%, #000] */
+function sequence(value, kind, fail) {
+  if (typeof value === 'string') {
+    const stops = readSequence(value);
+    return stops ? JSON.stringify(stops) : fail('a list: [#4e9bff, #7274e0]');
+  }
+  const list = Array.isArray(value) ? value : [value, value];
+  if (!list.length) fail('at least one value');
+  const stops = list.map((item, i) => {
+    const has = item !== null && typeof item === 'object' && 'stop' in item;
+    const [at, what] = has ? [item.place, item.stop] : [list.length === 1 ? 0 : i / (list.length - 1), item];
+    return [at, kind === 'gradient' ? color(what, fail).slice(1) : Number(number(what, fail))];
+  });
+  return JSON.stringify(wholeSequence(stops));
+}
+
+function pair(value, fail) {
+  if (typeof value === 'string' && value.includes(',')) return value.replace(/\s+/g, '');
+  const list = Array.isArray(value) ? value : fail('two numbers: (320, 200)');
+  return list.map((side) => (wordOf(side) === 'inf' ? 'inf' : number(side, fail))).join(',');
+}
+
+/** One of several words, written in any way: space_between, SpaceBetween, "Space Between". */
+function choice(value, options, fail) {
+  const word = typeof value === 'boolean' ? String(value) : value === null ? 'None' : wordOf(value);
+  const simple = (text) => text.toLowerCase().replace(/[\s_-]+/g, '');
+  const found = word === null ? null : options.find((option) => simple(option) === simple(word)) ?? options.find((option) => simple(option) === `space${simple(word)}`);
+  return found ?? fail(`one of ${options.join(', ')}`);
+}
+
+/** The digits of a picture, or null when it is none of the usual ways to write one. */
+function pictureId(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+  return typeof value === 'string' ? /^(?:rbxassetid:\/\/)?(\d+)$/.exec(value.trim())?.[1] ?? null : null;
+}
+
+/**
+ * A value as the JSON has it.
+ * @param {{ type: string, options?: string[], label: string }} field - From element_schema.js
+ * @param {(wanted: string) => never} fail - Gets what would be right
+ * @returns {object} All keys that come from it. Most often only this one
+ */
+function toJson(key, field, value, fail) {
+  const one = (text) => ({ [key]: text });
+  switch (field.type) {
+    case 'size': return size(value, fail);
+    case 'position': return position(value, fail);
+    case 'udim': return one(udim(value, fail));
+    case 'udim2': return one(udim2(value, fail));
+    case 'canvas': {
+      const result = size(value, fail);
+      const auto = result.size.startsWith('auto');
+      return one(auto && 'width' in result ? 'auto_y' : auto && 'height' in result ? 'auto_x' : result.size);
+    }
+    case 'anchor': return one(anchor(value, fail));
+    case 'vector2':
+    case 'limits': return one(pair(value, fail));
+    case 'color': return one(color(value, fail));
+    case 'gradient':
+    case 'fade': return one(sequence(value, field.type, fail));
+    case 'boolean': return one(choice(value, ['true', 'false'], fail));
+    case 'choice': return one(choice(value, field.options, fail));
+    case 'number':
+    case 'percent':
+    case 'degrees': return one(number(value, fail));
+    case 'textsize': return one(wordOf(value) === 'scaled' ? 'scaled' : number(value, fail));
+    case 'font': {
+      const word = wordOf(value) ?? fail('the name of a font');
+      const found = FONTS.find((font) => font.toLowerCase() === word.toLowerCase().replace(/[\s_-]+/g, ''));
+      if (!found && isWord(value)) fail(`a font CatWeb has.${suggest(word, FONTS)} Another name needs quotes: "${word}"`);
+      return one(found ?? word);
+    }
+    case 'image': return one(pictureId(value) ?? (value === '' ? '' : fail('the number of a picture: 16944769468')));
+    default:
+      if (isWord(value)) fail(`a text in quotes: "${value.word}". There is no value called “${value.word}”`);
+      return one(toText(value));
+  }
+}
+
+/* Module Exports */
+exports.evaluate = evaluate;
+exports.toText = toText;
+exports.fillIn = fillIn;
+exports.color = color;
+exports.choice = choice;
+exports.pictureId = pictureId;
+exports.toJson = toJson;
+exports.Names = Names;
+exports.isLength = isLength;
+exports.plain = plain;
+exports.isTrue = isTrue;
+
+  },
+
   './layout.js': function(module, exports, require) {
 /**
  * CatWeb Layout Modifier & Container Engine
@@ -4786,7 +7048,8 @@ function resolveGridLayoutStyles(gridLayout) {
 
   const styles = {
     display: 'grid',
-    'grid-template-columns': `repeat(auto-fill, ${cellW})`,
+    // auto-fit: columns without a cell take no room, so a row that isn't full is centered like in the game
+    'grid-template-columns': `repeat(auto-fit, ${cellW})`,
     'grid-auto-rows': cellH,
     'column-gap': gapX,
     'row-gap': gapY,
@@ -6690,7 +8953,7 @@ const FIXABLE = new Set([
 ]);
 
 /** People write these; CatWeb only knows hex colors. */
-const COLOR_NAMES = {
+const COLOR_NAMES = exports.COLOR_NAMES = {
   black: '#000000', white: '#ffffff', gray: '#808080', grey: '#808080', silver: '#c0c0c0', red: '#ff0000', green: '#008000', lime: '#00ff00', blue: '#0000ff',
   yellow: '#ffff00', orange: '#ffa500', pink: '#ffc0cb', purple: '#800080', violet: '#ee82ee', brown: '#a52a2a', cyan: '#00ffff', teal: '#008080', navy: '#000080', gold: '#ffd700'
 };
@@ -6761,6 +9024,7 @@ function repair(doc) {
 /* Module Exports */
 exports.nodeAtPath = nodeAtPath;
 exports.repair = repair;
+exports.COLOR_NAMES = COLOR_NAMES;
 exports.canFix = canFix;
 
   },
@@ -8469,6 +10733,7 @@ const {
   UNKNOWN_MATH,
   compare,
   copyTable,
+  describeValue,
   currentTable,
   deleteEntry,
   editArray,
@@ -8604,6 +10869,8 @@ const MAX_FREE_ROUNDS = 100000;
 const TOUCH_ECHO_MS = 700;
 /** Seconds a message is on its way, also to the page that sent it. */
 const BROADCAST_DELAY = 0.2;
+/** Bytes of one broadcast. The brackets, quotes and commas of a packed table count, too. */
+const BROADCAST_LIMIT = 979;
 /** CatWeb's cap for objects created with Duplicate. */
 const MAX_RUNTIME_OBJECTS = 2000;
 /** Calls inside each other without a Wait; more than that is a function without an end. */
@@ -8634,7 +10901,7 @@ class ScriptError extends Error {
  * State of one run, passed to every block:
  *   script, event  nodes the block belongs to
  *   locals         {l!…} variables
- *   provided       values the event brought along, also readable without "l!"
+ *   provided       values the event brought along. Only the older event 4 has them without "l!", too
  *   run            shared by an event and the functions it calls (see newRun)
  */
 class CatWebRuntime {
@@ -8859,11 +11126,19 @@ class CatWebRuntime {
     if (store.has(key)) return currentTable(store.get(key));
     if (key.includes('.')) {
       const [head, ...path] = key.split('.');
-      let value = currentTable(store.get(head)) ?? (scope === 'global' ? ctx?.provided?.get(head) : undefined);
+      let value = currentTable(store.get(head)) ?? (scope === 'global' ? this._provided(head, ctx) : undefined);
       for (const segment of path) value = getEntry(value, segment);
       return value;
     }
-    return scope === 'global' ? ctx?.provided?.get(key) : undefined;
+    return scope === 'global' ? this._provided(key, ctx) : undefined;
+  }
+
+  /** @private {messageContent} is empty in the game, where {l!messageContent} would be right. */
+  _provided(name, ctx) {
+    const value = ctx?.provided?.get(name);
+    if (value === undefined || String(ctx.event?.id) === '4') return value;
+    this._reportOnce(`provided-${name}`, `{${name}} is empty in the game. Write {l!${name}}.`, ctx, undefined, 'warn');
+    return undefined;
   }
 
   /** @private */
@@ -9676,8 +11951,8 @@ class CatWebRuntime {
         write(Math.round(this._cursor.x), p[0]);
         write(Math.round(this._cursor.y), p[1]);
         return undefined;
-      case '32': case '33': this._broadcast(['9', '4'], this._str(p[0], ctx), 'delivered to this page only', ctx, act); return undefined;
-      case '130': this._broadcastCrossSite(this._str(p[0], ctx), this._str(p[1], ctx), ctx, act); return undefined;
+      case '32': case '33': this._broadcast(['9', '4'], this._message(p[0], ctx), 'delivered to this page only', ctx, act); return undefined;
+      case '130': this._broadcastCrossSite(this._message(p[0], ctx), this._str(p[1], ctx), ctx, act); return undefined;
 
       // Audio
       case '5': case '26': {
@@ -9817,7 +12092,8 @@ class CatWebRuntime {
 
   /** @private Messages arrive later, so a script that answers itself can't loop on the spot. */
   _broadcast(eventIds, message, note, ctx, act, extra = {}) {
-    this._log('info', `Broadcast "${message}" (${note})`, ctx, act);
+    this._log('info', `Broadcast ${packed(message)} (${note})`, ctx, act);
+    this._checkMessageSize(message, ctx, act);
     const { id, name } = this.options.user;
     const locals = { messageContent: message, messageSenderId: id, messageSenderName: name, ...extra };
     this._later(BROADCAST_DELAY, () => { for (const eventId of eventIds) this.triggerEvent(null, eventId, { locals }); });
@@ -9827,7 +12103,26 @@ class CatWebRuntime {
   _broadcastCrossSite(message, page, ctx, act) {
     const own = siteOf(this.options.url);
     if (siteOf(page) === own) this._broadcast(['14'], message, 'cross-site to this page', ctx, act, { sourceDomain: own });
-    else this._log('info', `Broadcast "${message}" cross-site to "${page}" (not sent in the Web Runner)`, ctx, act);
+    else {
+      this._checkMessageSize(message, ctx, act);
+      this._log('info', `Broadcast ${packed(message)} cross-site to "${page}" (not sent in the Web Runner)`, ctx, act);
+    }
+  }
+
+  /** @private Text, or a table of its own. */
+  _message(slot, ctx) {
+    const value = this._any(slot, ctx);
+    return isTable(value) ? copyTable(value) : formatValue(value);
+  }
+
+  /** @private How the game packs a table isn't known exactly, so its size is an estimate. */
+  _checkMessageSize(message, ctx, act) {
+    const table = isTable(message);
+    const size = byteLength(table ? describeValue(message) : message);
+    if (size <= BROADCAST_LIMIT) return;
+    this._log('warn', table
+      ? `This table has about ${size} bytes when it is packed, with its brackets, quotes and commas. A broadcast can have ${BROADCAST_LIMIT}.`
+      : `This message has ${size} bytes. A broadcast can have ${BROADCAST_LIMIT}.`, ctx, act);
   }
 
   /* ---------------- objects ---------------- */
@@ -10629,6 +12924,9 @@ const VALUE_HINTS = {
   color: 'It takes a hex colour like #3b82f6.',
   boolean: 'It takes true or false.'
 };
+
+/** A message as the Console shows it. */
+const packed = (message) => (isTable(message) ? describeValue(message) : `"${message}"`);
 
 /* Module Exports */
 exports.CatWebRuntime = CatWebRuntime;
@@ -11552,8 +13850,8 @@ const EVENTS = exports.EVENTS = [
   event('16', ['When any key pressed...'], 'Runs for every key. The key is in {l!key}.'),
   event('8', ['When', OBJ('input'), 'submitted...'], 'Runs when Enter is pressed in a text box.'),
   event('10', ['When', OBJ(), 'changed...'], 'Runs when a property of an element changes. Its name is in {l!changedProperty}.'),
-  event('9', ['When message received...'], 'Runs for a broadcast. The text is in {l!messageContent}.'),
-  event('14', ['When cross-site message received...'], 'Runs for a broadcast from another site.'),
+  event('9', ['When message received...'], 'Runs for a broadcast across the page or the site. The text is in {l!messageContent}.'),
+  event('14', ['When cross-site message received...'], 'Runs for a cross-site broadcast from another site. The text is in {l!messageContent}, the site in {l!sourceDomain}.'),
   event('7', ['When', OBJ('avataritem'), 'bought...'], 'Runs when an avatar item was bought with this button.'),
   event('15', ['When donation completed...'], 'Runs after a purchase with a donation button.'),
   event('6', ['Define function', FN('1')], 'Blocks you can run from anywhere with Run function.', { category: 'functions' }),
@@ -11718,9 +14016,9 @@ const ACTIONS = exports.ACTIONS = [
   cookies('62', ['Delete cookie', TEXT('', 'cookie')], 'Removes a cookie.'),
 
   // Network
-  network('32', ['Broadcast', TEXT('', 'message'), 'across page'], 'Sends a message to everybody on this page.'),
-  network('33', ['Broadcast', TEXT('', 'message'), 'across site'], 'Sends a message to everybody on this site.'),
-  network('130', ['Broadcast', TEXT('', 'message'), 'cross-site to', slot('', 'string', 'page', { href: 'true' })], 'Sends a message to everybody on another site.'),
+  network('32', ['Broadcast', TEXT('', 'message'), 'across page'], 'Sends a message to all players on this page, over the servers of Roblox. For your own scripts, run a function instead.'),
+  network('33', ['Broadcast', TEXT('', 'message'), 'across site'], 'Sends a message to all players on this site, over the servers of Roblox.'),
+  network('130', ['Broadcast', TEXT('', 'message'), 'cross-site to', slot('', 'string', 'page', { href: 'true' })], 'Sends a message to all players on another site. It arrives there in When cross-site message received.'),
   network('51', ['Get local username →', VAR()], 'Name of the visitor.'),
   network('53', ['Get local display name →', VAR()], 'Display name of the visitor.'),
   network('52', ['Get local user ID →', VAR()], 'Roblox user ID of the visitor.'),
@@ -12206,7 +14504,7 @@ const {
   METHOD_CHECKS, MOUSE_BUTTONS, OPPOSITE, TRIGGERS
 } = require('./scripting/code_commands.js');
 const {
-  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, textFromCode
+  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, scopeOf, textFromCode
 } = require('./scripting/code_names.js');
 const { CodeError, parseCode } = require('./scripting/code_parser.js');
 const { DocumentIndex } = require('./model/document.js');
@@ -12404,13 +14702,17 @@ class Compiler {
   trigger(node) {
     if (node.raw !== undefined) {
       if (!Array.isArray(node.raw?.text)) throw this.error('This event has no text', node);
-      this.scope = new Scope(paramsOf(node.raw));
+      this.scope = scopeOf(node.raw);
       return { ...node.raw };
     }
     const { trigger } = node;
     if (trigger.type === 'name') {
       const id = TRIGGERS.get(trigger.name);
-      if (id) return makeEvent(id);
+      if (id) {
+        const event = makeEvent(id);
+        this.scope = scopeOf(event);
+        return event;
+      }
       const element = this.index.byAlias.has(trigger.name) || ELEMENT_TRIGGERS.has(trigger.name);
       throw this.error(element
         ? 'An event of an element looks like this: when page.start.pressed:'
@@ -12426,7 +14728,9 @@ class Compiler {
       if (!id) throw this.error(`Elements have no event called ${target.name}.${suggest(target.name, [...ELEMENT_TRIGGERS.keys()])}`, target);
       const value = this.elementValue(target.object);
       if (value === null) throw this.error('Name an element: when page.start.pressed:', target.object);
-      return makeEvent(id, undefined, [value]);
+      const event = makeEvent(id, undefined, [value]);
+      this.scope = scopeOf(event);
+      return event;
     }
     throw this.error('This is not an event. Examples: when loaded: or when page.start.pressed:', trigger);
   }
@@ -14319,6 +16623,13 @@ class Scope {
 
 const NO_PARAMS = exports.NO_PARAMS = new Scope();
 
+/** What an event hands to its blocks. The game only knows these with `l!`, so code means that, too. */
+const SENDER = ['messageContent', 'messageSenderId', 'messageSenderName'];
+const BROUGHT = exports.BROUGHT = { 9: SENDER, 10: ['changedProperty'], 14: [...SENDER, 'sourceDomain'], 16: ['key'] };
+
+/** The names that are written without `l!` inside of an event or a function. */
+const scopeOf = exports.scopeOf = (event) => new Scope([...paramsOf(event), ...(BROUGHT[event?.id] ?? [])]);
+
 /** Names of the parameters of a function. */
 function paramsOf(event) {
   if (!Array.isArray(event?.variable_overrides)) return [];
@@ -14538,6 +16849,8 @@ exports.ElementNames = ElementNames;
 exports.RESERVED = RESERVED;
 exports.isIdentifier = isIdentifier;
 exports.NO_PARAMS = NO_PARAMS;
+exports.BROUGHT = BROUGHT;
+exports.scopeOf = scopeOf;
 exports.PROPERTY_CODES = PROPERTY_CODES;
 
   },
@@ -15804,7 +18117,7 @@ const {
   OPPOSITE, TRIGGERS, byId
 } = require('./scripting/code_commands.js');
 const {
-  ElementNames, Scope, isIdentifier, paramsOf, propertyToCode, quote, textToCode, valueToCode, variableToCode
+  BROUGHT, ElementNames, isIdentifier, paramsOf, propertyToCode, quote, scopeOf, textToCode, valueToCode, variableToCode
 } = require('./scripting/code_names.js');
 const { compileActions, compileCode, functionCode } = require('./scripting/code_compiler.js');
 const { DocumentIndex, actionsOf } = require('./model/document.js');
@@ -15924,8 +18237,9 @@ class Printer {
   }
 
   open(event) {
+    this.event = event;
     this.params = paramsOf(event);
-    this.scope = new Scope(this.params);
+    this.scope = scopeOf(event);
     this.out = [];
   }
 
@@ -15971,7 +18285,7 @@ class Printer {
   pick(candidates, actions, suffix = '') {
     for (const candidate of candidates) {
       const text = typeof candidate === 'function' ? candidate() : candidate;
-      if (text && sameActions(compileActions(text + suffix, this.options, this.params), actions)) return text;
+      if (text && sameActions(compileActions(text + suffix, this.options, [...this.params, ...(BROUGHT[this.event.id] ?? [])]), actions)) return text;
     }
     return null;
   }
@@ -21037,6 +23351,8 @@ exports.Dock = Dock;
  */
 
 const { removeUrlPayload } = require('./api_protocol.js');
+const { compilePage, isPageCode } = require('./language/page_compiler.js');
+const { printPage } = require('./language/page_printer.js');
 const { DocumentIndex, documentName, keyOf, patched, replaceNode, rootsOf } = require('./model/document.js');
 const { isTaken, keepSite, keptAt, LastDocument, newSiteId, readDraft } = require('./model/library.js');
 const { PRELOADED_SAMPLES } = require('./model/samples.js');
@@ -21050,9 +23366,15 @@ const SAVE_DELAY = 400;
 
 /**
  * What a text from a file or the clipboard is.
- * @returns {{ kind: 'site'|'elements'|'blocks'|'broken'|'other', doc?: any, nodes?: object[] }}
+ * @returns {{ kind: 'site'|'elements'|'blocks'|'broken'|'code'|'other', doc?: any, nodes?: object[], problem?: string }}
+ *   'code' is page code with a mistake. Without one it is a site or elements like any other
  */
 function readText(text) {
+  if (isPageCode(text)) {
+    const { doc, errors: [first] } = compilePage(text);
+    if (!doc) return { kind: 'code', problem: `line ${first.line}: ${first.message}` };
+    return Array.isArray(doc) ? { kind: 'elements', doc, nodes: doc } : { kind: 'site', doc };
+  }
   if (!/^\s*[[{]/.test(text ?? '')) return { kind: 'other' };
   let doc;
   try {
@@ -21394,7 +23716,7 @@ class Documents {
    * ============================================================ */
 
   pickFile() {
-    const input = h('input', { type: 'file', accept: '.json,.txt,application/json' });
+    const input = h('input', { type: 'file', accept: '.json,.catweb,.txt,application/json' });
     input.addEventListener('change', () => { if (input.files[0]) this.openFile(input.files[0]); });
     input.click();
   }
@@ -21407,8 +23729,9 @@ class Documents {
       toast(`${file.name} could not be read`, { kind: 'problem' });
       return;
     }
-    const { kind, doc } = readText(text);
-    if (kind === 'broken') {
+    const { kind, doc, problem } = readText(text);
+    if (kind === 'code') toast(`${file.name}, ${problem}`, { kind: 'problem' });
+    else if (kind === 'broken') {
       this.open(text);
       toast(`${file.name} has a mistake in its JSON`, { kind: 'problem' });
     } else if (kind === 'site' || kind === 'elements') {
@@ -21465,6 +23788,13 @@ class Documents {
     else toast(numbers ? 'Copied with numbers as names. Paste it into the import of CatWeb.' : 'Copied. Paste it into the import of CatWeb.');
   }
 
+  /** Copies the site as page code, which is much shorter than its JSON. */
+  async copyPageCode() {
+    this.studio.flush();
+    if (!await copyText(printPage(this.studio.store.doc))) toast('The browser didn’t allow the clipboard', { kind: 'problem' });
+    else if (!this.tellUnfinished('Copied')) toast('Copied as page code. Paste it into an AI app or a text file.');
+  }
+
   /* ============================================================
    * CLIPBOARD AND DRAGGING
    * ============================================================ */
@@ -21475,7 +23805,7 @@ class Documents {
    */
   async paste(text) {
     const { studio } = this;
-    const { kind, doc, nodes } = readText(text);
+    const { kind, doc, nodes, problem } = readText(text);
     if (kind === 'elements') {
       studio.edit.paste(nodes);
       if (studio.mode !== 'page') toast(nodes.length === 1 ? 'Added to the page' : `Added ${nodes.length} elements to the page`);
@@ -21484,7 +23814,8 @@ class Documents {
     } else if (kind === 'broken') {
       this.open(text);
       toast('The pasted text has a mistake in its JSON', { kind: 'problem' });
-    } else toast(kind === 'blocks' ? 'These are blocks. Paste them into Blocks.' : 'This is not CatWeb JSON', { kind: 'problem' });
+    } else if (kind === 'code') toast(`The page code has a mistake in ${problem}`, { kind: 'problem' });
+    else toast(kind === 'blocks' ? 'These are blocks. Paste them into Blocks.' : 'This is not CatWeb JSON', { kind: 'problem' });
   }
 
   /** The clipboard has something for the page or the blocks. */
@@ -21496,7 +23827,7 @@ class Documents {
       e.preventDefault();
       return;
     }
-    if (!/^\s*[[{]/.test(text)) return;
+    if (!/^\s*[[{]/.test(text) && !isPageCode(text)) return;
     e.preventDefault();
     this.paste(text);
   }
@@ -21512,7 +23843,7 @@ class Documents {
       text = (blocks ? blocks.clipboard : edit.clipboard) ?? '';
     }
     if (blocks?.paste(text)) return;
-    if (/^\s*[[{]/.test(text)) this.paste(text);
+    if (/^\s*[[{]/.test(text) || isPageCode(text)) this.paste(text);
     else toast(blocks ? 'There are no blocks in the clipboard' : 'There are no CatWeb elements in the clipboard');
   }
 

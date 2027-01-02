@@ -1,4 +1,7 @@
-/** What the MCP server can do. Every tool only reads files of the website. */
+/** What the MCP server can do. Every tool only reads files of the website or works with the text it gets. */
+import { compilePage, problemText } from '../web-runner/src/language/page_compiler.js';
+import { printPage } from '../web-runner/src/language/page_printer.js';
+import { rootsOf } from '../web-runner/src/model/document.js';
 import { prepare, search } from './search.js';
 import { prepareUpdates, searchUpdates } from './update_search.js';
 
@@ -93,7 +96,7 @@ export const TOOLS = [
     title: 'Read a doc',
     description: 'Read a CatWeb document as Markdown, or one section of it. Long documents return their table of contents first.',
     inputSchema: input({
-      name: text('Document, e.g. "CatDocs" (reference), "JSONScript" (scripts), "UIGPT" (UI elements), "Assets" (icons, sounds, patterns) or "Agents" (short start)'),
+      name: text('Document, e.g. "PageCode" (how to write pages for build_page), "Code" (scripts in page code), "CatDocs" (reference), "JSONScript" (scripts), "UIGPT" (UI elements), "Assets" (icons, sounds, patterns) or "Agents" (short start)'),
       section: text('Section from search or the table of contents, e.g. "uicorner", or its number, e.g. "7.4". Leave it out for the whole document')
     }, ['name']),
     async run(site, { name, section }) {
@@ -105,6 +108,36 @@ export const TOOLS = [
       const whole = parts.map((part) => part.text).join('');
       if (whole.length <= MAX_LENGTH) return whole;
       return `${doc.title} is too long for one answer. Ask for one of its sections:\n\n${parts.map((part) => `${'  '.repeat(Math.max(0, part.level - 1))}- ${part.title} (section: ${part.id})`).join('\n')}`;
+    }
+  },
+  {
+    name: 'build_page',
+    title: 'Build a page',
+    description: 'Turn page code into CatWeb JSON that is ready to import. Use this instead of writing JSON. It makes the IDs, the order and the quotes, compiles the scripts, and answers with the line of every mistake. Read get_doc "PageCode" first.',
+    inputSchema: input({
+      code: text('The page as page code, e.g. site("Shop", background=#0f0f11) and below it Text title("Hello", size=(100%, 32))'),
+      files: { type: 'object', additionalProperties: { type: 'string' }, description: 'Other files that the code includes: {"shop.catweb": "…"}' },
+      check_only: { type: 'boolean', default: false, description: 'Only look for mistakes, without the JSON in the answer' },
+      keep_names: { type: 'boolean', default: false, description: 'Keep the names of variables. Without it they become numbers, because Roblox censors names like chat messages' }
+    }, ['code']),
+    async run(site, { code, files = {}, check_only: checkOnly, keep_names: keepNames }) {
+      const { doc, errors, warnings, stats } = compilePage(code, { files, numbers: !keepNames });
+      const list = (problems) => problems.slice(0, 40).map((problem) => problemText(problem)).join('\n');
+      if (!doc) throw new ToolError(`Nothing was built. Fix this and call build_page again:\n${list(errors)}${errors.length > 40 ? `\nand ${errors.length - 40} more` : ''}`);
+      const facts = { ...stats, ...(warnings.length && { warnings: warnings.slice(0, 40).map((problem) => problemText(problem)) }) };
+      if (checkOnly) return { ...facts, note: 'No mistakes. Call this without check_only to get the JSON' };
+      const json = JSON.stringify(doc);
+      if (json.length > MAX_LENGTH) facts.note = `The JSON has ${json.length} characters, so your app may cut it off. Where you can run commands, write the code to a file instead and build it: npx -y --allow-remote=root -p ${site.url}mcp/catweb-mcp.tgz catweb build page.catweb`;
+      return [JSON.stringify(facts, null, 2), json];
+    }
+  },
+  {
+    name: 'page_to_code',
+    title: 'Read a page as code',
+    description: 'Turn CatWeb JSON into page code, which is about a third as long and shows scripts as text. Use it to understand or change a page that exists, then build_page for the way back. For a template use get_template with format: "code".',
+    inputSchema: input({ json: text('The CatWeb JSON: a whole page or a list of elements') }, ['json']),
+    async run(site, { json }) {
+      return toCode(json);
     }
   },
   {
@@ -172,23 +205,25 @@ export const TOOLS = [
   {
     name: 'get_template',
     title: 'Get a template',
-    description: 'Get one template: who made it, its credits, its upload code and its CatWeb JSON.',
+    description: 'Get one template: who made it, its credits, its upload code and its content, as page code or as CatWeb JSON.',
     inputSchema: input({
       slug: text('Folder name of the template, e.g. "gif-runner"'),
-      full: { type: 'boolean', default: false, description: 'Return the JSON even when it is very long' }
+      format: { type: 'string', enum: ['json', 'code'], default: 'json', description: 'code: page code, which is shorter and easier to change. Turn it into JSON with build_page' },
+      full: { type: 'boolean', default: false, description: 'Return the content even when it is very long' }
     }, ['slug']),
-    async run(site, { slug, full }) {
+    async run(site, { slug, format, full }) {
       const { data } = await site.index();
       const template = data.templates.find((item) => item.slug === slug.toLowerCase());
       if (!template) throw new ToolError(`There is no template "${slug}". Use search or find_templates to get its slug`);
       const facts = { ...summary(data, template), source: template.source, credits: template.credits };
       if (!template.content) return { ...facts, note: 'This template has no JSON. Enter the upload code in CatWeb to import it.' };
       const json = await site.text(template.content);
+      const content = format === 'code' ? toCode(json) : json;
       const url = `${data.site}${template.content}`;
-      if (json.length > MAX_LENGTH && !full) {
-        return { ...facts, json_url: url, note: `The JSON has ${json.length} characters. Download it from json_url, or call this again with full: true.` };
+      if (content.length > MAX_LENGTH && !full) {
+        return { ...facts, json_url: url, note: `The ${format === 'code' ? 'code' : 'JSON'} has ${content.length} characters. Download the JSON it from json_url, or call this again with full: true.` };
       }
-      return [JSON.stringify({ ...facts, json_url: url }, null, 2), json];
+      return [JSON.stringify({ ...facts, json_url: url }, null, 2), content];
     }
   },
   {
@@ -228,6 +263,17 @@ export const TOOLS = [
     }
   }
 ];
+
+function toCode(json) {
+  let doc;
+  try {
+    doc = JSON.parse(json);
+  } catch (error) {
+    throw new ToolError(`This is no JSON: ${error.message}`);
+  }
+  if (!rootsOf(doc).length) throw new ToolError('There are no CatWeb elements in this JSON');
+  return printPage(doc);
+}
 
 /** Checks a day, a month or a year. */
 function day(name, value) {
@@ -280,6 +326,8 @@ function count(names) {
   return Object.fromEntries([...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
 }
 
+const isTexts = (value) => typeof value === 'object' && !Array.isArray(value) && Object.values(value).every((one) => typeof one === 'string');
+
 /** Checks the arguments against the schema of the tool and fills in defaults. */
 export function readArguments(tool, given = {}) {
   const { properties, required } = tool.inputSchema;
@@ -288,8 +336,8 @@ export function readArguments(tool, given = {}) {
     const rule = properties[key];
     if (!rule) throw new ToolError(`${tool.name} has no argument "${key}". It takes: ${Object.keys(properties).join(', ') || 'nothing'}`);
     if (value === null || value === '') continue; // some apps send every field
-    const right = rule.type === 'integer' ? Number.isInteger(value) && value >= rule.minimum && value <= rule.maximum : typeof value === rule.type;
-    if (!right) throw new ToolError(`"${key}" has to be ${rule.type === 'integer' ? `a whole number from ${rule.minimum} to ${rule.maximum}` : `a ${rule.type}`}`);
+    const right = rule.type === 'integer' ? Number.isInteger(value) && value >= rule.minimum && value <= rule.maximum : rule.type === 'object' ? isTexts(value) : typeof value === rule.type;
+    if (!right) throw new ToolError(`"${key}" has to be ${rule.type === 'integer' ? `a whole number from ${rule.minimum} to ${rule.maximum}` : rule.type === 'object' ? 'an object of texts' : `a ${rule.type}`}`);
     if (rule.enum && !rule.enum.includes(value)) throw new ToolError(`"${key}" has to be one of: ${rule.enum.join(', ')}`);
     args[key] = value;
   }

@@ -78,7 +78,7 @@ test('older apps: initialize keeps the version of the app, or offers the newest'
   assert.deepEqual((await ask('ping')).result, {});
   const { result: list } = await ask('tools/list');
   assert.equal(list.resultType, undefined);
-  assert.deepEqual(list.tools.map((tool) => tool.name), ['search', 'get_doc', 'search_updates', 'find_templates', 'get_template', 'list_tags', 'list_authors', 'stats']);
+  assert.deepEqual(list.tools.map((tool) => tool.name), ['search', 'get_doc', 'build_page', 'page_to_code', 'search_updates', 'find_templates', 'get_template', 'list_tags', 'list_authors', 'stats']);
   for (const tool of list.tools) {
     assert.equal(tool.inputSchema.type, 'object');
     assert.ok(tool.description && tool.title);
@@ -144,6 +144,25 @@ test('search finds sections and templates', async (t) => {
   assert.deepEqual((await call('search', { query: '???' })).data(), []);
 });
 
+test('pages: code becomes JSON and comes back', async (t) => {
+  const { call } = connect(t);
+  const built = await call('build_page', { code: 'site("Shop")\ninclude "a.catweb"', files: { 'a.catweb': 'Button buy("Buy")\nscript:\n  when page.buy.pressed:\n    coins = 1' } });
+  assert.equal(built.isError, false);
+  assert.deepEqual([built.data().elements, built.data().scripts], [1, 1]);
+  const json = built.content[1].text;
+  assert.doesNotMatch(json, /coins/);
+  assert.match((await call('page_to_code', { json })).text, /^site\("Shop".*\n\nButton buy\("Buy"\)/);
+  assert.equal((await call('build_page', { code: 'Frame()', check_only: true })).content.length, 1);
+  const wrong = await call('build_page', { code: 'Frame()\nFrame(sise=1)' });
+  assert.equal(wrong.isError, true);
+  assert.match(wrong.text, /2:7: Frame has no “sise”/);
+  for (const files of ['x', ['x'], { a: 1 }]) assert.equal((await call('build_page', { code: 'Frame()', files })).isError, true);
+  assert.match((await call('page_to_code', { json: '{' })).text, /no JSON/);
+  assert.match((await call('page_to_code', { json: '{}' })).text, /no CatWeb elements/);
+  assert.match((await call('get_template', { slug: 'gif-runner', format: 'code' })).content[1].text, /^Folder\(/);
+  assert.match((await call('get_doc', { name: 'PageCode' })).text, /^# Page Code/);
+});
+
 test('questions in full sentences find the right section', async (t) => {
   const { call } = connect(t);
   const top = async (query) => (await call('search', { query, limit: 5 })).data().map((item) => item.section ?? item.slug);
@@ -155,7 +174,7 @@ test('questions in full sentences find the right section', async (t) => {
 
 test('get_doc reads documents and sections', async (t) => {
   const { call } = connect(t);
-  const source = fs.readFileSync(new URL('../../game/CatDocs.md', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../../game/CatDocs.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.equal((await call('get_doc', { name: 'catdocs.md' })).text, source);
   const section = (await call('get_doc', { name: 'UIGPT', section: 'uistroke' })).text;
   assert.match(section, /^### UIStroke/);

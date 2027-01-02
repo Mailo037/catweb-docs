@@ -1,0 +1,94 @@
+/** Asks the functions of Vercel as an app would, without a network. */
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { after, before, test } from 'node:test';
+import { answerBuild, answerImages, answerMcp } from '../service.js';
+import { TOOLS } from '../../mcp/tools.js';
+
+const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
+let site;
+let siteUrl;
+const ask = (request) => (new URL(request.url).pathname === '/mcp' ? answerMcp(request, siteUrl) : answerBuild(request));
+
+before(async () => {
+  const index = { format: 1, site: 'https://x.test/', catwebVersion: 'v1', docs: [], templates: [{ slug: 'a', title: 'A', author: 'B', tags: [], type: 'json', category: 'page', description: 'C', credits: null, source: 'D', uploadCode: null, catwebVersion: 'v1', content: 'library/a/content.json' }] };
+  const files = { '/mcp/index.json': index, '/library/a/content.json': [{ class: 'TextLabel', globalid: 'aa', text: 'Hi' }] };
+  site = http.createServer((request, response) => (files[request.url] ? response.end(JSON.stringify(files[request.url])) : response.writeHead(404).end()));
+  await new Promise((resolve) => site.listen(0, resolve));
+  siteUrl = `http://localhost:${site.address().port}/`;
+});
+after(() => site.close());
+
+const post = (body, headers = {}, path = '/mcp') => ask(new Request(`https://w.test${path}`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers }));
+const rpc = (method, params, id = 1) => ({ jsonrpc: '2.0', id, method, ...(params && { params }) });
+
+test('MCP: older apps', async () => {
+  const hello = await post(rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {} }));
+  assert.equal(hello.status, 200);
+  assert.equal(hello.headers.get('content-type'), 'application/json');
+  assert.equal(hello.headers.get('mcp-session-id'), null);
+  assert.equal((await hello.json()).result.protocolVersion, '2025-11-25');
+  const note = await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, { 'mcp-protocol-version': '2025-11-25' });
+  assert.equal(note.status, 202);
+  assert.equal(await note.text(), '');
+  const list = await (await post(rpc('tools/list'), { 'mcp-protocol-version': '2025-11-25' })).json();
+  assert.equal(list.result.tools.length, TOOLS.length);
+  assert.equal((await post(rpc('nope'))).status, 200);
+  assert.equal((await post(rpc('ping'), { 'mcp-protocol-version': '1999-01-01' })).status, 400);
+});
+
+test('MCP: newer apps repeat the message in the headers', async () => {
+  const head = { 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'tools/call', 'mcp-name': 'stats' };
+  const call = rpc('tools/call', { _meta: META, name: 'stats', arguments: {} });
+  const right = await post(call, head);
+  assert.equal(right.status, 200);
+  assert.equal((await right.json()).result.resultType, 'complete');
+  assert.equal((await post(call, { ...head, 'mcp-name': `=?base64?${btoa('stats')}?=` })).status, 200);
+  for (const wrong of [{ ...head, 'mcp-name': 'search' }, { ...head, 'mcp-method': 'ping' }, { ...head, 'mcp-protocol-version': '2025-11-25' }, {}, { ...head, 'mcp-name': '=?base64?%%%?=' }]) {
+    const answer = await post(call, wrong);
+    assert.equal(answer.status, 400);
+    assert.equal((await answer.json()).error.code, -32020);
+  }
+  const unknown = await post(rpc('nope', { _meta: META }), { 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'nope' });
+  assert.equal(unknown.status, 404);
+  assert.equal((await unknown.json()).error.code, -32601);
+});
+
+test('MCP: apps that count alike don’t disturb each other, and nonsense is refused', async () => {
+  const answers = await Promise.all(Array.from({ length: 20 }, () => post(rpc('tools/call', { name: 'get_template', arguments: { slug: 'a', format: 'code' } }))));
+  for (const answer of answers) assert.match((await answer.json()).result.content[1].text, /^Text\("Hi"/);
+  assert.equal((await post('{')).status, 400);
+  assert.equal((await post('[]')).status, 400);
+  assert.equal((await post('null')).status, 400);
+  assert.equal((await post('x'.repeat(4_000_001))).status, 413);
+  assert.equal((await ask(new Request('https://w.test/mcp'))).status, 405);
+  assert.equal((await ask(new Request('https://w.test/mcp', { method: 'OPTIONS' }))).status, 204);
+});
+
+test('build: code in the body, in the address, or with more files', async () => {
+  const good = await post('Text("Hi")', {}, '/api/build');
+  assert.equal(good.status, 200);
+  assert.equal((await good.json()).json[0].text, 'Hi');
+  const bad = await post('Text(nope=1)', {}, '/api/build');
+  assert.equal(bad.status, 422);
+  assert.match((await bad.json()).errors[0], /1:6: Text has no “nope”/);
+  const many = await post({ code: 'include "a.catweb"', files: { 'a.catweb': 'Frame()' } }, {}, '/api/build');
+  assert.equal((await many.json()).stats.elements, 1);
+  const linked = await answerBuild(new Request(`https://w.test/api/build?code=${encodeURIComponent('Text("a & b")')}`));
+  assert.equal((await linked.json()).json[0].text, 'a & b');
+  for (const body of ['', '{', '{}', '{"code": "Frame()", "files": null}']) assert.equal((await post(body, {}, '/api/build')).status, 400);
+  assert.equal((await post('x'.repeat(1_000_001), {}, '/api/build')).status, 413);
+  assert.equal((await answerBuild(new Request('https://w.test/api/build', { method: 'DELETE' }))).status, 405);
+});
+
+test('pictures: only numbers reach Roblox', async () => {
+  const asked = [];
+  const ask = async (ids) => { asked.push(ids); return { 1: 'https://tr.rbxcdn.com/1', 2: '' }; };
+  const get = (ids) => answerImages(new Request(`https://w.test/roblox/images?ids=${ids}`), ask);
+  const answer = await get('1,1,2,3');
+  assert.deepEqual(await answer.json(), { 1: 'https://tr.rbxcdn.com/1', 2: '', 3: null });
+  assert.equal(answer.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(asked, [['1', '2', '3']]);
+  for (const wrong of ['', 'a', '1&x=2,', '1/../2', Array.from({ length: 51 }, (_, i) => i).join()]) if (wrong !== '1&x=2,') assert.equal((await get(wrong)).status, 400);
+  assert.equal((await answerImages(new Request('https://w.test/roblox/images?ids=1'), async () => { throw new Error('down'); })).status, 502);
+});

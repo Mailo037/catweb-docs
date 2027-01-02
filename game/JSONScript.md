@@ -25,7 +25,7 @@ Breaking any of these rules causes either a fatal import error (`[INVALIDATED]`)
 6. **Functions are top-level `content` entries:** `Define function` (`6`) is a top-level sibling of event blocks in the script's `content` array. Never nest a function inside an event's `actions`.
 7. **Variable names should be numbers:** To prevent Roblox's text filter from moderating variable names into `######`, name variables with integers: `{1}`, `{2}`, `{3}` (global), `{o!1}` (object-scoped), `{l!1}` (local).
 8. **Never bare numbers in `variable_overrides` (§4):** Bare numbers in function `variable_overrides` collide with numeric globals and block publishing. Avoid formal parameters and pass inputs through global variables.
-9. **Object references use `globalid`:** Never use `alias` to reference elements in scripts. Always supply the exact 2–3 character `globalid` (or `"(parent)"`).
+9. **Object references use `globalid`:** Never use `alias` to reference elements in scripts. Always supply the exact 2–3 character `globalid` (or `"(parent)"` for the element the script is in, §5.3).
    Events and actions need a `globalid` too, with the same format: 2–3 printable ASCII characters (`"e1"`, `"a7"`, `"~O"`). Descriptive IDs like `"btn_click"` fail validation.
 10. **`t` and `l` are FIXED per parameter slot (§5):** Do not infer parameter types from what the value looks like. Each action ID defines an exact `t` and `l` per slot.
 11. **`Set property` accepts empty `<any>`:** As of v2.18.3.1, Action `31` accepts an empty value in the `<any>` parameter slot.
@@ -203,6 +203,36 @@ Confusing these imports fine and then fails to publish:
 - **`114` (Run math function):** No literal segment between the function name and the tuple, and the output is **required** (`l: "variable"`, no `?`).
 - **A slot holding a variable reference is usually *not* `l: "variable"`.** Copy each slot's `t`/`l` from §7 for that exact action `id`; never infer it from what the value looks like.
 
+### 5.3 Addressing the Script's Parent: `"(parent)"`
+An `<object>` slot can hold `"(parent)"` instead of a `globalid`. It means the element the script is directly inside, and works in events and in actions. `t` and `l` stay those of the slot:
+
+```json
+[
+  {
+    "class": "TextButton", "globalid": "bt", "text": "Click me", "size": "{0,200},{0,44}",
+    "children": [
+      {
+        "class": "script", "globalid": "sc", "enabled": "true",
+        "content": [
+          {
+            "id": "1", "globalid": "e1", "x": "5000", "y": "4800", "width": "350",
+            "text": ["When", {"value": "(parent)", "t": "object", "l": "button"}, "pressed..."],
+            "actions": [
+              {"id": "31", "globalid": "a1", "text": ["Set", {"value": "Text", "t": "string", "l": "property"}, "of", {"value": "(parent)", "t": "object"}, "to", {"value": "Clicked", "t": "any"}]}
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
+```
+
+- Write it exactly like this: lowercase, with the parentheses, without `{}`.
+- Use it for components that are copied or duplicated: the script needs no `globalid` of its element, so every copy addresses its own.
+- It is the **direct** parent only. For an element further up, use its `globalid` or `Get parent` (§7.7b).
+- The parent has to fit the slot: for `When <button> pressed`, put the script inside the button itself.
+
 ---
 
 ## 6. Variables & Scoping
@@ -234,7 +264,7 @@ The validator and runtime recognize these variable patterns and do not require t
 
 - **`{o!N}` is private to its script element**, even though it "sounds" wider than local. Two different `script` elements never see each other's `o!` variables. If two scripts need a value, use a global `{N}`.
 - **Pick a numbering scheme and stick to it**, e.g. state in the low tens, colours in the 210s, temporaries in the 70s–120s.
-- Exceptions to numeric names: the built-in `{l!index}` / `{l!value}` from `Iterate through`, event values such as `{messageContent}`, and the decoder in [Assets.md](Assets.md).
+- Exceptions to numeric names: the built-in `{l!index}` / `{l!value}` from `Iterate through`, event values such as `{l!messageContent}`, and the decoder in [Assets.md](Assets.md).
 - Math actions (`12`–`17`, `40`, `41`, `78`) change the variable in place. Everything resets on page load except cookies.
 - A table can hold keys and the entries `1`, `2`, `3` … at the same time. `Get length of`, `Insert`, `Join` and `Remove` only see the entries from `1` on, up to the first gap.
 
@@ -469,7 +499,21 @@ Transcribed directly from CatWeb's confirmed block-palette export (16 events, 13
 | `53` | Get display name | `["Get local display name →", {"value":"1","t":"string","l":"variable"}]` |
 | `52` | Get user ID | `["Get local user ID →", {"value":"1","t":"string","l":"variable"}]` |
 
-`When message received` (event `9`) exposes `{messageContent}`, `{messageSenderName}` and `{messageSenderId}`. Broadcast payloads pass through Roblox's filter, so keep them numeric where you can (see the relay datastore in [CatDocs.md](CatDocs.md)).
+> [!IMPORTANT]
+> **Broadcast is only for talking to other players.** It is like an HTTP POST to the servers of Roblox, which hand the message to everybody on the page or site. Never use it to make scripts of the same page work together: run a function (`87`) or set a global variable.
+
+`When message received` (event `9`) exposes `{l!messageContent}`, `{l!messageSenderName}` and `{l!messageSenderId}`. Without `l!` they are empty, and there is no error.
+
+The sender decides which event receives the message:
+
+| Sent with | Received by | Local variables |
+|---|---|---|
+| Broadcast across page (`32`) or across site (`33`) | `When message received` (`9`) | `{l!messageContent}`, `{l!messageSenderId}`, `{l!messageSenderName}` |
+| Broadcast cross-site to (`130`) | `When cross-site message received` (`14`), on the other site | the same three and `{l!sourceDomain}` |
+
+A message has at most 979 bytes. A table is packed before it is sent, and the brackets, quotes and commas you don't see count, too: keep clearly below the limit, or send a short text with a separator such as `|` and split it (`57`).
+
+Broadcast payloads pass through Roblox's filter, so keep them numeric where you can (see the relay datastore in [CatDocs.md](CatDocs.md)).
 
 ### 7.8a Actions — Cookies
 
@@ -639,7 +683,7 @@ Run it when writing a script (fix every failure) and when reviewing one (report 
 3. Every `If` / `Repeat` / `Iterate` has exactly one matching `end`, in order. `else` sits before its `If`'s `end` and has no `end` of its own.
 4. `20` / `21` match the intended direction (greater / lower).
 5. Tuples are explicit arrays.
-6. `globalid`s are unique; object slots hold real element `globalid`s, never aliases.
+6. `globalid`s are unique; object slots hold real element `globalid`s (or `"(parent)"`, §5.3), never aliases.
 7. Variables are numeric; bare names in `variable` / `table` / `array` slots, braces where a value is read.
 8. Every event and function has `x`, `y`, `width`.
 9. `text` arrays have exactly the segments shown in §7 (annotations appended, §3.4).

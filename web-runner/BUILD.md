@@ -23,6 +23,7 @@ web-runner/
   src/app.js          the window: which document is open, which panels, whether it runs
   src/model/          the document: edits, undo, element classes, templates, repairs
   src/scripting/      scripts: table of blocks, edits of blocks, the code language
+  src/language/       whole pages as text: page code to JSON and back
   src/studio/         one file for each part of the window
   src/ui/             base components without any knowledge of CatWeb, the website uses them too
   src/*.js            the engine: draws elements, runs scripts, validates

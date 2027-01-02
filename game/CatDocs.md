@@ -97,10 +97,36 @@
 
 ### Ads Portal
 
-- **Campaign Management:** Previously created campaigns can now be renamed directly inside Ads Portal.
-- **Custom Starter Bids:** Choose initial bids when creating an ad campaign.
-- **Metrics:** Click-Through Rate (CTR) is rounded to the nearest decimal.
-- **Discover Ads:** Fully released for community promotion.
+Ads show your site to more players and cost Robux. You make and manage them in the game at `catweb://domains/ads?site={domain}`, for example `?site=mysite.rbx`. They are not part of a page: no JSON key and no script block creates or reads an ad.
+
+**Two kinds of ads:**
+
+| Kind | Where it appears | What it looks like |
+|---|---|---|
+| Search | At the top of search results | Yellow "AD" label, favicon, site name, domain, the title in blue, the description |
+| Discover | Between the sites in `catweb://discover` | Card with a banner picture, favicon, title, domain, description and "Sponsored" |
+
+**Creating a campaign** ("New Campaign", `catweb://domains/ads/create?site={domain}`):
+
+1. **Location:** a campaign name (optional, up to 50 characters, only you can see it), and Search or Discover.
+2. **Ad:** what the ad says, with a live preview beside it. A Search ad needs a title (up to 50 characters) and a description (up to 200 characters). The site name and favicon come from the Page properties.
+3. **Targeting:** one target language. The ad is shown to people who speak it, so pick the language your site is written in. Seen in the list: English, Español, Français, Deutsch, Português, Русский, Italiano, Bahasa Indonesia, Polski, 中文(简体), 中文(繁體), العربية.
+4. **Budget:** a starter bid (3, 6 or 8 Robux per hour) and a duration (6, 12 or 24 hours).
+5. **Done:** the ad is active right away.
+
+**Cost:** bid per hour × hours. 8 Robux per hour for 24 hours is 192 Robux; the cheapest ad is 3 × 6 = 18 Robux, the most expensive start is 192. Roblox Plus discounts apply.
+
+**How often it is shown** depends on the Robux per hour (total bid ÷ hours): an ad with 6 per hour is shown twice as often as one with 3 per hour.
+
+**Managing a campaign:** each one lists its impressions, clicks, Click-Through Rate (CTR), bid (total and per hour), start and end, and whether it is running. Results stay visible after it ended or was stopped. Campaigns can be renamed.
+
+| Button | What it does |
+|---|---|
+| Extend | Runs the ad for 6, 12 or 24 hours more. The dialog shows the current price per hour (6 Robux when it was seen) |
+| Add Bid | Adds 30, 60 or 120 Robux to the bid, so the ad is shown more often |
+| Stop | Stops the ad |
+
+Prices, durations and languages were read from the game in January 2027 and may change without a note.
 
 ---
 
@@ -739,6 +765,9 @@ Actions formatted with emojis (see Script Formatting section).
 
 ### Network
 
+> [!IMPORTANT]
+> **Broadcast is only for talking to other players.** It is like an HTTP POST to the servers of Roblox, which hand the message to everybody on the page or site. Never use it to make scripts of the same page work together: run a function or set a global variable.
+
 **🛜 Broadcast `<message>` across page**
 - Sends message to all players on current page
 - Received by "When message received" event
@@ -750,11 +779,12 @@ Actions formatted with emojis (see Script Formatting section).
 
 **Broadcast Limits (per page):**
 - Max 979 bytes per message content
+- A table is packed before it is sent, and the brackets, quotes and commas you don't see count, too: keep clearly below the limit, or send a short text with a separator such as `|` and split it
 - Max 5 broadcasts per 2 seconds
 
 **🛜 Broadcast `<message>` cross-site `<page>`**
 - Sends message to all players across entered site
-- Received by "When cross-sitemessage received" event
+- Received by "When cross-site message received" event on that site, not by "When message received"
 
 **Cross-site Broadcast Limits (per page):**
 - Max 979 bytes per message content
@@ -1203,24 +1233,25 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 > **Prerequisite:** the site owner must keep that Roblox account online on that page 24/7. Without it there is no datastore.
 
 - **Store = the alt's cookies** (`34` set, `36` get, `35` increase, `62` delete): persistent, ~10 KB total. Never use variables or tables as the store; they vanish on a crash or update.
-- **Transport = broadcasts.** `Broadcast across page` (`32`) in both directions. The alt listens with `When message received` (`9`), which exposes `{messageContent}`, `{messageSenderName}` and `{messageSenderId}`. Messages are capped at 979 bytes; chunk anything larger.
+- **Transport = broadcasts.** `Broadcast across page` (`32`) in both directions. The alt listens with `When message received` (`9`), which exposes `{l!messageContent}`, `{l!messageSenderName}` and `{l!messageSenderId}`. Messages are capped at 979 bytes; chunk anything larger.
 - **Protocol:** prefix every message with a one-character op code and use `|` as separator: `<op>|<key>|<value>`, with `G` get, `P` post, `R` reply, `H` heartbeat.
 - **Keep payloads numeric** (`P|7|500`). Broadcast content really does pass through the filter; digits and spaces don't get tagged. Payloads with letters (a username, free text) need the decoder ([Assets.md](Assets.md) §4).
 
-**POST** (client saves): the client broadcasts `P|<key>|<value>`. The alt's `When message received` splits `{messageContent}` by `|` (`57`), reads entry 1 as the op (`56`), and on `If op is equal to "P"` (`18`) reads entries 2 and 3 and sets the cookie `{messageSenderName}_{key}` to the value (`34`), then `end` (`25`).
+**POST** (client saves): the client broadcasts `P|<key>|<value>`. The alt's `When message received` splits `{l!messageContent}` by `|` (`57`), reads entry 1 as the op (`56`), and on `If op is equal to "P"` (`18`) reads entries 2 and 3 and sets the cookie `{l!messageSenderName}_{key}` to the value (`34`), then `end` (`25`).
 
-**GET** (client reads): the client broadcasts `G|<key>`. The alt reads cookie `{messageSenderName}_{key}` (`36`) and replies `R|<key>|<value>` (`32`). The client's own `When message received` filters for the `R` prefix and updates its UI.
+**GET** (client reads): the client broadcasts `G|<key>`. The alt reads cookie `{l!messageSenderName}_{key}` (`36`) and replies `R|<key>|<value>` (`32`). The client's own `When message received` filters for the `R` prefix and updates its UI.
 
 **Online check**, either: **pull** (client sends `H`, marks the server offline if no `H` reply arrives within ~5 s) or **push** (the alt broadcasts `H` every ~3 s; clients mark it offline after ~5 s of silence, which costs fewer requests).
 
 > [!CAUTION]
-> **Security is mandatory.** Every visitor on the page sees every broadcast and can forge any request. The alt must key all data by `{messageSenderName}`, **never** trust a username inside the payload, and drop malformed or oversized messages. Concurrent POSTs to one key are last-write-wins, so keep keys per user.
+> **Security is mandatory.** Every visitor on the page sees every broadcast and can forge any request. The alt must key all data by `{l!messageSenderName}`, **never** trust a username inside the payload, and drop malformed or oversized messages. Concurrent POSTs to one key are last-write-wins, so keep keys per user.
 
 ### Broadcasting
 
 **Broadcast Limits (per page):**
-- 979 bytes per message content (down from 700)
-- 5 broadcasts per 2 seconds (down from 8 per 10s)
+- 979 bytes per message content (up from 700)
+- A table is packed before it is sent, and the brackets, quotes and commas you don't see count, too: keep clearly below the limit, or send a short text with a separator such as `|` and split it
+- 5 broadcasts per 2 seconds (was 8 per 10s)
 - Uses ROBLOX MessagingService foundation
 - Messages automatically tagged by system
 
@@ -1233,6 +1264,7 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 - Keep messages concise
 - Don't spam broadcasts
 - Consider page vs site scope
+- Only send what other players need to know. For scripts on the same page, run a function or set a global variable
 
 ### Get Product Info
 
@@ -1269,6 +1301,8 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 |---|---|
 | `catweb://domains` | Your sites |
 | `catweb://domains/welcome` | Start page for new players |
+| `catweb://domains/ads?site={domain}` | Ads Portal: the campaigns of a site ([Ads Portal](#ads-portal)) |
+| `catweb://domains/ads/create?site={domain}` | Create an ad campaign |
 | `catweb://discover` | Sites to discover |
 | `catweb://settings/appearance` | Settings: appearance |
 | `catweb://settings/cookies` | Settings: stored cookies |
@@ -1284,7 +1318,7 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 | `catweb.rbx/search?q={query}` | Search results for `{query}` |
 | `catweb.rbx/users/{id or username}` | A player's profile |
 
-Most of them come from the changelog. `discover`, `settings/appearance`, `settings/cookies`, the search address and usernames in profile addresses were seen in the game only, so they may change without a note.
+Most of them come from the changelog. `discover`, the two `domains/ads` addresses, `settings/appearance`, `settings/cookies`, the search address and usernames in profile addresses were seen in the game only, so they may change without a note.
 
 ### Server-Side Scripting
 

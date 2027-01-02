@@ -20,9 +20,10 @@ Zero API keys or authentication required; it is 100% client-side and hosted on G
 | **`#data=<base64>` (Hash Fragment)** | Large JSON sites / Snippets | Base64-encoded JSON in URL hash; avoids browser URL length limits |
 | **`?json=<encoded>` (Query String)** | Quick snippets, sharing, direct links | URL-encoded JSON string; optional `&render=image` |
 | **`?url=<remote_url>`** | Public GitHub / Raw URLs | Fetches remote JSON file, validates, and renders |
+| **`#code=<encoded>`, `?code=<encoded>`** | [Page code](PAGE_CODE.md) instead of JSON | URL-encoded page code; mistakes come back as errors with `line` and `column` |
 | **`window.__CATWEB_RESULT__`** | Headless AI agents (Playwright/Puppeteer) | Global JavaScript anchor updated upon render/validation completion |
 | **`window.postMessage`** | Iframes / Webview integration | Two-way cross-window message exchange |
-| **`window.CatWebAPI`** | In-page scripts / Browser consoles | Direct async JavaScript API: `render()`, `validate()`, `captureImage()` |
+| **`window.CatWebAPI`** | In-page scripts / Browser consoles | Direct async JavaScript API: `render()`, `validate()`, `captureImage()`, and `compile()` / `toCode()` between page code and JSON |
 | **Local Node HTTP Server** | Backend pipelines / `curl` / Docker | `POST http://localhost:3000/render` via `tools/api_server.js` |
 
 ---

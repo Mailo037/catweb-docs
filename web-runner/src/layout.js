@@ -272,7 +272,8 @@ export function resolveGridLayoutStyles(gridLayout) {
 
   const styles = {
     display: 'grid',
-    'grid-template-columns': `repeat(auto-fill, ${cellW})`,
+    // auto-fit: columns without a cell take no room, so a row that isn't full is centered like in the game
+    'grid-template-columns': `repeat(auto-fit, ${cellW})`,
     'grid-auto-rows': cellH,
     'column-gap': gapX,
     'row-gap': gapY,

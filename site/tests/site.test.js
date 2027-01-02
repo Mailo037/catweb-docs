@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { loadLibrary, parseInfo, readTemplate } from '../../tools/library.js';
 import { prepare, search } from '../../mcp/search.js';
-import { buildSite } from '../build.js';
+import { buildSite, importsOf } from '../build.js';
 import { anchor, changelogToMarkdown, renderMarkdown, repoTarget } from '../markdown.js';
 import { CHANNELS } from '../updates.js';
 
@@ -114,9 +114,19 @@ test('the posts of the Discord are complete, in the order of time, and about nob
   assert.doesNotMatch(page('mcp/updates.json'), /avatars|"users"/);
 });
 
-test('the package holds the server and nothing else', () => {
-  const files = execFileSync('tar', ['-tzf', path.join(out, 'mcp/catweb-mcp.tgz')], { encoding: 'utf8' }).trim().split('\n').sort();
-  assert.deepEqual(files, ['package/README.md', 'package/package.json', 'package/search.js', 'package/server.js', 'package/tools.js', 'package/update_search.js']);
+test('the package holds the server, the command line and what they import', () => {
+  const files = execFileSync('tar', ['-tzf', 'mcp/catweb-mcp.tgz'], { cwd: out, encoding: 'utf8' }).trim().split('\n').sort();
+  const wanted = ['README.md', 'package.json', 'mcp/package.json', ...importsOf('mcp/server.js'), ...importsOf('tools/catweb.js')];
+  assert.deepEqual(files, [...new Set(wanted)].map((file) => `package/${file}`).sort());
+  assert.ok(files.every((file) => !/test|bundle|\/ui\//.test(file)));
+  // Started from the package, without the repository around it
+  const folder = path.join(out, 'unpacked');
+  fs.mkdirSync(folder);
+  execFileSync('tar', ['-xzf', '../mcp/catweb-mcp.tgz'], { cwd: folder });
+  fs.writeFileSync(path.join(folder, 'page.catweb'), 'Text("Hi")');
+  execFileSync(process.execPath, ['package/tools/catweb.js', 'build', 'page.catweb'], { cwd: folder });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(folder, 'page.json'), 'utf8'))[0].text, 'Hi');
+  assert.match(execFileSync(process.execPath, ['package/mcp/server.js', '--version'], { cwd: folder, encoding: 'utf8' }), /^\d/);
 });
 
 test('Markdown: anchors as on GitHub, HTML is shown as text', () => {

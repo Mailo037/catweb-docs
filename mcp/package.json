@@ -1,17 +1,16 @@
 {
   "name": "catweb-mcp",
-  "version": "1.1.0",
-  "description": "MCP server for CatWeb: lets AI apps search the docs, the template library and the changelogs.",
+  "version": "1.2.0",
+  "description": "MCP server for CatWeb: lets AI apps search the docs, the template library and the changelogs, and build pages.",
   "type": "module",
   "bin": {
-    "catweb-mcp": "server.js"
+    "catweb-mcp": "mcp/server.js",
+    "catweb": "tools/catweb.js"
   },
   "files": [
-    "server.js",
-    "tools.js",
-    "search.js",
-    "update_search.js",
-    "README.md"
+    "mcp",
+    "tools",
+    "web-runner"
   ],
   "engines": {
     "node": ">=18"

@@ -352,7 +352,7 @@ describe('Input and messages', () => {
   test('a broadcast also reaches the older event "When global message received"', async () => {
     const { rt, logs } = open([script('s1',
       event(4, ['When message received...'], log('global {messageContent}')),
-      event(9, ['When message received...'], log('page {messageContent}')),
+      event(9, ['When message received...'], log('page {l!messageContent}'), log('bare {messageContent}')),
       onLoad(act(32, 'Broadcast', P('hi'), 'across page'))
     )]);
     await pause(40);
@@ -362,6 +362,25 @@ describe('Input and messages', () => {
     const heard = messages(logs);
     expect(heard).toContain('global hi');
     expect(heard).toContain('page hi');
+    // Without l! there is nothing in the game, and no error
+    expect(heard).toContain('bare ');
+    expect(heard.some((text) => text.includes('Write {l!messageContent}'))).toBe(true);
+  });
+
+  test('a broadcast carries a table, and its packing counts for the 979 bytes', async () => {
+    const fill = (name, count) => [act(54, 'Create table', P(name, 'string', 'table')),
+      ...repeat(count, act(89, 'Insert', ANY('abcd'), 'at', P('', 'string', 'number?'), 'of', P(name, 'string', 'array')))];
+    const send = (text) => act(32, 'Broadcast', P(text), 'across page');
+    const { rt, logs } = open([script('s1',
+      event(9, ['When message received...'], log('first {l!messageContent.1}')),
+      onLoad(...fill('small', 100), send('{small}'), ...fill('big', 200), send('{big}'), send('x'.repeat(979)), send('y'.repeat(980)))
+    )]);
+    await pause(300);
+    rt.stop();
+    const heard = messages(logs);
+    expect(heard).toContain('first abcd');
+    // 200 entries of 4 letters are 800 bytes, 1401 with the brackets, quotes and commas
+    expect(heard.filter((text) => text.includes('A broadcast can have 979')).map((text) => /\d+/.exec(text)[0])).toEqual(['1401', '980']);
   });
 
   const press = (id, name) => event(id, ['When', P('bt', 'object'), name], log(name));

@@ -44,6 +44,13 @@ export class Scope {
 
 export const NO_PARAMS = new Scope();
 
+/** What an event hands to its blocks. The game only knows these with `l!`, so code means that, too. */
+const SENDER = ['messageContent', 'messageSenderId', 'messageSenderName'];
+export const BROUGHT = { 9: SENDER, 10: ['changedProperty'], 14: [...SENDER, 'sourceDomain'], 16: ['key'] };
+
+/** The names that are written without `l!` inside of an event or a function. */
+export const scopeOf = (event) => new Scope([...paramsOf(event), ...(BROUGHT[event?.id] ?? [])]);
+
 /** Names of the parameters of a function. */
 export function paramsOf(event) {
   if (!Array.isArray(event?.variable_overrides)) return [];

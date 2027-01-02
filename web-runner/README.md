@@ -27,7 +27,7 @@ Build whole [CatWeb](https://www.roblox.com/games/16855862021) sites in your bro
 
 ## Take it with you
 
-- Everything is behind **Export**. **Copy for CatWeb** puts the site on your clipboard for the import of the game. **Copy with numbered variables** also turns the names of variables into numbers, because Roblox can censor names.
+- Everything is behind **Export**. **Copy for CatWeb** puts the site on your clipboard for the import of the game. **Copy with numbered variables** also turns the names of variables into numbers, because Roblox can censor names. **Copy as page code** is the site as [short text](../docs/PAGE_CODE.md) for AI apps. Paste such text or open a `.catweb` file, and it becomes a page.
 - Save a file, copy a link that opens your site for others, or save a picture.
 - You don't need the ID of an icon: click the small picture next to an image field and search for it by name.
 - Paste or drop JSON from the game to go on with an existing site.

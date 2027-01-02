@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build:site",
+  "outputDirectory": "_site",
+  "functions": { "api/*.js": { "maxDuration": 30 } },
+  "rewrites": [
+    { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/roblox/images", "destination": "/api/roblox-images" }
+  ],
+  "headers": [
+    { "source": "/(mcp|library|docs)/(.*)\\.(json|md)", "headers": [{ "key": "access-control-allow-origin", "value": "*" }] },
+    { "source": "/llms.txt", "headers": [{ "key": "access-control-allow-origin", "value": "*" }] }
+  ]
+}

@@ -486,6 +486,29 @@ describe('The window', () => {
       expect(await page.run(() => Boolean(document.querySelector('#previewCanvas .cw-node')))).toBe(true);
     });
 
+    works('6.6 page code opens like JSON, by link, by paste and for other tools', async () => {
+      const code = 'site("From an AI")\nFrame panel(size=(320, 200)):\n    Button go("Go")\nscript:\n    when page.go.pressed:\n        page.go.text = "Gone"';
+      await visit(`#code=${encodeURIComponent(code)}`);
+      expect(await inApp((app) => app.store.doc.title)).toBe('From an AI');
+      expect(await tree()).toContain('panel(go)');
+      await inApp((app) => app.documents.paste('Text added("Hi")'));
+      expect(await tree()).toContain('added');
+      await inApp((app) => app.documents.paste('Frame()\nFrame(sise=1)'));
+      expect(await page.run(() => [...document.querySelectorAll('.wr-toast')].at(-1).textContent)).toContain('line 2: Frame has no “sise”');
+      const copied = await page.run(async () => {
+        let text = '';
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (given) => { text = given; } } });
+        await window.__CATWEB_APP__.documents.copyPageCode();
+        return text;
+      });
+      expect(copied).toContain('when page.go.pressed:');
+      const [good, bad, doc] = await page.run(async () => {
+        const { CatWebAPI } = window;
+        return [await CatWebAPI.render('Text("x")'), await CatWebAPI.render('Text(nope=1)'), CatWebAPI.compile('Text("x")').doc];
+      });
+      expect([good.success, good.elementCount, bad.success, bad.errors[0].line, bad.errors[0].column, doc[0].text]).toEqual([true, 1, false, 1, 6, 'x']);
+    });
+
     works('6.5 draws for other tools', async () => {
       await visit('');
       const result = await page.run(async (doc) => {
