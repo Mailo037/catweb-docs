@@ -54,7 +54,7 @@ for (const section of sections) {
     if (!more) return;
     const open = section.classList.toggle('is-open');
     more.setAttribute('aria-expanded', String(open));
-    more.querySelector('span').textContent = open ? 'Show less' : more.dataset.label;
+    more.querySelector('span:not(.wr-icon)').textContent = open ? 'Show less' : more.dataset.label;
     if (open && section.dataset.view === 'blocks') draw(section, await load(), true);
     if (!open) section.scrollIntoView({ block: 'nearest' });
   });
