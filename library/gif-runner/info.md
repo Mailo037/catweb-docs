@@ -11,3 +11,5 @@ source: "catwebtemplates.com"
 
 **UPDATED!** 
  This JSON turns a spritesheet into a fully-functioning GIF. This can be seen at `testing.creeperpug.rbx/gif`. To generate the GIF String, go to `gifs.rbx/generator`!
+
+Two of its `Set` blocks hold `l!object` without braces, which stops the script with an error. Write `{l!object}` there after the import.

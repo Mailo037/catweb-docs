@@ -9453,11 +9453,29 @@
             "globalid": "t3"
           },
           {
+            "id": "11",
+            "text": [
+              "Set",
+              {
+                "value": "l!9009",
+                "t": "string",
+                "l": "variable"
+              },
+              "to",
+              {
+                "value": "{l!value}",
+                "t": "string",
+                "l": "any"
+              }
+            ],
+            "globalid": "AAA"
+          },
+          {
             "id": "113",
             "text": [
               "Iterate through",
               {
-                "value": "l!value",
+                "value": "l!9009",
                 "t": "string",
                 "l": "table"
               },
@@ -12054,11 +12072,29 @@
             "globalid": "zW"
           },
           {
+            "id": "11",
+            "text": [
+              "Set",
+              {
+                "value": "l!9009",
+                "t": "string",
+                "l": "variable"
+              },
+              "to",
+              {
+                "value": "{l!value}",
+                "t": "string",
+                "l": "any"
+              }
+            ],
+            "globalid": "AAB"
+          },
+          {
             "id": "113",
             "text": [
               "Iterate through",
               {
-                "value": "l!value",
+                "value": "l!9009",
                 "t": "string",
                 "l": "table"
               },

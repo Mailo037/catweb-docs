@@ -1,6 +1,6 @@
 # Template Library
 
-82 ready-made CatWeb pages, games, components and scripts, made by the community. Every folder in here is one template you can import into CatWeb.
+104 ready-made CatWeb pages, games, components and scripts, made by the community. Every folder in here is one template you can import into CatWeb.
 
 The easiest way to look through them is the gallery: **<https://mailo037.github.io/catweb-docs/library/>**. It shows pictures, opens templates in the Web Runner and copies their JSON.
 
