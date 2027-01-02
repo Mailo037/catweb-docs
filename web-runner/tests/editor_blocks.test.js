@@ -61,7 +61,7 @@ describe('Blocks and the console', () => {
       await open(content());
       const [x, y] = await block('If', { x: 0, y: 1 });
       await page.drag(await grab('Log b'), [x, y + 10]);
-      expect(await values()).toBe('0: 0(a) 18(a 1) 0(in) 25 0(b) 0(c) | 1:');
+      expect(await values()).toBe('0: 0(a) 18(a 1) 0(in) 25 0(b) | 1: 0(c)');
       await open(content());
       await page.click(await block('If'));
       await page.keys('Alt+ArrowUp');
@@ -202,7 +202,9 @@ describe('Blocks and the console', () => {
       await page.keys('Alt+ArrowDown', 'Control+z');
       expect(await chosen()).toBe('2-5');
       const [x, y] = await block('Log other', { x: 0, y: 1 });
+      await page.keyDown('Shift');
       await page.drag(await grab('Log b'), [x, y + 8]);
+      await page.keyUp('Shift');
       expect([await values(), await chosen()]).toEqual(['0: 0(a) | 1: 0(other) 0(b) 18(c 1) 0(in) 25 0(z)', '1-6']);
       await undo();
       await page.keys('Delete');

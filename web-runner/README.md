@@ -16,7 +16,7 @@ Build whole [CatWeb](https://www.roblox.com/games/16855862021) sites in your bro
 
 ## Write the scripts
 
-- **Blocks:** all blocks of the game, and they look as they do there. Drag them together, press a value to change it, pick elements on the page. Hold `Shift` to drag a single block.
+- **Blocks:** all blocks of the game, and they look as they do there. Drag them together, press a value to change it, pick elements on the page. A block moves alone, with what is inside of it. Hold `Shift` to take those below along.
 - **Code:** the same script as text that looks like Python, with suggestions, colors and messages that say what is wrong. See [CatWeb Code](../docs/CODE.md).
 - Switch between the two whenever you like. Nothing gets lost.
 

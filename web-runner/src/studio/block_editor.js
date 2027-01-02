@@ -1191,14 +1191,15 @@ export class BlockEditor {
     const actions = actionsOf(stack.event);
     const own = findNode(placedTree(actions), hit.index);
     if (!own) return;
-    const alone = e.shiftKey || e.altKey;
-    const inside = !alone && this.selected?.event === key && this.selected.from !== null && own.index >= this.selected.from && own.index < this.selected.to && this.selected.to - this.selected.from > own.last - own.index;
+    // Only this block comes along, and what is inside of it. With Shift also everything below
+    const below = e.shiftKey || e.altKey;
+    const inside = !below && this.selected?.event === key && this.selected.from !== null && own.index >= this.selected.from && own.index < this.selected.to && this.selected.to - this.selected.from > own.last - own.index;
     this._track(e, {
       threshold: 4,
       start: (event) => {
         if (this._hasMenu(e)) return;
         const all = closed(actions, this._ids());
-        const range = inside ? [this.selected.from, this.selected.to] : rangeOf(all, own.index, { single: alone });
+        const range = inside ? [this.selected.from, this.selected.to] : rangeOf(all, own.index, { single: !below });
         const elements = this._elements(stack.el, ...range);
         const rect = elements[0].getBoundingClientRect();
         const before = this.selected;

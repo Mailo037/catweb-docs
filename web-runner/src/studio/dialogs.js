@@ -151,7 +151,7 @@ const SHORTCUTS = [
     ['Select or use the page', 'V'], ['Move by 1 or 10 pixels', '← → ↑ ↓'], ['Duplicate', 'Mod+D'], ['Put into a frame', 'Mod+G'], ['Take out of the frame', 'Mod+Shift+G'], ['Forward, backward', '] ['],
     ['Select what is around it', 'Escape'], ['Into another frame while dragging', 'Mod'], ['Without snapping', 'Alt'], ['Zoom', '+ − 0'], ['Move the view', 'Space']
   ]],
-  ['Blocks', [['Find a block', 'Mod+F'], ['Drag one block without those below', 'Shift'], ['Duplicate', 'Mod+D'], ['Show everything', '0'], ['Normal size', 'N']]]
+  ['Blocks', [['Find a block', 'Mod+F'], ['Drag a block with those below', 'Shift'], ['Duplicate', 'Mod+D'], ['Show everything', '0'], ['Normal size', 'N']]]
 ];
 
 /** Asks for the size of a screen. */
