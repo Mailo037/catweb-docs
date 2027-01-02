@@ -87,7 +87,8 @@ const variables = () => [
   entry('"Hi {name}"', 'text = "Hi {|}"', 'A text with a variable in it'),
   entry('del name', 'del |', 'Removes a variable'),
   ...inCategory(COMMANDS, 'variables', commandEntry),
-  ...MATH_FUNCTIONS.map(mathEntry)
+  ...MATH_FUNCTIONS.map(mathEntry),
+  entry('math_call(name, value)', 'result = math_call(|, )', 'Runs the math function whose name is in a variable. With a fixed name write math.name(…): the game refuses it in this block.')
 ];
 
 const looks = () => [

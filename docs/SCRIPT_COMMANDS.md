@@ -159,6 +159,7 @@ There is no `continue`: put the rest of the loop into an `if`.
 | `text = round(text)` | Rounds a variable to the nearest whole number. |
 | `text = floor(text)` | Rounds a variable down. |
 | `text = ceil(text)` | Rounds a variable up. |
+| `result = math_call(name, value)` | Runs the math function whose name is in a variable. With a fixed name write math.name(…): the game refuses it in this block. |
 
 `result = math.…`, angles in radians: `abs(x)`, `acos(x)`, `asin(x)`, `atan(x)`, `atan2(y, x)`, `ceil(x)`, `clamp(x, min, max)`, `cos(x)`, `cosh(x)`, `deg(x)`, `exp(x)`, `floor(x)`, `fmod(x, y)`, `huge`, `log(x, base)`, `log10(x)`, `max(a, b)`, `min(a, b)`, `noise(x, y, z)`, `pi`, `pow(x, y)`, `rad(x)`, `random(from, to)`, `round(x)`, `sign(x)`, `sin(x)`, `sinh(x)`, `sqrt(x)`, `tan(x)`, `tanh(x)`.
 
