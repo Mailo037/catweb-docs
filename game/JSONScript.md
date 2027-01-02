@@ -356,7 +356,7 @@ Transcribed directly from CatWeb's confirmed block-palette export (16 events, 13
 | `12` | When mouse up on | `["When mouse up on", {"value":"btn","t":"object","l":"button"}, "..."]` |
 | `13` | When button right clicked | `["When", {"value":"btn","t":"object","l":"button"}, "right clicked..."]` |
 | `14` | When cross-site message received | `["When cross-site message received..."]` |
-| `15` | When donation completed | `["When donation completed..."]` |
+| `15` | When donation completed (sets `{l!identifier}`, `{l!robuxAmount}`, `{l!purchasedNow}`) | `["When donation completed..."]` |
 | `16` | When any key pressed | `["When any key pressed..."]` |
 
 ### 7.2 Actions — Control Flow & Conditionals (Flat Siblings)
@@ -421,7 +421,7 @@ Transcribed directly from CatWeb's confirmed block-palette export (16 events, 13
 > [!NOTE]
 > **Action `12`:** the bundled sample sites (and older exports) write it as `["Add", {"value":"1","t":"string","l":"any"}, "to", {"value":"1","t":"string","l":"variable"}]` — amount first, variable second. The palette export above is `Increase <variable> by <number>`. The Web Runner accepts both; when in doubt, use the table shape.
 >
-> **Action `114`:** `<function>` is a Luau `math` function name such as `sin`, `floor` or `max` (the runner also accepts `math.sin`). `pi` and `huge` return the constant and ignore the tuple. In December 2026 the game refused every name written straight into the slot (`The "�" function does not exist in the math library.`). It works from a variable: set `{7}` to `sin` and write `{7}` as the function.
+> **Action `114`:** `<function>` is a Luau `math` function name such as `sin`, `floor` or `max` (the runner also accepts `math.sin`). `pi` and `huge` return the constant and ignore the tuple. In December 2026 and January 2027 the game refused every name written straight into the slot (`The "b" function does not exist in the math library.`). Page code and CatWeb Code avoid that by themselves. In JSON it works from a variable: set `{7}` to `sin` and write `{7}` as the function.
 
 ### 7.5 Actions — Strings & Conversions
 
@@ -518,6 +518,8 @@ The sender decides which event receives the message:
 | Broadcast cross-site to (`130`) | `When cross-site message received` (`14`), on the other site | the same three and `{l!sourceDomain}` |
 
 A message has at most 979 bytes. A table is packed before it is sent, and the brackets, quotes and commas you don't see count, too: keep clearly below the limit, or send a short text with a separator such as `|` and split it (`57`).
+
+**No chats.** The [rules of CatWeb](CatWebApp.md#rules-for-sites) forbid sending what people type to other people with Broadcast. A site that does it loses Broadcast.
 
 Broadcast payloads pass through Roblox's filter, so keep them numeric where you can (see the relay datastore in [CatDocs.md](CatDocs.md)).
 
@@ -627,14 +629,14 @@ A complete, importable site lives in [`skills/catweb/examples/click_counter_mini
 Note what makes it valid: short `globalid`s on every block, the button referenced by `globalid` (not alias), a flat `If … else … end`, and `{1}` inside text fields but a bare `"1"` in the `<variable>` slot.
 
 ### 8.2 Math Function (`114`) Example
-Calling `math.sin` with tuple parameter:
+Calling `math.sin` with tuple parameter. The name comes from variable `1`, because the game refuses it in the slot itself (see [§7.4](#74-actions--variables--math)):
 ```json
 {
   "id": "114",
   "globalid": "m1",
   "text": [
     "Run math function",
-    {"value": "sin", "t": "string", "l": "function"},
+    {"value": "{1}", "t": "string", "l": "function"},
     {
       "value": [
         {"value": "1.57079", "t": "number", "l": "any"}

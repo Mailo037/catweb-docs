@@ -3,13 +3,17 @@
  *
  *   /mcp                      the MCP server behind a web address
  *   /api/build                page code to JSON, for AI apps without MCP
+ *   /api/page?id=…            the JSON of a page that an AI app made with the MCP server, &as=code for its code.
+ *                             POST with a file as the body keeps it, and gives the ID for the MCP server
  *   /roblox/images?ids=1,2    where Roblox keeps its pictures, for the Web Runner
  *
- * Every function takes a Request and gives a Response. Vercel runs them from api/. Nothing is stored.
+ * Every function takes a Request and gives a Response. Vercel runs them from api/. Only the pages of AI apps
+ * are kept, for a day: see mcp/pages.js.
  */
 import mcp from '../mcp/package.json' with { type: 'json' };
 import { createHandler, readBody } from '../mcp/http.js';
 import { pictureTools } from '../mcp/render_page.js';
+import { Site, ToolError, TOOLS } from '../mcp/tools.js';
 import { compilePage, isPageCode, problemText } from '../web-runner/src/language/page_compiler.js';
 import { askRoblox } from '../web-runner/src/roblox_thumbnails.js';
 
@@ -23,9 +27,10 @@ const handlers = new Map();
 /**
  * @param {string} site - Address of the website with the docs and templates
  * @param {Parameters<typeof pictureTools>[0]} [findBrowser] - The browser for the pictures, when none is installed
+ * @param {import('../mcp/pages.js').Pages} [pages] - Where pages are kept
  */
-export function answerMcp(request, site, findBrowser) {
-  if (!handlers.has(site)) handlers.set(site, createHandler({ url: site, version: mcp.version, more: pictureTools(findBrowser) }));
+export function answerMcp(request, site, findBrowser, pages) {
+  if (!handlers.has(site)) handlers.set(site, createHandler({ url: site, version: mcp.version, more: pictureTools(findBrowser), pages }));
   return handlers.get(site)(request);
 }
 
@@ -52,6 +57,67 @@ export async function answerBuild(request) {
   const { doc, errors, warnings, stats } = compilePage(code, { files, numbers: query.get('names') !== 'keep' });
   const texts = (problems) => problems.map((problem) => problemText(problem));
   return json({ ok: Boolean(doc), errors: texts(errors), warnings: texts(warnings), ...(doc && { stats, json: doc }) }, doc ? 200 : 422);
+}
+
+const PRIVATE = { 'cache-control': 'private, max-age=3600', 'x-robots-tag': 'noindex' };
+
+const useTool = (name, pages, args) => TOOLS.find((tool) => tool.name === name).run(new Site(undefined, pages), args);
+const asFile = (name) => ({ ...PRIVATE, 'content-disposition': `inline; filename="${name}"` });
+
+/**
+ * Files in both directions, for AI apps that can run commands:
+ *   curl --data-binary @page.catweb …/api/page      checks and keeps the file, and answers with its ID
+ *   curl -o page.json "…/api/page?id=…"             gets the JSON, or the code with &as=code
+ * `{"content": "…", "files": {"kit.catweb": "…"}}` sends several files at once.
+ *
+ * @param {import('../mcp/pages.js').Pages} pages
+ */
+export async function answerPage(request, pages) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...ANYONE, 'access-control-allow-methods': 'GET, POST, PUT, OPTIONS', 'access-control-allow-headers': 'content-type' } });
+  if (request.method === 'POST' || request.method === 'PUT') return keepFile(request, pages);
+  if (request.method !== 'GET') return json({ error: 'Use GET, or POST with a file' }, 405, { allow: 'GET, POST, PUT, OPTIONS' });
+  const query = new URL(request.url).searchParams;
+  const kept = await pages.open(query.get('id') ?? '');
+  if (!kept) return json({ error: 'This page is gone. They are kept for a day: ask your AI app to build it again' }, 404);
+  if (query.get('as') === 'code') {
+    let code = kept.text;
+    if (/^\s*[[{]/.test(code)) {
+      try {
+        code = [await useTool('json_to_code', pages, { json: code })].flat()[0];
+      } catch (error) {
+        return json({ error: error.message }, 422);
+      }
+    }
+    return new Response(code, { headers: { ...ANYONE, ...asFile('page.catweb'), 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' } });
+  }
+  if (!isPageCode(kept.text)) {
+    try {
+      return json(JSON.parse(kept.text), 200, asFile('page.json'));
+    } catch { /* then it is page code without anything typical in it */ }
+  }
+  const { doc, errors } = compilePage(kept.text, { files: kept.files, numbers: true });
+  if (!doc) return json({ error: errors.map((problem) => problemText(problem)) }, 422);
+  return json(doc, 200, asFile('page.json'));
+}
+
+async function keepFile(request, pages) {
+  let content = await readBody(request, MOST_BYTES);
+  if (content === null) return json({ valid: false, errors: ['The file is too long'] }, 413);
+  if (!content.trim()) return json({ valid: false, errors: ['The body is empty. Send the file with: curl --data-binary @page.catweb'] }, 400);
+  let files;
+  if (/^\s*\{/.test(content)) {
+    try {
+      const several = JSON.parse(content);
+      if (typeof several.content === 'string') ({ content, files } = several);
+    } catch { /* The check below says what is wrong with it */ }
+  }
+  if (files !== undefined && (!files || typeof files !== 'object' || Object.values(files).some((one) => typeof one !== 'string'))) return json({ valid: false, errors: ['“files” has to be an object of texts'] }, 400);
+  try {
+    return json(await useTool('validate_page_or_script', pages, { content, ...(files && { files }) }), 200, { 'cache-control': 'no-store' });
+  } catch (error) {
+    if (!(error instanceof ToolError)) throw error;
+    return json({ valid: false, errors: [error.message] }, 422);
+  }
 }
 
 export async function answerImages(request, ask = askRoblox) {

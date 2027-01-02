@@ -124,12 +124,11 @@ component feature(heading, text, flip=false, width=860):
 
 ## Cards
 
-`lit` is the outline with light from above. Put it into any dark surface.
+Surfaces have no outline: they are one step brighter than what is around them. Only where that isn't enough, for example over a picture, put `faint edge()` into the surface. It is barely visible, and it should stay that way.
 
 ```catweb
-component lit():
-    Stroke(color=#ffffff, thickness=1):
-        Gradient(colors=[line, surface], angle=90)
+component faint():
+    Stroke(color=ink, thickness=1, transparency=0.92)
 
 component cards():
     Frame(size=(100%, auto), fill=none, layout=row, wrap_list=true, gap=12):
@@ -138,7 +137,6 @@ component cards():
 component card(picture, heading, text):
     Frame(size=(33.3% - 8, 136), fill=surface, corner=12, padding=20, layout=column, gap=6):
         SizeLimits(min=(220, 0))
-        lit edge()
         Image(picture, size=(24, 24), color=accent)
         Text("$heading", size=(100%, auto), style=name)
         Text("$text", size=(100%, auto), style=note, font_size=16)
@@ -152,7 +150,6 @@ The button says what state the offer is in. Connect your own purchase where the 
 component offer(heading, benefit, price, main=false):
     Frame(size=(33.3% - 8, 208), fill=raised if main else surface, corner=12, padding=20):
         SizeLimits(min=(220, 0))
-        lit edge()
         Frame(size=(100%, 100% - 56), fill=none, layout=column, gap=6):
             Text("$heading", size=(100%, auto), style=name)
             Text("$price", size=(100%, auto), style=title)
@@ -172,29 +169,26 @@ component offer(heading, benefit, price, main=false):
 component form(heading, text):
     Frame(size=(100%, auto), fill=surface, corner=20, padding=24, layout=column, gap=20):
         SizeLimits(max=(440, inf))
-        lit edge()
         Frame(size=(100%, auto), fill=none, layout=column, gap=4):
             Text("$heading", size=(100%, auto), style=title)
             Text("$text", size=(100%, auto), style=note)
         slot
 
-# $name_input is the field, $name_help the line below it. wrong_… and right_… change its look.
+# $name_input is the field, $name_help the line below it. The outline is only there while something is wrong: wrong_… shows it, right_… hides it.
 component field(label, hint, help=""):
     Frame(size=(100%, auto), fill=none, layout=column, gap=6):
         Text("$label", size=(100%, auto), weight=Medium)
         Input $name_input("$hint", size=(100%, 44), fill=raised, color=ink, placeholder_color=quiet, font=BuilderSans, font_size=17, corner=12, padding=(0, 14), align=(left, center)):
-            Stroke $name_edge(color=line, thickness=1, mode=Border)
+            Stroke $name_edge(color=bad, thickness=1.5, transparency=1, mode=Border)
         Text $name_help("$help", size=(100%, auto), style=small)
         script:
             def wrong_$name(reason):
-                page.$name_edge.tween(outline_color="$bad", time=0.2, style="Quad", direction="Out")
-                page.$name_edge.outline_thickness = 2
+                page.$name_edge.tween(outline_transparency=0, time=0.2, style="Quad", direction="Out")
                 page.$name_help.text = reason
                 page.$name_help.text_color = "$bad"
 
             def right_$name():
-                page.$name_edge.tween(outline_color="$line", time=0.2, style="Quad", direction="Out")
-                page.$name_edge.outline_thickness = 1
+                page.$name_edge.tween(outline_transparency=1, time=0.2, style="Quad", direction="Out")
                 page.$name_help.text = "$help"
                 page.$name_help.text_color = "$quiet"
 ```
@@ -207,7 +201,6 @@ Place it at the end of the page, outside of `screen`. `open_…` and `close_…`
 component dialog(heading, text, action, cancel="Cancel"):
     Frame(size=full, fill=#000000, background_transparency=0.4, layer=50, visible=false):
         Frame $name_box(size=(360, auto), position=center, fill=surface, corner=20, padding=24, layout=column, gap=20):
-            lit edge()
             Frame(size=(100%, auto), fill=none, layout=column, gap=8):
                 Text("$heading", size=(100%, auto), style=title)
                 Text("$text", size=(100%, auto), style=note)
@@ -280,8 +273,7 @@ Says that something worked, and goes away again. Errors belong where they happen
 
 ```catweb
 component toast():
-    Frame(size=(auto, 44), position=(center, bottom + 60), fill=raised, corner=22, padding=(0, 20), layer=60):
-        lit edge()
+    Frame(size=(auto, 44), position=(center, bottom + 60), fill=raised, corner=12, padding=(0, 20), layer=60):
         Text $name_text("", size=(auto, 44), wrap=false, align=(center, center))
         script:
             def say_$name(text):
@@ -349,7 +341,7 @@ component piece(x, y, width, height, paint, turn=0, round=3):
 
 ## Icons
 
-White icons that take any `color`. More are in the [library](https://mailo037.github.io/catweb-docs/asset-library/index.html).
+White icons of one set that take any `color`. Don't mix them with others. In one row all have the same size, and the middle of icon and text lies on one line. More are in the [library](https://mailo037.github.io/catweb-docs/asset-library/index.html).
 
 ```catweb
 icon_check = (112808388077811, 114592686614728)

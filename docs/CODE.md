@@ -28,6 +28,8 @@ when page.click.pressed:
 - [What becomes of a line](#what-becomes-of-a-line)
 - [When both sides change](#when-both-sides-change)
 
+Every command on one page: [Script commands](SCRIPT_COMMANDS.md).
+
 ## Events
 
 Everything runs inside of an event. A script starts with `when …:`, and the lines below it are indented by four spaces. `pass` stands for "nothing", because an event, an `if` and a loop need at least one line.
@@ -59,7 +61,8 @@ when message:
 | `when key("E"):` | a key is pressed. `when any_key:` for all keys, the key is in `key` |
 | `when message:` | a message from `broadcast` or `broadcast_site` arrives. It brings `messageContent`, `messageSenderId` and `messageSenderName` |
 | `when site_message:` | a message from `broadcast_to` arrives, sent on another site. It brings the same three and `sourceDomain` |
-| `when donated:` / `when page.name.bought:` | something was bought |
+| `when donated:` | a donation went through. It brings `identifier` (the `transfer_id` of the button), `robuxAmount` and `purchasedNow`. This can take up to 7 days, and it only runs on the page with the button |
+| `when page.name.bought:` | an avatar item was bought with this button |
 
 ## Variables
 

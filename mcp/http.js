@@ -1,6 +1,6 @@
 /**
  * The MCP server behind a web address, for everything that answers a Request with a Response, such
- * as Vercel. It keeps nothing between two requests.
+ * as Vercel. Nothing in here remembers a request, only the pages are kept, see pages.js.
  * https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http
  */
 import { createServer, LEGACY, META, MODERN } from './protocol.js';
@@ -56,11 +56,11 @@ export async function readBody(request, most = MOST_BYTES) {
 }
 
 /**
- * @param {{ url: string, version: string, more?: object[] }} options - See createServer
+ * @param {{ url: string, version: string, more?: object[], pages?: import('./pages.js').Pages }} options - See createServer and Site
  * @returns {(request: Request) => Promise<Response>}
  */
-export function createHandler({ url, version, more }) {
-  const site = new Site(url);
+export function createHandler({ url, version, more, pages }) {
+  const site = new Site(url, pages);
   const json = (body, status = 200) => Response.json(body, { status, headers: CORS });
   const refuse = (status, code, message, id = null) => json({ jsonrpc: '2.0', id, error: { code, message } }, status);
 

@@ -261,14 +261,50 @@ test('render_page explains what is wrong', async (t) => {
     assert.equal(answer.isError, true);
     assert.match(answer.text, pattern);
   };
-  await wrong({}, /either "content" or "template"/);
+  await wrong({}, /either "content", "template" or "page"/);
   await wrong({ content: 'when loaded:\n  x = 1' }, /only a script/);
   await wrong({ content: 'Frame(sise=1)' }, /1:7: Frame has no “sise”/);
   await wrong({ content: '{' }, /no JSON/);
   await wrong({ content: '{}' }, /no CatWeb elements/);
   for (const sizes of ['big', '100x100', ',', '300x300,300x300,300x300,300x300,300x300']) await wrong({ content: 'Frame()', sizes }, /"sizes" has to be/);
-  await wrong({ content: 'Frame()', press: 'a, b, c', wait: 5000 }, /15000 ms together/);
-  await wrong({ content: 'Frame()', sizes: '400x300', press: 'nope' }, /No element is called nope/);
+  await wrong({ content: 'Frame()', steps: 'hop a' }, /no step “hop”/);
+  await wrong({ content: 'Frame()', steps: Array(9).fill('wait 9000').join('; ') }, /Up to 40000 are possible/);
+  await wrong({ page: 'pnope' }, /no page "pnope" any more/);
+});
+
+const COUNTER = `Button add("0", size=(200, 40), font_size=20)
+Input who("Name", size=(200, 40), position=(0, 60))
+script:
+    when page.add.pressed:
+        o!n += 1
+        page.add.text = o!n
+        log("now {o!n}")
+    when page.who.submitted:
+        log("hello " + page.who.get_text())`;
+
+test('a page is sent once, and then changed with its ID', async (t) => {
+  const { call } = connect(t);
+  const first = (await call('validate_page_or_script', { content: COUNTER.replace('font_size', 'fontsize') })).data();
+  assert.equal(first.valid, false);
+  const fixed = (await call('code_to_json', { page: first.page, edits: [{ old: 'fontsize', new: 'font_size' }], with_json: false })).data();
+  assert.notEqual(fixed.page, first.page);
+  assert.equal(fixed.json, undefined);
+  const twice = await call('code_to_json', { page: fixed.page, edits: [{ old: 'page.add', new: 'x' }] });
+  assert.match(twice.text, /is in the page 2 times/);
+  assert.match((await call('code_to_json', { page: fixed.page, edits: [{ old: 'not there', new: 'x' }] })).text, /edit was not made/);
+  const { isError, content, data } = await call('render_page', { page: fixed.page, sizes: '400x300', steps: 'press add; press add; picture; type who "Mia"; submit who' });
+  assert.equal(isError, false);
+  assert.equal(content.filter((part) => part.type === 'image').length, 2);
+  assert.deepEqual(data().script_messages, ['log: now 1', 'log: now 2', 'log: hello Mia']);
+  const stopped = (await call('render_page', { page: fixed.page, sizes: '400x300', steps: 'press add; press nope; press add' })).data();
+  assert.match(JSON.stringify(stopped.stopped_at), /nope/);
+  assert.deepEqual(stopped.script_messages, ['log: now 1']);
+});
+
+test('the reference of all commands is found', async (t) => {
+  const { call } = connect(t);
+  const { results } = (await call('search_docs', { query: 'script commands', limit: 5 })).data();
+  assert.ok(results.some((item) => item.doc === 'ScriptCommands'), JSON.stringify(results));
 });
 
 test('the package brings everything it needs to draw', async (t) => {

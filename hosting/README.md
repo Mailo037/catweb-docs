@@ -6,9 +6,10 @@ The website is a folder of files, so it works anywhere. Some things need a progr
 |---|---|
 | `/mcp` | The [MCP server](../mcp/README.md) as a web address, for every AI app |
 | `/api/build` | [Page code](../docs/PAGE_CODE.md) to JSON, for AI apps without MCP: `POST` with the code, or `?code=` |
+| `/api/page?id=` | The JSON of a page that an AI app made with the MCP server. `&as=code` gives its code, and `/?id=` opens it in the Web Runner. `POST` with a file as the body checks it and keeps it |
 | `/roblox/images?ids=` | Where the pictures of Roblox are. The Web Runner asks RoProxy when this isn't there |
 
-Nothing is stored, and nobody has to sign in.
+Nobody has to sign in. The only thing stored are the pages of the MCP server: for up to a day, in the [Runtime Cache](https://vercel.com/docs/runtime-cache) of Vercel, which needs no setup. It may drop one earlier when it is full. The ID has 20 random characters, and whoever has it can open the page.
 
 ## Vercel
 

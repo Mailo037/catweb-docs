@@ -10,7 +10,7 @@
       "memory": 2048,
       "includeFiles": "{web-runner/index.html,web-runner/bundle.js,web-runner/favicon.svg,web-runner/css/**,web-runner/fonts/**,node_modules/@sparticuz/chromium/bin/**}"
     },
-    "api/{build,roblox-images}.js": { "maxDuration": 30 }
+    "api/{build,page,roblox-images}.js": { "maxDuration": 30 }
   },
   "rewrites": [
     { "source": "/mcp", "destination": "/api/mcp" },

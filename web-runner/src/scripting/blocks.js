@@ -61,7 +61,7 @@ export const EVENTS = [
   event('9', ['When message received...'], 'Runs for a broadcast across the page or the site. The text is in {l!messageContent}.'),
   event('14', ['When cross-site message received...'], 'Runs for a cross-site broadcast from another site. The text is in {l!messageContent}, the site in {l!sourceDomain}.'),
   event('7', ['When', OBJ('avataritem'), 'bought...'], 'Runs when an avatar item was bought with this button.'),
-  event('15', ['When donation completed...'], 'Runs after a purchase with a donation button.'),
+  event('15', ['When donation completed...'], 'Runs when a donation went through, which can take up to 7 days, and only on the page with the button. It brings {l!identifier}, {l!robuxAmount} and {l!purchasedNow}.'),
   event('6', ['Define function', FN('1')], 'Blocks you can run from anywhere with Run function.', { category: 'functions' }),
   event('4', ['When global message received...'], 'The older form of When message received.', { legacy: true })
 ];

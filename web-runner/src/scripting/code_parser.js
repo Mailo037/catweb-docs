@@ -418,6 +418,7 @@ class Parser {
       const hint = HINTS[this.token.value];
       if (hint && this.token.value !== 'end') this.fail(hint);
     }
+    if (this.token.value === 'for') this.fail('A loop can’t stand around events. Write it inside of one. To make one script for each element, page code has the loop around the script: "for i in range(1, 5):" and indented below it "script:"');
     return this.fail('Blocks need an event around them. Start with "when loaded:" or "def name():"');
   }
 

@@ -9,7 +9,7 @@
   'use strict';
 
   // Image export puts the engine stylesheet into the picture (api_protocol.js).
-  const CATWEB_ENGINE_CSS = ".cw-node {\n  position: absolute;\n  z-index: 0;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  box-sizing: border-box;\n  color: inherit;\n  display: block;\n  user-select: none;\n  -webkit-user-select: none;\n  pointer-events: none;\n}\n.cw-textbutton,\n.cw-imagebutton,\n.cw-textbox,\n.cw-scrollingframe,\n.cw-node.cw-listens,\n.cw-inspect-mode .cw-node {\n  pointer-events: auto;\n}\n.cw-clip-host {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n  pointer-events: none;\n}\n.cw-rotated:not(.cw-scrollingframe),\n.cw-rotated .cw-node:not(.cw-scrollingframe),\n.cw-rotated .cw-clip-host {\n  overflow: visible !important;\n}\n.cw-scrollingframe {\n  overflow: hidden auto;\n  scrollbar-width: auto;\n  scrollbar-color: auto;\n  --cw-scrollbar-size: 12px;\n  --cw-scrollbar-color: rgba(0, 0, 0, 0.5);\n}\n.cw-scrollingframe::-webkit-scrollbar {\n  width: var(--cw-scrollbar-size);\n  height: var(--cw-scrollbar-size);\n}\n.cw-scrollingframe::-webkit-scrollbar-track,\n.cw-scrollingframe::-webkit-scrollbar-corner {\n  background: transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb {\n  background-color: var(--cw-scrollbar-color);\n  background-clip: padding-box;\n  border: 0 solid transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:vertical {\n  min-height: calc(var(--cw-scrollbar-size) * 2);\n  border-width: calc(var(--cw-scrollbar-size) / 2) 0;\n  border-radius: calc(var(--cw-scrollbar-size) / 3) / calc(var(--cw-scrollbar-size) * 5 / 6);\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:horizontal {\n  min-width: calc(var(--cw-scrollbar-size) * 2);\n  border-width: 0 calc(var(--cw-scrollbar-size) / 2);\n  border-radius: calc(var(--cw-scrollbar-size) * 5 / 6) / calc(var(--cw-scrollbar-size) / 3);\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:hover,\n.cw-scrollingframe::-webkit-scrollbar-thumb:active {\n  background-color: var(--cw-scrollbar-color);\n}\n.cw-press-target {\n  touch-action: none;\n}\n.cw-scrollingframe.cw-press-target,\n.cw-scrollingframe .cw-press-target {\n  touch-action: auto;\n}\n@supports not selector(::-webkit-scrollbar) {\n  .cw-scrollingframe {\n    scrollbar-color: var(--cw-scrollbar-color) transparent;\n  }\n}\n.cw-scroll-canvas {\n  position: relative;\n  box-sizing: border-box;\n  min-width: 100%;\n  min-height: 100%;\n}\n.cw-text-element {\n  display: flex;\n  font-size: 14px;\n}\n.cw-text {\n  flex: none;\n  min-width: 0;\n  font-size: 0.82em;\n  line-height: 1.22;\n  white-space: pre;\n}\n.cw-text-align-x-left   { justify-content: flex-start; text-align: left; }\n.cw-text-align-x-center { justify-content: center;     text-align: center; }\n.cw-text-align-x-right  { justify-content: flex-end;   text-align: right; }\n.cw-text-align-y-top    { align-items: flex-start; }\n.cw-text-align-y-center { align-items: center; }\n.cw-text-align-y-bottom { align-items: flex-end; }\n.cw-text-wrap {\n  flex: 0 1 auto;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  max-height: max(1lh, round(down, 100% + var(--cw-line-gap, 0px) + 1px, 1lh));\n  overflow: clip;\n  overflow-clip-margin: 0.12em;\n}\n[data-text-scaled] > .cw-text-wrap {\n  overflow-wrap: normal;\n}\n.cw-text-truncate {\n  flex: 0 1 auto;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.cw-text-float {\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 50%;\n  transform: translateY(-50%);\n}\n.cw-text-align-y-top > .cw-text-float {\n  top: 0;\n  transform: none;\n}\n.cw-text-align-y-bottom > .cw-text-float {\n  top: auto;\n  bottom: 0;\n  transform: none;\n}\n.cw-text-gradient {\n  flex: 1 1 auto;\n  align-self: stretch;\n  width: 100%;\n  max-height: none;\n  -webkit-background-clip: text;\n  background-clip: text;\n  -webkit-text-fill-color: transparent;\n}\n.cw-text-align-y-center > .cw-text-gradient { align-content: center; }\n.cw-text-align-y-bottom > .cw-text-gradient { align-content: end; }\n.cw-text-input {\n  flex: 1 1 auto;\n  width: 100%;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: inherit;\n  font-family: inherit;\n  font-weight: inherit;\n  font-style: inherit;\n  text-align: inherit;\n  letter-spacing: inherit;\n  user-select: text;\n  -webkit-user-select: text;\n}\ntextarea.cw-text-input {\n  align-self: stretch;\n  height: 100%;\n  resize: none;\n  white-space: pre-wrap;\n}\n.cw-text-input::placeholder {\n  color: var(--cw-placeholder, #b2b2b2);\n  opacity: 1;\n}\n.cw-auto-color::before {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  background: #000000;\n  opacity: 0;\n  pointer-events: none;\n}\n.cw-auto-color:hover::before {\n  opacity: calc(var(--cw-press, 0.3) * 0.5);\n  border-radius: inherit; \n}\n.cw-auto-color:active::before {\n  opacity: var(--cw-press, 0.3);\n}\n.cw-imagebutton.cw-auto-color:hover > .cw-image {\n  filter: brightness(0.85);\n}\n.cw-imagebutton.cw-auto-color:active > .cw-image {\n  filter: brightness(0.7);\n}\n.cw-image {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  pointer-events: none;\n}\n.cw-image > svg {\n  display: block;\n  width: 100%;\n  height: 100%;\n}\n.cw-picture {\n  width: 100%;\n  height: 100%;\n  background: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);\n}\n.cw-image-tinted > .cw-picture {\n  background:\n    var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat),\n    var(--cw-picture-gradient, none),\n    currentColor;\n  background-blend-mode: multiply;\n  mask: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);\n}\n.cw-image-badge {\n  --cw-image-alpha: 1;\n  background: rgba(45, 45, 50, calc(0.5 * var(--cw-image-alpha)));\n}\n.cw-image-badge > svg {\n  opacity: calc(0.75 * var(--cw-image-alpha));\n}\n.cw-image-large > svg {\n  position: absolute;\n  top: 8px;\n  left: 8px;\n  width: 110px;\n  height: 110px;\n  opacity: calc(0.55 * var(--cw-image-alpha));\n}\n.cw-back {\n  position: absolute;\n  inset: 0;\n  z-index: -2147483648;\n  pointer-events: none;\n}\n.cw-back > * {\n  position: absolute;\n  box-sizing: border-box;\n}\n.cw-stroke-ring {\n  position: absolute;\n  pointer-events: none;\n  box-sizing: border-box;\n  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);\n  -webkit-mask-composite: xor;\n  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);\n}";
+  const CATWEB_ENGINE_CSS = ".cw-node {\n  position: absolute;\n  z-index: 0;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  box-sizing: border-box;\n  color: inherit;\n  font-weight: normal; \n  display: block;\n  user-select: none;\n  -webkit-user-select: none;\n  pointer-events: none;\n}\n.cw-textbutton,\n.cw-imagebutton,\n.cw-textbox,\n.cw-scrollingframe,\n.cw-node.cw-listens,\n.cw-inspect-mode .cw-node {\n  pointer-events: auto;\n}\n.cw-clip-host {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n  pointer-events: none;\n}\n.cw-rotated:not(.cw-scrollingframe),\n.cw-rotated .cw-node:not(.cw-scrollingframe),\n.cw-rotated .cw-clip-host {\n  overflow: visible !important;\n}\n.cw-scrollingframe {\n  overflow: hidden auto;\n  scrollbar-width: auto;\n  scrollbar-color: auto;\n  --cw-scrollbar-size: 12px;\n  --cw-scrollbar-color: rgba(0, 0, 0, 0.5);\n}\n.cw-scrollingframe::-webkit-scrollbar {\n  width: var(--cw-scrollbar-size);\n  height: var(--cw-scrollbar-size);\n}\n.cw-scrollingframe::-webkit-scrollbar-track,\n.cw-scrollingframe::-webkit-scrollbar-corner {\n  background: transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb {\n  background-color: var(--cw-scrollbar-color);\n  background-clip: padding-box;\n  border: 0 solid transparent;\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:vertical {\n  min-height: calc(var(--cw-scrollbar-size) * 2);\n  border-width: calc(var(--cw-scrollbar-size) / 2) 0;\n  border-radius: calc(var(--cw-scrollbar-size) / 3) / calc(var(--cw-scrollbar-size) * 5 / 6);\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:horizontal {\n  min-width: calc(var(--cw-scrollbar-size) * 2);\n  border-width: 0 calc(var(--cw-scrollbar-size) / 2);\n  border-radius: calc(var(--cw-scrollbar-size) * 5 / 6) / calc(var(--cw-scrollbar-size) / 3);\n}\n.cw-scrollingframe::-webkit-scrollbar-thumb:hover,\n.cw-scrollingframe::-webkit-scrollbar-thumb:active {\n  background-color: var(--cw-scrollbar-color);\n}\n.cw-press-target {\n  touch-action: none;\n}\n.cw-scrollingframe.cw-press-target,\n.cw-scrollingframe .cw-press-target {\n  touch-action: auto;\n}\n@supports not selector(::-webkit-scrollbar) {\n  .cw-scrollingframe {\n    scrollbar-color: var(--cw-scrollbar-color) transparent;\n  }\n}\n.cw-scroll-canvas {\n  position: relative;\n  box-sizing: border-box;\n  min-width: 100%;\n  min-height: 100%;\n}\n.cw-text-element {\n  display: flex;\n  font-size: 14px;\n}\n.cw-text {\n  flex: none;\n  min-width: 0;\n  font-size: 0.82em;\n  line-height: 1.22;\n  white-space: pre;\n}\n.cw-text-align-x-left   { justify-content: flex-start; text-align: left; }\n.cw-text-align-x-center { justify-content: center;     text-align: center; }\n.cw-text-align-x-right  { justify-content: flex-end;   text-align: right; }\n.cw-text-align-y-top    { align-items: flex-start; }\n.cw-text-align-y-center { align-items: center; }\n.cw-text-align-y-bottom { align-items: flex-end; }\n.cw-text-wrap {\n  flex: 0 1 auto;\n  width: 100%;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  max-height: max(1lh, round(down, 100% + var(--cw-line-gap, 0px) + 1px, 1lh));\n  overflow: clip;\n  overflow-clip-margin: 0.12em;\n}\n[data-text-scaled] > .cw-text-wrap {\n  overflow-wrap: normal;\n}\n.cw-text-truncate {\n  flex: 0 1 auto;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.cw-text-float {\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 50%;\n  transform: translateY(-50%);\n}\n.cw-text-align-y-top > .cw-text-float {\n  top: 0;\n  transform: none;\n}\n.cw-text-align-y-bottom > .cw-text-float {\n  top: auto;\n  bottom: 0;\n  transform: none;\n}\n.cw-text-gradient {\n  flex: 1 1 auto;\n  align-self: stretch;\n  width: 100%;\n  max-height: none;\n  -webkit-background-clip: text;\n  background-clip: text;\n  -webkit-text-fill-color: transparent;\n}\n.cw-text-align-y-center > .cw-text-gradient { align-content: center; }\n.cw-text-align-y-bottom > .cw-text-gradient { align-content: end; }\n.cw-text-input {\n  flex: 1 1 auto;\n  width: 100%;\n  margin: 0;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: inherit;\n  font-family: inherit;\n  font-weight: inherit;\n  font-style: inherit;\n  text-align: inherit;\n  letter-spacing: inherit;\n  user-select: text;\n  -webkit-user-select: text;\n}\ntextarea.cw-text-input {\n  align-self: stretch;\n  height: 100%;\n  resize: none;\n  white-space: pre-wrap;\n}\n.cw-text-input::placeholder {\n  color: var(--cw-placeholder, #b2b2b2);\n  opacity: 1;\n}\n.cw-auto-color::before {\n  content: \"\";\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  background: #000000;\n  opacity: 0;\n  pointer-events: none;\n}\n.cw-auto-color:hover::before {\n  opacity: calc(var(--cw-press, 0.3) * 0.5);\n  border-radius: inherit; \n}\n.cw-auto-color:active::before {\n  opacity: var(--cw-press, 0.3);\n}\n.cw-imagebutton.cw-auto-color:hover > .cw-image {\n  filter: brightness(0.85);\n}\n.cw-imagebutton.cw-auto-color:active > .cw-image {\n  filter: brightness(0.7);\n}\n.cw-image {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  pointer-events: none;\n}\n.cw-image > svg {\n  display: block;\n  width: 100%;\n  height: 100%;\n}\n.cw-picture {\n  width: 100%;\n  height: 100%;\n  background: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);\n}\n.cw-image-tinted > .cw-picture {\n  background:\n    var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat),\n    var(--cw-picture-gradient, none),\n    currentColor;\n  background-blend-mode: multiply;\n  mask: var(--cw-picture) var(--cw-picture-at, center) / var(--cw-picture-size, 100% 100%) var(--cw-picture-repeat, no-repeat);\n}\n.cw-image-badge {\n  --cw-image-alpha: 1;\n  background: rgba(45, 45, 50, calc(0.5 * var(--cw-image-alpha)));\n}\n.cw-image-badge > svg {\n  opacity: calc(0.75 * var(--cw-image-alpha));\n}\n.cw-image-large > svg {\n  position: absolute;\n  top: 8px;\n  left: 8px;\n  width: 110px;\n  height: 110px;\n  opacity: calc(0.55 * var(--cw-image-alpha));\n}\n.cw-back {\n  position: absolute;\n  inset: 0;\n  z-index: -2147483648;\n  pointer-events: none;\n}\n.cw-back > * {\n  position: absolute;\n  box-sizing: border-box;\n}\n.cw-stroke-ring {\n  position: absolute;\n  pointer-events: none;\n  box-sizing: border-box;\n  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);\n  -webkit-mask-composite: xor;\n  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);\n}";
 
   const installedModules = {};
 
@@ -456,7 +456,7 @@ function hasUrlPayload() {
   if (typeof window === 'undefined' || !window.location) return false;
   try {
     const urlParams = new URLSearchParams(window.location.search);
-    if (['json', 'code', 'url'].some((key) => urlParams.has(key))) return true;
+    if (['json', 'code', 'url', 'id'].some((key) => urlParams.has(key))) return true;
     const hash = window.location.hash.slice(1);
     return /^(json|code|data)=/.test(hash);
   } catch {
@@ -469,7 +469,7 @@ function removeUrlPayload() {
   if (typeof window === 'undefined' || !window.location || !window.history?.replaceState) return;
   try {
     const url = new URL(window.location.href);
-    for (const key of ['json', 'code', 'url', 'render', 'export']) url.searchParams.delete(key);
+    for (const key of ['json', 'code', 'url', 'id', 'render', 'export']) url.searchParams.delete(key);
     if (/^#(json|code|data)=/.test(url.hash)) url.hash = '';
     window.history.replaceState(null, '', url.href);
   } catch {
@@ -508,6 +508,14 @@ function decodeShareData(b64) {
 async function readUrlPayload() {
   const params = new URLSearchParams(window.location.search);
   for (const key of ['json', 'code']) if (params.get(key)) return params.get(key);
+  const id = params.get('id');
+  if (id) {
+    // A page that an AI app made with the MCP server. The website keeps it for a day
+    const response = await fetch(`api/page?id=${encodeURIComponent(id)}`).catch((err) => { throw new Error(`Could not load this page: ${err.message}`); });
+    if (response.status === 404) throw new Error('This link has expired. Ask your AI app for a new one');
+    if (!response.ok) throw new Error(`Could not load this page (HTTP ${response.status})`);
+    return response.text();
+  }
   const url = params.get('url');
   if (url) {
     const response = await fetch(url).catch((err) => { throw new Error(`Could not load ${url}: ${err.message}`); });
@@ -4815,6 +4823,14 @@ class PageCompiler {
         // Names get numbers when they go to the game, and a page without a title is fine
         if (code === 'POTENTIAL_MODERATION_VARIABLE' || code === 'MISSING_ROOT_KEY' || code === 'EMPTY_WEBCONTENT') continue;
         const { node, event } = nodeAtPath(doc, path);
+        if (code === 'DUPLICATE_ALIAS') {
+          // A component used twice has its names twice. Scripts that use one are warned on their own
+          const first = this.places.get(index.byAlias.get(node?.alias)?.[0]);
+          const place = this.places.get(node);
+          if (!place || (first?.from === place.from && first.file === place.file)) continue;
+          list.push(this.problem(`Two elements are called “${node.alias}”. page.${node.alias} only finds the first one`, place, { code }));
+          continue;
+        }
         list.push(this.problem(suggestion && list === this.errors ? `${message} ${suggestion}` : message, this.events.get(event) ?? this.places.get(node), { code }));
       }
     }
@@ -5450,7 +5466,7 @@ exports.keyToCode = keyToCode;
 const TAB = 4;
 const NAME = /[\p{L}_][\p{L}\p{N}_]*/uy;
 /** Also "cell_$i" and "cell_${i + 1}" */
-const ELEMENT_NAME = /(?:[\p{L}\p{N}_$]|\$\{[^}\n]*\})+/uy;
+const ELEMENT_NAME = /(?:\$\{[^}\n]*\}|[\p{L}\p{N}_$])+/uy;
 const CLASS_NAME = /[\p{L}_][\p{L}\p{N}_]*(?:\?[a-z]+)?/uy;
 const NUMBER = /\d+(?:\.\d+)?|\.\d+/y;
 const COLOR = /#(?:[\da-fA-F]{8}|[\da-fA-F]{6}|[\da-fA-F]{3})(?![\p{L}\p{N}_])/uy;
@@ -5973,6 +5989,7 @@ class Parser {
       return { type: 'call', name: word, args: this.inside(')', () => this.value()), from };
     }
     if (this.text[this.at] === '#') this.fail('A color has 3 or 6 digits: #fff or #18181b');
+    if (this.text[this.at] === '$') this.fail('Values are written without the dollar sign: i or i * 10. $i and ${i + 1} are only for texts, names of elements and scripts');
     return this.fail('A value is missing here');
   }
 
@@ -6645,7 +6662,7 @@ function toLength(value) {
 }
 
 const FUNCTIONS = {
-  range: 'range(8) or range(1, 9)', enumerate: 'enumerate(list)', len: 'len(list)', rgb: 'rgb(24, 24, 27)'
+  range: 'range(8) or range(1, 9)', enumerate: 'enumerate(list) or enumerate(list, 1)', len: 'len(list)', rgb: 'rgb(24, 24, 27)'
 };
 
 function call(node, args, fail) {
@@ -6658,7 +6675,7 @@ function call(node, args, fail) {
     if (count > MOST_ITEMS) fail('This list is too long');
     return Array.from({ length: count }, (_, i) => from + i * step);
   }
-  if (node.name === 'enumerate' && Array.isArray(first) && args.length === 1) return first.map((value, i) => [i, value]);
+  if (node.name === 'enumerate' && Array.isArray(first) && args.length <= 2 && Number.isInteger(args[1] ?? 0)) return first.map((value, i) => [i + (args[1] ?? 0), value]);
   if (node.name === 'len' && args.length === 1 && (Array.isArray(first) || typeof first === 'string')) return first.length;
   if (node.name === 'rgb' && numbers && args.length === 3) return { color: toHexColor(args.join(', ')) };
   if (Object.hasOwn(FUNCTIONS, node.name)) fail(`Write it as ${FUNCTIONS[node.name]}`);
@@ -9822,37 +9839,23 @@ when page.template.pressed:
     ])
   },
   {
-    id: 'chat', name: 'Message wall', hint: 'Everybody on the page sees the messages',
-    make: () => site('Message wall', [
-      box('panel', '{0, 560},{0, 600}', '#1b1b1f', [
+    id: 'shared', name: 'Shared counter', hint: 'Everybody on the page counts together',
+    make: () => site('Shared counter', [
+      box('panel', '{0, 400},{0, 240}', '#1b1b1f', [
         corner(16), pad(20),
-        text('heading', 'Message wall', 26, { font: 'BuilderSansBold' }),
-        {
-          ...clear('messages', '{1, 0},{1, -120}', [list('Vertical', 6, { alignment_vertical: 'Bottom' })], { position: '{0, 0},{0, 56}' }),
-          class: 'ScrollingFrame', canvassize: 'auto_y', scrollbar_thickness: '6', scrollbar_color: '#55555f'
-        },
-        input('message', 'Write something…', { position: '{0, 0},{1, 0}', anchor: '0, 1', size: '{1, -108},{0, 44}' }),
-        button('send', 'Send', { position: '{1, 0},{1, 0}', anchor: '1, 1', size: '{0, 96},{0, 44}' }),
-        text('line', '', 16, { size: '{1, -10},{0, 26}', visible: 'false', rich: 'true' })
+        text('heading', 'Count together', 26, { font: 'BuilderSansBold' }),
+        text('total', '0', 48, { position: '{0, 0},{0, 56}', size: '{1, 0},{0, 64}' }),
+        button('add', 'Add one', { position: '{0, 0},{1, 0}', anchor: '0, 1', size: '{1, 0},{0, 44}' })
       ], CENTER),
       {
-        class: 'script', alias: 'chat', enabled: 'true', code: `when page.send.pressed:
-    send()
-
-when page.message.submitted:
-    send()
-
-def send():
-    l!text = page.message.get_text()
-    if l!text != "":
-        broadcast(l!text)
-        page.message.set_text("")
+        class: 'script', alias: 'together', enabled: 'true', code: `# The rules of CatWeb forbid sending what people type. Send what happened instead.
+when page.add.pressed:
+    broadcast("add")
 
 when message:
-    l!line = page.line.clone()
-    l!line.text = "<b>{l!messageSenderName}</b>  {l!messageContent}"
-    l!line.visible = true
-    l!line.move_to(page.messages)`
+    if l!messageContent == "add":
+        count += 1
+        page.total.text = count`
       }
     ])
   }
@@ -14008,7 +14011,7 @@ const EVENTS = exports.EVENTS = [
   event('9', ['When message received...'], 'Runs for a broadcast across the page or the site. The text is in {l!messageContent}.'),
   event('14', ['When cross-site message received...'], 'Runs for a cross-site broadcast from another site. The text is in {l!messageContent}, the site in {l!sourceDomain}.'),
   event('7', ['When', OBJ('avataritem'), 'bought...'], 'Runs when an avatar item was bought with this button.'),
-  event('15', ['When donation completed...'], 'Runs after a purchase with a donation button.'),
+  event('15', ['When donation completed...'], 'Runs when a donation went through, which can take up to 7 days, and only on the page with the button. It brings {l!identifier}, {l!robuxAmount} and {l!purchasedNow}.'),
   event('6', ['Define function', FN('1')], 'Blocks you can run from anywhere with Run function.', { category: 'functions' }),
   event('4', ['When global message received...'], 'The older form of When message received.', { legacy: true })
 ];
@@ -14670,7 +14673,7 @@ const {
   METHOD_CHECKS, MOUSE_BUTTONS, OPPOSITE, TRIGGERS
 } = require('./scripting/code_commands.js');
 const {
-  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, scopeOf, textFromCode
+  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, propertyHint, scopeOf, textFromCode
 } = require('./scripting/code_names.js');
 const { CodeError, parseCode } = require('./scripting/code_parser.js');
 const { DocumentIndex } = require('./model/document.js');
@@ -15306,6 +15309,7 @@ class Compiler {
         }
       }
       if (name === 'math_call') {
+        if (/^[a-z]\w*$/.test(node.args[0]?.value ?? '') && node.args[0].type === 'string') this.warn(`The game refuses the name of a math function in this block. Write math.${node.args[0].value}(…), which works around it`, node);
         const args = node.args.slice(1).map((arg) => this.value(arg));
         this.emit('114', [this.value(node.args[0]), args, out ?? this.temp()]);
         return true;
@@ -15317,7 +15321,7 @@ class Compiler {
     }
     if (callee.type === 'attribute') {
       if (callee.object.type === 'name' && callee.object.name === 'math') {
-        this.emit('114', [callee.name, this.args(node), out ?? this.temp()]);
+        this.math(callee.name, node, out ?? this.temp());
         return true;
       }
       const method = METHODS.get(callee.name);
@@ -15331,6 +15335,24 @@ class Compiler {
       throw this.error(`There is no function called ${callee.name}.${suggest(callee.name, [...METHODS.keys(), ...METHOD_CHECKS.keys()])}`, { from: callee.nameFrom, to: callee.to });
     }
     throw this.error('This cannot be called', callee);
+  }
+
+  /**
+   * math.name(…). The game refuses a name that is written into the block ("The "b" function does
+   * not exist in the math library", seen in December 2026 and January 2027) and takes it from a
+   * variable. Rounding has blocks of its own.
+   */
+  math(name, node, target) {
+    const rounding = { round: '16', floor: '17', ceil: '78' }[name];
+    if (rounding && node?.args.length === 1) {
+      this.into(target, node.args[0]);
+      this.emit(rounding, [target]);
+      return;
+    }
+    const args = node ? this.args(node) : [];
+    const variable = this.temp();
+    this.emit('11', [variable, name]);
+    this.emit('114', [`{${variable}}`, args, target]);
   }
 
   /**
@@ -15414,7 +15436,7 @@ class Compiler {
     if (left.length === 1 && !args.length) {
       const [code, value] = left[0];
       const property = propertyFromCode(code);
-      if (!property) throw this.error(`There is no property called ${code}.${suggest(code, PROPERTY_CODES)}`, { from: value.nameFrom, to: value.nameTo });
+      if (!property) throw this.error(`There is no property called ${code}.${propertyHint(code) ?? suggest(code, PROPERTY_CODES)}`, { from: value.nameFrom, to: value.nameTo });
       values[0] = property;
       args = [null, value];
     } else if (left.length) {
@@ -15626,7 +15648,7 @@ class Compiler {
           return;
         }
         if (node.object.type === 'name' && node.object.name === 'math') {
-          this.emit('114', [node.name, [], target]);
+          this.math(node.name, null, target);
           return;
         }
         if (this.isSoundProperty(node)) {
@@ -16089,7 +16111,7 @@ class Compiler {
     const place = { from: node.nameFrom, to: node.to };
     if (METHODS.has(node.name) || METHOD_CHECKS.has(node.name)) throw this.error(`${node.name} is a function, it needs parentheses: ${node.name}()`, place);
     if (ELEMENT_TRIGGERS.has(node.name)) throw this.error(`${node.name} is an event. Write "when page.start.${node.name}:" at the start of a line`, place);
-    throw this.error(`There is no property called ${node.name}.${suggest(node.name, PROPERTY_CODES)}`, place);
+    throw this.error(`There is no property called ${node.name}.${propertyHint(node.name) ?? suggest(node.name, PROPERTY_CODES)}`, place);
   }
 
   propertyName(node) {
@@ -16791,7 +16813,7 @@ const NO_PARAMS = exports.NO_PARAMS = new Scope();
 
 /** What an event hands to its blocks. The game only knows these with `l!`, so code means that, too. */
 const SENDER = ['messageContent', 'messageSenderId', 'messageSenderName'];
-const BROUGHT = exports.BROUGHT = { 9: SENDER, 10: ['changedProperty'], 14: [...SENDER, 'sourceDomain'], 16: ['key'] };
+const BROUGHT = exports.BROUGHT = { 9: SENDER, 10: ['changedProperty'], 14: [...SENDER, 'sourceDomain'], 15: ['identifier', 'robuxAmount', 'purchasedNow'], 16: ['key'] };
 
 /** The names that are written without `l!` inside of an event or a function. */
 const scopeOf = exports.scopeOf = (event) => new Scope([...paramsOf(event), ...(BROUGHT[event?.id] ?? [])]);
@@ -16951,6 +16973,18 @@ function propertyFromCode(code) {
 
 const PROPERTY_CODES = exports.PROPERTY_CODES = [...PROPERTY_BY_CODE.keys()];
 
+/** What the JSON, page code or Roblox call a property, and what a script has to write. */
+const OTHER_NAMES = new Map(Object.entries({
+  color: 'text_color (tint on an image)', font_color: 'text_color', image_color: 'tint', font_size: 'text_size', font_transparency: 'text_transparency', opacity: 'background_transparency',
+  fill: 'background_color', background: 'background_color', image: 'image_id', weight: 'font_weight', line_wrap: 'wrap_text', wrap: 'wrap_text', text_wrapped: 'wrap_text', truncate: 'truncate_text', text_scaled: 'text_size = "scaled"',
+  layout_order: 'order', z_index: 'layer', anchor: 'anchor_point', clip: 'canvas_size', align_x: 'horizontal_alignment', align_y: 'vertical_alignment', align: 'horizontal_alignment', value: 'text', rich_text: 'rich',
+  stroke_color: 'outline_color', stroke_thickness: 'outline_thickness', stroke_transparency: 'outline_transparency', corner: 'radius, on a Corner element with a name', corner_radius: 'radius, on a Corner element with a name',
+  hidden: 'visible', parent: 'get_parent()', children: 'get_children()', name: 'alias'
+}).filter(([name]) => !PROPERTY_BY_CODE.has(name)));
+
+/** What to write instead of a property that scripts don't have, or null. */
+const propertyHint = exports.propertyHint = (code) => (OTHER_NAMES.has(code) ? ` In a script it is called ${OTHER_NAMES.get(code)}` : null);
+
 /* ============================================================
  * ELEMENTS
  * ============================================================ */
@@ -17018,6 +17052,7 @@ exports.NO_PARAMS = NO_PARAMS;
 exports.BROUGHT = BROUGHT;
 exports.scopeOf = scopeOf;
 exports.PROPERTY_CODES = PROPERTY_CODES;
+exports.propertyHint = propertyHint;
 
   },
 
@@ -17442,6 +17477,7 @@ class Parser {
       const hint = HINTS[this.token.value];
       if (hint && this.token.value !== 'end') this.fail(hint);
     }
+    if (this.token.value === 'for') this.fail('A loop can’t stand around events. Write it inside of one. To make one script for each element, page code has the loop around the script: "for i in range(1, 5):" and indented below it "script:"');
     return this.fail('Blocks need an event around them. Start with "when loaded:" or "def name():"');
   }
 
@@ -18651,7 +18687,8 @@ class Printer {
       }
       case '88': return this.tween(values);
       case '114': {
-        const call = isIdentifier(values[0]) ? `math.${values[0]}(${args(1)})` : `math_call(${[value(0), args(1)].filter(Boolean).join(', ')})`;
+        // With a fixed name the game refuses this block, and math.name(…) becomes two other ones
+        const call = `math_call(${[value(0), args(1)].filter(Boolean).join(', ')})`;
         return `${name(2)} = ${call}`;
       }
       case '132': case '87': return give(2, this.call(values[0], args(1)));
@@ -19855,7 +19892,7 @@ function variablesOf(scripts) {
 }
 
 /** What the game fills in by itself, with or without l!. It only exists under these names. */
-const GIVEN = new Set(['key', 'messageContent', 'messageSenderId', 'messageSenderName', 'sourceDomain', 'changedProperty', 'clone', 'index', 'value']);
+const GIVEN = new Set(['key', 'messageContent', 'messageSenderId', 'messageSenderName', 'sourceDomain', 'identifier', 'robuxAmount', 'purchasedNow', 'changedProperty', 'clone', 'index', 'value']);
 const NUMBERED = /^\d+$/;
 const PARTS = /^([lo]!)?(.*)$/su;
 

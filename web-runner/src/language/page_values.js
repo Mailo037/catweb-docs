@@ -156,7 +156,7 @@ function toLength(value) {
 }
 
 const FUNCTIONS = {
-  range: 'range(8) or range(1, 9)', enumerate: 'enumerate(list)', len: 'len(list)', rgb: 'rgb(24, 24, 27)'
+  range: 'range(8) or range(1, 9)', enumerate: 'enumerate(list) or enumerate(list, 1)', len: 'len(list)', rgb: 'rgb(24, 24, 27)'
 };
 
 function call(node, args, fail) {
@@ -169,7 +169,7 @@ function call(node, args, fail) {
     if (count > MOST_ITEMS) fail('This list is too long');
     return Array.from({ length: count }, (_, i) => from + i * step);
   }
-  if (node.name === 'enumerate' && Array.isArray(first) && args.length === 1) return first.map((value, i) => [i, value]);
+  if (node.name === 'enumerate' && Array.isArray(first) && args.length <= 2 && Number.isInteger(args[1] ?? 0)) return first.map((value, i) => [i + (args[1] ?? 0), value]);
   if (node.name === 'len' && args.length === 1 && (Array.isArray(first) || typeof first === 'string')) return first.length;
   if (node.name === 'rgb' && numbers && args.length === 3) return { color: toHexColor(args.join(', ')) };
   if (Object.hasOwn(FUNCTIONS, node.name)) fail(`Write it as ${FUNCTIONS[node.name]}`);

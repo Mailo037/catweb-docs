@@ -68,11 +68,31 @@ Then ask something like "How do I animate the position of a frame in CatWeb?", "
 
 `validate_page_or_script` and `render_page` take page code or JSON as `content`, or the slug of a `template`. A script alone needs no page around it: `validate_page_or_script` lists the elements it uses.
 
-It only reads, and stores nothing. What an AI app sends, such as the code of a page, goes to this server to be answered. Only the IDs of the pictures on a page go on to Roblox.
+**Send a page once.** Every answer about a page has an ID in `page`. The next call takes this ID, for example `validate_page_or_script` first and then `render_page`, and `edits` such as `[{"old": "font_size=14", "new": "font_size=16"}]` instead of the whole code. An edit gives a new ID, so the page before it is still there.
+
+**Links for you.** Online, the answer has `preview_url` (`…/?id=…`, opens the page in the Web Runner), `json_url` (the JSON to import) and `links_expire`, so the AI app can say until when they work.
+
+**Files.** An AI app that can run commands, such as Claude Code, doesn't have to write a page into a call at all. It writes a file, sends it and works on with the ID:
+
+```bash
+curl -s --data-binary @page.catweb https://catweb-docs.vercel.app/api/page
+curl -s -o page.json "https://catweb-docs.vercel.app/api/page?id=p…"
+curl -s -o page.catweb "https://catweb-docs.vercel.app/api/page?id=p…&as=code"
+```
+
+The first one checks the file, page code or JSON, and answers with its mistakes, the ID and the links. The others get the JSON and the code as files. Several files go as `{"content": "…", "files": {"kit.catweb": "…"}}`. The server can't open a path on your computer by itself.
+
+A page is kept for up to a day and then deleted. Its ID can't be guessed, but everyone who gets the link can open it. On your own computer pages only stay in memory until the program stops, and there are no links. Nothing else is stored. Only the IDs of the pictures on a page go on to Roblox.
 
 ### Pictures of a page
 
-`render_page` draws the page in the sizes of a computer (1920 x 1080) and a phone (800 x 360), and names the warnings and errors of its scripts. `sizes` picks other sizes, and `press` presses elements first, for example to open a menu.
+`render_page` draws the page in the sizes of a computer (1920 x 1080) and a phone (800 x 360), and names the warnings and errors of its scripts. `sizes` picks other sizes, and `steps` tries the page out first:
+
+```
+press open; type name "Mia"; submit name; picture; reload; picture
+```
+
+There are `press`, `type`, `submit`, `key`, `wait`, `picture`, `reload` (cookies stay), `cookie` and `date`. What the scripts wrote with `log` comes back in `script_messages`. If a step is impossible, such as pressing a hidden button, `stopped_at` says which and why.
 
 A picture takes a few seconds, and the first one after a break longer.
 

@@ -372,7 +372,7 @@ export function hasUrlPayload() {
   if (typeof window === 'undefined' || !window.location) return false;
   try {
     const urlParams = new URLSearchParams(window.location.search);
-    if (['json', 'code', 'url'].some((key) => urlParams.has(key))) return true;
+    if (['json', 'code', 'url', 'id'].some((key) => urlParams.has(key))) return true;
     const hash = window.location.hash.slice(1);
     return /^(json|code|data)=/.test(hash);
   } catch {
@@ -385,7 +385,7 @@ export function removeUrlPayload() {
   if (typeof window === 'undefined' || !window.location || !window.history?.replaceState) return;
   try {
     const url = new URL(window.location.href);
-    for (const key of ['json', 'code', 'url', 'render', 'export']) url.searchParams.delete(key);
+    for (const key of ['json', 'code', 'url', 'id', 'render', 'export']) url.searchParams.delete(key);
     if (/^#(json|code|data)=/.test(url.hash)) url.hash = '';
     window.history.replaceState(null, '', url.href);
   } catch {
@@ -424,6 +424,14 @@ export function decodeShareData(b64) {
 async function readUrlPayload() {
   const params = new URLSearchParams(window.location.search);
   for (const key of ['json', 'code']) if (params.get(key)) return params.get(key);
+  const id = params.get('id');
+  if (id) {
+    // A page that an AI app made with the MCP server. The website keeps it for a day
+    const response = await fetch(`api/page?id=${encodeURIComponent(id)}`).catch((err) => { throw new Error(`Could not load this page: ${err.message}`); });
+    if (response.status === 404) throw new Error('This link has expired. Ask your AI app for a new one');
+    if (!response.ok) throw new Error(`Could not load this page (HTTP ${response.status})`);
+    return response.text();
+  }
   const url = params.get('url');
   if (url) {
     const response = await fetch(url).catch((err) => { throw new Error(`Could not load ${url}: ${err.message}`); });

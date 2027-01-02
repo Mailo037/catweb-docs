@@ -2,13 +2,15 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, test } from 'node:test';
-import { answerBuild, answerImages, answerMcp } from '../service.js';
+import { answerBuild, answerImages, answerMcp, answerPage } from '../service.js';
+import { Pages } from '../../mcp/pages.js';
 import { TOOLS } from '../../mcp/tools.js';
 
 const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
 let site;
 let siteUrl;
-const ask = (request) => (new URL(request.url).pathname === '/mcp' ? answerMcp(request, siteUrl) : answerBuild(request));
+const pages = new Pages(undefined, 'https://x.test/');
+const ask = (request) => (new URL(request.url).pathname === '/mcp' ? answerMcp(request, siteUrl, undefined, pages) : answerBuild(request));
 
 before(async () => {
   const index = { format: 1, site: 'https://x.test/', catwebVersion: 'v1', docs: [], templates: [{ slug: 'a', title: 'A', author: 'B', tags: [], type: 'json', category: 'page', description: 'C', credits: null, source: 'D', uploadCode: null, catwebVersion: 'v1', content: 'library/a/content.json' }] };
@@ -35,6 +37,44 @@ test('MCP: older apps', async () => {
   assert.equal(list.result.tools.length, TOOLS.length + 2);
   assert.equal((await post(rpc('nope'))).status, 200);
   assert.equal((await post(rpc('ping'), { 'mcp-protocol-version': '1999-01-01' })).status, 400);
+});
+
+test('a page is kept under its ID, and its links open it', async () => {
+  const use = async (name, args) => {
+    const { result } = await (await post(rpc('tools/call', { name, arguments: args }), { 'mcp-protocol-version': '2025-11-25' })).json();
+    assert.ok(!result.isError, result.content[0].text);
+    return JSON.parse(result.content[0].text);
+  };
+  const checked = await use('validate_page_or_script', { content: 'Text("Hi", size=(200, 40))' });
+  const built = await use('code_to_json', { page: checked.page, edits: [{ old: 'Hi', new: 'Hello' }], with_json: false });
+  assert.equal(built.preview_url, `https://x.test/?id=${built.page}`);
+  assert.match(built.links_expire, /^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
+  const answer = await answerPage(new Request(built.json_url), pages);
+  assert.equal(answer.status, 200);
+  assert.match(JSON.stringify(await answer.json()), /Hello/);
+  const own = await use('validate_page_or_script', { content: JSON.stringify([{ class: 'TextLabel', globalid: 'aa', text: 'Mine' }]) });
+  assert.match(await (await answerPage(new Request(own.json_url), pages)).text(), /Mine/);
+  assert.equal((await answerPage(new Request('https://x.test/api/page?id=pnope'), pages)).status, 404);
+});
+
+test('files go in and come back', async () => {
+  const send = (body, method = 'POST') => answerPage(new Request('https://x.test/api/page', { method, body }), pages);
+  const sent = await (await send('Text("From a file", size=(200, 40))\n')).json();
+  assert.equal(sent.valid, true);
+  const get = (url) => answerPage(new Request(url), pages);
+  assert.match((await get(sent.json_url)).headers.get('content-disposition'), /page\.json/);
+  assert.equal(await (await get(sent.code_url)).text(), 'Text("From a file", size=(200, 40))\n');
+  const wrong = await (await send('Text("Hi", sise=3)', 'PUT')).json();
+  assert.equal(wrong.valid, false);
+  assert.match(wrong.errors[0], /sise/);
+  assert.ok(wrong.page);
+  const own = await (await send(JSON.stringify([{ class: 'TextLabel', globalid: 'aa', text: 'Mine' }]))).json();
+  assert.match(await (await get(own.code_url)).text(), /^Text.*Mine/m);
+  const two = await (await send(JSON.stringify({ content: 'include "a.catweb"\nhello x()', files: { 'a.catweb': 'component hello():\n    Text("Two")' } }))).json();
+  assert.deepEqual(two.errors, []);
+  assert.equal((await send('')).status, 400);
+  assert.equal((await (await send('{')).json()).valid, false);
+  assert.equal((await send('x'.repeat(1_000_001))).status, 413);
 });
 
 test('MCP: newer apps repeat the message in the headers', async () => {

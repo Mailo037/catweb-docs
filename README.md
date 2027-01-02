@@ -21,6 +21,8 @@ Everything you need to know about building in **CatWeb** (Roblox) — the Roblox
 6. [Changelogs, news and sneak peeks from the CatWeb Discord](guild/README.md) — When something came out
 7. [CatWeb Code - Scripts as text, for the Web Runner](docs/CODE.md)
 8. [Page code - Whole pages as short text, made for AI apps](docs/PAGE_CODE.md)
+9. [Script commands - Every command, event and property on one page](docs/SCRIPT_COMMANDS.md)
+10. [Browser and editor - Import, Discover, settings and keyboard shortcuts of CatWeb](game/CatWebApp.md)
 
 
 If you are asked to make a site with CatWeb in the context, assume a CatWeb JSON site object is required (with `favicon`, `title`, `background`, and `webcontent`), and not real-life HTML code — refer to the [UIGPT documentation](game/UIGPT.md) and [Assets & Patterns](game/Assets.md).

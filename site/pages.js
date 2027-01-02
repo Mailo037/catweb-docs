@@ -18,6 +18,8 @@ export const PAGES = [
   { group: 'Build', id: 'JSONScript', slug: 'jsonscript', icon: 'script', file: 'game/JSONScript.md', title: 'Script JSON', about: 'The exact form of every event and action' },
   { group: 'Build', id: 'Assets', slug: 'assets', icon: 'image', file: 'game/Assets.md', title: 'Assets and patterns', about: 'Icons, sounds and components to copy' },
   { group: 'Build', id: 'Code', slug: 'code', icon: 'code', file: 'docs/CODE.md', title: 'CatWeb Code', about: 'Scripts as text, for the Web Runner', catweb: true },
+  { group: 'Build', id: 'ScriptCommands', slug: 'script-commands', icon: 'code', file: 'docs/SCRIPT_COMMANDS.md', title: 'Script commands', about: 'Every command, event and property of a script on one page', catweb: true },
+  { group: 'Build', id: 'CatWebApp', slug: 'browser-and-editor', icon: 'page', file: 'game/CatWebApp.md', title: 'Browser and editor', about: 'Where things are in CatWeb: editor, import, Discover, settings and keyboard shortcuts', weight: 0.7 },
   { group: 'AI and tools', id: 'Agents', slug: 'agents', icon: 'info', file: 'AGENTS.md', title: 'Start for AI agents', about: 'The rules that matter, on one page' },
   { group: 'AI and tools', id: 'PageCode', slug: 'page-code', icon: 'code', file: 'docs/PAGE_CODE.md', title: 'Page code', about: 'Whole pages as short text, made for AI apps', catweb: true },
   { group: 'AI and tools', id: 'Design', slug: 'design', icon: 'frame', file: 'skills/catweb-design/SKILL.md', title: 'Design', about: 'Rules for pages that look good, as a skill for AI apps', weight: 0.4 },

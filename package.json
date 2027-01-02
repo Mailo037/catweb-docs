@@ -12,7 +12,7 @@
     "previews": "node tools/render_previews.js",
     "check:bundle": "node tools/bundle_runner.js && git diff --exit-code -- web-runner/bundle.js",
     "test": "npm run test:library && npm run test:site && npm run test:mcp && npm run test:hosting && npm run test:runner && npm run test:app && npm run test:api && npm run test:engine && npm run test:visual && npm run test:examples",
-    "test:library": "node tools/check_library.js",
+    "test:library": "node tools/check_library.js && node tools/script_commands.js --check",
     "test:site": "node --test site/tests/site.test.js",
     "test:mcp": "node --test mcp/tests/server.test.js",
     "test:hosting": "node --test hosting/tests/service.test.js",
@@ -32,6 +32,7 @@
     "marked": "18.4.5"
   },
   "dependencies": {
-    "@sparticuz/chromium": "158.0.1"
+    "@sparticuz/chromium": "158.0.1",
+    "@vercel/functions": "4.0.10"
   }
 }

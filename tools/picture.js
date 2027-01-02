@@ -6,8 +6,9 @@
  *   node tools/picture.js page.catweb --size 1920x2600         another size, also a tall one to see a whole page
  *   node tools/picture.js page.json -o pictures --press send   presses the element called send first
  *   node tools/picture.js page.catweb --press send --wait 2500 --as sent   waits longer after a press, and page-sent-….png
+ *   node tools/picture.js page.catweb --do 'type name "Mia"; submit name; picture; reload'   all steps are in tools/test_steps.js
  *
- * Warnings and errors of the scripts are printed. Builder Sans and other fonts of Roblox are drawn with similar
+ * Messages of the scripts are printed. Builder Sans and other fonts of Roblox are drawn with similar
  * ones unless they are installed, so lines can break at another word in the game.
  * Needs Chrome, Chromium or Edge, see CHROME_PATH in web-runner/BUILD.md.
  */
@@ -17,14 +18,15 @@ import { parseArgs } from 'node:util';
 import { compilePage, problemText } from '../web-runner/src/language/page_compiler.js';
 import { filesBeside } from './catweb.js';
 import { readSize, SIZES, takePictures } from './take_pictures.js';
+import { readSteps } from './test_steps.js';
 
 const { values, positionals: [file] } = parseArgs({
   allowPositionals: true,
-  options: { size: { type: 'string', multiple: true }, out: { type: 'string', short: 'o' }, press: { type: 'string', multiple: true, default: [] }, wait: { type: 'string', default: '900' }, as: { type: 'string' } }
+  options: { size: { type: 'string', multiple: true }, out: { type: 'string', short: 'o' }, press: { type: 'string', multiple: true, default: [] }, do: { type: 'string', default: '' }, wait: { type: 'string', default: '900' }, as: { type: 'string' } }
 });
 const sizes = (values.size ?? SIZES).map(readSize);
 if (!file || sizes.includes(null)) {
-  console.error('Usage: node tools/picture.js page.catweb [--size 1920x1080] [--press name] [--wait 900] [--as name] [-o folder]\nA side has 200 to 4096 pixels.');
+  console.error('Usage: node tools/picture.js page.catweb [--size 1920x1080] [--press name] [--do steps] [--wait 900] [--as name] [-o folder]\nA side has 200 to 4096 pixels.');
   process.exit(1);
 }
 
@@ -38,15 +40,23 @@ if (!doc) {
 const folder = values.out ?? path.dirname(file);
 fs.mkdirSync(folder, { recursive: true });
 try {
+  let count = 0;
   await takePictures(doc, {
     sizes,
-    press: values.press,
+    steps: [...values.press.map((name) => ({ what: 'press', name, source: `press ${name}` })), ...readSteps(values.do)],
     wait: Number(values.wait) || 0,
-    onPicture({ width, height, data, messages }) {
-      const target = path.join(folder, `${[path.basename(file).replace(/\.\w+$/, ''), values.as, `${width}x${height}`].filter(Boolean).join('-')}.png`);
+    onPicture({ width, height, data, messages, after, stopped }) {
+      const isNext = values.do.includes('picture');
+      count += 1;
+      const target = path.join(folder, `${[path.basename(file).replace(/\.\w+$/, ''), values.as, `${width}x${height}`, isNext && count].filter(Boolean).join('-')}.png`);
       fs.writeFileSync(target, data);
       console.log(target.replaceAll('\\', '/'));
+      if (isNext && after) console.log(`after ${after}`);
       for (const line of messages) console.log(`SCRIPT ${line}`);
+      if (stopped) {
+        console.error(`FAIL ${stopped}`);
+        process.exitCode = 1;
+      }
     }
   });
 } catch (error) {

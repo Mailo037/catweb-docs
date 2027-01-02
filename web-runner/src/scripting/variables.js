@@ -58,7 +58,7 @@ export function variablesOf(scripts) {
 }
 
 /** What the game fills in by itself, with or without l!. It only exists under these names. */
-const GIVEN = new Set(['key', 'messageContent', 'messageSenderId', 'messageSenderName', 'sourceDomain', 'changedProperty', 'clone', 'index', 'value']);
+const GIVEN = new Set(['key', 'messageContent', 'messageSenderId', 'messageSenderName', 'sourceDomain', 'identifier', 'robuxAmount', 'purchasedNow', 'changedProperty', 'clone', 'index', 'value']);
 const NUMBERED = /^\d+$/;
 const PARTS = /^([lo]!)?(.*)$/su;
 

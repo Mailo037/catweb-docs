@@ -46,7 +46,7 @@ export const NO_PARAMS = new Scope();
 
 /** What an event hands to its blocks. The game only knows these with `l!`, so code means that, too. */
 const SENDER = ['messageContent', 'messageSenderId', 'messageSenderName'];
-export const BROUGHT = { 9: SENDER, 10: ['changedProperty'], 14: [...SENDER, 'sourceDomain'], 16: ['key'] };
+export const BROUGHT = { 9: SENDER, 10: ['changedProperty'], 14: [...SENDER, 'sourceDomain'], 15: ['identifier', 'robuxAmount', 'purchasedNow'], 16: ['key'] };
 
 /** The names that are written without `l!` inside of an event or a function. */
 export const scopeOf = (event) => new Scope([...paramsOf(event), ...(BROUGHT[event?.id] ?? [])]);
@@ -205,6 +205,18 @@ export function propertyFromCode(code) {
 }
 
 export const PROPERTY_CODES = [...PROPERTY_BY_CODE.keys()];
+
+/** What the JSON, page code or Roblox call a property, and what a script has to write. */
+const OTHER_NAMES = new Map(Object.entries({
+  color: 'text_color (tint on an image)', font_color: 'text_color', image_color: 'tint', font_size: 'text_size', font_transparency: 'text_transparency', opacity: 'background_transparency',
+  fill: 'background_color', background: 'background_color', image: 'image_id', weight: 'font_weight', line_wrap: 'wrap_text', wrap: 'wrap_text', text_wrapped: 'wrap_text', truncate: 'truncate_text', text_scaled: 'text_size = "scaled"',
+  layout_order: 'order', z_index: 'layer', anchor: 'anchor_point', clip: 'canvas_size', align_x: 'horizontal_alignment', align_y: 'vertical_alignment', align: 'horizontal_alignment', value: 'text', rich_text: 'rich',
+  stroke_color: 'outline_color', stroke_thickness: 'outline_thickness', stroke_transparency: 'outline_transparency', corner: 'radius, on a Corner element with a name', corner_radius: 'radius, on a Corner element with a name',
+  hidden: 'visible', parent: 'get_parent()', children: 'get_children()', name: 'alias'
+}).filter(([name]) => !PROPERTY_BY_CODE.has(name)));
+
+/** What to write instead of a property that scripts don't have, or null. */
+export const propertyHint = (code) => (OTHER_NAMES.has(code) ? ` In a script it is called ${OTHER_NAMES.get(code)}` : null);
 
 /* ============================================================
  * ELEMENTS

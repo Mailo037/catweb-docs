@@ -387,7 +387,12 @@ What the game uses when a value is missing, measured in December 2026:
 
 **💵 When donation completed**
 - Triggers on purchase completion
-- The completion progress can take a while
+- **Local Variables:**
+  - `l!identifier` - identifier of the donation button, which tells several buttons apart
+  - `l!robuxAmount` - how much was donated
+  - `l!purchasedNow` - true if the donation was processed within the same session
+- **Can take up to 7 days:** a donation may wait for an age check or the consent of a parent, of the sender or the receiver. Tell people that they might have to come back in a few days, and never write "Something went wrong" only because nothing happened yet
+- **Only fires on the page where the donation was made.** A handler on another page of the site never runs
 
 **⌨️ When `<input>` submitted**
 - Triggers on Enter key press
@@ -1248,6 +1253,8 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 
 ### Broadcasting
 
+> **No chats.** The [rules of CatWeb](CatWebApp.md#rules-for-sites) forbid sending what people type to other people with Broadcast. A site that does it loses Broadcast. Send what happened (a move, a score) or one of up to 12 ready messages.
+
 **Broadcast Limits (per page):**
 - 979 bytes per message content (up from 700)
 - A table is packed before it is sent, and the brackets, quotes and commas you don't see count, too: keep clearly below the limit, or send a short text with a separator such as `|` and split it
@@ -1301,12 +1308,23 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 | Address | What it shows |
 |---|---|
 | `catweb://domains` | Your sites |
+| `catweb://domains/editor?site={domain}` | The editor of a site ([how it works](CatWebApp.md#the-editor)) |
+| `catweb://domains/register` | Register a domain |
+| `catweb://domains/info?site={domain}` | Site Info: visits, and the way to everything about the site |
+| `catweb://domains/access?site={domain}` | Who may open the site |
+| `catweb://domains/version-history?site={domain}` | Published versions of the last 30 days |
+| `catweb://domains/analytics/overview?site={domain}` | Analytics |
 | `catweb://domains/welcome` | Start page for new players |
 | `catweb://domains/ads?site={domain}` | Ads Portal: the campaigns of a site ([Ads Portal](#ads-portal)) |
 | `catweb://domains/ads/create?site={domain}` | Create an ad campaign |
-| `catweb://discover` | Sites to discover |
+| `catweb://discover` | Sites to discover ([what a card shows](CatWebApp.md#discover)) |
 | `catweb://settings/appearance` | Settings: appearance |
+| `catweb://settings/accessibility` | Settings: saturation, motion and contrast |
 | `catweb://settings/cookies` | Settings: stored cookies |
+| `catweb://settings/content` | Settings: your sites and uploads |
+| `catweb://settings/content/uploads` | Settings: your upload codes |
+| `catweb://settings/chat` | Settings: chat window and chat tag |
+| `catweb://settings/keybinds` | Settings: list of the keyboard shortcuts |
 | `catweb://settings/about` | Settings: version and credits |
 | `catweb://flags` | Experiments, and which ones you have |
 | `catweb://whats-new` | What changed |
@@ -1318,8 +1336,10 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 | `catweb://catweb-urls` | List of these addresses |
 | `catweb.rbx/search?q={query}` | Search results for `{query}` |
 | `catweb.rbx/users/{id or username}` | A player's profile |
+| `catweb.rbx/en/rules` | The rules ([summary](CatWebApp.md#rules-for-sites)) |
+| `catweb.rbx/en/rules/chat` | The rules for Broadcast and chats |
 
-Most of them come from the changelog. `discover`, the two `domains/ads` addresses, `settings/appearance`, `settings/cookies`, the search address and usernames in profile addresses were seen in the game only, so they may change without a note.
+The editor, Discover and the settings are described in [The CatWeb browser and its editor](CatWebApp.md). Most of the addresses come from the changelog. `discover`, all `domains` addresses except the first and `welcome`, the `settings` addresses except `about`, the search address and usernames in profile addresses were seen in the game only, so they may change without a note.
 
 ### Server-Side Scripting
 

@@ -381,7 +381,8 @@ export class Printer {
       }
       case '88': return this.tween(values);
       case '114': {
-        const call = isIdentifier(values[0]) ? `math.${values[0]}(${args(1)})` : `math_call(${[value(0), args(1)].filter(Boolean).join(', ')})`;
+        // With a fixed name the game refuses this block, and math.name(…) becomes two other ones
+        const call = `math_call(${[value(0), args(1)].filter(Boolean).join(', ')})`;
         return `${name(2)} = ${call}`;
       }
       case '132': case '87': return give(2, this.call(values[0], args(1)));

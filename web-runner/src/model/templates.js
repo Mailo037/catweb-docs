@@ -309,37 +309,23 @@ when page.template.pressed:
     ])
   },
   {
-    id: 'chat', name: 'Message wall', hint: 'Everybody on the page sees the messages',
-    make: () => site('Message wall', [
-      box('panel', '{0, 560},{0, 600}', '#1b1b1f', [
+    id: 'shared', name: 'Shared counter', hint: 'Everybody on the page counts together',
+    make: () => site('Shared counter', [
+      box('panel', '{0, 400},{0, 240}', '#1b1b1f', [
         corner(16), pad(20),
-        text('heading', 'Message wall', 26, { font: 'BuilderSansBold' }),
-        {
-          ...clear('messages', '{1, 0},{1, -120}', [list('Vertical', 6, { alignment_vertical: 'Bottom' })], { position: '{0, 0},{0, 56}' }),
-          class: 'ScrollingFrame', canvassize: 'auto_y', scrollbar_thickness: '6', scrollbar_color: '#55555f'
-        },
-        input('message', 'Write something…', { position: '{0, 0},{1, 0}', anchor: '0, 1', size: '{1, -108},{0, 44}' }),
-        button('send', 'Send', { position: '{1, 0},{1, 0}', anchor: '1, 1', size: '{0, 96},{0, 44}' }),
-        text('line', '', 16, { size: '{1, -10},{0, 26}', visible: 'false', rich: 'true' })
+        text('heading', 'Count together', 26, { font: 'BuilderSansBold' }),
+        text('total', '0', 48, { position: '{0, 0},{0, 56}', size: '{1, 0},{0, 64}' }),
+        button('add', 'Add one', { position: '{0, 0},{1, 0}', anchor: '0, 1', size: '{1, 0},{0, 44}' })
       ], CENTER),
       {
-        class: 'script', alias: 'chat', enabled: 'true', code: `when page.send.pressed:
-    send()
-
-when page.message.submitted:
-    send()
-
-def send():
-    l!text = page.message.get_text()
-    if l!text != "":
-        broadcast(l!text)
-        page.message.set_text("")
+        class: 'script', alias: 'together', enabled: 'true', code: `# The rules of CatWeb forbid sending what people type. Send what happened instead.
+when page.add.pressed:
+    broadcast("add")
 
 when message:
-    l!line = page.line.clone()
-    l!line.text = "<b>{l!messageSenderName}</b>  {l!messageContent}"
-    l!line.visible = true
-    l!line.move_to(page.messages)`
+    if l!messageContent == "add":
+        count += 1
+        page.total.text = count`
       }
     ])
   }

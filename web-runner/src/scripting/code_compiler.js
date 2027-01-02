@@ -12,7 +12,7 @@ import {
   METHOD_CHECKS, MOUSE_BUTTONS, OPPOSITE, TRIGGERS
 } from './code_commands.js';
 import {
-  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, scopeOf, textFromCode
+  ElementNames, NO_PARAMS, PROPERTY_CODES, RESERVED, Scope, isBareValue, nameFromCode, paramsOf, propertyFromCode, propertyHint, scopeOf, textFromCode
 } from './code_names.js';
 import { CodeError, parseCode } from './code_parser.js';
 import { DocumentIndex } from '../model/document.js';
@@ -648,6 +648,7 @@ class Compiler {
         }
       }
       if (name === 'math_call') {
+        if (/^[a-z]\w*$/.test(node.args[0]?.value ?? '') && node.args[0].type === 'string') this.warn(`The game refuses the name of a math function in this block. Write math.${node.args[0].value}(…), which works around it`, node);
         const args = node.args.slice(1).map((arg) => this.value(arg));
         this.emit('114', [this.value(node.args[0]), args, out ?? this.temp()]);
         return true;
@@ -659,7 +660,7 @@ class Compiler {
     }
     if (callee.type === 'attribute') {
       if (callee.object.type === 'name' && callee.object.name === 'math') {
-        this.emit('114', [callee.name, this.args(node), out ?? this.temp()]);
+        this.math(callee.name, node, out ?? this.temp());
         return true;
       }
       const method = METHODS.get(callee.name);
@@ -673,6 +674,24 @@ class Compiler {
       throw this.error(`There is no function called ${callee.name}.${suggest(callee.name, [...METHODS.keys(), ...METHOD_CHECKS.keys()])}`, { from: callee.nameFrom, to: callee.to });
     }
     throw this.error('This cannot be called', callee);
+  }
+
+  /**
+   * math.name(…). The game refuses a name that is written into the block ("The "b" function does
+   * not exist in the math library", seen in December 2026 and January 2027) and takes it from a
+   * variable. Rounding has blocks of its own.
+   */
+  math(name, node, target) {
+    const rounding = { round: '16', floor: '17', ceil: '78' }[name];
+    if (rounding && node?.args.length === 1) {
+      this.into(target, node.args[0]);
+      this.emit(rounding, [target]);
+      return;
+    }
+    const args = node ? this.args(node) : [];
+    const variable = this.temp();
+    this.emit('11', [variable, name]);
+    this.emit('114', [`{${variable}}`, args, target]);
   }
 
   /**
@@ -756,7 +775,7 @@ class Compiler {
     if (left.length === 1 && !args.length) {
       const [code, value] = left[0];
       const property = propertyFromCode(code);
-      if (!property) throw this.error(`There is no property called ${code}.${suggest(code, PROPERTY_CODES)}`, { from: value.nameFrom, to: value.nameTo });
+      if (!property) throw this.error(`There is no property called ${code}.${propertyHint(code) ?? suggest(code, PROPERTY_CODES)}`, { from: value.nameFrom, to: value.nameTo });
       values[0] = property;
       args = [null, value];
     } else if (left.length) {
@@ -968,7 +987,7 @@ class Compiler {
           return;
         }
         if (node.object.type === 'name' && node.object.name === 'math') {
-          this.emit('114', [node.name, [], target]);
+          this.math(node.name, null, target);
           return;
         }
         if (this.isSoundProperty(node)) {
@@ -1431,7 +1450,7 @@ class Compiler {
     const place = { from: node.nameFrom, to: node.to };
     if (METHODS.has(node.name) || METHOD_CHECKS.has(node.name)) throw this.error(`${node.name} is a function, it needs parentheses: ${node.name}()`, place);
     if (ELEMENT_TRIGGERS.has(node.name)) throw this.error(`${node.name} is an event. Write "when page.start.${node.name}:" at the start of a line`, place);
-    throw this.error(`There is no property called ${node.name}.${suggest(node.name, PROPERTY_CODES)}`, place);
+    throw this.error(`There is no property called ${node.name}.${propertyHint(node.name) ?? suggest(node.name, PROPERTY_CODES)}`, place);
   }
 
   propertyName(node) {

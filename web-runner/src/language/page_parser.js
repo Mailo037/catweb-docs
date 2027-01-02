@@ -21,7 +21,7 @@
 const TAB = 4;
 const NAME = /[\p{L}_][\p{L}\p{N}_]*/uy;
 /** Also "cell_$i" and "cell_${i + 1}" */
-const ELEMENT_NAME = /(?:[\p{L}\p{N}_$]|\$\{[^}\n]*\})+/uy;
+const ELEMENT_NAME = /(?:\$\{[^}\n]*\}|[\p{L}\p{N}_$])+/uy;
 const CLASS_NAME = /[\p{L}_][\p{L}\p{N}_]*(?:\?[a-z]+)?/uy;
 const NUMBER = /\d+(?:\.\d+)?|\.\d+/y;
 const COLOR = /#(?:[\da-fA-F]{8}|[\da-fA-F]{6}|[\da-fA-F]{3})(?![\p{L}\p{N}_])/uy;
@@ -544,6 +544,7 @@ class Parser {
       return { type: 'call', name: word, args: this.inside(')', () => this.value()), from };
     }
     if (this.text[this.at] === '#') this.fail('A color has 3 or 6 digits: #fff or #18181b');
+    if (this.text[this.at] === '$') this.fail('Values are written without the dollar sign: i or i * 10. $i and ${i + 1} are only for texts, names of elements and scripts');
     return this.fail('A value is missing here');
   }
 

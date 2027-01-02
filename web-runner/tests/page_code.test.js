@@ -365,6 +365,8 @@ work content():
 dialog d("Title", "Text", "Yes")
 toast t()
 to_part down("all", "top_action", "one")
+Frame(size=(10, 10)):
+    faint edge()
 drawing q(200, 100):
     piece u(20, 20, 8, 40, accent, turn=20)
 `;

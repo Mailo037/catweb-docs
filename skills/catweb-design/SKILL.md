@@ -25,7 +25,7 @@ Rules measured on seventeen pages that CatWeb users call well designed, and wher
 
 1. Answer the questions in [Decide before you build](#decide-before-you-build) in a few lines.
 2. Copy the values and styles of the [kit](KIT.md), then **change them to fit the subject**. Take only the blocks you need.
-3. Build, then look at the page at 1920 x 1080 and at 800 x 360: `node tools/picture.js page.catweb` in the repository, the tool `render_page` of the MCP server, or the [Web Runner](https://mailo037.github.io/catweb-docs/) anywhere else. Press things too: `--press name --wait 2500 --as pressed`. Builder Sans may be drawn with another font there, so leave room for one more line in a headline. A page that was never looked at is not finished.
+3. Build, then look at the page at 1920 x 1080 and at 800 x 360: `node tools/picture.js page.catweb` in the repository, the tool `render_page` of the MCP server, or the [Web Runner](https://mailo037.github.io/catweb-docs/) anywhere else. Press and type, too: `--do 'type name "Mia"; submit name'`, or `steps` in `render_page`. Builder Sans may be drawn with another font there, so leave room for one more line in a headline. A page that was never looked at is not finished.
 4. Go through the [check](#check-before-you-hand-it-over) and repair what fails.
 
 ## Decide before you build
@@ -61,10 +61,13 @@ The fourth answer decides the color, the picture and one detail people remember.
 - Offers that people compare stand side by side, with the same parts at the same height.
 - Cards that wrap: `layout=row, wrap_list=true`, each with a width in percent and `SizeLimits(min=(220, 0))`. Check that the last line is not one stretched card.
 - A row that scrolls sideways cuts off its last entry, so people see that there is more.
+- **The same distance for the same thing, everywhere.** Take all of them from 4, 8, 12, 16, 24, 32 (and 64 to 96 between sections).
+- What stands in a row shares one middle line: icon, text, button. Look closely at icons in buttons, they are often a little off.
 - No empty frames as spacers. `gap` and `padding` do that.
 
 ## Color
 
+- **Name every color once at the top and use only the names.** An element never brings a new color of its own. The same goes for corners and sizes of text.
 - **Start with neutrals:** page, surface, raised surface and line, each one small step brighter (on light pages: darker). Give them a slight tint of the accent instead of pure grey.
 - **A dark surface on a light page** (or the other way round) needs its own set of text, quiet text, line and state colors. Name them, for example `night_ink`, and measure them against that surface.
 - **One accent,** for the main action, for what is selected and for links. A page with colored pictures needs even less of it.
@@ -94,9 +97,10 @@ The fourth answer decides the color, the picture and one detail people remember.
 
 ## Surfaces
 
-- **Pick one way to lift things and keep it:** a brighter surface, or a fine outline of 1 to 1.5. No gray blur shadow under every card. A shadow is for what really floats: a dialog, a menu, a toast.
-- Light from above: an outline that is brighter at the top than at the bottom gives depth on dark pages. The kit does this with a gradient in the `Stroke`.
-- **One set of corners:** for example 20 on large surfaces, 12 on cards and fields, round on pills. Something inside is less round than what is around it: outer corner minus padding.
+- **No outlines.** A card, a button or a field stands out because it is one step brighter than what is around it (on light pages: darker, or white on a tint). If that really isn't enough, an outline of 1 that is barely visible: `Stroke(color=ink, thickness=1, transparency=0.92)`. Never a colored or a bright one, and never on every card. The exceptions say something: a field that is wrong, the choice that is selected.
+- **Flat.** No glow, no colored edges, no gray blur shadow under every card. A shadow is for what really floats: a dialog, a menu, a toast.
+- **One set of corners:** for example 20 on large surfaces, 12 on cards, fields and buttons, 8 on what is lower than 32. Fully round is only for pictures of people, dots, switches and a play button. Something inside is less round than what is around it: outer corner minus padding.
+- **One set of icons:** same style, same weight of lines, same size in the same place. The preferred ones of the library match each other. An icon that switches is an outline when off and filled when on.
 - A card inside a card inside a card is a sign that distance would have done.
 
 ## States
@@ -107,11 +111,11 @@ A page that shows only its best moment breaks the first time something goes wron
 |---|---|
 | Loading | Everything keeps its place: grey bars in the shape of the content, or a ring inside the finished surface. Nothing jumps when it arrives |
 | Loading a tool | Bar and side bar are there at once, only the content waits |
-| Empty | Say what belongs here and give the action that fills it |
+| Empty | Say what belongs here and give the action that fills it. A section beside others that has nothing to show is hidden instead |
 | Error | What failed, why, and what to do now. In the place where it happened |
 | Done | The button itself says it: "Buy" becomes "Owned" |
 | Not possible | Say so before people choose it, not after |
-| Field in use, field wrong | Outline 2 in a lighter color, outline and help text in red |
+| Field wrong | Now it gets an outline, 1.5 in the color for errors, and the help text says what to do |
 
 - Everything that can be pressed is at least 40 high and looks like it. Nothing important appears only on hover, because phones have no hover.
 - Ask before something is deleted or bought, and only then.
@@ -126,6 +130,8 @@ A page that shows only its best moment breaks the first time something goes wron
 ## Words
 
 - Say what it does for the reader, in the words they use. "Save changes", not "Submit".
+- No labels in CAPITALS and none in [ brackets ].
+- A dialog or a toast has a title, one short text and the buttons it needs. Nothing else.
 - A button is a verb, and the same verb follows through: "Publish", then "Published".
 - Avoid words that can be read in two ways. Roblox hides the whole sentence behind `####`, and nobody sees it before the page is in the game.
 - No invented numbers, customers or quotes. Leave the section out instead.
@@ -139,7 +145,7 @@ A page that shows only its best moment breaks the first time something goes wron
 - **Form:** one card, label above the field, limits in the label, counter and errors below the field. Show only fields that the earlier answer needs. The main action is the strongest thing in the card.
 - **Search:** the field first. Results: source small, title strong, two lines of text, no cards.
 - **Feed:** writing at the top on the brightest surface, name and time in one line, text, then the picture. At the end say that it is the end.
-- **Settings:** groups with a title, label left and switch right, each change takes effect and says so.
+- **Settings:** categories at the left, one of them open at the right, not one long page. In it groups with a title, label left and switch right, each change takes effect and says so.
 - **Panel, dashboard:** side bar with at most seven places, the chosen one on a brighter surface, help at the bottom. Then title, two to four figures, the most used actions, the list. The list is one card with fine lines, not a card for each entry: name and state on the left, amount and one button on the right, lined up over all rows. A problem takes the place of the state and says what to do.
 - **Detail page:** way back, name, tabs, content. Links to other areas already say how things are there ("2 of 10 backups saved").
 - **Something is down:** a human sentence, when to come back, and a way out.
@@ -150,6 +156,7 @@ If you see several of these, go back to [Decide before you build](#decide-before
 
 - a centered headline, a gray sentence and two equal buttons, then three equal cards with an icon on top
 - a pill with "New" or a small line in capitals above every title
+- an outline around every card, button and field
 - purple to blue gradients, glowing edges, glass everywhere
 - a colored stripe at the left edge of a card
 - three large numbers that nobody can check
@@ -165,7 +172,7 @@ Draw pictures from frames when there is no image: a small window, a map, a chart
 3. At 1920 x 1080: is no line of text wider than 700?
 4. Do all left edges sit on the same line?
 5. Is the contrast of every text at least 4.5, also on the button?
-6. Are there at most one accent, two families and three corner sizes?
+6. Are there at most one accent, two families and three corner sizes? Is there an outline that could go?
 7. Does every state that can happen have a look?
 8. Could the page belong to a different subject without changing anything but the text? Then the detail is still missing.
 9. `node tools/catweb.js build page.catweb` or `code_to_json` reports no mistake and no warning.

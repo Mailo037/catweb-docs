@@ -179,6 +179,14 @@ class PageCompiler {
         // Names get numbers when they go to the game, and a page without a title is fine
         if (code === 'POTENTIAL_MODERATION_VARIABLE' || code === 'MISSING_ROOT_KEY' || code === 'EMPTY_WEBCONTENT') continue;
         const { node, event } = nodeAtPath(doc, path);
+        if (code === 'DUPLICATE_ALIAS') {
+          // A component used twice has its names twice. Scripts that use one are warned on their own
+          const first = this.places.get(index.byAlias.get(node?.alias)?.[0]);
+          const place = this.places.get(node);
+          if (!place || (first?.from === place.from && first.file === place.file)) continue;
+          list.push(this.problem(`Two elements are called “${node.alias}”. page.${node.alias} only finds the first one`, place, { code }));
+          continue;
+        }
         list.push(this.problem(suggestion && list === this.errors ? `${message} ${suggestion}` : message, this.events.get(event) ?? this.places.get(node), { code }));
       }
     }

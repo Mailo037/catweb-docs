@@ -13,18 +13,26 @@ export const META = 'io.modelcontextprotocol/';
 const CACHE = { ttlMs: 3_600_000, cacheScope: 'public' };
 
 const capabilities = { tools: {} };
-/** @param {boolean} canRender */
-const instructionsFor = (canRender) => `CatWeb is a Roblox game where people build 2D websites. A page is one JSON file of UI elements and block scripts, never HTML or Lua. This server has its docs, community templates, icons and sounds, and it builds and checks pages.
+/**
+ * @param {boolean} canRender
+ * @param {string} [online] - The website, when it keeps pages and takes files
+ */
+const instructionsFor = (canRender, online) => `CatWeb is a Roblox game where people build 2D websites. A page is one JSON file of UI elements and block scripts, never HTML or Lua. This server has its docs, community templates, icons and sounds, and it builds and checks pages.
 
 To answer a question: search_docs, then get_doc with the section. For when something was added or changed: search_changelog.
 
 To make a page:
-1. Read get_doc "PageCode" (the language) and get_doc "Design" (how it looks good) once. Ready blocks are in get_doc "DesignKit".
+1. Read get_doc "PageCode" (the language), get_doc "ScriptCommands" (everything a script can call, on one page) and get_doc "Design" (how it looks good) once. Ready blocks are in get_doc "DesignKit", and get_doc "Code" explains scripts in full.
 2. Look for something to start from with search_templates, and take icons and sounds from search_icons_and_sounds${canRender ? ' (render_icons shows them)' : ''}. Never invent an ID.
-3. Write page code, never JSON. code_to_json names mistakes by line and returns the JSON.
-${canRender ? '4. Look at it with render_page, and correct what looks wrong.\n5.' : '4.'} Give the user the JSON to import, and preview_url when there is one.
+3. Write page code, never JSON. code_to_json names mistakes by line and returns the JSON, and a "page" ID. From then on never send the whole page again: every tool takes that ID as "page", and small changes as "edits".
+${canRender ? '4. Look at it with render_page, and correct what looks wrong. Try it out as well: its "steps" press, type, wait and reload. For a value you can\'t see, put log(…) into the script.\n5.' : '4.'} Give the user the JSON to import, or json_url to copy it from, and preview_url to look at the page. Say when they expire (links_expire): everyone who has the link can open it until then.
 
-To change a page the user has: json_to_code, edit, code_to_json. To check anything, also JSON or only a script without a page: validate_page_or_script.
+${online ? `If you can run commands, work with files instead of writing the page into a call: write page.catweb (or page.json), then
+  curl -s --data-binary @page.catweb ${online}api/page
+It answers like validate_page_or_script, with the "page" ID for every tool here and links. After a change send the file again. To get a file: curl -s -o page.json "<json_url>", or code_url for the code.
+
+` : ''}To change a page the user has: json_to_code, then code_to_json with its "page" ID and "edits". To check anything, also JSON or only a script without a page: validate_page_or_script.
+CatWeb forbids chats: never send what people type to other people with broadcast (get_doc "CatWebApp", section "rules-for-sites").
 If a request is large, propose several pages instead of cramming it into one, ask the user to create them in CatWeb, and pass values like mysite.rbx/item?id=3 (get_doc "PageCode", section "a-site-with-several-pages").`;
 
 class RpcError extends Error {
@@ -51,7 +59,7 @@ function isModern(meta) {
 export function createServer({ site, version, more = [] }) {
   const all = [...TOOLS, ...more];
   const tools = all.map(({ run, ...tool }) => ({ ...tool, annotations: { readOnlyHint: true, openWorldHint: false } }));
-  const instructions = instructionsFor(all.some((tool) => tool.name === 'render_page'));
+  const instructions = instructionsFor(all.some((tool) => tool.name === 'render_page'), site.pages.address);
   const serverInfo = { name: 'catweb-mcp', title: 'CatWeb docs and templates', version };
 
   async function callTool(params) {

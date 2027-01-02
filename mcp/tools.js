@@ -1,8 +1,9 @@
-/** What the MCP server can do. Every tool only reads files of the website or works with the text it gets. */
+/** What the MCP server can do. Every tool only reads files of the website or works with the text it gets, which is kept for a day. */
 import { compilePage, problemText } from '../web-runner/src/language/page_compiler.js';
 import { printPage } from '../web-runner/src/language/page_printer.js';
 import { rootsOf } from '../web-runner/src/model/document.js';
 import { validateCatWeb } from '../web-runner/src/validator.js';
+import { Pages } from './pages.js';
 import { prepare, prepareAssets, search } from './search.js';
 import { prepareUpdates, searchUpdates } from './update_search.js';
 
@@ -19,9 +20,11 @@ export class ToolError extends Error {}
 
 /** Loads the files of the website and keeps what it searches for an hour. */
 export class Site {
-  constructor(url = DEFAULT_SITE) {
+  /** @param {Pages} [pages] - Where the pages are kept that AI apps work on */
+  constructor(url = DEFAULT_SITE, pages = new Pages()) {
     this.url = url.endsWith('/') ? url : `${url}/`;
     this.kept = new Map();
+    this.pages = pages;
   }
 
   async text(path) {
@@ -80,9 +83,19 @@ export const text = (description) => ({ type: 'string', description });
 const number = (description, fallback) => ({ type: 'integer', minimum: 1, maximum: 100, default: fallback, description });
 export const input = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
+/** How to go on with a page without sending it again. */
+const AGAIN = {
+  page: text('Instead of sending the page again: the "page" ID from the answer of any tool or of an uploaded file, e.g. of validate_page_or_script for render_page. It works for a day'),
+  edits: {
+    type: 'array',
+    items: { type: 'object', properties: { old: { type: 'string', description: 'Text that is in the page exactly once' }, new: { type: 'string', description: 'What stands there instead. Empty deletes it' } }, required: ['old', 'new'] },
+    description: 'Only with "page": changes to make first, one after the other, as [{"old": "font_size=16", "new": "font_size=18"}]. The answer has the ID of the changed page'
+  }
+};
 /** What every tool takes that reads a page. */
 export const PAGE = {
   content: text('Page code or CatWeb JSON. Which one it is gets recognized'),
+  ...AGAIN,
   template: text('Instead of content: the slug of a template from search_templates'),
   files: { type: 'object', additionalProperties: { type: 'string' }, description: 'Only for page code: other files that it includes, as {"shop.catweb": "…"}' }
 };
@@ -111,7 +124,7 @@ export const TOOLS = [
     title: 'Read a doc',
     description: 'Read one CatWeb document as Markdown, or one section of it. Without a name it lists all documents. A document that is too long answers with its table of contents.',
     inputSchema: input({
-      name: text('e.g. "PageCode" (how to write pages), "Code" (their scripts), "Design" (how to make a page look good), "DesignKit" (ready blocks for it), "UIGPT" (UI elements), "JSONScript" (script blocks), "CatDocs" (reference and limits) or "Assets" (icons, sounds)'),
+      name: text('e.g. "PageCode" (how to write pages), "Code" (their scripts), "ScriptCommands" (every command and property of a script), "CatWebApp" (the editor, import, Discover, settings and shortcuts of CatWeb), "Design" (how to make a page look good), "DesignKit" (ready blocks for it), "UIGPT" (UI elements), "JSONScript" (script blocks), "CatDocs" (reference and limits) or "Assets" (icons, sounds)'),
       section: text('Section from search_docs or the table of contents, e.g. "uicorner", or its number, e.g. "7.4"')
     }),
     async run(site, { name, section }) {
@@ -244,13 +257,15 @@ export const TOOLS = [
   {
     name: 'validate_page_or_script',
     title: 'Validate a page or a script',
-    description: 'Check anything made for CatWeb and get every mistake with its place. It recognizes what it gets: a whole page, a component, or only a script, each as code or as JSON. A script needs no page around it: the elements it uses are listed instead of counted as mistakes. Nothing is built or sent back.',
+    description: 'Check anything made for CatWeb and get every mistake with its place. It recognizes what it gets: a whole page, a component, or only a script, each as code or as JSON. To check a page again after a correction, send its "page" ID and "edits". A script needs no page around it: the elements it uses are listed instead of counted as mistakes. The page is not sent back.',
     inputSchema: input({ ...PAGE, content: text('A page, a component, a script, or single script blocks, as code or as CatWeb JSON. Send only the part you want to check') }),
     async run(site, args) {
-      const { kind, doc, errors, warnings, needs } = await openContent(site, 'validate_page_or_script', args);
+      const { kind, doc, errors, warnings, needs, page, links } = await openContent(site, 'validate_page_or_script', args);
       return {
         valid: !errors.length,
         checked_as: kind,
+        ...(page && { page }),
+        ...(!errors.length && links),
         ...(doc && { stats: statsOf(doc) }),
         error_count: errors.length,
         errors: errors.slice(0, MOST_PROBLEMS),
@@ -263,34 +278,42 @@ export const TOOLS = [
   {
     name: 'code_to_json',
     title: 'Build a page',
-    description: 'Turn page code into the CatWeb JSON that the user imports. Use this instead of writing JSON: it makes the IDs, the order and the quotes, compiles the scripts, and names the line of every mistake. Before your first page read get_doc "PageCode" (the language) and get_doc "Design" (how it looks good), and take ready blocks from get_doc "DesignKit".',
+    description: 'Turn page code into the CatWeb JSON that the user imports. Use this instead of writing JSON: it makes the IDs, the order and the quotes, compiles the scripts, and names the line of every mistake. To correct or change a page, send its "page" ID and "edits" instead of all the code. Before your first page read get_doc "PageCode" (the language) and get_doc "Design" (how it looks good), and take ready blocks from get_doc "DesignKit".',
     inputSchema: input({
       code: text('The page as page code, e.g. site("Shop", background=#0f0f11) and below it Text title("Hello", size=(100%, 32))'),
+      ...AGAIN,
       files: PAGE.files,
+      with_json: { type: 'boolean', default: true, description: 'false leaves the JSON out of the answer, which makes it short. For everything before the last version' },
       keep_names: { type: 'boolean', default: false, description: 'Keep the names of variables. Without it they become numbers, because Roblox censors names like chat messages' }
-    }, ['code']),
-    async run(site, { code, files = {}, keep_names: keepNames }) {
+    }),
+    async run(site, { keep_names: keepNames, with_json: withJson, ...args }) {
+      const { given: code, files, page, links } = await readPage(site, 'code_to_json', args, 'code');
+      if (isJson(code)) throw new ToolError('This is JSON already. To check it use validate_page_or_script, and to change it json_to_code');
       const { doc, errors, warnings } = compilePage(code, { files, numbers: !keepNames });
       const list = (problems) => problems.slice(0, MOST_PROBLEMS).map((problem) => problemText(problem));
-      if (!doc) throw new ToolError(`Nothing was built. Fix this and call code_to_json again:\n${list(errors).join('\n')}${errors.length > MOST_PROBLEMS ? `\nand ${errors.length - MOST_PROBLEMS} more` : ''}`);
+      if (!doc) throw new ToolError(`Nothing was built. Fix this and call code_to_json again${withId(page)}:\n${list(errors).join('\n')}${errors.length > MOST_PROBLEMS ? `\nand ${errors.length - MOST_PROBLEMS} more` : ''}`);
       const json = JSON.stringify(doc);
-      const address = Object.keys(files).length ? null : `${site.url}#code=${encodeURIComponent(code)}`;
+      const long = Object.keys(files).length ? null : `${site.url}#code=${encodeURIComponent(code)}`;
       const facts = {
+        ...(page && { page }),
         stats: statsOf(doc),
         ...(warnings.length && { warnings: list(warnings) }),
-        ...(address?.length <= MOST_ADDRESS && { preview_url: address }),
-        ...(json.length > MAX_LENGTH && { note: `The JSON has ${json.length} characters, so your app may cut it off. Where you can run commands, write the code to a file instead and build it: npx -y --allow-remote=root -p ${site.url}mcp/catweb-mcp.tgz catweb build page.catweb` })
+        ...(long?.length <= MOST_ADDRESS && !links.preview_url && { preview_url: long }),
+        ...links,
+        ...(withJson && json.length > MAX_LENGTH && { note: `The JSON has ${json.length} characters, so your app may cut it off. ${links.json_url ? 'The user can copy all of it from json_url. ' : ''}Where you can run commands, write the code to a file instead and build it: npx -y --allow-remote=root -p ${site.url}mcp/catweb-mcp.tgz catweb build page.catweb` })
       };
-      return [JSON.stringify(facts, null, 2), json];
+      return withJson ? [JSON.stringify(facts, null, 2), json] : facts;
     }
   },
   {
     name: 'json_to_code',
     title: 'Turn JSON into page code',
-    description: 'The way back from code_to_json: turns CatWeb JSON into page code, which is about a third as long and shows scripts as text. Use it to understand or change a page the user already has.',
+    description: 'The way back from code_to_json: turns CatWeb JSON into page code, which is about a third as long and shows scripts as text. Use it to understand or change a page the user already has: change the code with the "page" ID of the answer and "edits" in code_to_json.',
     inputSchema: input({ json: text('The CatWeb JSON: a whole page or a list of elements') }, ['json']),
     async run(site, { json }) {
-      return toCode(json);
+      const code = toCode(json);
+      const { id: page } = await site.pages.keep(code);
+      return page ? [code, JSON.stringify({ page })] : code;
     }
   }
 ];
@@ -308,22 +331,59 @@ function parseJson(json) {
 
 const toCode = (json) => printPage(parseJson(json));
 
+const isJson = (given) => /^\uFEFF?\s*[[{]/.test(given);
+/** For the message about a mistake: nobody has to send everything again. */
+export const withId = (page) => (page ? ` with page: "${page}" and edits` : '');
+
+/**
+ * Reads the page a tool was given: new, or kept from before and with edits.
+ * @param {string} [key] - What the tool calls a new one
+ * @returns {Promise<{ given: string, files: Record<string, string>, page: string|null, links: object }>} page: the ID to go on with. links: what the user can open
+ */
+async function readPage(site, tool, args, key = 'content') {
+  const { page, edits, files } = args;
+  if ((args[key] === undefined) === (page === undefined)) throw new ToolError(`${tool} needs either "${key}"${key === 'content' ? ', "template"' : ''} or "page"`);
+  if (page === undefined) {
+    if (edits) throw new ToolError('"edits" only works with "page"');
+    if (files && isJson(args[key])) throw new ToolError('"files" only works with page code');
+    const kept = await site.pages.keep(args[key], files);
+    return { given: args[key], files: files ?? {}, page: kept.id, links: site.pages.links(kept) };
+  }
+  const kept = await site.pages.open(page);
+  if (!kept) throw new ToolError(`There is no page "${page}" any more. Pages are kept for up to a day. Send all of it again as "${key}"`);
+  const texts = new Map([['', kept.text], ...Object.entries({ ...kept.files, ...files })]);
+  (edits ?? []).forEach(({ old, new: text }, i) => {
+    const number = edits.length > 1 ? `Edit ${i + 1}` : 'The edit';
+    const places = [...texts].map(([name, whole]) => [name, old ? whole.split(old).length - 1 : 0]).filter(([, times]) => times);
+    const times = places.reduce((sum, [, one]) => sum + one, 0);
+    if (times !== 1) throw new ToolError(`${number} was not made, and none of the others: ${times ? `its "old" is in the page ${times} times. Add more of the text around it` : 'its "old" is not in the page. It has to be exactly the same, with spaces and line ends'}:\n${old.slice(0, 200)}`);
+    const [[name]] = places;
+    texts.set(name, texts.get(name).replace(old, () => text));
+  });
+  const given = texts.get('');
+  texts.delete('');
+  const all = Object.fromEntries(texts);
+  const now = edits?.length || files ? await site.pages.keep(given, all) : { id: page, until: kept.until };
+  return { given, files: all, page: now.id, links: site.pages.links(now) };
+}
+
 /**
  * Opens what a tool was given in the form of PAGE.
- * @returns {Promise<{ kind: string, doc: object|object[]|null, errors: string[], warnings: string[], needs: string[] }>}
+ * @returns {Promise<{ kind: string, doc: object|object[]|null, errors: string[], warnings: string[], needs: string[], page: string|null, links: object }>}
  *   doc is null when nothing could be built. needs: elements that a script without its page uses
  */
-export async function openContent(site, tool, { content, template, files }) {
-  if ((content === undefined) === (template === undefined)) throw new ToolError(`${tool} needs either "content" or "template"`);
-  let given = content;
+export async function openContent(site, tool, args) {
+  const { template } = args;
   if (template !== undefined) {
+    const more = ['content', 'page', 'edits', 'files'].find((name) => args[name] !== undefined);
+    if (more) throw new ToolError(`${tool} needs either "template" or "${more}"`);
     const found = templateOf((await site.index()).data, template);
     if (!found.content) throw new ToolError(`"${template}" has no JSON, only the upload code ${found.uploadCode}`);
-    given = await site.text(found.content);
+    return { ...openJson(await site.text(found.content)), page: null, links: {} };
   }
-  const isJson = /^\uFEFF?\s*[[{]/.test(given);
-  if (files && isJson) throw new ToolError('"files" only works with page code');
-  return isJson ? openJson(given) : openCode(given, files ?? {});
+  const { given, files, page, links } = await readPage(site, tool, args);
+  const opened = isJson(given) ? openJson(given) : openCode(given, files);
+  return { ...opened, page, links: opened.kind.startsWith('script') ? {} : links };
 }
 
 /** Lines that can only stand inside of a script. */
@@ -380,7 +440,7 @@ function openJson(json) {
 }
 
 /** How large a page is. */
-function statsOf(doc) {
+export function statsOf(doc) {
   const { elementsCount, scriptsCount, eventsCount, actionsCount } = validateCatWeb(doc).stats;
   return { elements: elementsCount - scriptsCount, scripts: scriptsCount, events: eventsCount, actions: actionsCount };
 }
@@ -448,7 +508,7 @@ function sectionOf(doc, wanted) {
   // Also fine: "§3.3" as the docs write it, and "Styling > UIStroke" as search returns it
   const id = wanted.split(' > ').at(-1).toLowerCase().replace(/^[#§]\s*|`/g, '').trim();
   const title = (section) => section.title.toLowerCase().replace(/`/g, '');
-  const tests = [(section) => section.id === id, (section) => title(section) === id, (section) => /^[\d.]+$/.test(id) && title(section).split(' ')[0].replace(/\.$/, '') === id.replace(/\.$/, '')];
+  const tests = [(section) => section.id === id, (section) => title(section) === id, (section) => /^\d[\d.]*[a-z]?\.?$/.test(id) && title(section).split(' ')[0].replace(/[.:]$/, '') === id.replace(/\.$/, '')];
   let start = -1;
   for (const test of tests) if (start < 0) start = doc.sections.findIndex(test);
   if (start < 0) {
@@ -467,6 +527,7 @@ function count(names) {
   return Object.fromEntries([...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
 }
 
+const isEdits = (value) => Array.isArray(value) && value.every((one) => one && typeof one === 'object' && Object.keys(one).length === 2 && typeof one.old === 'string' && typeof one.new === 'string');
 const isTexts = (value) => typeof value === 'object' && !Array.isArray(value) && Object.values(value).every((one) => typeof one === 'string');
 
 /** Checks the arguments against the schema of the tool and fills in defaults. */
@@ -477,8 +538,8 @@ export function readArguments(tool, given = {}) {
     const rule = properties[key];
     if (!rule) throw new ToolError(`${tool.name} has no argument "${key}". It takes: ${Object.keys(properties).join(', ') || 'nothing'}`);
     if (value === null || value === '') continue; // some apps send every field
-    const right = rule.type === 'integer' ? Number.isInteger(value) && value >= rule.minimum && value <= rule.maximum : rule.type === 'object' ? isTexts(value) : typeof value === rule.type;
-    if (!right) throw new ToolError(`"${key}" has to be ${rule.type === 'integer' ? `a whole number from ${rule.minimum} to ${rule.maximum}` : rule.type === 'object' ? 'an object of texts' : `a ${rule.type}`}`);
+    const right = rule.type === 'integer' ? Number.isInteger(value) && value >= rule.minimum && value <= rule.maximum : rule.type === 'object' ? isTexts(value) : rule.type === 'array' ? isEdits(value) : typeof value === rule.type;
+    if (!right) throw new ToolError(`"${key}" has to be ${rule.type === 'integer' ? `a whole number from ${rule.minimum} to ${rule.maximum}` : rule.type === 'object' ? 'an object of texts' : rule.type === 'array' ? 'a list such as [{"old": "…", "new": "…"}]' : `a ${rule.type}`}`);
     if (rule.enum && !rule.enum.includes(value)) throw new ToolError(`"${key}" has to be one of: ${rule.enum.join(', ')}`);
     args[key] = value;
   }

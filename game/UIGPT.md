@@ -431,7 +431,8 @@ Button that lets a visitor give Robux to the owner of the site.
 ```
 - The class is `TextButton?transfer`, **never** `TextButton?donation`: that is the old button for passes and products, which the game no longer sells.
 - `robux_amount` is `"50"` when left out. `transfer_id` is your own name for the purchase, "Identifier" in the editor.
-- Completion fires `When donation completed...` (`15`), which carries no object, so one handler can't tell which button fired.
+- Completion fires `When donation completed...` (`15`) for all buttons of the page. `{l!identifier}` is the identifier of the button (`transfer_id`), `{l!robuxAmount}` what was paid, and `{l!purchasedNow}` is true when it went through in this visit. Give every button its own `transfer_id` to tell them apart.
+- It can take up to 7 days, when an age check or the consent of a parent is missing. Say so on the page, and keep the event on the same page as the button: it fires nowhere else.
 
 ### TextButton?avataritem
 Button prompting an in-experience purchase of a Roblox avatar item (accessory, clothing, etc.). It takes the `TextButton` keys and `product`, the ID of the item ("Item ID" in the editor).

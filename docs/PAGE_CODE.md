@@ -158,7 +158,7 @@ script find:
 | `stroke=(…)` | `outline_color`, `outline_thickness`, but only on an outline with a name of its own: `Stroke edge(color=#333, thickness=1)` inside of the element, then `page.edge.outline_color = "#f00"` |
 | | `canvas_position` of a `Scroll`, as `"0, 520"` |
 
-Colors and places are texts there: `page.card.background_color = "#18181b"` (the `#` may be left out in scripts), `page.card.position = "{0.5,0},{0,80}"`. A value from the page code goes in with a dollar: `"$accent"`.
+Colors and places are texts there: `page.card.background_color = "#18181b"` (the `#` may be left out in scripts), `page.card.position = "{0.5,0},{0,80}"`. A value from the page code goes in with a dollar: `"$accent"`. Some names differ: `color` is `text_color` on a text and `tint` on an image. [Script commands](SCRIPT_COMMANDS.md#properties) has all of them.
 
 **`tween` changes one property and doesn't wait.** Write one line for each property: they run at the same time. `wait(0.3)` behind it waits until it is done.
 
@@ -207,7 +207,7 @@ A style with the name of a class counts for all of them, one with any other name
 
 ## Loops and conditions
 
-They run while the page is built, so eight times `Button` in a loop are eight buttons in the JSON. `$i` and `${i + 1}` put a value into a name, a text or a script. `{i}` in braces is a variable of a script, while the page runs.
+They run while the page is built, so eight times `Button` in a loop are eight buttons in the JSON. `$i` and `${i + 1}` put a value into a name, a text or a script. `{i}` in braces is a variable of a script, while the page runs. The dollar belongs only into names, texts and scripts: a value alone is written without it, `size=(width, 40)`. A loop or an `if` of this kind stands around elements or a whole `script:`, not inside of it.
 
 ```catweb
 Frame board(size=(320, 320), layout=grid, cell=(40, 40), gap=0):
@@ -219,7 +219,7 @@ for i, name in enumerate(["Home", "Shop", "Help"]):
     Button tab_$i("$name", size=(100, 36), position=(i * 108, 340))
 ```
 
-There are `if`, `elif`, `else`, `range()`, `enumerate()`, `len()`, `+ - * / // %`, comparisons, `and`, `or`, `not`, `in` and `a if test else b`. Lists of pairs go into several names: `for title, price in [("Sword", 20), ("Shield", 35)]:`.
+There are `if`, `elif`, `else`, `range()`, `enumerate()` (`enumerate(list, 1)` starts at 1), `len()`, `+ - * / // %`, comparisons, `and`, `or`, `not`, `in` and `a if test else b`. Lists of pairs go into several names: `for title, price in [("Sword", 20), ("Shield", 35)]:`.
 
 ## Components
 

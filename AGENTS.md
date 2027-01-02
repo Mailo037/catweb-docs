@@ -13,6 +13,7 @@ This page is the short version. Read it first, then open the detailed docs only 
 | You need to… | Read |
 |---|---|
 | Make a page or a component | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md), and [`docs/CODE.md`](docs/CODE.md) for its scripts |
+| Look up a command, an event or what a property is called in a script | [`docs/SCRIPT_COMMANDS.md`](docs/SCRIPT_COMMANDS.md) |
 | Read or change a page that exists | `node tools/catweb.js code page.json -o page.catweb`, then `build` |
 | Build something large, or hand a value to another page | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#a-site-with-several-pages) |
 | Split a page between several agents | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#several-files-and-several-agents) |
@@ -25,6 +26,7 @@ This page is the short version. Read it first, then open the detailed docs only 
 | Use icons, sounds or ready-made components | [`game/Assets.md`](game/Assets.md) |
 | Find an icon or sound that isn't in there | [`asset-library/`](asset-library/README.md): search the category file for the name, take a "Preferred" icon if one fits, copy both IDs. The [MCP server](mcp/README.md) finds them with `search_icons_and_sounds` |
 | Save data across visits or share it between users | [`game/CatDocs.md`](game/CatDocs.md), "Persistent / Cross-User Data" |
+| Tell the user where to press in CatWeb: import, test, publish, add a page, settings, shortcuts | [`game/CatWebApp.md`](game/CatWebApp.md) |
 | Look up a game limit, property name or behaviour | [`game/CatDocs.md`](game/CatDocs.md) |
 | Find out when something was added or changed | [`guild/`](guild/README.md): search `changelogs.md` for the name CatWeb shows ("Outline", not `UIStroke`, [`game/CatDocs.md`](game/CatDocs.md) has both), or use `search_changelog` of the [MCP server](mcp/README.md) |
 | Render or validate from code (URL, postMessage, HTTP) | [`docs/AI_API.md`](docs/AI_API.md) |
@@ -53,6 +55,9 @@ Page code takes care of all of these. They matter when you write JSON yourself: 
 
 > [!IMPORTANT]
 > **Broadcast is only for talking to other players.** It is like an HTTP POST to the servers of Roblox, which hand the message to everybody on the page or site. Never use it to make scripts of the same page work together: call a function or set a global variable.
+
+> [!IMPORTANT]
+> **No chats.** CatWeb forbids everything that sends what people type to other people: chats, private messages, replies. The site loses Broadcast for it. If the user asks for one, say so and offer up to 12 ready messages about the game, or comments without replies. All rules: [`game/CatWebApp.md`](game/CatWebApp.md#rules-for-sites).
 
 > [!IMPORTANT]
 > **Large request? Several pages, not one crammed page.** When a page would get more than about 300 elements, or has parts that people use separately, tell the user which pages you would make and ask them to create these in CatWeb (15 per site, 30 with Premium). Show many things of the same kind on one page with an address such as `mysite.rbx/item?id=3`. How: [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#a-site-with-several-pages).
@@ -113,7 +118,7 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
    - **Blocks** (`2`) and **Code** (`3`) show the same script: press it under **Objects** to open it. Blocks light up while they run, and errors are marked on the block that caused them.
    - **Logs** (`C`) shows `Log`/`Warn`/`Error` and runtime errors, and a second tab the variables while they change. **Problems** (`D`) lists what CatWeb would refuse and repairs what it can.
    - **Export** → **Copy for CatWeb** copies the JSON to import. **Edit the JSON** (`4`) in the same menu opens it as text.
-4. **Look at it** without a browser window: `node tools/picture.js page.catweb` saves it at 1920 x 1080 and 800 x 360. With the [MCP server](mcp/README.md), `render_page` shows it to you from page code or JSON.
+4. **Look at it** without a browser window: `node tools/picture.js page.catweb` saves it at 1920 x 1080 and 800 x 360. `--do 'type name "Mia"; submit name; picture; reload'` tries it out first. With the [MCP server](mcp/README.md), `render_page` shows it to you from page code or JSON.
 5. From code, render a PNG or get errors via [`docs/AI_API.md`](docs/AI_API.md).
 
 ### Fixing validator errors
