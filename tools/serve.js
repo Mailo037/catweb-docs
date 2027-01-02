@@ -25,7 +25,7 @@ const MOST = 50;
 /** How long an answer is good for (ms) */
 const FRESH = 60 * 60 * 1000;
 
-/** The app itself has no icons; on the website they lie next to it. */
+/** The app itself has no icons and sounds; on the website they lie next to it. */
 const BESIDE = fileURLToPath(new URL('../asset-library', import.meta.url));
 
 /** @param {string} folder @param {{ ask?: typeof askRoblox }} [options] */
@@ -64,7 +64,7 @@ export function createSite(folder, { ask = askRoblox } = {}) {
       const name = path.posix.normalize(decodeURIComponent(url.pathname));
       let file = path.resolve(root, `.${name}`);
       if (file !== root && !file.startsWith(root + path.sep)) return send(403, 'text/plain', 'Not here');
-      if (/^\/asset-library\/(icons\.json|previews\/icons-\d+\.webp)$/.test(name) && !(await stat(file).catch(() => null))) file = path.join(BESIDE, name.slice('/asset-library/'.length));
+      if (/^\/asset-library\/((icons|sounds)\.json|previews\/icons-\d+\.webp)$/.test(name) && !(await stat(file).catch(() => null))) file = path.join(BESIDE, name.slice('/asset-library/'.length));
       if ((await stat(file).catch(() => null))?.isDirectory()) {
         if (!url.pathname.endsWith('/')) {
           // One slash at the start: two would be another host

@@ -20,7 +20,7 @@
  */
 
 import { getActiveDocument } from './dom.js';
-import { parseUDim, parseUDim2, parseVector2, formatUDimCss, anchorToCss, isUDim2, isUDim } from './coordinates.js';
+import { parseUDim, parseUDim2, parseNumber, parseVector2, formatUDimCss, anchorToCss, isUDim2, isUDim } from './coordinates.js';
 import {
   extractModifiers,
   isVisualClass,
@@ -261,7 +261,7 @@ const fillsAcross = (list) => (list.direction === 'Horizontal' ? list.vertical_f
 
 /** Scripts compute layers like 450.2 or 3.8e+29; CSS only takes 32-bit integers. */
 function layerToCss(value) {
-  const z = Math.trunc(Number(value)) + 0;
+  const z = Math.trunc(parseNumber(value)) + 0;
   return String(Number.isNaN(z) ? 0 : Math.max(-2147483648, Math.min(2147483647, z)));
 }
 
@@ -561,7 +561,7 @@ function updateScrolling(el, info) {
     style.setProperty('--cw-scrollbar-size', `${px}px`);
   }
   if (node.scrollbar_color !== undefined || node.scrollbar_transparency !== undefined) {
-    const alpha = 1 - (parseFloat(node.scrollbar_transparency ?? 0.5) || 0);
+    const alpha = 1 - (parseNumber(node.scrollbar_transparency ?? 0.5) || 0);
     const color = /^#?[0-9a-f]{3,8}$/i.test(node.scrollbar_color ?? '') ? plainColor(node.scrollbar_color) : '#000000';
     style.setProperty('--cw-scrollbar-color', hexToRgba(color, alpha));
   }
@@ -577,7 +577,7 @@ function updatePaint(el, info) {
   const cls = baseClassOf(node);
   const isText = TEXT_CLASSES.has(cls);
   const transparency = node.background_transparency;
-  const opaque = 1 - Math.max(0, Math.min(1, parseFloat(transparency) || 0));
+  const opaque = 1 - Math.max(0, Math.min(1, parseNumber(transparency) || 0));
 
   const fill = { style: {} };
   applyBackgroundStyling(fill, node.background_color, transparency);
@@ -1022,7 +1022,7 @@ function updateImage(el, info) {
   if (node.scale_type) el.setAttribute?.('data-scale-type', node.scale_type);
   if (node.image_color) el.style.color = plainColor(node.image_color);
 
-  const alpha = 1 - Math.max(0, Math.min(1, parseFloat(node.image_transparency) || 0));
+  const alpha = 1 - Math.max(0, Math.min(1, parseNumber(node.image_transparency) || 0));
   const isEmpty = !String(id ?? '').trim();
   const kind = isEmpty ? 'empty' : picture ? 'picture' : resolved.type === 'svg' ? 'icon' : 'badge';
   // While the real one is on its way there is nothing either, so no placeholder flashes up.
@@ -1483,8 +1483,8 @@ export function snippetBackground(roots) {
     const cls = baseClassOf(node);
     if (cls !== 'Folder') {
       if (!isVisualClass(cls) || IMAGE_CLASSES.has(cls)) return;
-      if ((parseFloat(node.background_transparency) || 0) < 0.5) return;
-      if (TEXT_CLASSES.has(cls) && String(node.text || '').trim() && !(parseFloat(node.font_transparency) >= 1)) {
+      if ((parseNumber(node.background_transparency) || 0) < 0.5) return;
+      if (TEXT_CLASSES.has(cls) && String(node.text || '').trim() && !(parseNumber(node.font_transparency) >= 1)) {
         if (brightness(node.font_color || DEFAULT_TEXT_COLOR) < 90) dark++;
         else light++;
       }

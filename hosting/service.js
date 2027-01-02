@@ -9,6 +9,7 @@
  */
 import mcp from '../mcp/package.json' with { type: 'json' };
 import { createHandler, readBody } from '../mcp/http.js';
+import { pictureTools } from '../mcp/render_page.js';
 import { compilePage, isPageCode, problemText } from '../web-runner/src/language/page_compiler.js';
 import { askRoblox } from '../web-runner/src/roblox_thumbnails.js';
 
@@ -19,9 +20,12 @@ const ANYONE = { 'access-control-allow-origin': '*' };
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { ...ANYONE, ...headers } });
 const handlers = new Map();
 
-/** @param {string} site - Address of the website with the docs and templates */
-export function answerMcp(request, site) {
-  if (!handlers.has(site)) handlers.set(site, createHandler({ url: site, version: mcp.version }));
+/**
+ * @param {string} site - Address of the website with the docs and templates
+ * @param {Parameters<typeof pictureTools>[0]} [findBrowser] - The browser for the pictures, when none is installed
+ */
+export function answerMcp(request, site, findBrowser) {
+  if (!handlers.has(site)) handlers.set(site, createHandler({ url: site, version: mcp.version, more: pictureTools(findBrowser) }));
   return handlers.get(site)(request);
 }
 

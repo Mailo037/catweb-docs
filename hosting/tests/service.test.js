@@ -32,19 +32,19 @@ test('MCP: older apps', async () => {
   assert.equal(note.status, 202);
   assert.equal(await note.text(), '');
   const list = await (await post(rpc('tools/list'), { 'mcp-protocol-version': '2025-11-25' })).json();
-  assert.equal(list.result.tools.length, TOOLS.length);
+  assert.equal(list.result.tools.length, TOOLS.length + 2);
   assert.equal((await post(rpc('nope'))).status, 200);
   assert.equal((await post(rpc('ping'), { 'mcp-protocol-version': '1999-01-01' })).status, 400);
 });
 
 test('MCP: newer apps repeat the message in the headers', async () => {
-  const head = { 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'tools/call', 'mcp-name': 'stats' };
-  const call = rpc('tools/call', { _meta: META, name: 'stats', arguments: {} });
+  const head = { 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'tools/call', 'mcp-name': 'get_doc' };
+  const call = rpc('tools/call', { _meta: META, name: 'get_doc', arguments: {} });
   const right = await post(call, head);
   assert.equal(right.status, 200);
   assert.equal((await right.json()).result.resultType, 'complete');
-  assert.equal((await post(call, { ...head, 'mcp-name': `=?base64?${btoa('stats')}?=` })).status, 200);
-  for (const wrong of [{ ...head, 'mcp-name': 'search' }, { ...head, 'mcp-method': 'ping' }, { ...head, 'mcp-protocol-version': '2025-11-25' }, {}, { ...head, 'mcp-name': '=?base64?%%%?=' }]) {
+  assert.equal((await post(call, { ...head, 'mcp-name': `=?base64?${btoa('get_doc')}?=` })).status, 200);
+  for (const wrong of [{ ...head, 'mcp-name': 'search_docs' }, { ...head, 'mcp-method': 'ping' }, { ...head, 'mcp-protocol-version': '2025-11-25' }, {}, { ...head, 'mcp-name': '=?base64?%%%?=' }]) {
     const answer = await post(call, wrong);
     assert.equal(answer.status, 400);
     assert.equal((await answer.json()).error.code, -32020);
@@ -63,6 +63,13 @@ test('MCP: apps that count alike don’t disturb each other, and nonsense is ref
   assert.equal((await post('x'.repeat(4_000_001))).status, 413);
   assert.equal((await ask(new Request('https://w.test/mcp'))).status, 405);
   assert.equal((await ask(new Request('https://w.test/mcp', { method: 'OPTIONS' }))).status, 204);
+});
+
+test('MCP: a page comes back as a picture', async () => {
+  const answer = await post(rpc('tools/call', { name: 'render_page', arguments: { content: 'Text("Hi")', sizes: '400x300' } }));
+  const { result } = await answer.json();
+  assert.equal(result.isError, false, result.content[0].text);
+  assert.equal(result.content[1].mimeType, 'image/png');
 });
 
 test('build: code in the body, in the address, or with more files', async () => {

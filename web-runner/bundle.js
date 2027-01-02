@@ -610,7 +610,6 @@ const { JsonEditor } = require('./studio/json_editor.js');
 const { LayersPanel } = require('./studio/layers.js');
 const { PageView, drawsSomething } = require('./studio/page_view.js');
 const { PropertiesPanel } = require('./studio/properties.js');
-const { ScriptsPanel } = require('./studio/scripts_panel.js');
 const { Selection } = require('./studio/selection.js');
 const { Stage } = require('./studio/stage.js');
 const { restsIn, takeTyped } = require('./ui/fields.js');
@@ -628,11 +627,15 @@ exports.PRELOADED_SAMPLES = PRELOADED_SAMPLES;
 /** localStorage key of the window. */
 const WINDOW = 'catweb-runner:window';
 /** Parts of the window that can be made wider: [variable, least, most] */
-const WIDTHS = { leftWidth: ['--left', 190, 520], rightWidth: ['--right', 230, 560], previewWidth: ['--preview', 240, 2400] };
+const WIDTHS = { leftWidth: ['--left', 190, 520], rightWidth: ['--right', 230, 560], previewWidth: ['--preview', 240, 2400], paletteWidth: ['--palette', 190, 520] };
+/** Where the templates, the icons and the sounds are when they don't lie next to the app. */
+const WEBSITE = 'https://mailo037.github.io/catweb-docs/';
 
 const MODES = { page: 'Page', blocks: 'Blocks', code: 'Code', json: 'JSON' };
-const MODE_ICONS = { page: 'page', blocks: 'blocks', code: 'code', json: 'json' };
-const PANELS = { insert: ['Insert', 'insert'], layers: ['Layers', 'layers'], scripts: ['Scripts', 'script'] };
+/** What can be added, in each mode that has such a list: to the page, and to a script */
+const LISTS = { page: 'Add', blocks: 'Blocks', code: 'Commands' };
+/** The links of the rail: [name, icon, folder of the website] */
+const LINKS = [['Templates', 'grid', 'library'], ['Assets', 'image', 'asset-library']];
 const RESTART_DELAY = 500;
 const CHECK_DELAY = 250;
 /** What takes keys itself when it was reached with the keyboard. The layers and the blocks have shortcuts of their own. */
@@ -656,11 +659,13 @@ class CatWebRunnerApp {
     this.mode = 'page';
     /** The panel that is open in each mode. */
     this._panelOf = { page: 'layers', blocks: 'insert', code: 'insert', json: 'layers' };
+    /** Buttons for blocks and code, in the bar of both editors */
+    this._switches = [];
     this.scriptKey = null;
     this.validationResult = null;
     this.currentFormat = 'site';
     this.audioEnabled = true;
-    this._window = { sidebar: true, codeSidebar: false, properties: true, preview: true, theme: 'system', ...readJson(WINDOW) };
+    this._window = { sidebar: true, blocksList: true, codeList: false, properties: true, preview: true, theme: 'system', ...readJson(WINDOW) };
     /** The one panel beside the work in a narrow window. */
     this._sideOf = { page: 'right', blocks: 'left', code: null, json: null };
     /** Controls that have the focus because they were clicked. */
@@ -670,10 +675,11 @@ class CatWebRunnerApp {
     this._listeners = [];
     this._pickers = [];
     /** Where the menu leads to */
-    this.links = { docs: 'https://github.com/Mailo037/catweb-docs', library: null, 'asset-library': null };
+    this.links = { docs: 'https://github.com/Mailo037/catweb-docs', library: `${WEBSITE}library/`, 'asset-library': `${WEBSITE}asset-library/` };
   }
 
-  get panel() { return this._panelOf[this.mode]; }
+  /** The sidebar shows the objects or what can be added. Beside a script there is a list of its own where the window has space. */
+  get panel() { return this._hasPalette ? 'layers' : this._panelOf[this.mode]; }
   set panel(panel) { this._panelOf[this.mode] = panel; }
 
   /* ---------------- for scripts and tests ---------------- */
@@ -702,7 +708,7 @@ class CatWebRunnerApp {
     });
     this.view.parentKeyOf = (key) => this.store.index.places.get(key)?.parent ?? null;
     this.dock = new Dock(this);
-    this.panels = { layers: new LayersPanel(this), scripts: new ScriptsPanel(this) };
+    this.panels = { layers: new LayersPanel(this) };
     this.inserts = { page: new InsertPanel(this), blocks: new BlockPalette(this), code: new CodeReference(this) };
     this.properties = new PropertiesPanel(this);
     this.editors = { blocks: new BlockEditor(this), code: new CodeEditor(this), json: new JsonEditor(this) };
@@ -739,7 +745,11 @@ class CatWebRunnerApp {
   _findPages() {
     if (!/^https?:$/.test(location.protocol)) return;
     for (const name of ['docs', 'library', 'asset-library']) {
-      fetch(`${name}/index.html`, { method: 'HEAD' }).then((answer) => { if (answer.ok) this.links[name] = `${name}/`; }, () => {});
+      fetch(`${name}/index.html`, { method: 'HEAD' }).then((answer) => {
+        if (!answer.ok) return;
+        this.links[name] = `${name}/`;
+        this.rail.querySelector(`[data-link="${name}"]`)?.setAttribute('href', this.links[name]);
+      }, () => {});
     }
   }
 
@@ -767,9 +777,6 @@ class CatWebRunnerApp {
   _build() {
     const button = (name, tip, keys, onclick) => h('button.wr-icon-btn', { 'data-tip': tip, 'data-keys': keys, 'aria-label': tip, onclick }, icon(name));
     this.titleButton = h('button.wr-doc', { 'aria-haspopup': 'menu', onclick: () => openMenu(this.titleButton, this.documentMenu(), { title: 'Site' }) }, h('span'), icon('chevron-down', 16));
-    this.tabs = Object.entries(MODES).map(([id, name], i) => h('button', {
-      role: 'tab', data: { mode: id }, 'data-tip': name, 'data-keys': String(i + 1), onclick: () => this.setMode(id)
-    }, icon(MODE_ICONS[id]), h('span', null, name)));
     this.undoButton = button('undo', 'Undo', 'Mod+Z', () => this.undo());
     this.redoButton = button('redo', 'Redo', 'Mod+Shift+Z', () => this.redo());
     this.problemButton = h('button.wr-btn.is-problems', { hidden: true, 'data-tip': 'Problems', 'data-keys': 'D', onclick: () => this.dock.toggle('problems') }, icon('problems'), h('span'));
@@ -780,38 +787,44 @@ class CatWebRunnerApp {
     this.top = h('header.wr-top', null,
       h('div.wr-top-side', null,
         h('span.wr-logo', { role: 'img', 'aria-label': 'CatWeb Web Runner' }, icon('logo', 24)), this.titleButton),
-      h('div.wr-tabs.wr-modes', { role: 'tablist' }, this.tabs),
       h('div.wr-top-side.is-end', null, this.undoButton, this.redoButton, this.problemButton, this.exportButton, this.runButton, this.sideButton, this.moreButton));
 
-    this.railButtons = Object.entries(PANELS).map(([id, [name, shape]]) => h('button.wr-icon-btn', {
-      data: { panel: id }, onclick: () => this.openPanel(id, true)
-    }, icon(shape, 20), h('span', null, name)));
+    this.objectsButton = h('button.wr-icon-btn', { data: { panel: 'layers' }, onclick: () => this.openPanel('layers', true) }, icon('layers', 20), h('span', null, 'Objects'));
     this.sidebarButton = h('button.wr-icon-btn', { 'data-keys': 'Mod+B', 'data-tip-side': 'right', onclick: () => this.toggleSidebar() });
-    this.consoleButton = h('button.wr-icon-btn', { 'aria-pressed': 'false', 'data-tip': 'Console', 'data-keys': 'C', 'data-tip-side': 'right', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Console'), h('span.wr-badge', { hidden: true }));
-    this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.railButtons, h('span.wr-rail-gap'), this.consoleButton, this.sidebarButton);
+    this.consoleButton = h('button.wr-icon-btn', { 'aria-pressed': 'false', 'data-tip': 'What the scripts say', 'data-keys': 'C', 'data-tip-side': 'right', onclick: () => this.dock.toggle('console') }, icon('terminal', 20), h('span', null, 'Logs'), h('span.wr-badge', { hidden: true }));
+    const links = LINKS.map(([name, shape, folder]) => h('a.wr-icon-btn', { href: this.links[folder], target: '_blank', rel: 'noopener', data: { link: folder }, 'data-tip': 'Opens in a new tab', 'data-tip-side': 'right' }, icon(shape, 20), h('span', null, name)));
+    this.rail = h('nav.wr-rail', { 'aria-label': 'Panels' }, this.objectsButton, this.consoleButton, h('span.wr-rail-line'), links, h('span.wr-rail-gap'), this.sidebarButton);
 
     this.sideTitle = h('h2');
     this.sideBody = h('div.wr-side-content');
-    this.sidebar = h('aside.wr-side.is-left', { 'aria-label': 'Sidebar' }, h('header.wr-side-head', null, icon('grip', 16), this.sideTitle,
+    this.sidebar = h('aside.wr-side.is-left', { 'aria-label': 'Sidebar' }, h('header.wr-side-head', null, icon('grip', 16),
+      this.sideBack = h('button.wr-icon-btn.wr-side-back', { 'data-tip': 'Back to the objects', 'aria-label': 'Back to the objects', onclick: () => this.openPanel('layers') }, icon('arrow-left', 16)), this.sideTitle,
       h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'Mod+B', 'aria-label': 'Close', onclick: () => this.toggleSidebar(false) }, icon('x'))), this.sideBody);
+    this.paletteTitle = h('h2');
+    this.paletteBody = h('div.wr-side-content');
+    this.paletteBox = h('aside.wr-side.wr-palette-side', { 'aria-label': 'What can be added to the script' }, h('header.wr-side-head', null, icon('grip', 16), this.paletteTitle,
+      h('button.wr-icon-btn', { 'data-tip': 'Close', 'aria-label': 'Close', onclick: () => this.togglePalette(false) }, icon('x'))), this.paletteBody);
     this.editorBox = h('section.wr-editor', { 'aria-label': 'Editor' });
     const bar = (part, name, label, el) => divider({
       side: () => this._placeOf(name), label, width: () => el().offsetWidth, change: (width) => this._setWidth(part, width), done: () => this._saveWindow()
     });
     this.dividers = {
       left: bar('leftWidth', 'sidebar', 'Width of the sidebar', () => this.sidebar),
+      palette: bar('paletteWidth', 'palette', 'Width of the list of blocks', () => this.paletteBox),
       preview: bar('previewWidth', 'preview', 'Width of the preview', () => this.stage.el),
       right: bar('rightWidth', 'properties', 'Width of the properties', () => this.properties.el)
     };
     this.dividers.left.classList.add('is-left');
     this.dividers.right.classList.add('is-right');
+    this.dividers.palette.classList.add('is-palette');
+    this.dividers.preview.classList.add('is-preview');
     this.reopenButton = h('button.wr-reopen', { 'data-tip': 'Show the preview', 'data-keys': 'Mod+Shift+B', 'data-tip-side': 'left', 'aria-label': 'Show the preview', onclick: () => this.togglePreview(true) }, icon('panel-right', 16), h('span', null, 'Preview'));
-    this.work = h('div.wr-work', null, this.editorBox, this.dividers.preview, this.stage.el, this.reopenButton);
+    this.work = h('div.wr-work', null, this.paletteBox, this.dividers.palette, this.editorBox, this.dividers.preview, this.stage.el, this.reopenButton);
     this.main = h('main.wr-main', null, this.rail, this.sidebar, this.dividers.left, h('div.wr-center', null, this.work, this.dock.el), this.dividers.right, this.properties.el, this.properties.cards.layer);
     this.phoneBar = h('nav.wr-phone-bar', { 'aria-label': 'Panels' },
-      Object.entries(PANELS).map(([id, [name, shape]]) => h('button', { data: { panel: id }, onclick: () => this.openPanel(id, true) }, icon(shape, 20), h('span', null, name))),
+      [['layers', 'Objects', 'layers'], ['insert', 'Add', 'plus']].map(([id, name, shape]) => h('button', { data: { panel: id }, onclick: () => this.openPanel(id, true) }, icon(shape, 20), h('span', null, name))),
       h('button', { data: { panel: 'properties' }, onclick: () => this.toggleProperties() }, icon('edit', 20), h('span', null, 'Edit')),
-      this.phoneConsole = h('button', { 'aria-pressed': 'false', data: { panel: 'console' }, onclick: () => this._toggleConsole() }, icon('terminal', 20), h('span', null, 'Console'), h('span.wr-badge', { hidden: true }), h('span.wr-count', { hidden: true })),
+      this.phoneConsole = h('button', { 'aria-pressed': 'false', data: { panel: 'console' }, onclick: () => this._toggleConsole() }, icon('terminal', 20), h('span', null, 'Logs'), h('span.wr-badge', { hidden: true }), h('span.wr-count', { hidden: true })),
       h('div.wr-bin', { 'aria-hidden': 'true' }, icon('trash', 20), h('span', null, 'Drop here to delete')));
     this.shade = h('div.wr-side-shade', { onclick: () => this._closeDrawers() });
     this.dropHint = h('div.wr-drop-hint', { hidden: true }, icon('open', 28), h('b', null, 'Drop a CatWeb file here'), h('span', null, 'A whole site or a snippet'));
@@ -819,6 +832,7 @@ class CatWebRunnerApp {
     this.root.append(this.app);
     const free = (e) => !isPhone() && !e.target.closest('button, input, .wr-select');
     movable(this.sidebar.querySelector('header'), { when: free, begin: (e, threshold) => this._movePanel(e, threshold, 'sidebar') });
+    movable(this.paletteBox.querySelector('header'), { when: free, begin: (e, threshold) => this._movePanel(e, threshold, 'palette') });
     movable(this.properties.head, { when: free, begin: (e, threshold) => this._movePanel(e, threshold, 'properties') });
     const windowBar = this.stage.el.querySelector('.wr-window-bar');
     windowBar.prepend(icon('grip', 16));
@@ -827,12 +841,12 @@ class CatWebRunnerApp {
     pullable(this.properties.el, { grows: true, close: () => this.toggleProperties(false) });
   }
 
-  /** @private On which side of the work a panel is: the sidebar on the left and the others on the right, until they are moved. */
+  /** @private On which side of the work a panel is: the sidebar and the blocks on the left and the others on the right, until they are moved. */
   _placeOf(panel) {
-    return this._window.places?.[panel] ?? (panel === 'sidebar' ? 'left' : 'right');
+    return this._window.places?.[panel] ?? (panel === 'sidebar' || panel === 'palette' ? 'left' : 'right');
   }
 
-  /** @param {'sidebar'|'properties'|'preview'} panel @param {'left'|'right'} side */
+  /** @param {'sidebar'|'palette'|'properties'|'preview'} panel @param {'left'|'right'} side */
   placePanel(panel, side) {
     this._window.places = { ...this._window.places, [panel]: side };
     this._saveWindow();
@@ -849,8 +863,8 @@ class CatWebRunnerApp {
 
   /** @private The panel follows the pointer, and the side where it would go is marked. */
   _movePanel(down, threshold, panel) {
-    const el = { sidebar: this.sidebar, properties: this.properties.el, preview: this.stage.el }[panel];
-    const name = { sidebar: this.sideTitle.textContent, properties: 'Properties', preview: 'Preview' }[panel];
+    const el = { sidebar: this.sidebar, palette: this.paletteBox, properties: this.properties.el, preview: this.stage.el }[panel];
+    const name = { sidebar: this.sideTitle.textContent, palette: this.paletteTitle.textContent, properties: 'Properties', preview: 'Preview' }[panel];
     let ghost = null;
     let mark = null;
     let side = this._placeOf(panel);
@@ -882,7 +896,7 @@ class CatWebRunnerApp {
     });
   }
 
-  /** @private @param {'leftWidth'|'rightWidth'|'previewWidth'} part */
+  /** @private @param {'leftWidth'|'rightWidth'|'previewWidth'|'paletteWidth'} part */
   _setWidth(part, width) {
     if (width === null) delete this._window[part];
     else this._window[part] = width;
@@ -897,7 +911,7 @@ class CatWebRunnerApp {
     const beside = { leftWidth: this.properties.el, rightWidth: this.sidebar };
     for (const [part, [name, least, most]] of Object.entries(WIDTHS)) {
       const wanted = Number.parseFloat(this._window[part]);
-      const room = part === 'previewWidth' ? this.work.clientWidth - 320 : this.main.clientWidth - 64 - 340 - beside[part].offsetWidth;
+      const room = part === 'previewWidth' ? this.work.clientWidth - 320 - this.paletteBox.offsetWidth : part === 'paletteWidth' ? this.work.clientWidth - 320 - (this.mode === 'page' ? 0 : this.stage.el.offsetWidth) : this.main.clientWidth - 64 - 340 - beside[part].offsetWidth;
       if (wanted) this.app.style.setProperty(name, `${Math.round(Math.max(least, Math.min(most, room, wanted)))}px`);
       else this.app.style.removeProperty(name);
     }
@@ -925,14 +939,19 @@ class CatWebRunnerApp {
     const before = this.mode;
     this.mode = mode;
     this.app.dataset.mode = mode;
-    for (const tab of this.tabs) tab.setAttribute('aria-selected', String(tab.dataset.mode === mode));
+    const focused = document.activeElement;
     const pane = this.editors[mode];
+    const switched = this._switches.some(({ buttons }) => buttons.includes(focused));
+    const left = mode === 'page' && this.editorBox.contains(focused) && focused.matches('.wr-back');
     this.editorBox.replaceChildren(...(pane ? [pane.el] : []));
+    // The bar of the other editor has the same buttons
+    if (switched) this.passFocus(this._switches.find((one) => one.mode === mode)?.buttons.find((button) => button.dataset.mode === mode), focused);
     if (isPhone()) this.app.classList.remove('has-properties');
     this._showSides();
     if (mode !== before) for (const el of [pane?.el, this.stage.el, this.properties.el]) if (el?.offsetParent) enter(el);
     if ((mode === 'blocks' || mode === 'code') && this.store.doc) this._pickScript(before);
     this._showPanel();
+    if (left && this.panels.layers.page.offsetParent) this.passFocus(this.panels.layers.page, focused);
     this._refreshEditor();
     this._syncSelecting();
     this.properties.refresh();
@@ -966,14 +985,18 @@ class CatWebRunnerApp {
     if (this.scriptKey === null || !index.has(this.scriptKey)) this.scriptKey = index.scripts.length ? keyOf(index.scripts[0]) : null;
   }
 
-  /** @param {'insert'|'layers'|'scripts'} panel */
+  /** @param {'insert'|'layers'} panel - `insert` is what can be added: elements to the page, blocks or commands to a script */
   openPanel(panel, toggles = false) {
+    if (panel === 'insert' && this._hasPalette) {
+      this.togglePalette(toggles ? undefined : true);
+      return;
+    }
     if (toggles && this.panel === panel && this._sidebarOpen()) {
       this.toggleSidebar(false);
       return;
     }
-    // The JSON has nothing that could be inserted
-    if (panel === 'insert' && !this.inserts[this.mode]) this.setMode('page');
+    // The JSON has nothing that could be added
+    if (panel === 'insert' && !LISTS[this.mode]) this.setMode('page');
     this.panel = panel;
     this.toggleSidebar(true);
     this._showPanel();
@@ -983,15 +1006,26 @@ class CatWebRunnerApp {
   /** @private */
   _showPanel() {
     const insert = this.inserts[this.mode];
-    for (const button of [...this.railButtons, ...this.phoneBar.children]) {
+    const adds = this.panel === 'insert';
+    const { left, right } = this._sides();
+    this.objectsButton.setAttribute('aria-pressed', String(left));
+    for (const button of this.phoneBar.children) {
       const id = button.dataset.panel;
-      if (id === 'console') continue;
-      if (id === 'insert') button.hidden = !insert;
-      const { left, right } = this._sides();
-      button.setAttribute('aria-pressed', String(id === 'properties' ? right : left && id === this.panel));
+      if (id === 'insert') {
+        button.hidden = !insert;
+        button.lastElementChild.textContent = LISTS[this.mode] ?? '';
+        swapIcon(button, this.mode === 'page' ? 'plus' : 'blocks', 20);
+      }
+      if (id && id !== 'console') button.setAttribute('aria-pressed', String(id === 'properties' ? right : left && id === this.panel));
     }
-    const panel = this.panel === 'insert' ? insert : this.panels[this.panel];
-    this.sideTitle.textContent = this.panel === 'insert' ? { page: 'Insert', blocks: 'Blocks', code: 'Commands' }[this.mode] : PANELS[this.panel][0];
+    const { palette } = this;
+    for (const { list } of this._switches) list.setAttribute('aria-pressed', String(this._hasPalette ? palette : left && adds));
+    if (palette && this.paletteBody.firstElementChild !== insert.el) this.paletteBody.replaceChildren(insert.el);
+    this.paletteTitle.textContent = LISTS[this.mode] ?? '';
+    if (palette) insert.render?.();
+    const panel = adds ? insert : this.panels.layers;
+    this.sideTitle.textContent = adds ? LISTS[this.mode] : 'Objects';
+    this.sideBack.hidden = !adds;
     if (this.sideBody.firstElementChild !== panel.el) {
       this.sideBody.replaceChildren(panel.el);
       enter(panel.el);
@@ -1000,21 +1034,34 @@ class CatWebRunnerApp {
     this._shownPanel = panel;
   }
 
+  /** @private Is there space for blocks or commands beside the objects? */
+  get _hasPalette() {
+    return (this.mode === 'blocks' || this.mode === 'code') && matchMedia('(min-width: 1200px)').matches;
+  }
+
+  /** Is the list of blocks or commands open beside the script? */
+  get palette() {
+    return this._hasPalette && this._window[`${this.mode}List`];
+  }
+
+  togglePalette(open = !this.palette) {
+    if (!this._hasPalette) return;
+    this._window[`${this.mode}List`] = open;
+    this._saveWindow();
+    this._showSides();
+    this._showPanel();
+  }
+
   /**
    * @private
-   * Which panels are open beside the work: insert, layers and scripts on the left, the
+   * Which panels are open beside the work: the objects on the left, the
    * properties or the preview on the right.
    */
   _sides() {
     const { classList } = this.app;
     if (isPhone()) return { left: classList.contains('has-drawer'), right: classList.contains('has-properties') };
     if (isNarrow()) return { left: this._sideOf[this.mode] === 'left', right: this._sideOf[this.mode] === 'right' };
-    return { left: this._window[this._leftKey], right: this._window[this.mode === 'page' ? 'properties' : 'preview'] };
-  }
-
-  /** @private Text needs no list beside it, so there the sidebar is closed until somebody opens it. */
-  get _leftKey() {
-    return this.mode === 'code' || this.mode === 'json' ? 'codeSidebar' : 'sidebar';
+    return { left: this._window.sidebar, right: this._window[this.mode === 'page' ? 'properties' : 'preview'] };
   }
 
   /** @private @param {'left'|'right'} side */
@@ -1028,7 +1075,7 @@ class CatWebRunnerApp {
       // There is only space for one of them
       if (open || this._sides()[side]) this._sideOf[this.mode] = open ? side : null;
     } else {
-      this._window[side === 'left' ? this._leftKey : this.mode === 'page' ? 'properties' : 'preview'] = open;
+      this._window[side === 'left' ? 'sidebar' : this.mode === 'page' ? 'properties' : 'preview'] = open;
       this._saveWindow();
     }
     this._showSides();
@@ -1040,6 +1087,8 @@ class CatWebRunnerApp {
     const { left, right } = this._sides();
     const page = this.mode === 'page';
     this.app.classList.toggle('no-sidebar', !left);
+    this.app.classList.toggle('has-palette', this.palette);
+    this.app.classList.toggle('palette-right', this._placeOf('palette') === 'right');
     this.app.classList.toggle('sidebar-right', this._placeOf('sidebar') === 'right');
     this.app.classList.toggle('properties-left', this._placeOf('properties') === 'left');
     this.app.classList.toggle('preview-left', this._placeOf('preview') === 'left');
@@ -1148,7 +1197,7 @@ class CatWebRunnerApp {
     count.hidden = !problems;
     count.textContent = String(problems);
     this.phoneConsole.querySelector('.wr-badge').hidden = Boolean(problems) || !(error + warn);
-    this.phoneConsole.setAttribute('aria-label', problems ? `Console, ${text}` : 'Console');
+    this.phoneConsole.setAttribute('aria-label', problems ? `Logs, ${text}` : 'Logs');
   }
 
   /** @private The button of a phone, which also stands for the problems. */
@@ -1222,6 +1271,7 @@ class CatWebRunnerApp {
     }
     this._refreshEditor(change.origin);
     this._shownPanel?.render?.();
+    if (this.palette) this.inserts[this.mode].render?.();
     this.properties.refresh();
     this.stage.refresh();
     this._chrome();
@@ -1256,7 +1306,7 @@ class CatWebRunnerApp {
     if (this.view.failed) this.stage.setNote(h('span', null, 'This page can’t be drawn, because a value in it is not one that CatWeb knows.'), h('button.wr-btn', { onclick: () => this.setMode('json') }, 'Show the JSON'));
     else if (drawsSomething(doc)) this.stage.setNote();
     else if (this.store.index.scripts.length) this.stage.setNote(h('span', null, 'This document only has scripts, so there is nothing to see.'), h('button.wr-btn', { onclick: () => this.setMode('blocks') }, 'Show the scripts'));
-    else this.stage.setNote(h('span', null, 'An empty page'), h('button.wr-btn', { onclick: () => { this.setMode('page'); this.openPanel('insert'); } }, icon('plus'), 'Insert an element'));
+    else this.stage.setNote(h('span', null, 'An empty page'), h('button.wr-btn', { onclick: () => { this.setMode('page'); this.openPanel('insert'); } }, icon('plus'), 'Add an element'));
     this.stage.refresh();
   }
 
@@ -1448,7 +1498,6 @@ class CatWebRunnerApp {
     this.selection.set([key], 'script');
     if (this.mode !== mode) this.setMode(mode);
     else this._refreshEditor();
-    this.panels.scripts.render();
     if (isPhone()) this._closeDrawers();
   }
 
@@ -1541,6 +1590,44 @@ class CatWebRunnerApp {
     return [...variablesOf(this.store.index.scripts.filter((script) => keyOf(script) !== exceptKey)).keys()].filter((name) => !name.startsWith('l!') && !name.startsWith('o!'));
   }
 
+  /** The page itself: back from a script, with the settings of the site. */
+  openPage() {
+    this.setMode('page');
+    this.selection.clear();
+    if (isPhone()) this._setSide('right', true);
+    else if (!isNarrow()) this.toggleProperties(true);
+  }
+
+  /** What can be added to the page. */
+  openAdd() {
+    this.setMode('page');
+    this.openPanel('insert');
+  }
+
+  toggleScript(key) {
+    const on = this.store.index.node(key)?.enabled !== 'false';
+    this.edit.set({ enabled: on ? 'false' : 'true' }, { keys: [key], label: on ? 'Turn the script off' : 'Turn the script on' });
+  }
+
+  /** Button that leads from a script or the JSON back to the page. */
+  backButton() {
+    return h('button.wr-btn.is-quiet.wr-back', { 'data-tip': 'Back to the page', 'data-keys': '1', 'aria-label': 'Back to the page', onclick: () => {
+      if (this.selection.keys.some((key) => isScript(this.store.index.node(key)))) this.selection.clear();
+      this.setMode('page');
+    } }, icon('arrow-left'), h('span', null, 'Page'));
+  }
+
+  /**
+   * The bar of a script: back to the page, which script, its blocks or its code.
+   * @param {'blocks'|'code'} mode @param {HTMLElement} status - What the editor has to say
+   */
+  scriptHead(mode, status) {
+    const list = h('button.wr-icon-btn', { 'data-tip': mode === 'blocks' ? 'List of blocks' : 'List of commands', 'aria-label': mode === 'blocks' ? 'List of blocks' : 'List of commands', onclick: () => this.openPanel('insert', true) }, icon('list'));
+    const buttons = ['blocks', 'code'].map((id) => h('button', { data: { mode: id }, 'data-tip': `Show the script as ${id}`, 'data-keys': id === 'blocks' ? '2' : '3', 'aria-pressed': String(id === mode), onclick: () => this.setMode(id) }, icon(id, 16), h('span', null, MODES[id])));
+    this._switches.push({ mode, buttons, list });
+    return [this.backButton(), this.scriptPicker(), status, h('div.wr-segmented.wr-switch', { role: 'group', 'aria-label': 'Blocks or code' }, buttons), list];
+  }
+
   /** Button that shows the open script and lets another one be picked. */
   scriptPicker() {
     const label = h('span');
@@ -1565,7 +1652,7 @@ class CatWebRunnerApp {
       { label: 'Open as code', icon: 'code', action: () => this.openScript(key, 'code') },
       'line',
       rename && { label: 'Rename', icon: 'edit', keys: 'F2', action: rename },
-      { label: on ? 'Turn off' : 'Turn on', icon: on ? 'eye-off' : 'eye', action: () => this.edit.set({ enabled: on ? 'false' : 'true' }, { keys: [key], label: on ? 'Turn the script off' : 'Turn the script on' }) },
+      { label: on ? 'Turn off' : 'Turn on', icon: on ? 'eye-off' : 'eye', action: () => this.toggleScript(key) },
       { label: 'Duplicate', icon: 'duplicate', action: () => { this.selection.set([key]); this.edit.duplicate(); } },
       { label: 'Copy', icon: 'copy', action: () => { this.selection.set([key]); this.edit.copy(); } },
       'line',
@@ -1633,8 +1720,8 @@ class CatWebRunnerApp {
       { label: 'Shortcuts', icon: 'keyboard', keys: '?', action: () => openShortcuts() },
       { label: 'Help', icon: 'help', items: () => [
         { label: 'CatWeb Docs', icon: 'external', action: () => window.open(this.links.docs, '_blank', 'noopener') },
-        this.links.library && { label: 'Template gallery', icon: 'grid', action: () => window.open(this.links.library, '_blank', 'noopener') },
-        this.links['asset-library'] && { label: 'Icons and sounds', icon: 'image', action: () => window.open(this.links['asset-library'], '_blank', 'noopener') },
+        { label: 'Template gallery', icon: 'grid', action: () => window.open(this.links.library, '_blank', 'noopener') },
+        { label: 'Icons and sounds', icon: 'image', action: () => window.open(this.links['asset-library'], '_blank', 'noopener') },
         { label: 'Use it from a script', icon: 'terminal', action: () => openAutomation() }
       ] }
     ];
@@ -1703,7 +1790,6 @@ class CatWebRunnerApp {
     const { index } = this.store;
     if (origin !== 'layers' && this.panel === 'layers' && this.selection.last !== null) this.panels.layers.reveal(this.selection.last);
     else if (this.panel === 'layers') this.panels.layers._drawn();
-    if (this.panel === 'scripts') this.panels.scripts.render();
     const script = this.selection.keys.find((key) => isScript(index.node(key)));
     if (script !== undefined && origin !== 'script' && (this.mode === 'blocks' || this.mode === 'code') && this.scriptKey !== script) {
       this.scriptKey = script;
@@ -2466,12 +2552,23 @@ exports.AudioPlayer = AudioPlayer;
  * Zero external dependencies.
  */
 
-const { UDIM2_REGEX, UDIM_REGEX } = require('./validator.js');
+const UDIM2_REGEX = exports.UDIM2_REGEX = /^\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}\s*,\s*\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}$/;
+const UDIM_REGEX = exports.UDIM_REGEX = /^(-?[\d.]+)\s*,\s*(-?[\d.]+)$/;
 
-const VECTOR2_REGEX = exports.VECTOR2_REGEX = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/;
+const VECTOR2_REGEX = exports.VECTOR2_REGEX = /^\s*(-?(?:inf|[\d.]+))\s*,\s*(-?(?:inf|[\d.]+))\s*$/;
 
 /** What follows a second point is ignored, so 0.5.0 is 0.5. */
-const NUMBER = String.raw`\s*[-+]?\.?\d[\d.]*(?:e[-+]?\d+)?\s*`;
+const NUMBER = String.raw`\s*[-+]?(?:inf(?:inity)?|\.?\d[\d.]*(?:e[-+]?\d+)?)\s*`;
+/** CSS has no infinite lengths; this is far beyond every page. */
+const ENDLESS = 1e6;
+
+/** parseFloat that also takes the "inf" of CatWeb, as a number that no page reaches. */
+function parseNumber(value) {
+  const infinite = /^\s*([-+]?)inf/i.exec(value);
+  if (infinite) return infinite[1] === '-' ? -ENDLESS : ENDLESS;
+  return parseFloat(value);
+}
+
 /** Loose UDim2: braces are optional, as in the "0.5,0,0.5,-20" scripts produce. */
 const UDIM2_LOOSE = new RegExp(`^\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*,\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*$`, 'i');
 const UDIM_LOOSE = new RegExp(`^\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*$`, 'i');
@@ -2512,10 +2609,10 @@ function parseUDim2(input) {
   }
 
   return {
-    scaleX: parseFloat(match[1]),
-    offsetX: parseFloat(match[2]),
-    scaleY: parseFloat(match[3]),
-    offsetY: parseFloat(match[4])
+    scaleX: parseNumber(match[1]),
+    offsetX: parseNumber(match[2]),
+    scaleY: parseNumber(match[3]),
+    offsetY: parseNumber(match[4])
   };
 }
 
@@ -2543,8 +2640,8 @@ function parseUDim(input) {
   }
 
   return {
-    scale: parseFloat(match[1]),
-    offset: parseFloat(match[2])
+    scale: parseNumber(match[1]),
+    offset: parseNumber(match[2])
   };
 }
 
@@ -2572,8 +2669,8 @@ function parseVector2(input) {
   }
 
   return {
-    x: parseFloat(match[1]),
-    y: parseFloat(match[2])
+    x: parseNumber(match[1]),
+    y: parseNumber(match[2])
   };
 }
 
@@ -2806,6 +2903,7 @@ function formatUDimCss(scale, offset) {
 
 
 /* Module Exports */
+exports.parseNumber = parseNumber;
 exports.isUDim2 = isUDim2;
 exports.isUDim = isUDim;
 exports.parseUDim2 = parseUDim2;
@@ -2818,6 +2916,8 @@ exports.anchorToCss = anchorToCss;
 exports.zIndexToCss = zIndexToCss;
 exports.computePixelBounds = computePixelBounds;
 exports.formatUDimCss = formatUDimCss;
+exports.UDIM2_REGEX = UDIM2_REGEX;
+exports.UDIM_REGEX = UDIM_REGEX;
 exports.VECTOR2_REGEX = VECTOR2_REGEX;
 
   },
@@ -3043,7 +3143,7 @@ exports.getActiveDocument = getActiveDocument;
  */
 
 const { getActiveDocument } = require('./dom.js');
-const { parseUDim, parseUDim2, parseVector2, formatUDimCss, anchorToCss, isUDim2, isUDim } = require('./coordinates.js');
+const { parseUDim, parseUDim2, parseNumber, parseVector2, formatUDimCss, anchorToCss, isUDim2, isUDim } = require('./coordinates.js');
 const {
   extractModifiers,
   isVisualClass,
@@ -3285,7 +3385,7 @@ const fillsAcross = (list) => (list.direction === 'Horizontal' ? list.vertical_f
 
 /** Scripts compute layers like 450.2 or 3.8e+29; CSS only takes 32-bit integers. */
 function layerToCss(value) {
-  const z = Math.trunc(Number(value)) + 0;
+  const z = Math.trunc(parseNumber(value)) + 0;
   return String(Number.isNaN(z) ? 0 : Math.max(-2147483648, Math.min(2147483647, z)));
 }
 
@@ -3585,7 +3685,7 @@ function updateScrolling(el, info) {
     style.setProperty('--cw-scrollbar-size', `${px}px`);
   }
   if (node.scrollbar_color !== undefined || node.scrollbar_transparency !== undefined) {
-    const alpha = 1 - (parseFloat(node.scrollbar_transparency ?? 0.5) || 0);
+    const alpha = 1 - (parseNumber(node.scrollbar_transparency ?? 0.5) || 0);
     const color = /^#?[0-9a-f]{3,8}$/i.test(node.scrollbar_color ?? '') ? plainColor(node.scrollbar_color) : '#000000';
     style.setProperty('--cw-scrollbar-color', hexToRgba(color, alpha));
   }
@@ -3601,7 +3701,7 @@ function updatePaint(el, info) {
   const cls = baseClassOf(node);
   const isText = TEXT_CLASSES.has(cls);
   const transparency = node.background_transparency;
-  const opaque = 1 - Math.max(0, Math.min(1, parseFloat(transparency) || 0));
+  const opaque = 1 - Math.max(0, Math.min(1, parseNumber(transparency) || 0));
 
   const fill = { style: {} };
   applyBackgroundStyling(fill, node.background_color, transparency);
@@ -4046,7 +4146,7 @@ function updateImage(el, info) {
   if (node.scale_type) el.setAttribute?.('data-scale-type', node.scale_type);
   if (node.image_color) el.style.color = plainColor(node.image_color);
 
-  const alpha = 1 - Math.max(0, Math.min(1, parseFloat(node.image_transparency) || 0));
+  const alpha = 1 - Math.max(0, Math.min(1, parseNumber(node.image_transparency) || 0));
   const isEmpty = !String(id ?? '').trim();
   const kind = isEmpty ? 'empty' : picture ? 'picture' : resolved.type === 'svg' ? 'icon' : 'badge';
   // While the real one is on its way there is nothing either, so no placeholder flashes up.
@@ -4507,8 +4607,8 @@ function snippetBackground(roots) {
     const cls = baseClassOf(node);
     if (cls !== 'Folder') {
       if (!isVisualClass(cls) || IMAGE_CLASSES.has(cls)) return;
-      if ((parseFloat(node.background_transparency) || 0) < 0.5) return;
-      if (TEXT_CLASSES.has(cls) && String(node.text || '').trim() && !(parseFloat(node.font_transparency) >= 1)) {
+      if ((parseNumber(node.background_transparency) || 0) < 0.5) return;
+      if (TEXT_CLASSES.has(cls) && String(node.text || '').trim() && !(parseNumber(node.font_transparency) >= 1)) {
         if (brightness(node.font_color || DEFAULT_TEXT_COLOR) < 90) dark++;
         else light++;
       }
@@ -4548,6 +4648,7 @@ const { DocumentIndex, hasPlace } = require('./model/document.js');
 const { nodeAtPath } = require('./model/repair.js');
 const { compileCode, functionName, suggest } = require('./scripting/code_compiler.js');
 const { freePlace } = require('./scripting/code_sync.js');
+const { keepLocals } = require('./scripting/local_scope.js');
 const { numberVariables } = require('./scripting/variables.js');
 const { GLOBAL_ID_REGEX, validateCatWeb } = require('./validator.js');
 const { PageError, lineOf, parsePage } = require('./language/page_parser.js');
@@ -4672,6 +4773,7 @@ class PageCompiler {
     this.giveIds(roots);
     const index = new DocumentIndex(doc);
     this.writeScripts(index);
+    for (const script of index.scripts) for (const event of script.content ?? []) keepLocals(event, this.nextId);
     const failed = this.errors.length > 0;
     if (!failed) this.check(doc, index);
     const order = (a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column;
@@ -5693,8 +5795,7 @@ class Parser {
     try {
       const items = [];
       for (;;) {
-        if (named) this.gap();
-        else this.lead();
+        this.lead(named);
         if (this.at >= this.text.length) this.fail(`This “${this.text[from]}” is never closed`, from);
         if (this.signHere(close)) return items;
         items.push(read());
@@ -5875,12 +5976,15 @@ class Parser {
     return this.fail('A value is missing here');
   }
 
-  /** Like gap(), but for the place where a value begins: #fff is a color there and no comment. */
-  lead() {
+  /**
+   * Like gap(), but for the place where a value begins: #fff is a color there and no comment.
+   * @param {boolean} [named] - A name usually comes first here, so only a whole color on its own counts
+   */
+  lead(named = false) {
     for (;;) {
       while (this.depth ? /\s/.test(this.text[this.at] ?? '') : this.text[this.at] === ' ' || this.text[this.at] === '\t') this.at++;
       if (this.text[this.at] !== '#' || !this.depth) return;
-      if (/^#[\p{L}\p{N}]/u.test(this.text.slice(this.at, this.at + 2))) return;
+      if (named ? /^#(?:[\da-f]{3}){1,2}\s*[,)]/i.test(this.text.slice(this.at, this.at + 40)) : /^#[\p{L}\p{N}]/u.test(this.text.slice(this.at, this.at + 2))) return;
       this.skipLine();
     }
   }
@@ -7883,9 +7987,11 @@ class DocumentIndex {
     /** alias -> nodes */
     this.byAlias = new Map();
     this.scripts = [];
+    const modifiers = [];
     const visit = (nodes, parent, depth) => {
       nodes.forEach((node, index) => {
         if (!node || typeof node !== 'object') return;
+        if (node.alias && isModifier(node)) modifiers.push(node);
         this.places.set(keyOf(node), { node, parent, index, depth });
         const id = node.globalid ? String(node.globalid) : '';
         if (id && !this.byId.has(id)) this.byId.set(id, node);
@@ -7899,6 +8005,12 @@ class DocumentIndex {
       });
     };
     visit(rootsOf(doc), null, 0);
+    // An outline or a gradient can be called by its name too, unless an element has that name
+    const taken = new Set(this.byAlias.keys());
+    for (const node of modifiers) {
+      const alias = String(node.alias);
+      if (!taken.has(alias)) this.byAlias.set(alias, [...this.byAlias.get(alias) ?? [], node]);
+    }
   }
 
   get ids() {
@@ -10197,7 +10309,7 @@ exports.ENUM_CASE_MAP = ENUM_CASE_MAP;
  */
 
 const { VALID_VALUES } = require('./allowed_values.js');
-const { formatValue, readScriptColor } = require('./script_values.js');
+const { formatValue, readNumber, readScriptColor } = require('./script_values.js');
 
 const TEXT = ['TextLabel', 'TextButton', 'TextBox'];
 const IMAGE = ['ImageLabel', 'ImageButton'];
@@ -10386,16 +10498,18 @@ const NAMED = {
 const TEXT_ALIGNMENTS = { align_x: ['Left', 'Center', 'Right'], align_y: ['Top', 'Center', 'Bottom'] };
 const WHOLE_NUMBERS = new Set(['z_index', 'order', 'font_size', 'max_visible_graphemes']);
 
-const isNumber = (text) => text !== '' && !Number.isNaN(Number(text));
+const isNumber = (text) => text !== '' && !Number.isNaN(readNumber(text));
 
 /** The game makes a number out of every text: other characters count with their codes. */
-function readNumber(text) {
+function numberFrom(text) {
   if (text === '') return 0;
-  if (isNumber(text)) return Number(text);
+  if (isNumber(text)) return readNumber(text);
   return new TextEncoder().encode(text).reduce((sum, byte) => sum + byte, 0);
 }
 
-const pair = (scale, offset) => `${scale}, ${Math.trunc(offset)}`;
+/** Infinity is "inf" in CatWeb. */
+const written = (n) => (Number.isFinite(n) ? String(n) : formatValue(n));
+const pair = (scale, offset) => `${written(scale)}, ${written(Math.trunc(offset))}`;
 
 /**
  * Brings the value of Set property into the form the JSON uses, the way the game reads it.
@@ -10408,7 +10522,7 @@ function toPropertyValue({ key, type }, value) {
   // What follows a second point is ignored, so 0.5.0 is 0.5
   const parts = text.replace(/[{}]/g, '').split(',').map((part) => part.trim().replace(/^(-?\d*\.\d+)(\.\d*)+$/, '$1'));
   const hasText = parts.some((part) => part !== '' && !isNumber(part));
-  const numbers = parts.map(readNumber);
+  const numbers = parts.map(numberFrom);
   const isSingle = parts.length === 1 && isNumber(parts[0]);
   const at = (i) => numbers[i] ?? 0;
   const names = NAMED[key] ?? TEXT_ALIGNMENTS[key];
@@ -10423,7 +10537,7 @@ function toPropertyValue({ key, type }, value) {
     case 'image': return { result: text.replace(/^rbxassetid:\/\//, ''), isLost: false };
     case 'number': {
       if (key === 'font_size' && text === 'scaled') return { result: text, isLost: false };
-      let number = readNumber(text);
+      let number = numberFrom(text);
       if (WHOLE_NUMBERS.has(key)) number = Math.trunc(number);
       if (key === 'font_size') number = Math.max(1, Math.min(100, number));
       if (key === 'line_height') number = Math.min(3, number);
@@ -10435,16 +10549,15 @@ function toPropertyValue({ key, type }, value) {
       return { result: `{${pair(at(0), at(1))}},{${pair(at(2), at(3))}}`, isLost: hasText || text === '' };
     case 'udim': return { result: isSingle ? pair(0, numbers[0]) : pair(at(0), at(1)), isLost: hasText };
     case 'vector2': {
-      if (/inf/.test(text)) return { result: text, isLost: false };
       const both = isSingle ? [numbers[0], numbers[0]] : [at(0), at(1)];
-      return { result: (key === 'anchor' ? both.map((n) => Math.max(0, Math.min(1, n))) : both).join(', '), isLost: hasText };
+      return { result: (key === 'anchor' ? both.map((n) => Math.max(0, Math.min(1, n))) : both).map(written).join(', '), isLost: hasText };
     }
     default: return { result: formatValue(value), isLost: false };
   }
 }
 
 /** Three places behind the point, as the game writes the parts of a position. */
-const short = (part) => (isNumber(part) ? formatValue(Number(Number(part).toFixed(3))) : part);
+const short = (part) => (isNumber(part) ? formatValue(Number(readNumber(part).toFixed(3))) : part);
 
 /** Text a script gets for a property, from the value in the JSON. */
 function readProperty({ key, type }, value) {
@@ -10452,7 +10565,7 @@ function readProperty({ key, type }, value) {
   switch (type) {
     case 'boolean': return String(text !== 'false');
     case 'truncate': return { true: 'AtEnd', false: 'None' }[text] ?? text;
-    case 'number': return isNumber(text) ? formatValue(Math.fround(Number(text))) : text; // the game keeps 32 bits
+    case 'number': return isNumber(text) ? formatValue(Math.fround(readNumber(text))) : text; // the game keeps 32 bits
     case 'udim2': {
       if (/^auto/.test(text)) return text;
       const [a, b, c, d] = text.replace(/[{}]/g, '').split(',').map((part) => short(part.trim() || '0'));
@@ -10618,6 +10731,15 @@ function iconLibrary() {
   return library;
 }
 
+let sounds = null;
+
+/** All sounds of the asset library, or none when the app has no server. @returns {Promise<Array<{ id: string, name: string, category: string, seconds: number, tags?: string[], title: string, creator: string }>>} */
+function soundLibrary() {
+  if (!hasFiles()) return Promise.resolve([]);
+  sounds ??= fetch('asset-library/sounds.json').then((answer) => (answer.ok ? answer.json() : [])).catch(() => { sounds = null; return []; });
+  return sounds;
+}
+
 /** The file with the picture of an icon */
 const iconFile = exports.iconFile = (place) => `asset-library/previews/icons-${String(Math.floor(place / ICON_SHEET.count)).padStart(2, '0')}.webp`;
 
@@ -10645,6 +10767,7 @@ async function fromLibrary(id) {
 exports.robloxImage = robloxImage;
 exports.imagesLoaded = imagesLoaded;
 exports.iconLibrary = iconLibrary;
+exports.soundLibrary = soundLibrary;
 exports.ICON_SHEET = ICON_SHEET;
 exports.iconFile = iconFile;
 
@@ -10762,6 +10885,7 @@ const {
   splitTemplate,
   stripBraces,
   tableEntries,
+  readNumber,
   toNumber,
   toNumberIfNumeric,
   truthy,
@@ -11167,12 +11291,13 @@ class CatWebRuntime {
   }
 
   /** @private Parsed form of a text; scripts resolve the same few texts over and over. */
-  _parse(text) {
-    let parts = this._templates.get(text);
+  _parse(text, escapes = false) {
+    const key = escapes ? `\\${text}` : ` ${text}`;
+    let parts = this._templates.get(key);
     if (!parts) {
       if (this._templates.size > 5000) this._templates.clear();
-      parts = splitTemplate(text);
-      this._templates.set(text, parts);
+      parts = splitTemplate(text, escapes);
+      this._templates.set(key, parts);
     }
     return parts;
   }
@@ -11188,7 +11313,7 @@ class CatWebRuntime {
    * @param {object} [ctx]
    */
   resolveTemplate(text, ctx = null) {
-    if (typeof text !== 'string' || !text.includes('{')) return text;
+    if (typeof text !== 'string' || !/[{}]/.test(text)) return text;
     return this._render(this._parse(text), ctx);
   }
 
@@ -11208,11 +11333,11 @@ class CatWebRuntime {
    * @private
    * @returns {any} undefined for a variable that isn't set
    */
-  _any(slot, ctx) {
+  _any(slot, ctx, escapes = false) {
     const raw = slot?.value;
     if (typeof raw !== 'string') return raw ?? '';
-    if (raw.includes('{')) {
-      const parts = this._parse(raw);
+    if (/[{}]/.test(raw) || (escapes && raw.includes('\\'))) {
+      const parts = this._parse(raw, escapes);
       if (parts.length === 1 && parts[0].name) return this._get(parts[0].name, ctx);
       return toNumberIfNumeric(this._render(parts, ctx));
     }
@@ -11221,8 +11346,7 @@ class CatWebRuntime {
 
   /** @private Like _any, for the slots that read \n and other escape sequences. */
   _unescaped(slot, ctx) {
-    const raw = slot?.value;
-    return unescapeText(this._any(typeof raw === 'string' ? { value: unescapeText(raw) } : slot, ctx));
+    return unescapeText(this._any(slot, ctx, true));
   }
 
   /** @private Resolves a parameter to text. */
@@ -11237,7 +11361,7 @@ class CatWebRuntime {
 
   /** @private Like _num, for the blocks that stop at anything that isn't a number. */
   _strictNum(value, act) {
-    if (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(Number(value)))) return Number(value);
+    if (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(readNumber(value)))) return readNumber(value);
     const kind = value === undefined ? 'nothing' : (isTable(value) ? 'a table' : `"${formatValue(value)}"`);
     throw new ScriptError(`${ACTION_NAMES[String(act.id)]}: needs a number, got ${kind}.`, act);
   }
@@ -12964,11 +13088,18 @@ function toNumberIfNumeric(str) {
   return Number.isFinite(n) && String(n) === str ? n : str;
 }
 
+/** Number in a text, or NaN. Like the game, it takes "inf" and "-inf" for infinity. */
+function readNumber(value) {
+  const infinite = typeof value === 'string' && /^\s*([+-]?)inf(?:inity)?\s*$/i.exec(value);
+  if (infinite) return infinite[1] === '-' ? -Infinity : Infinity;
+  return Number(value);
+}
+
 /** Number behind a value, or 0 when it isn't numeric. */
 function toNumber(value) {
   if (typeof value === 'number') return Number.isNaN(value) ? 0 : value;
   if (typeof value !== 'string' || value.trim() === '') return 0;
-  const n = Number(value);
+  const n = readNumber(value);
   return Number.isNaN(n) ? 0 : n;
 }
 
@@ -13031,7 +13162,7 @@ function truthy(v) {
  * COMPARISONS
  * ============================================================ */
 
-const isNumeric = (v) => (typeof v === 'number' ? !Number.isNaN(v) : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)));
+const isNumeric = (v) => (typeof v === 'number' ? !Number.isNaN(v) : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(readNumber(v)));
 
 function compare(a, b, op) {
   if (op === 'ne') return !compare(a, b, 'eq');
@@ -13081,7 +13212,7 @@ function parseTemplate(text) {
     if (buffer) stack[stack.length - 1].push(buffer);
     buffer = '';
   };
-  for (const ch of text) {
+  for (const ch of text.match(/\\[{}]|[^]/gu) ?? []) {
     if (ch === '{') {
       flush();
       const group = [];
@@ -13122,12 +13253,34 @@ function unescapeText(text) {
 
 /**
  * Splits a text at its {variables}: texts and { name }. The game goes over a text once and
- * takes the innermost braces, so `{0,{x}}` works but `{tbl.{key}}` doesn't.
+ * takes the innermost braces, so `{0,{x}}` works but `{tbl.{key}}` doesn't. `\{` and `\}` are
+ * plain braces, `\\{x}` is a backslash and a variable.
+ * @param {string} text
+ * @param {boolean} [escapes] - Read \n, \x41 and \u{2605} as well, see unescapeText
  * @returns {Array<string|{name: string}>}
  */
-function splitTemplate(text) {
-  return text.split(/\{([^{},]+)\}/).map((part, i) => (i % 2 ? { name: part } : part)).filter((part) => part !== '');
+function splitTemplate(text, escapes = false) {
+  const parts = [];
+  let plain = '';
+  const pieces = escapes ? ESCAPED_PIECES : PIECES;
+  for (const [piece, name] of text.matchAll(pieces)) {
+    if (name === undefined) {
+      if (piece === '\\{' || piece === '\\}') plain += piece[1];
+      else plain += escapes ? unescapeText(piece) : piece;
+      continue;
+    }
+    if (plain) parts.push(plain);
+    plain = '';
+    parts.push({ name });
+  }
+  if (plain) parts.push(plain);
+  return parts;
 }
+
+/** A variable, something behind a backslash, or plain text. */
+const PIECES = /\{([^{},]*[^{},\\])\}|\\[^]|[^{\\]+|[^]/g;
+/** The same where the braces of \u{2605} aren't a variable. */
+const ESCAPED_PIECES = new RegExp(`\\\\u\\{[0-9a-f]{1,6}\\}|\\\\x[0-7][0-9a-f]|${PIECES.source}`, 'gi');
 
 /* ============================================================
  * TABLES
@@ -13462,6 +13615,7 @@ function keyMatches(wanted, e) {
 exports.params = params;
 exports.stripBraces = stripBraces;
 exports.toNumberIfNumeric = toNumberIfNumeric;
+exports.readNumber = readNumber;
 exports.toNumber = toNumber;
 exports.describeValue = describeValue;
 exports.formatValue = formatValue;
@@ -13800,24 +13954,25 @@ exports.isKnown = isKnown;
 
 const { patched } = require('./model/document.js');
 
+/** In the order of the game. */
 const CATEGORIES = exports.CATEGORIES = {
   events:     { name: 'Events', icon: 'event' },
-  logic:      { name: 'Logic', icon: 'logic' },
+  console:    { name: 'Console', icon: 'code' },
+  logic:      { name: 'Logic', icon: 'bulb' },
   loops:      { name: 'Loops', icon: 'loop' },
-  variables:  { name: 'Variables', icon: 'variable' },
-  looks:      { name: 'Looks', icon: 'brush' },
-  functions:  { name: 'Functions', icon: 'function' },
-  tables:     { name: 'Tables', icon: 'grid' },
-  strings:    { name: 'Text', icon: 'text' },
-  input:      { name: 'Input', icon: 'keyboard' },
-  audio:      { name: 'Sound', icon: 'sound' },
-  navigation: { name: 'Navigation', icon: 'site' },
+  looks:      { name: 'Looks', icon: 'desktop' },
   hierarchy:  { name: 'Hierarchy', icon: 'tree' },
-  cookies:    { name: 'Cookies', icon: 'cookie' },
+  navigation: { name: 'Navigation', icon: 'link' },
+  variables:  { name: 'Variables', icon: 'calculator' },
+  audio:      { name: 'Sound', icon: 'sound' },
+  input:      { name: 'Input', icon: 'mouse' },
   network:    { name: 'Network', icon: 'network' },
+  cookies:    { name: 'Cookies', icon: 'cookie' },
   time:       { name: 'Time', icon: 'clock' },
-  color:      { name: 'Color', icon: 'eyedropper' },
-  console:    { name: 'Console', icon: 'terminal' }
+  color:      { name: 'Color', icon: 'palette' },
+  strings:    { name: 'Text', icon: 'text' },
+  tables:     { name: 'Tables', icon: 'list' },
+  functions:  { name: 'Functions', icon: 'cube' }
 };
 
 const slot = (value, t, l, extra) => ({ value, t, ...(l ? { l } : {}), ...extra });
@@ -14056,6 +14211,16 @@ const FUNCTION_ID = exports.FUNCTION_ID = '6';
 /** Deprecated IDs and the ones that took their place. */
 const MODERN_ID = exports.MODERN_ID = { 87: '132', 63: '133', 128: '134' };
 
+/**
+ * Blocks with a grey icon in the editor of the game: it has a newer version of them, and still runs these.
+ * For 31 (Set) and 88 (Tween) the ID of the newer one isn't known, so they stay in the palette.
+ */
+const GREY_ONLY = new Set(['31', '88']);
+const isOld = exports.isOld = (block, isEvent = false) => {
+  const id = String(block?.id);
+  return isEvent ? Boolean(EVENT_BY_ID.get(id)?.legacy) : GREY_ONLY.has(id) || Boolean(ACTION_BY_ID.get(id)?.legacy);
+};
+
 const opens = exports.opens = (block) => Boolean(ACTION_BY_ID.get(String(block?.id))?.opens);
 const isLoop = exports.isLoop = (block) => Boolean(ACTION_BY_ID.get(String(block?.id))?.loop);
 const isCondition = exports.isCondition = (block) => opens(block) && !isLoop(block);
@@ -14275,6 +14440,7 @@ exports.ELSE_ID = ELSE_ID;
 exports.COMMENT_ID = COMMENT_ID;
 exports.FUNCTION_ID = FUNCTION_ID;
 exports.MODERN_ID = MODERN_ID;
+exports.isOld = isOld;
 exports.opens = opens;
 exports.isLoop = isLoop;
 exports.isCondition = isCondition;
@@ -15388,7 +15554,7 @@ class Compiler {
       this.warn('The game reads no braces inside of braces. Put the entry into a variable first: item = list[i]', node);
       return;
     }
-    for (const [, inner] of node.value.matchAll(/\{([^{}]*)\}/g)) {
+    for (const [, inner] of node.value.matchAll(/(?<!\\)\{([^{}]*)\}/g)) {
       const [, table, entry] = /^\s*([\p{L}_][\p{L}\p{N}_]*)\[(?:"|')?([\p{L}\p{N}_ ]+)(?:"|')?\]\s*$/u.exec(inner) ?? [];
       if (table) this.warn(`Write "{${table}.${entry}}" for an entry of a table`, node);
       else if (node.format ? !isReference(inner) : LOOKS_LIKE_CODE.test(inner)) this.warn('Only variables fit into the braces of a text. Put the result into one first', node);
@@ -16523,7 +16689,7 @@ function highlight(text) {
         // Variables inside of a text stand out
         const literal = text.slice(token.from, token.to);
         let at = 0;
-        for (const match of literal.matchAll(/\{[^{}\s"',=\\]+\}/g)) {
+        for (const match of literal.matchAll(/(?<!\\)\{[^{}\s"',=\\]+\}/g)) {
           add(token.from + at, token.from + match.index, 'string');
           add(token.from + match.index, token.from + match.index + match[0].length, 'reference');
           at = match.index + match[0].length;
@@ -16662,7 +16828,7 @@ function nameFromCode(code, scope = NO_PARAMS) {
  * ============================================================ */
 
 // {name} or {name.entry…}: the part in front of the first dot is the variable.
-const REFERENCE = /\{(=*)([^{}.,=\s"'\\]+)(?=[.}])/gu;
+const REFERENCE = /(?<!\\)\{(=*)([^{}.,=\s"'\\]+)(?=[.}])/gu;
 
 /** Text of a block, with the names inside of braces as they are written in code. */
 function textToCode(text, scope = NO_PARAMS) {
@@ -19521,6 +19687,113 @@ exports.freePlace = freePlace;
 
   },
 
+  './scripting/local_scope.js': function(module, exports, require) {
+/**
+ * Local variables live in the block they are first set in. In the game, what an If, an else or a loop
+ * sets for the first time is gone after its end, as {l!index} and {l!value} are after their loop:
+ *
+ *   If {1} is equal to 2
+ *     Set l!3 to 48        only there until the end
+ *   end
+ *   Log {l!3}              nothing
+ *
+ * Setting the variable once before the block makes it last.
+ */
+const { opens } = require('./scripting/blocks.js');
+
+/** Blocks that set the variable in their first slot. Increase and the like need its old value, so they read it. */
+const WRITES_FIRST = new Set(['11', '27', '54']);
+const SLOT = (part) => part !== null && typeof part === 'object';
+
+/** The locals a block reads, and the ones it sets. */
+function usesOf(block) {
+  const reads = new Set();
+  const writes = new Set();
+  const text = Array.isArray(block.text) ? block.text : [];
+  for (const [, name] of JSON.stringify(text).matchAll(/\{(l![^{}."\\]+)/g)) reads.add(name);
+  const first = text.findIndex(SLOT);
+  text.forEach((part, at) => {
+    if (!SLOT(part) || typeof part.value !== 'string' || !/^l!/.test(part.value) || !/^(?:var|table|array|success)/.test(part.l ?? '')) return;
+    const isOut = text.slice(0, at).includes('→') || (at === first && WRITES_FIRST.has(String(block.id)));
+    const [name, entry] = part.value.split('.');
+    (isOut && entry === undefined ? writes : reads).add(name);
+  });
+  return { reads, writes };
+}
+
+/**
+ * @param {object} event - An event or a function with its actions
+ * @returns {Map<string, { at: number, read: number }>} By name: where the outermost block begins that sets
+ *   the variable first, and a block that reads it where it is gone
+ */
+function lostLocals(event) {
+  const actions = Array.isArray(event?.actions) ? event.actions : [];
+  const given = new Set((Array.isArray(event?.variable_overrides) ? event.variable_overrides : []).map(({ value }) => `l!${String(value).replace(/^l!/, '')}`));
+  // Every Iterate gives these two to the blocks inside
+  given.add('l!index').add('l!value');
+  const sets = new Map();
+  const gets = [];
+  const path = [];
+  let count = 0;
+  actions.forEach((block, at) => {
+    const id = String(block?.id);
+    if (id === '25') return void path.pop();
+    if (id === '112') {
+      // The else belongs to the same If, but it is a block of its own
+      if (path.length) path.push({ id: ++count, at: path.pop().at });
+      return;
+    }
+    const here = path.slice();
+    const { reads, writes } = usesOf(block ?? {});
+    for (const name of reads) if (!given.has(name)) gets.push({ name, at, path: here });
+    for (const name of writes) {
+      if (!sets.has(name)) sets.set(name, []);
+      sets.get(name).push({ at, path: here });
+    }
+    if (opens(block)) path.push({ id: ++count, at });
+  });
+  const lost = new Map();
+  for (const { name, at, path: where } of gets) {
+    const all = sets.get(name);
+    if (!all || lost.has(name)) continue;
+    const isThere = all.some((set) => set.at < at && set.path.every((step, i) => step.id === where[i]?.id));
+    const inside = all.filter((set) => set.path.length);
+    if (isThere || !inside.length) continue;
+    lost.set(name, { at: Math.min(at, ...all.map((set) => set.path[0]?.at ?? set.at)), read: at });
+  }
+  // A block that reads before anything was set may itself lie inside of a loop: begin before that loop
+  for (const place of lost.values()) place.at = outermost(actions, place.at);
+  return lost;
+}
+
+function outermost(actions, at) {
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i <= at; i++) {
+    if (depth === 0) start = i;
+    if (String(actions[i]?.id) === '25') depth--;
+    else if (opens(actions[i])) depth++;
+  }
+  return start;
+}
+
+/**
+ * Sets every such variable to 0 before the block.
+ * @param {() => string} nextId
+ */
+function keepLocals(event, nextId) {
+  const places = [...lostLocals(event)].sort(([, a], [, b]) => b.at - a.at);
+  for (const [name, { at }] of places) {
+    event.actions.splice(at, 0, { id: '11', globalid: nextId(), text: ['Set', { value: name, t: 'string', l: 'variable' }, 'to', { value: '0', t: 'string', l: 'any' }] });
+  }
+}
+
+/* Module Exports */
+exports.lostLocals = lostLocals;
+exports.keepLocals = keepLocals;
+
+  },
+
   './scripting/variables.js': function(module, exports, require) {
 /**
  * Which variables and functions the scripts of a document use.
@@ -19532,7 +19805,7 @@ const { FUNCTION_ID, mapSlots, NAME_KINDS, slotKind, slotsOf } = require('./scri
 const { actionsOf, paramsOf } = require('./scripting/code_printer.js');
 
 // Positions like {0,20} and {0.5,-10} have braces as well
-const REFERENCE = /\{(?!\s*-?[\d.]+\s*,)((?:[lo]!)?[^{}.,\s]+)(?:\.[^{}]*)?\}/g;
+const REFERENCE = /(?<!\\)\{(?!\s*-?[\d.]+\s*,)((?:[lo]!)?[^{}.,\s]+)(?:\.[^{}]*)?\}/g;
 /** The variable in "scores.{i}": everything up to the first dot that isn't inside of braces. */
 const headOf = (name) => /^(?:[^.{}]|\{[^{}]*\})*/.exec(bareName(name))[0];
 const isObject = (value) => Boolean(value) && typeof value === 'object';
@@ -19658,7 +19931,7 @@ function builtNames(scripts) {
 
 /** The same block with other names for its variables. `names` has the scope with every name: "l!a" -> "l!b". */
 function renamedIn(block, names) {
-  const inText = (text) => text.replace(/\{([^{}.]+)(?=[.}])/g, (match, name) => (names.has(name) ? `{${names.get(name)}` : match));
+  const inText = (text) => text.replace(/(?<!\\)\{([^{}.]+)(?=[.}])/g, (match, name) => (names.has(name) ? `{${names.get(name)}` : match));
   const asName = (text) => text.replace(/^(\{?)([^{}.]+)/, (match, brace, name) => (names.has(name.trim()) ? brace + names.get(name.trim()) : match));
   return mapSlots(block, (slot) => {
     if (Array.isArray(slot.value)) {
@@ -19846,6 +20119,131 @@ exports.removeParam = removeParam;
 
   },
 
+  './studio/asset_finder.js': function(module, exports, require) {
+/**
+ * Finds pictures and sounds in the asset library, so nobody has to look for IDs.
+ */
+
+const { ICON_SHEET, iconFile, iconLibrary, soundLibrary } = require('./roblox_images.js');
+const { openDialog } = require('./ui/dialog.js');
+const { h, icon, isTouch } = require('./ui/dom.js');
+const { selectField } = require('./ui/fields.js');
+
+/** So many are added whenever the end of the list comes into view */
+const PART = 120;
+
+/** Those with all the words, the ones whose name fits best first. When there are none, those with the most of the words. */
+function find(items, text, wordsOf) {
+  const words = text.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  const name = words.join('-');
+  const found = [];
+  let most = 1;
+  for (const item of items) {
+    const all = `${wordsOf(item)} ${item.id}`.toLowerCase();
+    const count = words.filter((word) => all.includes(word)).length;
+    if (count < most) continue;
+    if (count > most) found.length = 0;
+    most = count;
+    const fits = item.name === name ? 0 : item.name.startsWith(name) ? 2 : item.name.includes(name) ? 4 : 6;
+    found.push([fits + (item.preferred ? 0 : 1), item]);
+  }
+  return found.sort((a, b) => a[0] - b[0]).map(([, item]) => item);
+}
+
+function findIcons(icons, text) {
+  if (!text.trim()) return [...icons.filter((item) => item.preferred), ...icons.filter((item) => !item.preferred)];
+  return find(icons, text, (item) => `${item.name} ${item.category} ${item.style} ${item.title} ${(item.tags ?? []).join(' ')}`);
+}
+
+function findSounds(sounds, text) {
+  if (!text.trim()) return sounds;
+  return find(sounds, text, (item) => `${item.name} ${item.category} ${item.title} ${item.creator} ${(item.tags ?? []).join(' ')}`);
+}
+
+/** @param {number} seconds - 0 when it is shorter than one */
+const lengthOf = exports.lengthOf = (seconds) => (seconds < 1 ? 'under 1 s' : `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`);
+
+/**
+ * @param {object} options
+ * @param {'image'|'audio'} options.kind
+ * @param {string} options.value - The ID that is there now
+ * @param {(id: string) => void} options.onpick
+ */
+async function openAssetFinder({ kind, value, onpick }) {
+  const images = kind === 'image';
+  const list = h(images ? 'div.wr-icons' : 'div.wr-sounds');
+  const end = h('span.wr-icons-end');
+  const none = h('p.wr-hint', null, 'Loading…');
+  const search = h('input.wr-input', { type: 'search', placeholder: images ? 'Search, like home or star' : 'Search, like click or coin', 'aria-label': images ? 'Search images' : 'Search audio', autocomplete: 'off', spellcheck: 'false' });
+  const scroller = h('div.wr-icons-scroll', null, none, list, end);
+  const bar = h('div.wr-find-bar', null, h('div.wr-search', null, icon('search', 16), search));
+  let category = '';
+  let items = [];
+  let found = [];
+  let shown = 0;
+  const watch = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) more(); }, { root: scroller, rootMargin: '300px' });
+  const dialog = openDialog({ title: images ? 'Find Images' : 'Find Audio', width: images ? 620 : 520, body: [bar, scroller], onclose: () => watch.disconnect() });
+  dialog.box.classList.add('is-icons');
+  const pick = (item) => { dialog.close(); onpick(item.id); };
+  const draw = (item) => (images ? imageTile : soundRow)(item, item.id === value, () => pick(item));
+
+  function more() {
+    const part = found.slice(shown, shown + PART);
+    shown += part.length;
+    list.append(...part.map(draw));
+    // The observer only tells about changes, so it has to look again when the end is still in view
+    watch.unobserve(end);
+    if (shown < found.length) watch.observe(end);
+  }
+  const show = () => {
+    found = (images ? findIcons : findSounds)(category ? items.filter((item) => item.category === category) : items, search.value);
+    shown = 0;
+    list.replaceChildren();
+    scroller.scrollTop = 0;
+    none.hidden = found.length > 0;
+    const what = images ? 'picture' : 'sound';
+    none.textContent = items.length ? `Nothing with this name${category ? ` in ${category}` : ''}. You can also paste the ID of any Roblox ${what} into the field.` : `The library is only there when the app runs on a server. Paste the ID of a Roblox ${what} into the field instead.`;
+    more();
+  };
+  search.addEventListener('input', () => { if (items.length) show(); });
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter' && found.length) pick(found[0]); });
+  if (!isTouch()) search.focus();
+  items = await (images ? iconLibrary : soundLibrary)();
+  if (!dialog.box.isConnected) return;
+  const names = [...new Set(items.map((item) => item.category))].sort();
+  const label = (name) => (name === 'ui' ? 'UI' : name[0].toUpperCase() + name.slice(1));
+  if (names.length > 1) bar.append(selectField({
+    value: '', options: ['', ...names], names: Object.fromEntries([['', 'All'], ...names.map((name) => [name, label(name)])]), label: 'Category',
+    onchange: (name) => { category = name; show(); }
+  }).el);
+  show();
+}
+
+/** @private */
+function imageTile(item, isOn, onclick) {
+  const { columns, count } = ICON_SHEET;
+  const at = item.p % count;
+  const rows = count / columns;
+  const name = item.name.replaceAll('-', ' ');
+  return h('button.wr-icon-tile', { class: `${item.tone === 'dark' ? 'is-dark' : ''} ${isOn ? 'is-on' : ''}`, title: name, 'aria-label': name, onclick },
+    h('span', { style: { backgroundImage: `url(${iconFile(item.p)})`, backgroundSize: `${columns * 100}% ${rows * 100}%`, backgroundPosition: `${(at % columns) / (columns - 1) * 100}% ${Math.floor(at / columns) / (rows - 1) * 100}%` } }));
+}
+
+/** @private Roblox only plays sounds for people with a login, so its page is one press away. */
+function soundRow(item, isOn, onclick) {
+  return h('div.wr-sound', { class: isOn ? 'is-on' : '' },
+    h('button.wr-sound-pick', { title: item.title, onclick }, icon('sound', 16), h('b', null, item.name.replaceAll('-', ' ')), h('small', null, `${item.creator} - ${lengthOf(item.seconds)}`)),
+    h('a.wr-icon-btn', { href: `https://create.roblox.com/store/asset/${item.id}`, target: '_blank', rel: 'noopener', 'aria-label': 'Listen on Roblox', title: 'Listen on Roblox' }, icon('external', 16)));
+}
+
+/* Module Exports */
+exports.findIcons = findIcons;
+exports.findSounds = findSounds;
+exports.openAssetFinder = openAssetFinder;
+exports.lengthOf = lengthOf;
+
+  },
+
   './studio/block_editor.js': function(module, exports, require) {
 /**
  * Scripts as blocks: a free canvas with a stack for every event. Blocks are dragged from the
@@ -19922,7 +20320,7 @@ class BlockEditor {
     this.empty = h('div.wr-blocks-empty', { hidden: true });
     this.tidy = button('grid', 'Tidy up', null, () => this.tidyUp());
     this.tidy.dataset.tipSide = 'bottom';
-    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), h('span.wr-editor-status'), this.tidy), this.viewport, this.empty, this.bar);
+    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptHead('blocks', h('span.wr-editor-status')), this.tidy), this.viewport, this.empty, this.bar);
 
     this.viewport.addEventListener('pointerdown', (e) => this._finger(e), true);
     this.viewport.addEventListener('pointerdown', (e) => this._down(e));
@@ -20268,7 +20666,7 @@ class BlockEditor {
     const hat = target.closest('.wr-hat');
     const blockEl = hat ? null : target.closest('[data-i]');
     if (!hat && !blockEl) return null;
-    const slotEl = target.closest('.wr-slot, .wr-tuple');
+    const slotEl = target.closest('.wr-slot, .wr-slot-less, .wr-tuple');
     const number = (value) => (value === undefined ? undefined : Number(value));
     return {
       event: Number(stackEl.dataset.key), index: hat ? null : Number(blockEl.dataset.i),
@@ -20448,6 +20846,7 @@ class BlockEditor {
 
   /** @private */
   _drawSelection() {
+    this.slots.lineBack();
     for (const el of this.space.querySelectorAll('.is-selected')) el.classList.remove('is-selected');
     if (!this.selected) return;
     // Of a folded event nothing but the whole of it can be selected
@@ -20886,7 +21285,7 @@ class BlockEditor {
     if (hit && this._valuesAt(hit).length < values.length) {
       const name = hit.p === undefined ? 't' : 'p';
       const at = this._valuesAt(hit).indexOf(values[hit[name]]);
-      if (at < 0) hit.isSlot = false;
+      if (at < 0) Object.assign(hit, { isSlot: false, act: undefined });
       else hit[name] = at;
     }
     if (e.button === 1) {
@@ -20928,6 +21327,10 @@ class BlockEditor {
     else if (hit.act === 'fold') this._fold(hit.event);
     else if (hit.act === 'argument') this._addArgument(hit);
     else if (hit.act === 'param') this._addParam(hit.event);
+    else if (hit.act === 'less') hit.p === undefined ? this._removeArgument(hit) : this.setParam(hit, '');
+    else if (hit.act === 'duplicate') this.duplicate();
+    else if (hit.act === 'trash') this.remove();
+    else if (hit.act === 'find') this.slots.find(hit);
     else if (hit.isSlot) this.slots.open(hit, { color: hit.act === 'color' });
   }
 
@@ -21264,7 +21667,7 @@ class BlockEditor {
     if (done) this.select({ event: target.event, from: at, to: at + blocks.length });
   }
 
-  /** @private The sidebar takes blocks to delete them, on phones the bar at the bottom. */
+  /** @private The list of blocks takes blocks to delete them, on phones the bar at the bottom. */
   _bin(on) {
     this.studio.app.classList.toggle('has-bin', on);
     if (!on) this.studio.app.classList.remove('is-over-bin');
@@ -21272,7 +21675,7 @@ class BlockEditor {
 
   /** @private */
   _overBin(e) {
-    const area = isPhone() ? this.studio.phoneBar : this.studio.sidebar;
+    const area = isPhone() ? this.studio.phoneBar : this.studio.paletteBox;
     const rect = area.getBoundingClientRect();
     return rect.width > 0 && getComputedStyle(area).visibility !== 'hidden' && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
   }
@@ -21507,7 +21910,7 @@ const { ACTIONS, CATEGORIES, EVENTS, labelOf, makeAction, makeEvent } = require(
 const { variablesOf } = require('./scripting/variables.js');
 const { h, icon, isPhone, perFrame } = require('./ui/dom.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
-const { parts } = require('./studio/block_view.js');
+const { markOf, parts } = require('./studio/block_view.js');
 
 /** Milliseconds until a resting finger holds a block */
 const HOLD = 260;
@@ -21534,7 +21937,7 @@ class BlockPalette {
       }
       for (const { spec, isEvent = false, id = spec.id, extra } of list) {
         const block = isEvent ? makeEvent(spec.id, '') : makeAction(spec.id, '');
-        const el = h('button.wr-palette-item', { class: isEvent ? 'is-event' : '', 'data-tip': extra ? 'Runs the first blocks when it is true, the ones below else when not.' : spec.hint, 'data-tip-side': 'right' }, parts(block, context, isEvent), extra && h('span.wr-word', null, extra));
+        const el = h('button.wr-palette-item', { class: isEvent ? 'is-event' : '', 'data-tip': extra ? 'Runs the first blocks when it is true, the ones below else when not.' : spec.hint, 'data-tip-side': 'right' }, markOf(block, isEvent), parts(block, context, isEvent), extra && h('span.wr-word', null, extra));
         this._takes(el, { id, isEvent });
         section.append(el);
         this.entries.push({ el, section, text: `${labelOf(spec)} ${extra ?? ''} ${spec.hint} ${CATEGORIES[cat].name}`.toLowerCase() });
@@ -21692,6 +22095,7 @@ const { functionTable } = require('./scripting/code_sync.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 const { bareName, freeNumber, variablesOf } = require('./scripting/variables.js');
 const { openColorPicker } = require('./ui/color_picker.js');
+const { openAssetFinder } = require('./studio/asset_finder.js');
 const { h, icon, isPhone, visibleArea } = require('./ui/dom.js');
 const { openPicker } = require('./ui/menu.js');
 const { colorOf, kindOf } = require('./studio/block_view.js');
@@ -21741,6 +22145,19 @@ class SlotEditor {
     this.colors = null;
   }
 
+  /** Lets somebody look for the picture or the sound of a slot. */
+  find(hit) {
+    this.close();
+    const block = this.editor.at(hit)?.block;
+    const part = block && this._part(block, hit);
+    if (!part) return;
+    hit = { ...hit, key: keyOf(block) };
+    openAssetFinder({
+      kind: kindOf(block, part, { index: this.studio.store.index }), value: String(part.value ?? ''),
+      onpick: (id) => { this.editor.setSlot(hit, id); this.editor.focus(); }
+    });
+  }
+
   get isOpen() {
     return this.input !== null;
   }
@@ -21756,6 +22173,7 @@ class SlotEditor {
     const place = this.editor.at(hit);
     const el = added ?? this.editor.elementOf(hit);
     if (!place || !el) return;
+    this._intoView(el);
     // Until something is picked, other edits can move the block
     hit = { ...hit, key: keyOf(place.block) };
     if (hit.p !== undefined) {
@@ -21804,6 +22222,23 @@ class SlotEditor {
       return;
     }
     this._write(el, hit, kind, value, Boolean(added));
+  }
+
+  /** @private Blocks are cut off at the edge of their card, so the line moves until the slot can be seen. */
+  _intoView(el) {
+    const row = el.closest('.wr-block, .wr-block-head');
+    if (!row?.offsetWidth) return;
+    const line = row.getBoundingClientRect();
+    const own = el.getBoundingClientRect();
+    const over = Math.min(own.right - line.right, own.left - line.left) * row.offsetWidth / line.width + 12;
+    if (own.right > line.right - 8) row.scrollLeft += over;
+    this._row = row;
+  }
+
+  /** Shows the start of the line again. */
+  lineBack() {
+    if (this._row) this._row.scrollLeft = 0;
+    this._row = null;
   }
 
   /** @private A variable instead of a color: from the list, or typed. */
@@ -21947,11 +22382,15 @@ class SlotEditor {
     const input = h('textarea.wr-slot-input', { rows: 1, spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', value, 'aria-label': 'Value', inputmode: kind === 'image' || kind === 'audio' ? 'numeric' : null });
     const named = kind === 'param' || kind === 'function';
     const box = h('span.wr-slot.is-editing', { class: `is-${kind}`, data: { text: value } }, input,
-      !named && h('button.wr-slot-var', { tabindex: '-1', 'data-tip': 'Insert a variable', 'aria-label': 'Insert a variable', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); this._insertVariable(e.currentTarget, hit); } }, icon('variable', 14)));
+      !named && h('button.wr-slot-var', { tabindex: '-1', 'data-tip': 'Insert a variable', 'aria-label': 'Insert a variable', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); this._insertVariable(e.currentTarget, hit); } }, icon('variable', 14)),
+      (kind === 'image' || kind === 'audio') && h('button.wr-slot-var.is-find', { tabindex: '-1', 'data-tip': kind === 'image' ? 'Find images' : 'Find audio', 'aria-label': kind === 'image' ? 'Find images' : 'Find audio', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); }, onclick: () => this.find(hit) }, icon('find', 16)));
     this.input = input;
     this._open = { hit, kind, value, shown: input.value, box, el, added };
     el.replaceWith(box);
-    const fit = () => { box.dataset.text = `${input.value} `; };
+    const fit = () => {
+      box.dataset.text = `${input.value} `;
+      this._intoView(box);
+    };
     fit();
     input.addEventListener('input', () => {
       if (kind === 'image' || kind === 'audio') {
@@ -22011,6 +22450,7 @@ class SlotEditor {
     this._open = null;
     if (added && next === '') box.remove();
     else box.replaceWith(el);
+    this.lineBack();
     if (next === value) return;
     if (hit.p !== undefined) this.editor.setParam(hit, next.trim());
     else this.editor.setSlot(hit, next);
@@ -22111,28 +22551,36 @@ exports.SlotEditor = SlotEditor;
 
   './studio/block_view.js': function(module, exports, require) {
 /**
- * How blocks look. The editor and the palette draw them with the same functions.
+ * How blocks look: the way they do in the editor of the game. An event is a card, every block a line as wide as
+ * the card, with the icon of its category. The editor and the palette draw them with the same functions.
  */
 
-const { classOf } = require('./model/element_schema.js');
 const { nameOf } = require('./model/document.js');
 const { findProperty } = require('./properties.js');
 const { actionsOf, familyOf, MAX_ARGUMENTS, placedTree } = require('./scripting/block_edit.js');
 const {
-  ACTION_BY_ID, categoryOf, COMMENT_ID, countBlocks, EVENT_BY_ID, FUNCTION_ID, isOptional, slotKind
+  ACTION_BY_ID, CATEGORIES, categoryOf, COMMENT_ID, countBlocks, EVENT_BY_ID, FUNCTION_ID, isOld, slotKind
 } = require('./scripting/blocks.js');
 const { paramsOf } = require('./scripting/code_printer.js');
 const { h, icon } = require('./ui/dom.js');
 
-const REFERENCE = /\{((?:[lo]!)?[^{}\s][^{}]*)\}/g;
+const REFERENCE = /(?<!\\)\{((?:[lo]!)?[^{}\s][^{}]*)\}/g;
 const MAX_SHOWN = 220;
 
-/** What an empty slot says. */
-const EMPTY = {
-  object: 'element', variable: 'variable', table: 'table', function: 'function', math: 'function', property: 'property', 'sound-property': 'property', key: 'key',
-  text: 'text', number: 'number', color: 'color', image: 'image ID', audio: 'sound ID', url: 'address', entry: 'entry', cookie: 'name', message: 'text', attribute: 'name',
-  style: 'style', direction: 'direction', format: 'format', info: 'info', resolution: 'size', comment: 'Write a comment'
-};
+/** What an empty slot says: what the game calls it. */
+const empty = (part, kind) => (kind === 'comment' ? 'Write a comment' : `<${part.l || part.t || 'any'}>`);
+
+/** The icon at the start of a block. It is grey when the game has a newer version of the block. */
+function markOf(block, isEvent = false) {
+  const comment = !isEvent && String(block?.id) === COMMENT_ID;
+  const mark = icon(comment ? 'comment' : CATEGORIES[categoryOf(block, isEvent)]?.icon ?? 'blocks', 16);
+  mark.classList.add('wr-block-icon');
+  if (isOld(block, isEvent)) {
+    mark.classList.add('is-old');
+    mark.dataset.tip = 'The game has a newer version of this block. This one still works.';
+  }
+  return mark;
+}
 
 /** Kind of a slot, including what the property next to it asks for. */
 function kindOf(block, part, context) {
@@ -22151,11 +22599,19 @@ function eventEl(event, context) {
   const folded = context.folded?.has(context.keyOf(event));
   const count = countBlocks(actions);
   const list = h('div.wr-stack-list', { data: { from: 0 } }, folded ? null : placedTree(actions).map((node) => nodeEl(node, context)));
-  const hat = h('div.wr-hat', { data: { cat: categoryOf(event, true) } }, parts(event, context, true),
-    String(event.id) === FUNCTION_ID && paramsEl(event),
-    folded && h('button.wr-hat-count', { 'data-tip': 'Unfold', 'data-act': 'fold' }, `${count} ${count === 1 ? 'block' : 'blocks'}`));
+  const hat = h('div.wr-hat', { data: { cat: categoryOf(event, true) } },
+    h('div.wr-hat-title', null, parts(event, context, true),
+      folded && h('button.wr-hat-count', { 'data-tip': 'Unfold', 'data-act': 'fold' }, `${count} ${count === 1 ? 'block' : 'blocks'}`)),
+    h('div.wr-hat-tools', null, toolEl('duplicate', 'Duplicate'), toolEl('trash', 'Delete')),
+    !folded && icon('arrow-down', 16),
+    !folded && String(event.id) === FUNCTION_ID && paramsEl(event));
   if (folded) hat.classList.add('is-folded');
   return h('div.wr-stack', null, hat, list, h('span.wr-stack-grip', { 'data-tip': 'Width' }));
+}
+
+/** @private */
+function toolEl(act, label) {
+  return h('button.wr-hat-tool', { tabindex: '-1', 'data-act': act, 'data-tip': label, 'aria-label': label }, icon(act, 16));
 }
 
 /** One block with everything inside of it. */
@@ -22164,14 +22620,13 @@ function nodeEl(node, context) {
   const cat = categoryOf(action);
   if (!node.body) {
     const comment = String(action?.id) === COMMENT_ID;
-    return h('div.wr-block', { class: comment ? 'is-comment' : '', data: { i: index, last: node.last, cat } }, comment && icon('comment', 14), parts(action, context));
+    return h('div.wr-block', { class: comment ? 'is-comment' : '', data: { i: index, last: node.last, cat } }, markOf(action), parts(action, context));
   }
   const body = (nodes, from) => h('div.wr-block-body', { data: { from } }, nodes.map((inner) => nodeEl(inner, context)));
   return h('div.wr-block.is-c', { data: { i: index, last: node.last, cat } },
-    h('div.wr-block-head', null, parts(action, context)),
+    h('div.wr-block-head', null, markOf(action), parts(action, context)),
     body(node.body, index + 1),
-    node.otherwise && [h('div.wr-block-else', { data: { i: node.elseIndex } }, h('span.wr-word', null, 'else')), body(node.body2, node.elseIndex + 1)],
-    h('div.wr-block-foot'));
+    node.otherwise && [h('div.wr-block-else', { data: { i: node.elseIndex } }, markOf(action), h('span.wr-word', null, 'else')), body(node.body2, node.elseIndex + 1)]);
 }
 
 /** The words and slots of a block. */
@@ -22188,12 +22643,12 @@ function parts(block, context, isEvent = false) {
       out.push(part.t === 'tuple' ? tupleEl(block, part, slot, context) : slotEl(block, part, slot, context));
       continue;
     }
-    const word = String(part ?? '').replace(/\s*\.\.\.$/, '').trim();
+    const word = String(part ?? '').trim();
     if (!word) continue;
     // The word that makes the difference opens the list of its family
     const turns = family.length > 1 && !turned && (spec?.opens || isEvent ? text.length === 1 || !/^(If|When)$/i.test(word) : true);
     if (turns) turned = true;
-    out.push(turns ? h('button.wr-word.is-turning', { tabindex: '-1', 'data-act': 'turn' }, word, icon('chevron-down', 12)) : h('span.wr-word', null, word));
+    out.push(turns ? h('button.wr-word.is-turning', { tabindex: '-1', 'data-act': 'turn', 'data-tip': context.preview ? null : 'Turn into another block' }, word) : h('span.wr-word', null, word));
   }
   if (!out.length) out.push(h('span.wr-word', null, spec ? '' : `Block ${block?.id ?? ''}`));
   return out;
@@ -22203,14 +22658,24 @@ function parts(block, context, isEvent = false) {
 function tupleEl(block, part, slot, context) {
   const values = Array.isArray(part.value) ? part.value : [];
   return h('span.wr-tuple', { data: { s: slot } },
-    values.map((entry, t) => slotEl(block, entry && typeof entry === 'object' ? entry : { value: entry, t: 'string', l: 'any' }, slot, context, t)),
-    !context.preview && values.length < MAX_ARGUMENTS && h('button.wr-slot-add', { tabindex: '-1', 'data-act': 'argument', 'data-tip': 'Add a value', 'aria-label': 'Add a value' }, icon('plus', 12)));
+    values.map((entry, t) => [
+      slotEl(block, entry && typeof entry === 'object' ? entry : { value: entry, t: 'string', l: 'any' }, slot, context, t),
+      !context.preview && lessEl({ s: slot, t }, 'Remove this value')
+    ]),
+    (context.preview || values.length < MAX_ARGUMENTS) && h('button.wr-slot-add', { tabindex: '-1', 'data-act': 'argument', 'data-tip': 'Add a value', 'aria-label': 'Add a value' }, icon('plus', 12)));
+}
+
+/** @private */
+function lessEl(data, label) {
+  return h('button.wr-slot-less', { tabindex: '-1', data, 'data-act': 'less', 'data-tip': label, 'aria-label': label }, icon('minus', 12));
 }
 
 /** @private */
 function paramsEl(event) {
-  return h('span.wr-tuple.is-params', null,
-    paramsOf(event).map((name, p) => h('button.wr-slot.is-param', { tabindex: '-1', data: { p } }, name || h('i', null, 'name'))),
+  return h('div.wr-params', null,
+    h('span', null, 'Parameters change the following local variables:'),
+    paramsOf(event).map((name, p) => h('span.wr-param', null, '- {l!',
+      h('button.wr-slot.is-param', { tabindex: '-1', data: { p } }, name || h('i', null, '<name>')), '}', lessEl({ p }, 'Remove this parameter'))),
     h('button.wr-slot-add', { tabindex: '-1', 'data-act': 'param', 'data-tip': 'Add a parameter', 'aria-label': 'Add a parameter' }, icon('plus', 12)));
 }
 
@@ -22218,9 +22683,10 @@ function slotEl(block, part, slot, context, t = null) {
   const kind = kindOf(block, part, context);
   const value = String(part.value ?? '');
   const el = h('button.wr-slot', { tabindex: '-1', class: `is-${kind} ${value === '' ? 'is-empty' : ''}`, data: { s: slot, kind, ...(t === null ? {} : { t }) } });
+  const find = !context.preview && (kind === 'image' || kind === 'audio') && h('span.wr-slot-find', { 'data-act': 'find', 'data-tip': kind === 'image' ? 'Find images' : 'Find audio' }, icon('find', 16));
   if (value === '') {
-    el.append(h('i', null, EMPTY[kind] ?? 'value', isOptional(part) ? '?' : ''));
-    if (context.preview && isOptional(part)) el.classList.add('is-optional');
+    el.append(h('i', null, empty(part, kind)));
+    if (find) el.append(find);
     return el;
   }
   if (kind === 'object') {
@@ -22231,19 +22697,19 @@ function slotEl(block, part, slot, context, t = null) {
   if (hex && (kind === 'color' || value.startsWith('#'))) el.append(h('span.wr-slot-color', { 'data-act': 'color', style: { '--color': hex } }));
   if (kind === 'variable' || kind === 'table') {
     const [, scope, name] = /^([lo]!)?(.*)$/s.exec(value);
-    if (scope) el.append(h('small', { 'data-tip': scope === 'l!' ? 'Only in this event' : 'Only in this script' }, scope));
+    if (scope) el.append(h('span', { 'data-tip': scope === 'l!' ? 'Only in this event' : 'Only in this script' }, scope));
     el.append(name);
     return el;
   }
-  if (kind === 'image' || kind === 'audio') el.append(icon(kind === 'audio' ? 'sound' : 'image', 12));
   const shown = value.length > MAX_SHOWN ? `${value.slice(0, MAX_SHOWN)}…` : value;
   let at = 0;
   for (const match of shown.matchAll(REFERENCE)) {
     if (match.index > at) el.append(shown.slice(at, match.index));
-    el.append(h('b', null, match[1]));
+    el.append(h('b', null, match[0]));
     at = match.index + match[0].length;
   }
   if (at < shown.length) el.append(shown.slice(at));
+  if (find) el.append(find);
   return el;
 }
 
@@ -22251,17 +22717,17 @@ function slotEl(block, part, slot, context, t = null) {
 function fillObject(el, value, { index }) {
   const variable = /^\{+([^{}]+)\}+$/.exec(value)?.[1];
   if (variable) {
-    el.append(h('b', null, variable));
+    el.append(h('b', null, `{${variable}}`));
     return;
   }
-  const special = { '(parent)': ['Around the script', 'frame'], Page: ['Page', 'site'] }[value];
+  const special = { '(parent)': '(parent)', Page: 'Page' }[value];
   const node = special ? null : index?.byId.get(value);
   if (!special && !node) {
     el.classList.add('is-missing');
     el.append(icon('problems', 12), 'Missing element');
     return;
   }
-  el.append(icon(special ? special[1] : classOf(node).icon, 12), special ? special[0] : nameOf(node));
+  el.append(special ?? nameOf(node));
 }
 
 /** A value that is a colour, as CSS colour. */
@@ -22271,6 +22737,7 @@ function colorOf(value) {
 }
 
 /* Module Exports */
+exports.markOf = markOf;
 exports.kindOf = kindOf;
 exports.eventEl = eventEl;
 exports.nodeEl = nodeEl;
@@ -22324,7 +22791,7 @@ class CodeEditor {
     this.empty = h('div.wr-blocks-empty', { hidden: true },
       h('span', null, 'Write what should happen when somebody uses the page'),
       h('div', null, h('button.wr-btn.is-main', { onclick: () => studio.newScript() }, icon('plus'), 'New script')));
-    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), this.status), this.editor.el, this.empty);
+    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptHead('code', this.status)), this.editor.el, this.empty);
     this._apply = debounce(() => this.apply(), DELAY);
     this._flashes = new Set();
     /** The text has taken over something from the blocks and isn't saved yet */
@@ -22980,7 +23447,7 @@ async function exportPicture(studio, name) {
 const SHORTCUTS = [
   ['Everywhere', [
     ['Undo', 'Mod+Z'], ['Redo', 'Mod+Shift+Z'], ['Save as a file', 'Mod+S'], ['Run or stop', 'Mod+Enter'], ['Run from the start', 'R'], ['Hide the panel on the left', 'Mod+B'], ['Hide the panel on the right', 'Mod+Shift+B'],
-    ['Page, blocks, code, JSON', '1 – 4'], ['Console', 'C'], ['Problems', 'D'], ['Sound', 'M'], ['Copy a link', 'S']
+    ['Page, blocks, code, JSON', '1 – 4'], ['Logs', 'C'], ['Problems', 'D'], ['Sound', 'M'], ['Copy a link', 'S']
   ]],
   ['Code', [['Suggestions', 'Mod+Space'], ['Comment', 'Mod+/'], ['Move lines in or out', 'Tab']]],
   ['Page', [
@@ -23060,7 +23527,7 @@ const MAX_ENTRIES = 400;
 /** Some scripts print on every frame. */
 const RENDER_INTERVAL_MS = 100;
 const HEIGHT = 'catweb-runner:dock-height';
-const TABS = [['console', 'Console'], ['variables', 'Variables'], ['problems', 'Problems']];
+const TABS = [['console', 'Logs'], ['variables', 'Variables'], ['problems', 'Problems']];
 
 class Dock {
   constructor(studio) {
@@ -23082,8 +23549,8 @@ class Dock {
       h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'C', 'aria-label': 'Close', onclick: () => this.close() }, icon('x', 16)));
     this.body = h('div.wr-dock-body.wr-scrolls', { tabindex: '0', role: 'log', 'aria-live': 'polite' });
     const grip = h('div.wr-dock-grip', { 'aria-hidden': 'true' });
-    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, scrollFrame(h('div.wr-tabs', { role: 'tablist' }, this.tabs), { sideways: true }), this.tools), scrollFrame(this.body));
-    contextMenu(this.body, (e) => this._menu(e.target), 'Console');
+    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Logs' }, grip, h('header', null, scrollFrame(h('div.wr-tabs', { role: 'tablist' }, this.tabs), { sideways: true }), this.tools), scrollFrame(this.body));
+    contextMenu(this.body, (e) => this._menu(e.target), 'Logs');
     const size = (height) => this.el.style.setProperty('--dock', `${height}px`);
     const height = Number(storage.get(HEIGHT));
     if (height) size(height);
@@ -24289,85 +24756,6 @@ exports.Editing = Editing;
 
   },
 
-  './studio/icon_picker.js': function(module, exports, require) {
-/**
- * Picks a picture out of the asset library, so nobody has to look for IDs.
- */
-
-const { ICON_SHEET, iconFile, iconLibrary } = require('./roblox_images.js');
-const { openDialog } = require('./ui/dialog.js');
-const { h, icon, isTouch } = require('./ui/dom.js');
-
-/** So many are added whenever the end of the list comes into view */
-const PART = 120;
-
-/** Those with all the words, the ones whose name fits best first */
-function findIcons(icons, text) {
-  const words = text.toLowerCase().split(/[\s-]+/).filter(Boolean);
-  if (!words.length) return [...icons.filter((item) => item.preferred), ...icons.filter((item) => !item.preferred)];
-  const name = words.join('-');
-  const found = [];
-  for (const item of icons) {
-    const all = `${item.name} ${item.category} ${item.style} ${item.title} ${(item.tags ?? []).join(' ')}`.toLowerCase();
-    if (!words.every((word) => all.includes(word))) continue;
-    const fits = item.name === name ? 0 : item.name.startsWith(name) ? 2 : item.name.includes(name) ? 4 : 6;
-    found.push([fits + (item.preferred ? 0 : 1), item]);
-  }
-  return found.sort((a, b) => a[0] - b[0]).map(([, item]) => item);
-}
-
-/** @param {{ value: string, onpick: (id: string) => void }} options */
-async function openIconPicker({ value, onpick }) {
-  const list = h('div.wr-icons');
-  const end = h('span.wr-icons-end');
-  const none = h('p.wr-hint', null, 'Loading…');
-  const search = h('input.wr-input', { type: 'search', placeholder: 'Find an icon, like home or star', 'aria-label': 'Find an icon', autocomplete: 'off', spellcheck: 'false' });
-  const scroller = h('div.wr-icons-scroll', null, none, list, end);
-  let icons = [];
-  let found = [];
-  let shown = 0;
-  const watch = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) more(); }, { root: scroller, rootMargin: '300px' });
-  const dialog = openDialog({ title: 'Choose a picture', width: 620, body: [h('div.wr-search', null, icon('search', 16), search), scroller], onclose: () => watch.disconnect() });
-  dialog.box.classList.add('is-icons');
-
-  function more() {
-    const part = found.slice(shown, shown + PART);
-    shown += part.length;
-    list.append(...part.map((item) => {
-      const { columns, count } = ICON_SHEET;
-      const at = item.p % count;
-      const rows = count / columns;
-      return h('button.wr-icon-tile', {
-        class: `${item.tone === 'dark' ? 'is-dark' : ''} ${item.id === value ? 'is-on' : ''}`, title: item.name.replaceAll('-', ' '), 'aria-label': item.name.replaceAll('-', ' '),
-        onclick: () => { dialog.close(); onpick(item.id); }
-      }, h('span', { style: { backgroundImage: `url(${iconFile(item.p)})`, backgroundSize: `${columns * 100}% ${rows * 100}%`, backgroundPosition: `${(at % columns) / (columns - 1) * 100}% ${Math.floor(at / columns) / (rows - 1) * 100}%` } }));
-    }));
-    // The observer only tells about changes, so it has to look again when the end is still in view
-    watch.unobserve(end);
-    if (shown < found.length) watch.observe(end);
-  }
-  const show = () => {
-    found = findIcons(icons, search.value);
-    shown = 0;
-    list.replaceChildren();
-    scroller.scrollTop = 0;
-    none.hidden = found.length > 0;
-    none.textContent = icons.length ? 'No icon with this name. You can also paste the ID of any Roblox picture into the field.' : 'The icons are only there when the app runs on a server. Paste the ID of a Roblox picture into the field instead.';
-    more();
-  };
-  search.addEventListener('input', () => { if (icons.length) show(); });
-  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') list.firstElementChild?.click(); });
-  if (!isTouch()) search.focus();
-  icons = await iconLibrary();
-  if (dialog.box.isConnected) show();
-}
-
-/* Module Exports */
-exports.findIcons = findIcons;
-exports.openIconPicker = openIconPicker;
-
-  },
-
   './studio/insert.js': function(module, exports, require) {
 /**
  * The list of things to insert. A click puts one next to the selected element, dragging puts
@@ -24498,7 +24886,7 @@ class JsonEditor {
     this.status = h('span.wr-editor-status', { role: 'status' });
     this.format = h('button.wr-btn.is-quiet', { onclick: () => this.tidy() }, 'Format');
     this.note = h('div.wr-editor-note', { hidden: true, role: 'alert' });
-    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, icon('json'), h('h2', null, 'JSON'), this.status, this.format), this.note, this.editor.el);
+    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.backButton(), icon('json'), h('h2', null, 'JSON'), this.status, this.format), this.note, this.editor.el);
     this._apply = debounce(() => this.apply(), DELAY);
   }
 
@@ -24748,15 +25136,15 @@ exports.JsonEditor = JsonEditor;
 
   './studio/layers.js': function(module, exports, require) {
 /**
- * The list of layers: every element of the page as a tree. Only the rows that can be seen
+ * The list of objects: the page and every element of the page as a tree. Only the rows that can be seen
  * exist, so documents with thousands of elements stay quick.
  */
 
-const { isElement, isModifier, isScript, keyOf, modifiersOf, nameOf } = require('./model/document.js');
+const { isElement, isModifier, isScript, isSite, keyOf, modifiersOf, nameOf } = require('./model/document.js');
 const { classOf, holdsChildren, MODIFIERS } = require('./model/element_schema.js');
 const { layoutOf } = require('./model/arrange.js');
 const { h, icon, isTouch, perFrame, track } = require('./ui/dom.js');
-const { contextMenu } = require('./ui/menu.js');
+const { contextMenu, menuOpen } = require('./ui/menu.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
 
 /** How much further in a level is, and how much of a row its name should get at least. */
@@ -24769,11 +25157,13 @@ class LayersPanel {
     this.closed = new Set();
     this.query = '';
     this.rows = [];
-    this.search = h('input.wr-input', { type: 'text', placeholder: 'Find a layer', 'aria-label': 'Find a layer', spellcheck: 'false' });
-    this.list = h('div.wr-tree-rows', { role: 'tree', 'aria-label': 'Layers' });
-    this.scroller = scrollFrame(h('div.wr-tree', { tabindex: '0', 'aria-label': 'Layers' }, this.list));
-    this.empty = h('div.wr-empty', null, icon('layers', 24), h('span', null, 'Nothing here yet'), h('button.wr-btn', { onclick: () => studio.openPanel('insert') }, 'Insert an element'));
-    this.el = h('div.wr-panel-body', null, h('div.wr-search.wr-panel-search', null, icon('search', 16), this.search), this.scroller, this.empty);
+    this.search = h('input.wr-input', { type: 'text', placeholder: 'Find an object', 'aria-label': 'Find an object', spellcheck: 'false' });
+    this.list = h('div.wr-tree-rows', { role: 'tree', 'aria-label': 'Objects' });
+    this.scroller = scrollFrame(h('div.wr-tree', { tabindex: '0', 'aria-label': 'Objects' }, this.list));
+    this.empty = h('div.wr-empty', null, icon('layers', 24), h('span', null, 'Nothing here yet'));
+    this.page = h('button.wr-row.wr-page-row', { onclick: () => studio.openPage() }, icon('site', 16), h('span.wr-row-label'));
+    this.el = h('div.wr-panel-body', null, h('div.wr-search.wr-panel-search', null, icon('search', 16), this.search), this.page, this.scroller, this.empty,
+      h('div.wr-panel-foot', null, h('button.wr-btn', { onclick: () => studio.openAdd() }, icon('plus'), 'Add')));
     this.render = perFrame(() => this._render());
     this._drawn = perFrame(() => this._drawRows());
 
@@ -24873,6 +25263,10 @@ class LayersPanel {
     // While a name is typed the rows have to stay
     if (this._naming?.isConnected) return;
     const { selection, store } = this.studio;
+    const isPage = this.studio.mode === 'page' && !selection.size;
+    this.page.lastElementChild.textContent = isSite(store.doc) ? 'Page' : 'Snippet';
+    this.page.classList.toggle('is-selected', isPage);
+    this.page.setAttribute('aria-pressed', String(isPage));
     const height = this.rowHeight;
     const { indent } = this;
     const from = Math.max(0, Math.floor(this.scroller.scrollTop / height) - 6);
@@ -24885,6 +25279,7 @@ class LayersPanel {
       const { key, node, depth, opens, open, modifiers } = this.rows[i];
       const hidden = node.visible === 'false';
       const off = isScript(node) && node.enabled === 'false';
+      const eye = isScript(node) ? (off ? 'Turn on' : 'Turn off') : hidden ? 'Show' : 'Hide';
       const layout = modifiers.find((child) => MODIFIERS[child.class]?.layout);
       const row = h('div.wr-row.wr-tree-row', {
         role: 'treeitem', 'aria-selected': String(selected.has(key)), 'aria-expanded': opens ? String(open) : null,
@@ -24895,8 +25290,7 @@ class LayersPanel {
       icon(classOf(node).icon, 16),
       h('span.wr-row-label', null, nameOf(node)),
       layout && h('span.wr-row-mark', { 'data-tip': MODIFIERS[layout.class].name }, icon(layout.class === 'UIGridLayout' ? 'grid' : layout.direction === 'Horizontal' ? 'row' : 'column', 14)),
-      off && h('span.wr-row-mark', { 'data-tip': 'Turned off' }, icon('eye-off', 14)),
-      !isScript(node) && node.class !== 'Folder' && h('button.wr-tree-eye', { 'aria-label': hidden ? 'Show' : 'Hide', 'data-tip': hidden ? 'Show' : 'Hide', tabindex: '-1' }, icon(hidden ? 'eye-off' : 'eye', 16)));
+      node.class !== 'Folder' && h('button.wr-tree-eye', { 'aria-label': eye, 'data-tip': eye, tabindex: '-1' }, icon(hidden || off ? 'eye-off' : 'eye', 16)));
       this.list.append(row);
     }
     if (this._renaming !== undefined) this._showRename();
@@ -24921,7 +25315,7 @@ class LayersPanel {
     }
     if (e.target.closest('.wr-tree-eye')) {
       const eye = e.target.closest('.wr-tree-eye');
-      eye.addEventListener('click', () => edit.toggleVisible([row.key]), { once: true });
+      eye.addEventListener('click', () => (isScript(row.node) ? this.studio.toggleScript(row.key) : edit.toggleVisible([row.key])), { once: true });
       return;
     }
     const pick = () => {
@@ -24936,7 +25330,8 @@ class LayersPanel {
     const open = () => { if (!e.shiftKey && !e.ctrlKey && !e.metaKey) this.studio.openLayer(row.key); };
     if (e.pointerType === 'touch') {
       track(e, { threshold: 8, end: (event, moved, cancelled) => {
-        if (moved || cancelled) return;
+        // A finger that rested has the menu of the row
+        if (moved || cancelled || menuOpen()) return;
         pick();
         open();
       } });
@@ -25419,7 +25814,7 @@ const { contextMenu, openMenu } = require('./ui/menu.js');
 const { scrollFrame } = require('./ui/scroll_frame.js');
 const { toast } = require('./ui/dialog.js');
 const { robloxImage } = require('./roblox_images.js');
-const { openIconPicker } = require('./studio/icon_picker.js');
+const { openAssetFinder } = require('./studio/asset_finder.js');
 const { PropertyCards } = require('./studio/property_cards.js');
 
 const FOLDED = 'catweb-runner:folded';
@@ -25783,13 +26178,14 @@ class PropertiesPanel {
     return h('div.wr-prop-line', null, look, field, open);
   }
 
-  /** @private The picture, which opens the list of icons, and the field with its ID. */
+  /** @private The picture, and the field with its ID. Both open the list of images. */
   _picture(label, read, set) {
     const field = textField({
       value: read(), label, placeholder: 'Image ID', clean: (text) => text.replace(/^.*?(\d{4,}).*$/s, '$1').replace(/\D/g, ''),
       onchange: set, ondone: () => this._done()
     });
-    const look = h('button.wr-picture', { 'data-tip': 'Choose a picture', 'aria-label': 'Choose a picture', onclick: () => openIconPicker({ value: read(), onpick: (id) => { set(id); this._done(); } }) });
+    const find = () => openAssetFinder({ kind: 'image', value: read(), onpick: (id) => { set(id); this._done(); } });
+    const look = h('button.wr-picture', { tabindex: '-1', 'data-tip': 'Find images', 'aria-label': 'Find images', onclick: find });
     let last;
     const show = () => {
       const picture = robloxImage(read(), show) || null;
@@ -25799,7 +26195,7 @@ class PropertiesPanel {
     };
     show();
     this._sync.push(show);
-    return { field: this._bind(field, read), look };
+    return { field: h('div.wr-finding', null, this._bind(field, read), h('button.wr-find', { 'data-tip': 'Find images', 'aria-label': 'Find images', onclick: find }, icon('find', 16))), look };
   }
 
   /** @private */
@@ -26408,101 +26804,6 @@ exports.PropertyCards = PropertyCards;
 
   },
 
-  './studio/scripts_panel.js': function(module, exports, require) {
-/**
- * The scripts of the document.
- */
-
-const { eventsOf, keyOf, nameOf } = require('./model/document.js');
-const { h, icon, perFrame } = require('./ui/dom.js');
-const { iconToggle } = require('./ui/fields.js');
-const { contextMenu } = require('./ui/menu.js');
-const { scrollFrame } = require('./ui/scroll_frame.js');
-
-class ScriptsPanel {
-  constructor(studio) {
-    this.studio = studio;
-    this.list = h('div.wr-list', { role: 'list' });
-    this.el = h('div.wr-panel-body', null, scrollFrame(this.list),
-      h('div.wr-panel-foot', null, h('button.wr-btn', { onclick: () => studio.newScript() }, icon('plus'), 'New script')));
-    this.render = perFrame(() => this._render());
-    // The first press draws the rows again, so a row never sees the second one
-    this.list.addEventListener('dblclick', (e) => {
-      const target = document.elementFromPoint(e.clientX, e.clientY);
-      const key = Number(target?.closest('[data-key]')?.dataset.key);
-      if (key && !target.closest('button:not([data-key])')) this.rename(key);
-    });
-    contextMenu(this.list, (e) => {
-      const key = Number(e.target.closest('[data-key]')?.dataset.key);
-      return key ? studio.scriptMenu(key, { rename: () => this.rename(key) }) : null;
-    });
-  }
-
-  /** @private */
-  _render() {
-    if (!this.el.isConnected || this._renaming) return;
-    const { studio } = this;
-    const { index } = studio.store;
-    const focused = document.activeElement;
-    const place = this.list.contains(focused) ? { key: focused.closest('[data-key]').dataset.key, inner: focused.matches('button') } : null;
-    this.list.textContent = '';
-    if (!index.scripts.length) {
-      this.list.append(h('div.wr-empty', null, icon('script', 24), h('span', null, 'Scripts make a page react to clicks, keys and time')));
-      return;
-    }
-    for (const script of index.scripts) {
-      const key = keyOf(script);
-      const parent = index.parentOf(key);
-      const events = eventsOf(script).length;
-      const on = script.enabled !== 'false' && script.enabled !== false;
-      const active = studio.mode === 'page' ? studio.selection.has(key) : studio.scriptKey === key;
-      const enabled = iconToggle({
-        value: on, on: 'eye', off: 'eye-off', tip: on ? 'Turn off' : 'Turn on',
-        onchange: (next) => studio.edit.set({ enabled: String(next) }, { keys: [key], label: next ? 'Turn the script on' : 'Turn the script off' })
-      });
-      enabled.el.addEventListener('click', (e) => e.stopPropagation());
-      this.list.append(h('div.wr-row.wr-script-row', {
-        role: 'listitem', tabindex: '0', data: { key }, class: `${active ? 'is-selected' : ''} ${on ? '' : 'is-off'}`,
-        onclick: () => studio.openScript(key),
-        onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) studio.openScript(key); if (e.key === 'F2') this.rename(key); }
-      }, icon('script', 16), h('span.wr-row-label', null, nameOf(script), parent && h('small', null, `in ${nameOf(parent)}`)),
-      h('span.wr-row-note', { 'data-tip': `${events} ${events === 1 ? 'event' : 'events'}` }, String(events)), enabled.el));
-    }
-    // The keyboard stays where it was
-    const row = place && this.list.querySelector(`[data-key="${place.key}"]`);
-    (place?.inner ? row?.querySelector('button') : row)?.focus();
-  }
-
-  rename(key) {
-    const label = this.list.querySelector(`[data-key="${key}"] .wr-row-label`);
-    const node = this.studio.store.index.node(key);
-    if (!label || !node) return;
-    const input = h('input.wr-input', { type: 'text', value: node.alias ?? '', placeholder: 'script', 'aria-label': 'Name of the script', spellcheck: 'false', onclick: (e) => e.stopPropagation() });
-    this._renaming = true;
-    const close = (keep) => {
-      if (!this._renaming) return;
-      this._renaming = false;
-      if (keep) this.studio.edit.rename(key, input.value);
-      this.render();
-    };
-    input.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Enter') close(true);
-      if (e.key === 'Escape') close(false);
-    });
-    input.addEventListener('blur', () => close(true));
-    input._take = () => close(true);
-    label.replaceWith(input);
-    input.focus();
-    input.select();
-  }
-}
-
-/* Module Exports */
-exports.ScriptsPanel = ScriptsPanel;
-
-  },
-
   './studio/selection.js': function(module, exports, require) {
 /**
  * Which elements are selected. Keys stay the same while a document is edited.
@@ -26577,13 +26878,12 @@ const { enter, h, icon, isPhone, isTouch, isTyping, leave, perFrame, track } = r
 const { contextMenu, openMenu } = require('./ui/menu.js');
 const { openScreenSize } = require('./studio/dialogs.js');
 
-/** The screens a page can be tried on. "fill" is as large as the space for the page, at 100 %. */
+/** The screens a page can be tried on, all in landscape: the game shows pages no other way. "fill" is as large as the space for the page, at 100 %. */
 const SCREENS = exports.SCREENS = [
   { id: 'desktop', label: 'Desktop', icon: 'desktop', width: 1920, height: 1080 },
   { id: 'laptop', label: 'Laptop', icon: 'desktop', width: 1366, height: 768 },
   { id: 'tablet', label: 'Tablet', icon: 'tablet', width: 1024, height: 768 },
-  { id: 'phone', label: 'Phone', icon: 'phone', width: 390, height: 844 },
-  { id: 'phone-wide', label: 'Phone on its side', icon: 'phone-wide', width: 844, height: 390 }
+  { id: 'phone', label: 'Phone', icon: 'phone', width: 844, height: 390 }
 ];
 /** Smallest and largest side of a page */
 const SIDE = [200, 4096];
@@ -27733,7 +28033,7 @@ exports.BAR_HEIGHT = BAR_HEIGHT;
  * Zero external dependencies.
  */
 
-const { parseUDim, parseUDim2 } = require('./coordinates.js');
+const { parseUDim, parseUDim2, parseNumber } = require('./coordinates.js');
 const { DEFAULT_TEXT_COLOR } = require('./text.js');
 
 /**
@@ -27922,7 +28222,7 @@ function strokeThickness(strokeNode, reference = 0) {
 }
 
 function strokeColor(strokeNode) {
-  const transparency = parseFloat(strokeNode.stroke_transparency) || 0;
+  const transparency = parseNumber(strokeNode.stroke_transparency) || 0;
   const color = plainColor(strokeNode.stroke_color) || '#000000';
   return transparency > 0 ? hexToRgba(color, 1 - transparency) : color;
 }
@@ -28019,7 +28319,7 @@ function shadowToLayer(shadowNode, radii, minSide) {
   return {
     left: side(1, 'X'), right: side(-1, 'X'), top: side(1, 'Y'), bottom: side(-1, 'Y'),
     'border-radius': radii.map((r) => `${r > 0 ? Math.max(0, r + grown) : 0}px`).join(' '),
-    'background-color': hexToRgba(plainColor(shadowNode.shadow_color) || '#000000', 1 - (parseFloat(shadowNode.shadow_transparency) || 0)),
+    'background-color': hexToRgba(plainColor(shadowNode.shadow_color) || '#000000', 1 - (parseNumber(shadowNode.shadow_transparency) || 0)),
     ...(blur > 0 ? { filter: `blur(${blur / 2}px)` } : {})
   };
 }
@@ -28035,7 +28335,7 @@ function shadowToCss(shadowNode, minSide = 0) {
   const offset = parseUDim2(shadowNode.shadow_offset);
   const spread = parseUDim2(shadowNode.shadow_spread);
   const blur = shadowBlur(shadowNode, minSide);
-  const transparency = parseFloat(shadowNode.shadow_transparency) || 0;
+  const transparency = parseNumber(shadowNode.shadow_transparency) || 0;
   const color = hexToRgba(plainColor(shadowNode.shadow_color) || '#000000', 1 - transparency);
   return `${offset.offsetX}px ${offset.offsetY}px ${blur}px ${Math.max(spread.offsetX, spread.offsetY) / 2}px ${color}`;
 }
@@ -28115,7 +28415,7 @@ function gradientToCss(gradientNode, baseColor = '#ffffff', baseTransparency = 0
   if (alphas.length === 0) alphas = [[0, 0]];
 
   const base = toRgb(baseColor || '#ffffff');
-  const baseAlpha = 1 - Math.max(0, Math.min(1, parseFloat(baseTransparency) || 0));
+  const baseAlpha = 1 - Math.max(0, Math.min(1, parseNumber(baseTransparency) || 0));
   const mixNumber = (a, b, t) => a + (b - a) * t;
   const mixColor = (a, b, t) => a.map((v, i) => (v === b[i] ? v : fromLinear(mixNumber(toLinear(v), toLinear(b[i]), t))));
 
@@ -28178,7 +28478,7 @@ function applyBackgroundStyling(domElement, bgColor, bgTrans) {
   bgColor = plainColor(bgColor);
 
   if (bgTrans !== undefined && bgTrans !== null && bgTrans !== '') {
-    const trans = Math.max(0, Math.min(1, parseFloat(bgTrans) || 0));
+    const trans = Math.max(0, Math.min(1, parseNumber(bgTrans) || 0));
     if (trans >= 1) {
       domElement.style.backgroundColor = 'transparent';
     } else if (trans <= 0) {
@@ -28206,7 +28506,7 @@ function applyTextStyling(domElement, fontColor, fontTrans) {
   fontColor = plainColor(fontColor);
 
   if (fontTrans !== undefined && fontTrans !== null && fontTrans !== '') {
-    const trans = Math.max(0, Math.min(1, parseFloat(fontTrans) || 0));
+    const trans = Math.max(0, Math.min(1, parseNumber(fontTrans) || 0));
     if (trans >= 1) {
       domElement.style.color = 'transparent';
     } else if (trans <= 0) {
@@ -30214,6 +30514,7 @@ const ICONS = {
   check: ['M5.5 12.5l4.2 4.2L18.5 7.5'],
   plus: ['M12 5.5v13M5.5 12h13'],
   minus: ['M5.5 12h13'],
+  find: ['M14.6 8.2a3.9 3.9 0 1 1 0 7.8 3.9 3.9 0 0 1 0-7.8zM17.5 15l3 3M4 7h6M4 12h4M4 17h7'],
   search: ['M10.8 4.8a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM15.3 15.3l4 4'],
   'chevron-down': ['M7 10l5 5 5-5'],
   'chevron-up': ['M7 14.5l5-5 5 5'],
@@ -30279,6 +30580,12 @@ const ICONS = {
 
   // Block categories
   logic: ['M12 19.5v-5M12 14.5L6.8 9.3M12 14.5l5.2-5.2M5 11.5V7.5h4M19 11.5V7.5h-4'],
+  bulb: ['M9.3 16.2c0-1.6-.7-2.3-1.5-3.2a5.6 5.6 0 1 1 8.4 0c-.8.9-1.5 1.6-1.5 3.2zM10 19.6h4'],
+  calculator: ['M7.5 4.5h9a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3zM7.3 8.9h3.2M8.9 7.3v3.2M13.5 8.9h3.2M7.3 15.1h3.2M13.5 13.9h3.2M13.5 16.3h3.2'],
+  mouse: ['M12 4a5 5 0 0 1 5 5v6a5 5 0 0 1-10 0V9a5 5 0 0 1 5-5zM12 4v6M7 10h10'],
+  palette: ['M12 4a8 8 0 1 0 0 16c1.5 0 2-1.1 1.5-2.2-.6-1.4.2-2.6 1.7-2.6H17a3 3 0 0 0 3-3C20 7.5 16.4 4 12 4z', 'M8 10.7a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM10.4 6.9a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM14.8 7.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z'],
+  list: ['M9 7h10M9 12h10M9 17h10', 'M5.5 5.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM5.5 10.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM5.5 15.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z'],
+  cube: ['M11.1 4.5a1.8 1.8 0 0 1 1.8 0l5.2 3a1.8 1.8 0 0 1 .9 1.5v6a1.8 1.8 0 0 1-.9 1.5l-5.2 3a1.8 1.8 0 0 1-1.8 0l-5.2-3A1.8 1.8 0 0 1 5 15V9a1.8 1.8 0 0 1 .9-1.5zM5.4 8.2L12 12l6.6-3.8M12 12v7.6'],
   loop: ['M15 4l3 3-3 3M18 7H8.5A3.5 3.5 0 0 0 5 10.5V12M9 20l-3-3 3-3M6 17h9.5a3.5 3.5 0 0 0 3.5-3.5V12'],
   brush: ['M9.8 13.2l7.4-7.9a1.6 1.6 0 0 1 2.3 2.2l-7.6 7.7M9 13a3 3 0 0 1 2.9 3c0 2-1.7 3.2-3.6 3.2-1.5 0-3-.5-3.8-1.5 1.3-.2 1.6-1 1.7-1.9A3 3 0 0 1 9 13z'],
   tree: ['M8 4.5h3A1.5 1.5 0 0 1 12.5 6v1A1.5 1.5 0 0 1 11 8.5H6.5A1.5 1.5 0 0 1 5 7V6a1.5 1.5 0 0 1 1.5-1.5zM8 8.5V16a1.5 1.5 0 0 0 1.5 1.5H13M8 12h5M14.5 10.3H18a1 1 0 0 1 1 1v1.4a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1v-1.4a1 1 0 0 1 1-1zM14.5 15.8H18a1 1 0 0 1 1 1v1.4a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1v-1.4a1 1 0 0 1 1-1z'],
@@ -30289,8 +30596,7 @@ const ICONS = {
   // Screens
   desktop: ['M6.5 5h11A2.5 2.5 0 0 1 20 7.5v6a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 13.5v-6A2.5 2.5 0 0 1 6.5 5zM12 16v3.5M8.5 19.5h7'],
   tablet: ['M6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-9A2.5 2.5 0 0 1 6.5 5zM17 11v2'],
-  phone: ['M9.5 4h5A2.5 2.5 0 0 1 17 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-5A2.5 2.5 0 0 1 7 17.5v-11A2.5 2.5 0 0 1 9.5 4zM11 17h2'],
-  'phone-wide': ['M6.5 7h11A2.5 2.5 0 0 1 20 9.5v5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 14.5v-5A2.5 2.5 0 0 1 6.5 7zM17 11v2'],
+  phone: ['M6.5 7h11A2.5 2.5 0 0 1 20 9.5v5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 14.5v-5A2.5 2.5 0 0 1 6.5 7zM17 11v2'],
 
   // Elements
   frame: ['M7.5 5h9A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5v-9A2.5 2.5 0 0 1 7.5 5z'],
@@ -31526,7 +31832,9 @@ exports.initTooltips = initTooltips;
  */
 
 const { MAX_ACTIONS, MAX_EVENTS, VALID_VALUES } = require('./allowed_values.js');
+const { UDIM2_REGEX, UDIM_REGEX } = require('./coordinates.js');
 const { takesKey } = require('./model/element_schema.js');
+const { lostLocals } = require('./scripting/local_scope.js');
 const { parseCatWebJson } = require('./parser.js');
 const { isWholeSequence } = require('./script_values.js');
 
@@ -31646,10 +31954,10 @@ const FORBIDDEN_PROPERTY_MAP = exports.FORBIDDEN_PROPERTY_MAP = {
   anchor_point: 'anchor'
 };
 
-const UDIM2_REGEX = exports.UDIM2_REGEX = /^\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}\s*,\s*\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}$/;
+exports.UDIM2_REGEX = UDIM2_REGEX;
+exports.UDIM_REGEX = UDIM_REGEX;
 /** Sizes that follow the content instead of being a UDim2. */
 const AUTO_SIZES = new Set(['auto', 'auto_x', 'auto_y', 'auto_xy']);
-const UDIM_REGEX = exports.UDIM_REGEX = /^(-?[\d.]+)\s*,\s*(-?[\d.]+)$/;
 const HEX_COLOR_REGEX = exports.HEX_COLOR_REGEX = /^#[0-9a-fA-F]{3,8}$/;
 // New IDs should be 2-3 printable characters. Exports of the game also contain single and
 // control characters, so only what the game never makes is rejected.
@@ -32232,8 +32540,17 @@ function validateCatWeb(input, options = {}) {
               path: `${blockPath}.actions`,
               code: 'EVENT_ACTION_LIMIT_EXCEEDED',
               message: `Event contains ${block.actions.length} actions (CatWeb's limit is ${MAX_ACTIONS} actions per event).`,
-              suggestion: 'Decompose long action sequences using functions or broadcasts.',
+              suggestion: 'Decompose long action sequences using functions.',
               globalid: block.globalid
+            });
+          }
+          for (const [name, { read }] of lostLocals(block)) {
+            warnings.push({
+              path: `${blockPath}.actions[${read}]`,
+              code: 'LOCAL_LOST_AFTER_BLOCK',
+              message: `{${name}} is first set inside of an If or a loop. In the game it is gone after the end of that block.`,
+              suggestion: `Set ${name} once before the block.`,
+              globalid: block.actions[read]?.globalid
             });
           }
 
@@ -32494,8 +32811,6 @@ exports.EVENT_IDS = EVENT_IDS;
 exports.ACTION_IDS = ACTION_IDS;
 exports.CONTROL_FLOW_ACTION_IDS = CONTROL_FLOW_ACTION_IDS;
 exports.FORBIDDEN_PROPERTY_MAP = FORBIDDEN_PROPERTY_MAP;
-exports.UDIM2_REGEX = UDIM2_REGEX;
-exports.UDIM_REGEX = UDIM_REGEX;
 exports.HEX_COLOR_REGEX = HEX_COLOR_REGEX;
 exports.GLOBAL_ID_REGEX = GLOBAL_ID_REGEX;
 exports.validateInput = validateInput;

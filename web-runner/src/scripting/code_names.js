@@ -83,7 +83,7 @@ export function nameFromCode(code, scope = NO_PARAMS) {
  * ============================================================ */
 
 // {name} or {name.entry…}: the part in front of the first dot is the variable.
-const REFERENCE = /\{(=*)([^{}.,=\s"'\\]+)(?=[.}])/gu;
+const REFERENCE = /(?<!\\)\{(=*)([^{}.,=\s"'\\]+)(?=[.}])/gu;
 
 /** Text of a block, with the names inside of braces as they are written in code. */
 export function textToCode(text, scope = NO_PARAMS) {

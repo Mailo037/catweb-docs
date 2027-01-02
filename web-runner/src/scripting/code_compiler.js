@@ -896,7 +896,7 @@ class Compiler {
       this.warn('The game reads no braces inside of braces. Put the entry into a variable first: item = list[i]', node);
       return;
     }
-    for (const [, inner] of node.value.matchAll(/\{([^{}]*)\}/g)) {
+    for (const [, inner] of node.value.matchAll(/(?<!\\)\{([^{}]*)\}/g)) {
       const [, table, entry] = /^\s*([\p{L}_][\p{L}\p{N}_]*)\[(?:"|')?([\p{L}\p{N}_ ]+)(?:"|')?\]\s*$/u.exec(inner) ?? [];
       if (table) this.warn(`Write "{${table}.${entry}}" for an entry of a table`, node);
       else if (node.format ? !isReference(inner) : LOOKS_LIKE_CODE.test(inner)) this.warn('Only variables fit into the braces of a text. Put the result into one first', node);

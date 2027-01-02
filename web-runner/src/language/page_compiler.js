@@ -12,6 +12,7 @@ import { DocumentIndex, hasPlace } from '../model/document.js';
 import { nodeAtPath } from '../model/repair.js';
 import { compileCode, functionName, suggest } from '../scripting/code_compiler.js';
 import { freePlace } from '../scripting/code_sync.js';
+import { keepLocals } from '../scripting/local_scope.js';
 import { numberVariables } from '../scripting/variables.js';
 import { GLOBAL_ID_REGEX, validateCatWeb } from '../validator.js';
 import { PageError, lineOf, parsePage } from './page_parser.js';
@@ -136,6 +137,7 @@ class PageCompiler {
     this.giveIds(roots);
     const index = new DocumentIndex(doc);
     this.writeScripts(index);
+    for (const script of index.scripts) for (const event of script.content ?? []) keepLocals(event, this.nextId);
     const failed = this.errors.length > 0;
     if (!failed) this.check(doc, index);
     const order = (a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column;

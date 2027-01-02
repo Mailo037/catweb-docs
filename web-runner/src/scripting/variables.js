@@ -8,7 +8,7 @@ import { FUNCTION_ID, mapSlots, NAME_KINDS, slotKind, slotsOf } from './blocks.j
 import { actionsOf, paramsOf } from './code_printer.js';
 
 // Positions like {0,20} and {0.5,-10} have braces as well
-const REFERENCE = /\{(?!\s*-?[\d.]+\s*,)((?:[lo]!)?[^{}.,\s]+)(?:\.[^{}]*)?\}/g;
+const REFERENCE = /(?<!\\)\{(?!\s*-?[\d.]+\s*,)((?:[lo]!)?[^{}.,\s]+)(?:\.[^{}]*)?\}/g;
 /** The variable in "scores.{i}": everything up to the first dot that isn't inside of braces. */
 const headOf = (name) => /^(?:[^.{}]|\{[^{}]*\})*/.exec(bareName(name))[0];
 const isObject = (value) => Boolean(value) && typeof value === 'object';
@@ -134,7 +134,7 @@ function builtNames(scripts) {
 
 /** The same block with other names for its variables. `names` has the scope with every name: "l!a" -> "l!b". */
 function renamedIn(block, names) {
-  const inText = (text) => text.replace(/\{([^{}.]+)(?=[.}])/g, (match, name) => (names.has(name) ? `{${names.get(name)}` : match));
+  const inText = (text) => text.replace(/(?<!\\)\{([^{}.]+)(?=[.}])/g, (match, name) => (names.has(name) ? `{${names.get(name)}` : match));
   const asName = (text) => text.replace(/^(\{?)([^{}.]+)/, (match, brace, name) => (names.has(name.trim()) ? brace + names.get(name.trim()) : match));
   return mapSlots(block, (slot) => {
     if (Array.isArray(slot.value)) {

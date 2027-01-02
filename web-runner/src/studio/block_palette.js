@@ -6,7 +6,7 @@ import { ACTIONS, CATEGORIES, EVENTS, labelOf, makeAction, makeEvent } from '../
 import { variablesOf } from '../scripting/variables.js';
 import { h, icon, isPhone, perFrame } from '../ui/dom.js';
 import { scrollFrame } from '../ui/scroll_frame.js';
-import { parts } from './block_view.js';
+import { markOf, parts } from './block_view.js';
 
 /** Milliseconds until a resting finger holds a block */
 const HOLD = 260;
@@ -33,7 +33,7 @@ export class BlockPalette {
       }
       for (const { spec, isEvent = false, id = spec.id, extra } of list) {
         const block = isEvent ? makeEvent(spec.id, '') : makeAction(spec.id, '');
-        const el = h('button.wr-palette-item', { class: isEvent ? 'is-event' : '', 'data-tip': extra ? 'Runs the first blocks when it is true, the ones below else when not.' : spec.hint, 'data-tip-side': 'right' }, parts(block, context, isEvent), extra && h('span.wr-word', null, extra));
+        const el = h('button.wr-palette-item', { class: isEvent ? 'is-event' : '', 'data-tip': extra ? 'Runs the first blocks when it is true, the ones below else when not.' : spec.hint, 'data-tip-side': 'right' }, markOf(block, isEvent), parts(block, context, isEvent), extra && h('span.wr-word', null, extra));
         this._takes(el, { id, isEvent });
         section.append(el);
         this.entries.push({ el, section, text: `${labelOf(spec)} ${extra ?? ''} ${spec.hint} ${CATEGORIES[cat].name}`.toLowerCase() });

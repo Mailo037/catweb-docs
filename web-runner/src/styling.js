@@ -11,7 +11,7 @@
  * Zero external dependencies.
  */
 
-import { parseUDim, parseUDim2 } from './coordinates.js';
+import { parseUDim, parseUDim2, parseNumber } from './coordinates.js';
 import { DEFAULT_TEXT_COLOR } from './text.js';
 
 /**
@@ -200,7 +200,7 @@ export function strokeThickness(strokeNode, reference = 0) {
 }
 
 function strokeColor(strokeNode) {
-  const transparency = parseFloat(strokeNode.stroke_transparency) || 0;
+  const transparency = parseNumber(strokeNode.stroke_transparency) || 0;
   const color = plainColor(strokeNode.stroke_color) || '#000000';
   return transparency > 0 ? hexToRgba(color, 1 - transparency) : color;
 }
@@ -297,7 +297,7 @@ export function shadowToLayer(shadowNode, radii, minSide) {
   return {
     left: side(1, 'X'), right: side(-1, 'X'), top: side(1, 'Y'), bottom: side(-1, 'Y'),
     'border-radius': radii.map((r) => `${r > 0 ? Math.max(0, r + grown) : 0}px`).join(' '),
-    'background-color': hexToRgba(plainColor(shadowNode.shadow_color) || '#000000', 1 - (parseFloat(shadowNode.shadow_transparency) || 0)),
+    'background-color': hexToRgba(plainColor(shadowNode.shadow_color) || '#000000', 1 - (parseNumber(shadowNode.shadow_transparency) || 0)),
     ...(blur > 0 ? { filter: `blur(${blur / 2}px)` } : {})
   };
 }
@@ -313,7 +313,7 @@ export function shadowToCss(shadowNode, minSide = 0) {
   const offset = parseUDim2(shadowNode.shadow_offset);
   const spread = parseUDim2(shadowNode.shadow_spread);
   const blur = shadowBlur(shadowNode, minSide);
-  const transparency = parseFloat(shadowNode.shadow_transparency) || 0;
+  const transparency = parseNumber(shadowNode.shadow_transparency) || 0;
   const color = hexToRgba(plainColor(shadowNode.shadow_color) || '#000000', 1 - transparency);
   return `${offset.offsetX}px ${offset.offsetY}px ${blur}px ${Math.max(spread.offsetX, spread.offsetY) / 2}px ${color}`;
 }
@@ -393,7 +393,7 @@ export function gradientToCss(gradientNode, baseColor = '#ffffff', baseTranspare
   if (alphas.length === 0) alphas = [[0, 0]];
 
   const base = toRgb(baseColor || '#ffffff');
-  const baseAlpha = 1 - Math.max(0, Math.min(1, parseFloat(baseTransparency) || 0));
+  const baseAlpha = 1 - Math.max(0, Math.min(1, parseNumber(baseTransparency) || 0));
   const mixNumber = (a, b, t) => a + (b - a) * t;
   const mixColor = (a, b, t) => a.map((v, i) => (v === b[i] ? v : fromLinear(mixNumber(toLinear(v), toLinear(b[i]), t))));
 
@@ -456,7 +456,7 @@ export function applyBackgroundStyling(domElement, bgColor, bgTrans) {
   bgColor = plainColor(bgColor);
 
   if (bgTrans !== undefined && bgTrans !== null && bgTrans !== '') {
-    const trans = Math.max(0, Math.min(1, parseFloat(bgTrans) || 0));
+    const trans = Math.max(0, Math.min(1, parseNumber(bgTrans) || 0));
     if (trans >= 1) {
       domElement.style.backgroundColor = 'transparent';
     } else if (trans <= 0) {
@@ -484,7 +484,7 @@ export function applyTextStyling(domElement, fontColor, fontTrans) {
   fontColor = plainColor(fontColor);
 
   if (fontTrans !== undefined && fontTrans !== null && fontTrans !== '') {
-    const trans = Math.max(0, Math.min(1, parseFloat(fontTrans) || 0));
+    const trans = Math.max(0, Math.min(1, parseNumber(fontTrans) || 0));
     if (trans >= 1) {
       domElement.style.color = 'transparent';
     } else if (trans <= 0) {

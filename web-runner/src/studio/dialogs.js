@@ -144,7 +144,7 @@ export async function exportPicture(studio, name) {
 const SHORTCUTS = [
   ['Everywhere', [
     ['Undo', 'Mod+Z'], ['Redo', 'Mod+Shift+Z'], ['Save as a file', 'Mod+S'], ['Run or stop', 'Mod+Enter'], ['Run from the start', 'R'], ['Hide the panel on the left', 'Mod+B'], ['Hide the panel on the right', 'Mod+Shift+B'],
-    ['Page, blocks, code, JSON', '1 – 4'], ['Console', 'C'], ['Problems', 'D'], ['Sound', 'M'], ['Copy a link', 'S']
+    ['Page, blocks, code, JSON', '1 – 4'], ['Logs', 'C'], ['Problems', 'D'], ['Sound', 'M'], ['Copy a link', 'S']
   ]],
   ['Code', [['Suggestions', 'Mod+Space'], ['Comment', 'Mod+/'], ['Move lines in or out', 'Tab']]],
   ['Page', [

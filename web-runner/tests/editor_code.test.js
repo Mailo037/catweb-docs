@@ -29,8 +29,9 @@ const write = async (text) => {
 };
 const end = () => page.keys('Control+End');
 const mode = async (name) => {
-  if (name === 'json') await inApp((app) => app.setMode('json'));
-  else await page.click(`[data-mode="${name}"]`);
+  // Only a script has the buttons for blocks and code
+  if (['blocks', 'code'].includes(name) && await inApp((app) => ['blocks', 'code'].includes(app.mode))) await page.click(`.wr-switch [data-mode="${name}"]`);
+  else await inApp((app, wanted) => app.setMode(wanted), name);
   if (name === 'code') await page.click('.wr-code');
 };
 const status = () => page.run(() => document.querySelector('.wr-editor-status').textContent);

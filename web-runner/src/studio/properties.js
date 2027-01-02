@@ -21,7 +21,7 @@ import { contextMenu, openMenu } from '../ui/menu.js';
 import { scrollFrame } from '../ui/scroll_frame.js';
 import { toast } from '../ui/dialog.js';
 import { robloxImage } from '../roblox_images.js';
-import { openIconPicker } from './icon_picker.js';
+import { openAssetFinder } from './asset_finder.js';
 import { PropertyCards } from './property_cards.js';
 
 const FOLDED = 'catweb-runner:folded';
@@ -385,13 +385,14 @@ export class PropertiesPanel {
     return h('div.wr-prop-line', null, look, field, open);
   }
 
-  /** @private The picture, which opens the list of icons, and the field with its ID. */
+  /** @private The picture, and the field with its ID. Both open the list of images. */
   _picture(label, read, set) {
     const field = textField({
       value: read(), label, placeholder: 'Image ID', clean: (text) => text.replace(/^.*?(\d{4,}).*$/s, '$1').replace(/\D/g, ''),
       onchange: set, ondone: () => this._done()
     });
-    const look = h('button.wr-picture', { 'data-tip': 'Choose a picture', 'aria-label': 'Choose a picture', onclick: () => openIconPicker({ value: read(), onpick: (id) => { set(id); this._done(); } }) });
+    const find = () => openAssetFinder({ kind: 'image', value: read(), onpick: (id) => { set(id); this._done(); } });
+    const look = h('button.wr-picture', { tabindex: '-1', 'data-tip': 'Find images', 'aria-label': 'Find images', onclick: find });
     let last;
     const show = () => {
       const picture = robloxImage(read(), show) || null;
@@ -401,7 +402,7 @@ export class PropertiesPanel {
     };
     show();
     this._sync.push(show);
-    return { field: this._bind(field, read), look };
+    return { field: h('div.wr-finding', null, this._bind(field, read), h('button.wr-find', { 'data-tip': 'Find images', 'aria-label': 'Find images', onclick: find }, icon('find', 16))), look };
   }
 
   /** @private */

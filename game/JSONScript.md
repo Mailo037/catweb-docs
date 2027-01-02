@@ -276,6 +276,7 @@ Tested block by block in the game (December 2026). The Web Runner does the same,
 |---|---|
 | `Image Rect Size` / `Offset` | Pixels of the original picture, cut off at its edges. A side of `0` stretches a single row of pixels, `0, 0` shows everything again. The Web Runner can't see how large the original is and counts with 1024 × 1024 |
 | `{…}` in a text | Read once, innermost braces only. `{77}` that was never set leaves nothing behind. **`{tbl.{key}}` doesn't work**: use `Get entry` with `{key}` as the entry |
+| `\{` and `\}` in a text | Plain braces, no variable. In JSON the backslash is doubled: `"\\{ \| \\}"`. Without them `{ \| }` is a variable that isn't set and leaves nothing behind |
 | Names in `<variable>` / `<table>` slots | Taken as written. `item{1}` or `tbl.{1}` is not put together there either |
 | Tables, objects and sounds in a text | Show as `<table>`, `<object>` and `<object>` |
 | A variable in an `<object>` slot | Needs braces: `{1}`. A bare `1` stops the event with `<object> expected, got <null>` |
@@ -292,6 +293,7 @@ Tested block by block in the game (December 2026). The Web Runner does the same,
 | `Delete entry` | Leaves a gap, the entries behind keep their number. `Remove at position` closes it |
 | `Join` over a gap, table blocks on something that is no table | Stop the event with an error |
 | `{l!index}`, `{l!value}` | Gone after the loop, also in the outer loop after an inner one |
+| `{l!…}` first set inside of `If`, `else` or a loop | **Gone after the `end` of that block.** Seen in a page in January 2027: a colour and a position chosen in `If … else … end` were missing behind it. Set the variable once before the block, then change it inside. The Web Runner still keeps the value, but warns with `LOCAL_LOST_AFTER_BLOCK` |
 | `Broadcast` | Arrives about 0.2 seconds later, also on the same page |
 | Missing object, missing function, property the class doesn't have | Stop the event with an error. A property name the game doesn't know only warns |
 | `Lerp color` | Gives the colour without `#` |
@@ -303,7 +305,7 @@ What `Set property` makes of odd values, and what `Get property` gives back:
 | Position, Size | Braces are optional, missing numbers are `0`, a single number `5` becomes `{0, 5},{0, 5}` | `{0, 10},{0.75, 0}`, with a space, scales with 3 decimals |
 | True or false | Only exactly `true` is true. `True` and `1` are false | `true` / `false` |
 | Colour | Six digits with or without `#`, or `255,136,0`. **Three digits are filled up with zeros** (`f80` → `#f80000`), anything invalid is red | `#rrggbb` |
-| Number | A text becomes the sum of its character codes (`abc` → 294). Text Size stays between 1 and 100, Line Height below 3 | 32-bit numbers: `0.3` comes back as `0.30000001192092896` |
+| Number | A text becomes the sum of its character codes (`abc` → 294), except `inf` and `-inf`, which are infinity here and in every part of a UDim2. Text Size stays between 1 and 100, Line Height below 3 | 32-bit numbers: `0.3` comes back as `0.30000001192092896` |
 | Choice, such as `Bold` | Upper and lower case count. An unknown name becomes the first choice (`Thin`, `Left`, `Top`) | The name |
 
 ### 6.3 Repeated Literals & Hex Colours
@@ -316,6 +318,7 @@ What `Set property` makes of odd values, and what `Get property` gives back:
 
 ### 6.4 Runtime Pitfalls
 
+- **A local variable belongs to the block it is first set in.** `If` / `Set {l!1}` / `else` / `Set {l!1}` / `end` leaves `{l!1}` empty. Write `Set {l!1} to 0` before the `If`. Page code does this by itself.
 - **Initialise a variable before using it as a table key.** `Get entry` on a missing key leaves the target variable **unset**, so a later `If {v} exists` guard on that same variable can't help. `Set {v} to 0` before the read.
 - **Keep `Wait` outside `If` guards inside `Repeat forever`.** If the only `Wait` sits in a branch that stops running, the loop spins without yielding and surfaces as a stack overflow.
 - **Cap runtime object creation.** `Duplicate` in an endless loop hits the 2,000 runtime-object limit.
@@ -324,6 +327,9 @@ What `Set property` makes of odd values, and what `Get property` gives back:
 ---
 
 ## 7. Authoritative Block Reference
+
+> [!NOTE]
+> **A block with a grey icon in the editor of CatWeb is an old version.** It is deprecated but still supported, so pages that have it go on working, and there is a newer version of the same block. Take the new one when you build something new. Seen grey in January 2027: `31` (Set property) and `88` (Tween). The IDs of their newer versions aren't known here yet, so go on using these two.
 
 Transcribed directly from CatWeb's confirmed block-palette export (16 events, 131 actions). The literal words between slots are fixed text; only the slot objects (`t`, `l`, `assetbrowser`, `href`) are checked, so copy those exactly.
 

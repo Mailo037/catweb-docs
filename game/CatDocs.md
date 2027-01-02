@@ -1022,7 +1022,7 @@ The editor also offers these, but their actions are not written down here yet: A
 | Bottom Left Radius | Not confirmed | UDim - UICorner only, v2.19.0.0+ |
 | Bottom Padding | (Get, Set, Tween) | UDim format |
 | Bottom Right Radius | Not confirmed | UDim - UICorner only, v2.19.0.0+ |
-| Canvas Position | (Get, Set, Tween) | UDim2 - ScrollingFrame only |
+| Canvas Position | (Get, Set, Tween) | `x, y` in pixels, such as `0, 520` - ScrollingFrame only |
 | Canvas Size | (Get, Set, Tween) | UDim2 - ScrollingFrame only |
 | Cell Padding | (Get, Set, Tween) | UDim2 - UIGridLayout only |
 | Cell Size | (Get, Set, Tween) | UDim2 - UIGridLayout only |
@@ -1277,6 +1277,7 @@ CatWeb has no server-side storage: variables and tables are per visitor and rese
 **Number Bypass:**
 - Numbers aren't censored in CatWeb
 - Valid website domains also uncensored (except parameters)
+- Harmless sentences can be hit too, and then the whole text shows as `####`. "Slow and heavy. It needs a long time to stop." was one. Look at every text in the game once, and say it in other words when it is gone
 - ASCII conversion: `Run math function floor` on single character → ASCII code
 - Example: "A" → 65
 - Used for large dictionaries/lists that would be censored

@@ -7,24 +7,25 @@
 
 import { patched } from '../model/document.js';
 
+/** In the order of the game. */
 export const CATEGORIES = {
   events:     { name: 'Events', icon: 'event' },
-  logic:      { name: 'Logic', icon: 'logic' },
+  console:    { name: 'Console', icon: 'code' },
+  logic:      { name: 'Logic', icon: 'bulb' },
   loops:      { name: 'Loops', icon: 'loop' },
-  variables:  { name: 'Variables', icon: 'variable' },
-  looks:      { name: 'Looks', icon: 'brush' },
-  functions:  { name: 'Functions', icon: 'function' },
-  tables:     { name: 'Tables', icon: 'grid' },
-  strings:    { name: 'Text', icon: 'text' },
-  input:      { name: 'Input', icon: 'keyboard' },
-  audio:      { name: 'Sound', icon: 'sound' },
-  navigation: { name: 'Navigation', icon: 'site' },
+  looks:      { name: 'Looks', icon: 'desktop' },
   hierarchy:  { name: 'Hierarchy', icon: 'tree' },
-  cookies:    { name: 'Cookies', icon: 'cookie' },
+  navigation: { name: 'Navigation', icon: 'link' },
+  variables:  { name: 'Variables', icon: 'calculator' },
+  audio:      { name: 'Sound', icon: 'sound' },
+  input:      { name: 'Input', icon: 'mouse' },
   network:    { name: 'Network', icon: 'network' },
+  cookies:    { name: 'Cookies', icon: 'cookie' },
   time:       { name: 'Time', icon: 'clock' },
-  color:      { name: 'Color', icon: 'eyedropper' },
-  console:    { name: 'Console', icon: 'terminal' }
+  color:      { name: 'Color', icon: 'palette' },
+  strings:    { name: 'Text', icon: 'text' },
+  tables:     { name: 'Tables', icon: 'list' },
+  functions:  { name: 'Functions', icon: 'cube' }
 };
 
 const slot = (value, t, l, extra) => ({ value, t, ...(l ? { l } : {}), ...extra });
@@ -262,6 +263,16 @@ export const FUNCTION_ID = '6';
 
 /** Deprecated IDs and the ones that took their place. */
 export const MODERN_ID = { 87: '132', 63: '133', 128: '134' };
+
+/**
+ * Blocks with a grey icon in the editor of the game: it has a newer version of them, and still runs these.
+ * For 31 (Set) and 88 (Tween) the ID of the newer one isn't known, so they stay in the palette.
+ */
+const GREY_ONLY = new Set(['31', '88']);
+export const isOld = (block, isEvent = false) => {
+  const id = String(block?.id);
+  return isEvent ? Boolean(EVENT_BY_ID.get(id)?.legacy) : GREY_ONLY.has(id) || Boolean(ACTION_BY_ID.get(id)?.legacy);
+};
 
 export const opens = (block) => Boolean(ACTION_BY_ID.get(String(block?.id))?.opens);
 export const isLoop = (block) => Boolean(ACTION_BY_ID.get(String(block?.id))?.loop);

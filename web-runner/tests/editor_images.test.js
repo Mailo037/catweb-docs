@@ -3,7 +3,7 @@
 import { fileURLToPath } from 'node:url';
 import { createSite } from '../../tools/serve.js';
 import { describe, expect } from './harness.js';
-import { INDEX, page, useEditor, works, inApp } from './editor_page.js';
+import { INDEX, page, useEditor, works, inApp, menu } from './editor_page.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** A red square, as Roblox would send it */
@@ -159,7 +159,7 @@ describe('Pictures of Roblox', () => {
   works('1.3 picks a picture by its name instead of its ID', async () => {
     await served(async () => ({}), async () => {
       await inApp((app, doc) => { app.loadDocument(doc); app.setMode('page'); app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a'))]); app.toggleProperties(true); }, [image('a', '111')]);
-      await page.click('.wr-picture');
+      await page.click('.wr-finding .wr-find');
       await page.until(() => document.querySelectorAll('.wr-icon-tile').length === 120);
       await page.run(() => { document.querySelector('.wr-icons-scroll').scrollTop = 1e6; });
       await page.until(() => document.querySelectorAll('.wr-icon-tile').length > 120);
@@ -177,6 +177,25 @@ describe('Pictures of Roblox', () => {
       await page.until(() => document.querySelector('.wr-picture img') && document.querySelector('.cw-image-picture'));
       await page.run(() => window.__CATWEB_APP__.undo());
       expect(await inApp((app) => app.store.index.byId.get('a').image_id)).toBe('111');
+    });
+  });
+
+  works('1.4 finds a sound for a block by category and name', async () => {
+    await served(async () => ({}), async () => {
+      const block = { id: '5', globalid: 'x1', text: ['Play audio', { value: '', t: 'string', l: 'id', assetbrowser: 'audio' }, '→', { value: '', t: 'string', l: 'variable?' }] };
+      await inApp((app, doc) => { app.loadDocument(doc); app.openScript(window.CatWeb.keyOf(app.store.index.byId.get('s1')), 'blocks'); }, [{ class: 'script', globalid: 's1', alias: 'music', enabled: 'true', content: [{ id: '0', globalid: 'e1', text: ['When website loaded...'], actions: [block], x: '40', y: '40', width: '350' }] }]);
+      await page.click('.wr-blocks .wr-slot-find');
+      await page.click('.wr-find-bar .wr-select');
+      await menu('Click');
+      await page.click('.wr-dialog input');
+      await page.type('bubble nonsense');
+      // A word that nothing has doesn't hide the others
+      await page.until(() => document.querySelector('.wr-sound b')?.textContent.includes('bubble'));
+      await page.click('.wr-sound-pick');
+      const value = () => inApp((app) => app.store.index.byId.get('s1').content[0].actions[0].text[1].value);
+      expect(await value()).toMatch(/^\d{6,}$/);
+      await page.keys('Control+z');
+      expect(await value()).toBe('');
     });
   });
 });

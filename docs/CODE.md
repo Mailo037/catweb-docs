@@ -2,7 +2,7 @@
 
 The Web Runner can show every CatWeb script as blocks and as code. Both are the same script: what you change on one side changes on the other, and what you copy into the game is always blocks.
 
-The code looks like Python. Open a script in the [Web Runner](https://mailo037.github.io/catweb-docs/) and press **Code** (or `3`). The list on the left has every command, a press puts it into your script.
+The code looks like Python. Press a script under **Objects** in the [Web Runner](https://mailo037.github.io/catweb-docs/) and then **Code** (or `3`). The list button beside it opens every command, a press puts it into your script.
 
 ```python
 when loaded:
@@ -213,7 +213,7 @@ def count_down(seconds):
     log("Done")
 ```
 
-Parameters and `l!` variables belong to one run of the function. CatWeb has no local scope for other names. A function has at most six parameters, each with a name of its own.
+Parameters and `l!` variables belong to one run of the function. In the game, an `l!` variable that is set for the first time inside of `if`, `else` or a loop is gone after it: write `l!y = 0` before the `if` when you need it later. The problems list warns about it, and [page code](PAGE_CODE.md) adds the line by itself. CatWeb has no local scope for other names. A function has at most six parameters, each with a name of its own.
 
 When a function ends without `return`, `x = greet()` leaves `x` as it was. Inside of something larger, as in `if is_big(5):` or `log(greet())`, the result is an empty text.
 

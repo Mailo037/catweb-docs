@@ -6,13 +6,14 @@ The whole website has this look. The [docs, the templates, the icons and the sou
 
 ## Design language
 
-- **Feel:** a calm, compact workbench. The site and its blocks are the only colourful things on screen.
+- **Feel:** a calm, compact workbench. The site and the icons of its blocks are the only colourful things on screen.
 - **Surface:** things stand out by a lighter fill (`--main-0` to `--main-4`), not by borders. Only what floats has a shadow: menus, dialogs, dragged blocks.
 - **Shape:** rounded and small. One radius for panels, menus and dialogs, one for controls and blocks, a full circle for dots and knobs.
 - **Colour:** neutral greys, one text colour at four strengths, one blue accent for the main button and the selection. Nothing has a ring because it has the focus: a field somebody writes in gets lighter. Red only deletes. Amber only means "there is a problem".
 - **Type:** Geist, 13 px. Weight 400, 500 for buttons and names, 600 for titles. Geist Mono only where code is. Sentence case everywhere.
 - **Motion:** 120 ms for hover and icons, 220 ms for what opens slowly, 300 ms for sheets on phones, ease-out. Panels at the side and the sections in them come and go at once. Things fade and slide a little, nothing pops or bounces.
-- **Signature:** the cat. Two ears on every event block and the cat in the corner of the window. Nowhere else.
+- **Blocks look like in the game:** who knows the editor of CatWeb finds everything where it is there, and the other way round.
+- **Signature:** the cat in the corner of the window. Nowhere else.
 - **Never:** uppercase labels, pills, gradients, borders around cards, a second accent, a line of text that only repeats its title.
 
 ## Tokens
@@ -78,7 +79,9 @@ What is pressed gets `--press`, a tint that works on any colour, and buttons and
 
 ### Blocks
 
-A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightness and strength are the same for all of them, so no category is louder than another, and white text is readable on each. The lightness (`--block-l`) is 0.44 in the dark and 0.53 in the light theme, for events 0.5 in both. `--block` is the block, `--mark` its icon in the palette, `--block-hover` and `--block-selected` what happens to its brightness.
+They follow the editor of the game. An event is a card (`--block-card`) with its words in the middle, *Duplicate* and *Delete* at the right and an arrow down to its blocks. Every block is a line as wide as the card (`--block`), and what is inside of an If or a loop stands behind a thin line (`--block-line`). Each list ends with an empty line, where the next block goes. An empty slot says what the game calls it, such as `<any>`, and values are written as they are in the JSON: `{l!10}`, `l!9001`.
+
+A category is only the colour of the icon (`[data-cat]` at the end of `tokens.css`, `--mark`). A grey icon (`.is-old`) is a block the game has a newer version of. A block is always one line: what doesn't fit fades out at the edge, and the card can be made wider. Only a value somebody is writing may grow. One thing differs on purpose: a colour shows itself in front of its value.
 
 ## Base components
 
@@ -93,7 +96,7 @@ A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightn
 | Color picker | `src/ui/color_picker.js` | shows the colours the site uses already |
 | Divider | `src/ui/divider.js` | the bar between two parts of the window: drag, arrow keys, a double click for the normal width |
 | Tooltip | `data-tip`, `data-keys` | on every button that is only an icon. Text that ends in "…" tells the rest by itself |
-| Row | `.wr-row` | layers, scripts, menus: one height, one inset |
+| Row | `.wr-row` | objects, menus: one height, one inset |
 | Tabs | `.wr-tabs` | buttons with `role="tab"`, or links with `aria-current` when every tab is a page of its own |
 
 ## Behaviour
@@ -103,9 +106,10 @@ A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightn
 - Panels on both sides and the preview can be closed and made wider, and the window remembers that. Something of the work in the middle is always left (`_applyWidths()`). A closed preview leaves a narrow button at the edge.
 - Every section of the properties is a card (`studio/property_cards.js`). Its title folds it at once, and moves it when it is dragged or held with a finger: to another place in the panel, or out of it, above the page. The order is one for all elements, and the menu of a title puts everything back.
 - Panels are moved by their head to the other side of the work (`_movePanel()` in `app.js`). What can be moved has the grip of dots and is made movable by `movable()` in `src/ui/hold.js`: at once with a mouse, after holding it with a finger. On a phone the panels are sheets, so only the sections move.
-- The code opens without a sidebar, because text needs the space. The commands are one press away in the bar at the left.
+- The window has no tabs for page, blocks and code. Everything starts at the objects on the left: a script opens from there, its bar has the way back and the switch between blocks and code. Blocks have a list of their own beside the objects from 1200 px on; below that both share the sidebar. The list of commands stays closed until somebody opens it, because text needs the space.
+- A field for the ID of a picture or a sound has the button `.wr-find` at its end, a slot `.wr-slot-find`. Both open `studio/asset_finder.js`.
 - While something is dragged, the view of the blocks moves only after it was held at the edge for a moment (`EDGE_WAIT`), so nothing jumps when it passes the edge.
-- A layer opens where it can be changed: an element on the page with its properties, a script as blocks or code, and the layers stay open beside it. A double click on something with a text starts writing on the page, on other elements it is for the name.
+- An object opens where it can be changed: an element on the page with its properties, a script as blocks or code, and the objects stay open beside it. A double click on something with a text starts writing on the page, on other elements it is for the name.
 - The page fills its window at 100 %, and can be looked at in other sizes (`SCREENS` in `stage.js`). That never changes the document, and pictures for programs are always 1920 × 1080.
 - The view of the blocks never leaves them behind, and keeps showing the same when the window changes until somebody moves it.
 - Up to 1000 px only one panel is beside the page at a time (`isNarrow()`), so the page stays the largest part.
@@ -123,11 +127,11 @@ A block category is only a hue (`[data-cat]` at the end of `tokens.css`). Lightn
 | What | Why |
 |---|---|
 | `--round` on switches, sliders, thin lines | their ends are half circles, whatever their height is |
-| `--round` on variables inside blocks | a variable must look different from a typed value at one glance, as in Scratch |
 | Shadow under a dragged block | shows that it is lifted and lands where the line is |
 | White knobs and handles (`--knob`) | they lie on top of any colour of the user |
 | Gradients in the color picker | they are the thing that is being picked |
 | Masks at scroll edges | they only fade the content, no colour is painted |
-| Rainbow of block categories | finding a block by its colour is how Scratch works, and how CatWeb looks too |
+| Rainbow of icons on the blocks | finding a block by its colour is how the editor of the game works |
+| A thin border around cards of blocks and around the lines of the palette | the game draws them that way |
 | Browser window around the page | shows title, icon and address of the site the way the game does |
 | Source Sans on the page | the page has to look like Roblox, not like this app |

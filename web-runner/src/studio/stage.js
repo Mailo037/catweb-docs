@@ -16,13 +16,12 @@ import { enter, h, icon, isPhone, isTouch, isTyping, leave, perFrame, track } fr
 import { contextMenu, openMenu } from '../ui/menu.js';
 import { openScreenSize } from './dialogs.js';
 
-/** The screens a page can be tried on. "fill" is as large as the space for the page, at 100 %. */
+/** The screens a page can be tried on, all in landscape: the game shows pages no other way. "fill" is as large as the space for the page, at 100 %. */
 export const SCREENS = [
   { id: 'desktop', label: 'Desktop', icon: 'desktop', width: 1920, height: 1080 },
   { id: 'laptop', label: 'Laptop', icon: 'desktop', width: 1366, height: 768 },
   { id: 'tablet', label: 'Tablet', icon: 'tablet', width: 1024, height: 768 },
-  { id: 'phone', label: 'Phone', icon: 'phone', width: 390, height: 844 },
-  { id: 'phone-wide', label: 'Phone on its side', icon: 'phone-wide', width: 844, height: 390 }
+  { id: 'phone', label: 'Phone', icon: 'phone', width: 844, height: 390 }
 ];
 /** Smallest and largest side of a page */
 const SIDE = [200, 4096];

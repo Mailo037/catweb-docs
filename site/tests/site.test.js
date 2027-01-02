@@ -116,9 +116,9 @@ test('the posts of the Discord are complete, in the order of time, and about nob
 
 test('the package holds the server, the command line and what they import', () => {
   const files = execFileSync('tar', ['-tzf', 'mcp/catweb-mcp.tgz'], { cwd: out, encoding: 'utf8' }).trim().split('\n').sort();
-  const wanted = ['README.md', 'package.json', 'mcp/package.json', ...importsOf('mcp/server.js'), ...importsOf('tools/catweb.js')];
+  const wanted = ['README.md', 'package.json', 'mcp/package.json', ...importsOf('mcp/server.js'), ...importsOf('tools/catweb.js'), ...['index.html', 'bundle.js', 'favicon.svg', 'css', 'fonts'].flatMap((name) => (fs.statSync(`web-runner/${name}`).isDirectory() ? fs.readdirSync(`web-runner/${name}`).map((file) => `${name}/${file}`) : [name])).map((name) => `web-runner/${name}`)];
   assert.deepEqual(files, [...new Set(wanted)].map((file) => `package/${file}`).sort());
-  assert.ok(files.every((file) => !/test|bundle|\/ui\//.test(file)));
+  assert.ok(files.every((file) => !/\.test\.|\/ui\//.test(file)));
   // Started from the package, without the repository around it
   const folder = path.join(out, 'unpacked');
   fs.mkdirSync(folder);

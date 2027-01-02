@@ -10,7 +10,7 @@
  */
 
 import { VALID_VALUES } from './allowed_values.js';
-import { formatValue, readScriptColor } from './script_values.js';
+import { formatValue, readNumber, readScriptColor } from './script_values.js';
 
 const TEXT = ['TextLabel', 'TextButton', 'TextBox'];
 const IMAGE = ['ImageLabel', 'ImageButton'];
@@ -199,16 +199,18 @@ const NAMED = {
 const TEXT_ALIGNMENTS = { align_x: ['Left', 'Center', 'Right'], align_y: ['Top', 'Center', 'Bottom'] };
 const WHOLE_NUMBERS = new Set(['z_index', 'order', 'font_size', 'max_visible_graphemes']);
 
-const isNumber = (text) => text !== '' && !Number.isNaN(Number(text));
+const isNumber = (text) => text !== '' && !Number.isNaN(readNumber(text));
 
 /** The game makes a number out of every text: other characters count with their codes. */
-function readNumber(text) {
+function numberFrom(text) {
   if (text === '') return 0;
-  if (isNumber(text)) return Number(text);
+  if (isNumber(text)) return readNumber(text);
   return new TextEncoder().encode(text).reduce((sum, byte) => sum + byte, 0);
 }
 
-const pair = (scale, offset) => `${scale}, ${Math.trunc(offset)}`;
+/** Infinity is "inf" in CatWeb. */
+const written = (n) => (Number.isFinite(n) ? String(n) : formatValue(n));
+const pair = (scale, offset) => `${written(scale)}, ${written(Math.trunc(offset))}`;
 
 /**
  * Brings the value of Set property into the form the JSON uses, the way the game reads it.
@@ -221,7 +223,7 @@ export function toPropertyValue({ key, type }, value) {
   // What follows a second point is ignored, so 0.5.0 is 0.5
   const parts = text.replace(/[{}]/g, '').split(',').map((part) => part.trim().replace(/^(-?\d*\.\d+)(\.\d*)+$/, '$1'));
   const hasText = parts.some((part) => part !== '' && !isNumber(part));
-  const numbers = parts.map(readNumber);
+  const numbers = parts.map(numberFrom);
   const isSingle = parts.length === 1 && isNumber(parts[0]);
   const at = (i) => numbers[i] ?? 0;
   const names = NAMED[key] ?? TEXT_ALIGNMENTS[key];
@@ -236,7 +238,7 @@ export function toPropertyValue({ key, type }, value) {
     case 'image': return { result: text.replace(/^rbxassetid:\/\//, ''), isLost: false };
     case 'number': {
       if (key === 'font_size' && text === 'scaled') return { result: text, isLost: false };
-      let number = readNumber(text);
+      let number = numberFrom(text);
       if (WHOLE_NUMBERS.has(key)) number = Math.trunc(number);
       if (key === 'font_size') number = Math.max(1, Math.min(100, number));
       if (key === 'line_height') number = Math.min(3, number);
@@ -248,16 +250,15 @@ export function toPropertyValue({ key, type }, value) {
       return { result: `{${pair(at(0), at(1))}},{${pair(at(2), at(3))}}`, isLost: hasText || text === '' };
     case 'udim': return { result: isSingle ? pair(0, numbers[0]) : pair(at(0), at(1)), isLost: hasText };
     case 'vector2': {
-      if (/inf/.test(text)) return { result: text, isLost: false };
       const both = isSingle ? [numbers[0], numbers[0]] : [at(0), at(1)];
-      return { result: (key === 'anchor' ? both.map((n) => Math.max(0, Math.min(1, n))) : both).join(', '), isLost: hasText };
+      return { result: (key === 'anchor' ? both.map((n) => Math.max(0, Math.min(1, n))) : both).map(written).join(', '), isLost: hasText };
     }
     default: return { result: formatValue(value), isLost: false };
   }
 }
 
 /** Three places behind the point, as the game writes the parts of a position. */
-const short = (part) => (isNumber(part) ? formatValue(Number(Number(part).toFixed(3))) : part);
+const short = (part) => (isNumber(part) ? formatValue(Number(readNumber(part).toFixed(3))) : part);
 
 /** Text a script gets for a property, from the value in the JSON. */
 export function readProperty({ key, type }, value) {
@@ -265,7 +266,7 @@ export function readProperty({ key, type }, value) {
   switch (type) {
     case 'boolean': return String(text !== 'false');
     case 'truncate': return { true: 'AtEnd', false: 'None' }[text] ?? text;
-    case 'number': return isNumber(text) ? formatValue(Math.fround(Number(text))) : text; // the game keeps 32 bits
+    case 'number': return isNumber(text) ? formatValue(Math.fround(readNumber(text))) : text; // the game keeps 32 bits
     case 'udim2': {
       if (/^auto/.test(text)) return text;
       const [a, b, c, d] = text.replace(/[{}]/g, '').split(',').map((part) => short(part.trim() || '0'));

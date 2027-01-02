@@ -25,15 +25,21 @@ const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-export async function openBrowser({ width = 1440, height = 900, offline = false } = {}) {
-  const app = PLACES.find((place) => place && existsSync(place));
+/**
+ * @param {object} [options]
+ * @param {boolean} [options.offline] - Only this computer can be reached
+ * @param {string[]} [options.hosts] - Only these hosts and this computer can be reached, e.g. "*.rbxcdn.com"
+ * @param {{ app: string, args: string[] }} [options.browser] - Another browser than an installed one, with the arguments it needs
+ */
+export async function openBrowser({ width = 1440, height = 900, offline = false, hosts = offline ? [] : null, browser } = {}) {
+  const app = browser?.app ?? PLACES.find((place) => place && existsSync(place));
   if (!app) throw new Error('No Chrome, Chromium or Edge found. Install one of them or set CHROME_PATH.');
   const profile = mkdtempSync(path.join(tmpdir(), 'web-runner-'));
   const child = spawn(app, [
-    '--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+    ...(browser ? [...browser.args, '--headless'] : ['--headless=new']), '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-default-apps',
     // The tests are the same with and without a connection
-    ...(offline ? ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost'] : []),
+    ...(hosts ? [`--host-resolver-rules=${['MAP * ~NOTFOUND', ...['127.0.0.1', 'localhost', ...hosts].map((host) => `EXCLUDE ${host}`)].join(' , ')}`] : []),
     '--mute-audio', '--force-color-profile=srgb', '--allow-file-access-from-files',
     // The sandbox of the browser doesn't start for root and in most containers
     ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []), 'about:blank'
@@ -99,6 +105,8 @@ class Page {
     this.at = [0, 0];
     this.held = 0;
     this.pressed = false;
+    /** How long `until` waits (ms) */
+    this.patience = 5000;
     listeners.add((message) => {
       if (message.sessionId !== sessionId) return;
       if (message.method === 'Runtime.exceptionThrown') {
@@ -143,11 +151,11 @@ class Page {
 
   /** Waits until a function in the page gives something truthy. */
   async until(fn, ...args) {
-    const end = Date.now() + 5000;
+    const end = Date.now() + this.patience;
     for (;;) {
       const value = await this.run(fn, ...args);
       if (value) return value;
-      if (Date.now() > end) throw new Error(`This didn't happen within 5 seconds: ${args.length ? JSON.stringify(args) : fn}`);
+      if (Date.now() > end) throw new Error(`This didn't happen within ${this.patience / 1000} seconds: ${args.length ? JSON.stringify(args) : fn}`);
       await sleep(25);
     }
   }

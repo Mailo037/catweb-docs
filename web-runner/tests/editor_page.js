@@ -60,12 +60,17 @@ export const works = (name, work) => test(name, async () => {
 /* ---------------- what the page says ---------------- */
 
 export const inApp = (fn, ...args) => page.run(`(...args) => (${fn})(window.__CATWEB_APP__, ...args)`, ...args);
-/** Opens a document that doesn't run. */
+/** Opens a document that doesn't run. A script opens without the objects beside it, so that all of its events can be seen. */
 export const load = async (doc, mode = 'page') => {
   await inApp((app, json, wanted) => {
     app.loadDocument(json);
     if (app.view.running) app.toggleRun(false);
     app.setMode(wanted);
+    const narrow = ['blocks', 'code'].includes(wanted);
+    if (narrow !== Boolean(window.narrowed) && innerWidth >= 1200) {
+      window.narrowed = narrow;
+      app.toggleSidebar(!narrow);
+    }
   }, doc, mode);
   await page.frames();
 };

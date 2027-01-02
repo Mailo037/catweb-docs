@@ -30,11 +30,11 @@ If you are asked to make a site with CatWeb in the context, assume a CatWeb JSON
 ## Templates, website and MCP server
 
 - [`library/`](library/): 81 ready-made pages, games, components and scripts from the community, with their authors. Look through them in the [gallery](https://mailo037.github.io/catweb-docs/library/), or [add your own](library/README.md#add-your-own).
-- [`mcp/`](mcp/): lets Claude, Cursor and other AI apps search the docs, the templates and the changelogs, and build pages. It runs on your computer and reads everything from the website, so there is no server to host:
+- [`mcp/`](mcp/): lets Claude, Cursor and other AI apps search the docs, the templates and the changelogs, build pages and look at them. It runs at `https://catweb-docs.vercel.app/mcp`, without an account or a key:
   ```bash
-  claude mcp add --scope user catweb -- npx -y --allow-remote=root https://mailo037.github.io/catweb-docs/mcp/catweb-mcp.tgz
+  claude mcp add --transport http --scope user catweb https://catweb-docs.vercel.app/mcp
   ```
-- [`hosting/`](hosting/): the same MCP server and the page builder behind a web address, on Vercel.
+- [`hosting/`](hosting/): how the MCP server and the page builder run on Vercel.
 - [`site/`](site/): builds the website from the Markdown files and templates in this repository. A merge to `main` publishes it.
 
 The templates used to live in [`catweb-additional-resources`](https://github.com/Mailo037/catweb-additional-resources).
@@ -68,7 +68,7 @@ node tools/validate.js mysite.json --no-strict
 
 ## Web Runner (`web-runner/`)
 
-Build whole CatWeb sites in your browser: draw the page, write its scripts as **blocks like in Scratch** or as **code that looks like Python**, press Run, and copy the result into the game. Existing sites open by pasting their JSON.
+Build whole CatWeb sites in your browser: draw the page, write its scripts as **blocks that look like in the game** or as **code that looks like Python**, press Run, and copy the result into the game. Existing sites open by pasting their JSON.
 
 **Open it:** [**mailo037.github.io/catweb-docs**](https://mailo037.github.io/catweb-docs/), or open `web-runner/index.html` from a download. No installation, no account.
 
@@ -165,12 +165,14 @@ This repository provides an all-in-one **Agent Skill** (`skills/catweb/`) that e
 - [`skills/catweb/examples/minimal_site.json`](skills/catweb/examples/minimal_site.json): Production-ready minimal site implementing the standard sticky navbar + scrolling body architecture.
 - [`skills/catweb/examples/interactive_counter.json`](skills/catweb/examples/interactive_counter.json): Complete interactive site featuring button click events, numeric variable incrementing (`{1}`), `Set Property` text updates, UI audio playback, and flat control flow.
 
+[`skills/catweb-design/`](skills/catweb-design/SKILL.md) (mirror in `.agents/skills/catweb-design/`) is a second skill for pages that look good: rules for layout, color, type and states, and a [kit](skills/catweb-design/KIT.md) of ready blocks in page code. To install it elsewhere, copy the folder into the skills folder of your AI app.
+
 ### How to use with any AI Assistant / Agent:
 
 1. **Workspace Agent Discovery (Cursor / Windsurf / Antigravity):** The skill is installed at `.agents/skills/catweb/SKILL.md` and `skills/catweb/SKILL.md`, enabling automatic discovery and mounting by workspace agents.
 2. **Claude Projects / Custom GPTs:** Upload [`skills/catweb/SKILL.md`](skills/catweb/SKILL.md) as project knowledge or paste its contents into the system instructions.
 3. **Direct Chat / LLM Prompting:** Copy the contents of [`skills/catweb/SKILL.md`](skills/catweb/SKILL.md) into your prompt along with your site idea (e.g. *"Create a portfolio site for CatWeb following this skill file"*).
-4. **CatWeb MCP Server:** If you prefer on-demand search and retrieval, connect the [MCP server](mcp/README.md) with tools like `get_doc` and `search`.
+4. **CatWeb MCP Server:** If you prefer on-demand search and retrieval, connect the [MCP server](mcp/README.md) with tools like `search_docs` and `code_to_json`.
 
 ---
 

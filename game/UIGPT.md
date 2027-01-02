@@ -860,7 +860,7 @@ For a custom font, put its numeric asset ID in `font`. `font_weight` and `font_s
 
 ## 11. Responsive Design
 
-CatWeb is **always landscape**. Never design a stacked portrait layout; shrink or collapse elements as the width decreases.
+CatWeb is **always landscape**, on phones too. Never design a stacked portrait layout; shrink or collapse elements as the width decreases.
 
 - **Viewport polling:** on load, `Repeat forever` → `Wait` 0.05–0.2 s (shorter reacts faster but costs more) → `Get viewport size` (`84`) → below a threshold hide the nav items and show a menu button, above it restore → `end`. Resize with Set property `Size` (flat UDim2) and toggle with `Make visible` / `Make invisible`. [Assets.md](Assets.md) Pattern 4 is a complete example.
 - **Sidebars:** make the sidebar its own `ScrollingFrame` (`canvassize: "auto_y"`) as a **sibling** of the main scroller, not nested inside it:
@@ -881,7 +881,7 @@ CatWeb is **always landscape**. Never design a stacked portrait layout; shrink o
 
 - **Everything in `webcontent` counts:** visual elements, every modifier (`UICorner`, `UIStroke`, `UIPadding`, `UIListLayout` …), `Folder`s and `script` elements. Events and actions inside a script don't.
 - **Plan the count before a big page.** A card with a corner, stroke, padding, layout, icon and two labels is 8 elements, so 30 cards is already 240.
-- **To cut elements:** drop modifiers that change nothing (a `UIStroke` on a transparent frame, padding of 0), use one layout instead of nested wrappers, and split long content across pages with `TextButton?link`.
+- **To cut elements:** drop modifiers that change nothing (a `UIStroke` on a transparent frame, padding of 0), use one layout instead of nested wrappers, and split long content across pages with `TextButton?link` ([when and how](../docs/PAGE_CODE.md#a-site-with-several-pages)).
 - **Repeated items:** build one hidden template and `Duplicate` (`49`) it from a script. Duplicates count toward the 2,000 runtime-object limit.
 
 Separately, every site has one **cost limit** that elements, modifiers, events and actions all add to (see [CatDocs.md](CatDocs.md)). A site over it can be edited but not published.

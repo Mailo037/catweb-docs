@@ -77,6 +77,11 @@ export function prepare(index) {
   return entries;
 }
 
+/** Icons and sounds of the asset library. The preferred icons match each other, so they come first. */
+export function prepareAssets(assets) {
+  return assets.map((asset) => entry('asset', { asset }, [[asset.name, 12], [asset.tags.join(' '), 8], [asset.category, 4], [asset.title, 3]], '', asset.preferred ? 1.5 : 1));
+}
+
 function entry(kind, item, fields, body, weight) {
   return {
     kind,

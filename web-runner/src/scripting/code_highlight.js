@@ -41,7 +41,7 @@ export function highlight(text) {
         // Variables inside of a text stand out
         const literal = text.slice(token.from, token.to);
         let at = 0;
-        for (const match of literal.matchAll(/\{[^{}\s"',=\\]+\}/g)) {
+        for (const match of literal.matchAll(/(?<!\\)\{[^{}\s"',=\\]+\}/g)) {
           add(token.from + at, token.from + match.index, 'string');
           add(token.from + match.index, token.from + match.index + match[0].length, 'reference');
           at = match.index + match[0].length;

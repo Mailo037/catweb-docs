@@ -119,9 +119,11 @@ export class DocumentIndex {
     /** alias -> nodes */
     this.byAlias = new Map();
     this.scripts = [];
+    const modifiers = [];
     const visit = (nodes, parent, depth) => {
       nodes.forEach((node, index) => {
         if (!node || typeof node !== 'object') return;
+        if (node.alias && isModifier(node)) modifiers.push(node);
         this.places.set(keyOf(node), { node, parent, index, depth });
         const id = node.globalid ? String(node.globalid) : '';
         if (id && !this.byId.has(id)) this.byId.set(id, node);
@@ -135,6 +137,12 @@ export class DocumentIndex {
       });
     };
     visit(rootsOf(doc), null, 0);
+    // An outline or a gradient can be called by its name too, unless an element has that name
+    const taken = new Set(this.byAlias.keys());
+    for (const node of modifiers) {
+      const alias = String(node.alias);
+      if (!taken.has(alias)) this.byAlias.set(alias, [...this.byAlias.get(alias) ?? [], node]);
+    }
   }
 
   get ids() {

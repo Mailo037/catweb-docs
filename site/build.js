@@ -22,6 +22,8 @@ import { CHANNELS, collectUpdates } from './updates.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INDEX_FORMAT = 1;
 const SERVER_FILES = ['mcp/server.js', 'tools/catweb.js'];
+/** The Web Runner, which the server draws pages with */
+const RUNNER_FILES = ['index.html', 'bundle.js', 'favicon.svg', 'css', 'fonts'].map((name) => `web-runner/${name}`);
 /** What the website gets as it is: [from, to] */
 const COPIES = [
   ...['index.html', 'bundle.js', 'favicon.svg', 'css', 'fonts', 'src'].map((name) => [`web-runner/${name}`, name]),
@@ -70,6 +72,7 @@ function packServer(out) {
     fs.mkdirSync(path.dirname(path.join(staging, to)), { recursive: true });
     fs.writeFileSync(path.join(staging, to), here(read(from)));
   }
+  for (const file of RUNNER_FILES) fs.cpSync(path.join(ROOT, file), path.join(staging, file), { recursive: true });
   const windows = process.platform === 'win32';
   const [{ filename }] = Object.values(JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', windows ? `"${folder}"` : folder], { cwd: staging, encoding: 'utf8', shell: windows, stdio: ['ignore', 'pipe', 'pipe'] }))); // a list up to npm 11, an object since npm 12
   fs.renameSync(path.join(folder, filename), path.join(folder, 'catweb-mcp.tgz'));
@@ -118,7 +121,8 @@ export function buildSite(out) {
 
   // Docs
   const docs = pages.map((page) => {
-    const source = page.kind === 'changelog' ? changelogToMarkdown(read(page.file)) : here(read(page.file));
+    // The lines between --- at the top of a skill are for the app that loads it
+    const source = page.kind === 'changelog' ? changelogToMarkdown(read(page.file)) : here(read(page.file).replace(/^---\n[\s\S]*?\n---\n+/, ''));
     const rendered = renderMarkdown(source, { link: linkFrom(page.file, '../'), catweb: page.catweb });
     anchors.set(page.file, new Set(rendered.headings.map((heading) => heading.id)));
     for (const match of rendered.html.matchAll(/ href="#([^"]+)"/g)) wanted.push({ from: page.file, page: page.file, hash: match[1] });

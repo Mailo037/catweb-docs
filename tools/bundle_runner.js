@@ -80,13 +80,26 @@ function transformModule(fileName, code) {
   return transformed;
 }
 
-/** The entry and every module it needs, in a stable order. */
+/**
+ * The entry and every module it needs, in a stable order. Modules that import each other in a circle would get
+ * `undefined` for what isn't there yet, without any error, so they stop the build.
+ */
 function findModules() {
   const found = new Set([ENTRY]);
+  const needs = new Map();
   for (const file of found) {
     const code = fs.readFileSync(path.join(SRC_DIR, file), 'utf-8');
-    for (const [, target] of code.matchAll(/^import\b[^'"]*?['"](\.[^'"]+)['"]/gm)) found.add(resolveImport(file, target).slice(2));
+    needs.set(file, [...code.matchAll(/^import\b[^'"]*?['"](\.[^'"]+)['"]/gm)].map(([, target]) => resolveImport(file, target).slice(2)));
+    for (const target of needs.get(file)) found.add(target);
   }
+  const done = new Set();
+  const follow = (file, way) => {
+    if (way.includes(file)) throw new Error(`These modules import each other: ${[...way.slice(way.indexOf(file)), file].join(' > ')}`);
+    if (done.has(file)) return;
+    for (const target of needs.get(file)) follow(target, [...way, file]);
+    done.add(file);
+  };
+  follow(ENTRY, []);
   return [...found].sort();
 }
 

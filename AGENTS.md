@@ -14,17 +14,19 @@ This page is the short version. Read it first, then open the detailed docs only 
 |---|---|
 | Make a page or a component | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md), and [`docs/CODE.md`](docs/CODE.md) for its scripts |
 | Read or change a page that exists | `node tools/catweb.js code page.json -o page.catweb`, then `build` |
+| Build something large, or hand a value to another page | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#a-site-with-several-pages) |
 | Split a page between several agents | [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#several-files-and-several-agents) |
 | Start from a finished page, game or component | [`library/`](library/README.md): one folder per template with `info.md` and `content.json` |
 | Lay out UI (classes, sizes, padding, lists, grids) | [`game/UIGPT.md`](game/UIGPT.md) |
-| Make it look good, responsive, or fit the element budget | [`game/UIGPT.md`](game/UIGPT.md) §8, §11, §12 |
+| Make it look good | [`skills/catweb-design/SKILL.md`](skills/catweb-design/SKILL.md), and ready blocks in its [kit](skills/catweb-design/KIT.md) |
+| Make it responsive, or fit the element budget | [`game/UIGPT.md`](game/UIGPT.md) §11, §12 |
 | Write scripts (event/action IDs, exact slot shapes) | [`game/JSONScript.md`](game/JSONScript.md) §3.3 and §7 |
 | Check a script before shipping | [`game/JSONScript.md`](game/JSONScript.md) §9 |
 | Use icons, sounds or ready-made components | [`game/Assets.md`](game/Assets.md) |
-| Find an icon or sound that isn't in there | [`asset-library/`](asset-library/README.md): search the category file for the name, take a "Preferred" icon if one fits, copy both IDs |
+| Find an icon or sound that isn't in there | [`asset-library/`](asset-library/README.md): search the category file for the name, take a "Preferred" icon if one fits, copy both IDs. The [MCP server](mcp/README.md) finds them with `search_icons_and_sounds` |
 | Save data across visits or share it between users | [`game/CatDocs.md`](game/CatDocs.md), "Persistent / Cross-User Data" |
 | Look up a game limit, property name or behaviour | [`game/CatDocs.md`](game/CatDocs.md) |
-| Find out when something was added or changed | [`guild/`](guild/README.md): search `changelogs.md` for the name CatWeb shows ("Outline", not `UIStroke`, [`game/CatDocs.md`](game/CatDocs.md) has both), or use `search_updates` of the [MCP server](mcp/README.md) |
+| Find out when something was added or changed | [`guild/`](guild/README.md): search `changelogs.md` for the name CatWeb shows ("Outline", not `UIStroke`, [`game/CatDocs.md`](game/CatDocs.md) has both), or use `search_changelog` of the [MCP server](mcp/README.md) |
 | Render or validate from code (URL, postMessage, HTTP) | [`docs/AI_API.md`](docs/AI_API.md) |
 | Put the website, the MCP server or the builder online | [`hosting/README.md`](hosting/README.md) |
 | Change the Web Runner itself | [`web-runner/AGENTS.md`](web-runner/AGENTS.md) |
@@ -51,6 +53,11 @@ Page code takes care of all of these. They matter when you write JSON yourself: 
 
 > [!IMPORTANT]
 > **Broadcast is only for talking to other players.** It is like an HTTP POST to the servers of Roblox, which hand the message to everybody on the page or site. Never use it to make scripts of the same page work together: call a function or set a global variable.
+
+> [!IMPORTANT]
+> **Large request? Several pages, not one crammed page.** When a page would get more than about 300 elements, or has parts that people use separately, tell the user which pages you would make and ask them to create these in CatWeb (15 per site, 30 with Premium). Show many things of the same kind on one page with an address such as `mysite.rbx/item?id=3`. How: [`docs/PAGE_CODE.md`](docs/PAGE_CODE.md#a-site-with-several-pages).
+
+**Every page is seen in landscape, on phones too.** There is no upright view, so never build a portrait or "mobile" layout with everything stacked. A phone is a wide, low screen of about 800 x 360: what gets scarce there is height.
 
 Also keep in mind (not import errors, but they break pages): `20` is *greater than* and `21` is *lower than* (swapping them silently inverts the condition), no emoji or arrow glyphs in site text (use icons), keep pages under ~500 elements, and center fixed-width blocks with `position` x `0.5` + `anchor` x `0.5`.
 
@@ -103,10 +110,11 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 2. **Build:** `node tools/catweb.js build page.catweb` — fix every `FAIL`. It runs the validator as well. For JSON written by hand that is `node tools/validate.js page.json`.
 3. **Preview & test the scripts** in the Web Runner: `npm run serve`, or open [the live runner](https://mailo037.github.io/catweb-docs/) and paste the page code or the JSON.
    - **Run** (`Ctrl+Enter`) starts the page with its scripts, `R` starts it again.
-   - **Blocks** (`2`) and **Code** (`3`) show the same script. Blocks light up while they run, and errors are marked on the block that caused them.
-   - The **console** (`C`) shows `Log`/`Warn`/`Error` and runtime errors, and a second tab the variables while they change. **Problems** (`D`) lists what CatWeb would refuse and repairs what it can.
+   - **Blocks** (`2`) and **Code** (`3`) show the same script: press it under **Objects** to open it. Blocks light up while they run, and errors are marked on the block that caused them.
+   - **Logs** (`C`) shows `Log`/`Warn`/`Error` and runtime errors, and a second tab the variables while they change. **Problems** (`D`) lists what CatWeb would refuse and repairs what it can.
    - **Export** → **Copy for CatWeb** copies the JSON to import. **Edit the JSON** (`4`) in the same menu opens it as text.
-4. From code, render a PNG or get errors via [`docs/AI_API.md`](docs/AI_API.md).
+4. **Look at it** without a browser window: `node tools/picture.js page.catweb` saves it at 1920 x 1080 and 800 x 360. With the [MCP server](mcp/README.md), `render_page` shows it to you from page code or JSON.
+5. From code, render a PNG or get errors via [`docs/AI_API.md`](docs/AI_API.md).
 
 ### Fixing validator errors
 
@@ -124,6 +132,7 @@ Also keep in mind (not import errors, but they break pages): `20` is *greater th
 | `INVALID_HEX_COLOR` | Colour without `#` or malformed | `"#rrggbb"` |
 | `MISSING_GRID_PADDING` | `UIGridLayout` without `padding`, which crashes the page in the game | Add `"padding": "0,5"` |
 | `MISSING_AUTO_SIDE` (warning) | `auto_y` without `width`, or `auto_x` without `height`: that side is 0 | Add `"width": "1,0"` |
+| `LOCAL_LOST_AFTER_BLOCK` (warning) | `{l!…}` is first set inside of an If or a loop and read after it, where the game has forgotten it | Set it once before the block |
 | `POTENTIAL_MODERATION_VARIABLE` (warning) | Word-named variable | Rename to a number |
 
 ---

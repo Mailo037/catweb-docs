@@ -26,11 +26,18 @@ export function toNumberIfNumeric(str) {
   return Number.isFinite(n) && String(n) === str ? n : str;
 }
 
+/** Number in a text, or NaN. Like the game, it takes "inf" and "-inf" for infinity. */
+export function readNumber(value) {
+  const infinite = typeof value === 'string' && /^\s*([+-]?)inf(?:inity)?\s*$/i.exec(value);
+  if (infinite) return infinite[1] === '-' ? -Infinity : Infinity;
+  return Number(value);
+}
+
 /** Number behind a value, or 0 when it isn't numeric. */
 export function toNumber(value) {
   if (typeof value === 'number') return Number.isNaN(value) ? 0 : value;
   if (typeof value !== 'string' || value.trim() === '') return 0;
-  const n = Number(value);
+  const n = readNumber(value);
   return Number.isNaN(n) ? 0 : n;
 }
 
@@ -93,7 +100,7 @@ export function truthy(v) {
  * COMPARISONS
  * ============================================================ */
 
-const isNumeric = (v) => (typeof v === 'number' ? !Number.isNaN(v) : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)));
+const isNumeric = (v) => (typeof v === 'number' ? !Number.isNaN(v) : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(readNumber(v)));
 
 export function compare(a, b, op) {
   if (op === 'ne') return !compare(a, b, 'eq');
@@ -143,7 +150,7 @@ export function parseTemplate(text) {
     if (buffer) stack[stack.length - 1].push(buffer);
     buffer = '';
   };
-  for (const ch of text) {
+  for (const ch of text.match(/\\[{}]|[^]/gu) ?? []) {
     if (ch === '{') {
       flush();
       const group = [];
@@ -184,12 +191,34 @@ export function unescapeText(text) {
 
 /**
  * Splits a text at its {variables}: texts and { name }. The game goes over a text once and
- * takes the innermost braces, so `{0,{x}}` works but `{tbl.{key}}` doesn't.
+ * takes the innermost braces, so `{0,{x}}` works but `{tbl.{key}}` doesn't. `\{` and `\}` are
+ * plain braces, `\\{x}` is a backslash and a variable.
+ * @param {string} text
+ * @param {boolean} [escapes] - Read \n, \x41 and \u{2605} as well, see unescapeText
  * @returns {Array<string|{name: string}>}
  */
-export function splitTemplate(text) {
-  return text.split(/\{([^{},]+)\}/).map((part, i) => (i % 2 ? { name: part } : part)).filter((part) => part !== '');
+export function splitTemplate(text, escapes = false) {
+  const parts = [];
+  let plain = '';
+  const pieces = escapes ? ESCAPED_PIECES : PIECES;
+  for (const [piece, name] of text.matchAll(pieces)) {
+    if (name === undefined) {
+      if (piece === '\\{' || piece === '\\}') plain += piece[1];
+      else plain += escapes ? unescapeText(piece) : piece;
+      continue;
+    }
+    if (plain) parts.push(plain);
+    plain = '';
+    parts.push({ name });
+  }
+  if (plain) parts.push(plain);
+  return parts;
 }
+
+/** A variable, something behind a backslash, or plain text. */
+const PIECES = /\{([^{},]*[^{},\\])\}|\\[^]|[^{\\]+|[^]/g;
+/** The same where the braces of \u{2605} aren't a variable. */
+const ESCAPED_PIECES = new RegExp(`\\\\u\\{[0-9a-f]{1,6}\\}|\\\\x[0-7][0-9a-f]|${PIECES.source}`, 'gi');
 
 /* ============================================================
  * TABLES

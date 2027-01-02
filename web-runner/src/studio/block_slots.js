@@ -13,6 +13,7 @@ import { functionTable } from '../scripting/code_sync.js';
 import { paramsOf } from '../scripting/code_printer.js';
 import { bareName, freeNumber, variablesOf } from '../scripting/variables.js';
 import { openColorPicker } from '../ui/color_picker.js';
+import { openAssetFinder } from './asset_finder.js';
 import { h, icon, isPhone, visibleArea } from '../ui/dom.js';
 import { openPicker } from '../ui/menu.js';
 import { colorOf, kindOf } from './block_view.js';
@@ -62,6 +63,19 @@ export class SlotEditor {
     this.colors = null;
   }
 
+  /** Lets somebody look for the picture or the sound of a slot. */
+  find(hit) {
+    this.close();
+    const block = this.editor.at(hit)?.block;
+    const part = block && this._part(block, hit);
+    if (!part) return;
+    hit = { ...hit, key: keyOf(block) };
+    openAssetFinder({
+      kind: kindOf(block, part, { index: this.studio.store.index }), value: String(part.value ?? ''),
+      onpick: (id) => { this.editor.setSlot(hit, id); this.editor.focus(); }
+    });
+  }
+
   get isOpen() {
     return this.input !== null;
   }
@@ -77,6 +91,7 @@ export class SlotEditor {
     const place = this.editor.at(hit);
     const el = added ?? this.editor.elementOf(hit);
     if (!place || !el) return;
+    this._intoView(el);
     // Until something is picked, other edits can move the block
     hit = { ...hit, key: keyOf(place.block) };
     if (hit.p !== undefined) {
@@ -125,6 +140,23 @@ export class SlotEditor {
       return;
     }
     this._write(el, hit, kind, value, Boolean(added));
+  }
+
+  /** @private Blocks are cut off at the edge of their card, so the line moves until the slot can be seen. */
+  _intoView(el) {
+    const row = el.closest('.wr-block, .wr-block-head');
+    if (!row?.offsetWidth) return;
+    const line = row.getBoundingClientRect();
+    const own = el.getBoundingClientRect();
+    const over = Math.min(own.right - line.right, own.left - line.left) * row.offsetWidth / line.width + 12;
+    if (own.right > line.right - 8) row.scrollLeft += over;
+    this._row = row;
+  }
+
+  /** Shows the start of the line again. */
+  lineBack() {
+    if (this._row) this._row.scrollLeft = 0;
+    this._row = null;
   }
 
   /** @private A variable instead of a color: from the list, or typed. */
@@ -268,11 +300,15 @@ export class SlotEditor {
     const input = h('textarea.wr-slot-input', { rows: 1, spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', value, 'aria-label': 'Value', inputmode: kind === 'image' || kind === 'audio' ? 'numeric' : null });
     const named = kind === 'param' || kind === 'function';
     const box = h('span.wr-slot.is-editing', { class: `is-${kind}`, data: { text: value } }, input,
-      !named && h('button.wr-slot-var', { tabindex: '-1', 'data-tip': 'Insert a variable', 'aria-label': 'Insert a variable', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); this._insertVariable(e.currentTarget, hit); } }, icon('variable', 14)));
+      !named && h('button.wr-slot-var', { tabindex: '-1', 'data-tip': 'Insert a variable', 'aria-label': 'Insert a variable', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); this._insertVariable(e.currentTarget, hit); } }, icon('variable', 14)),
+      (kind === 'image' || kind === 'audio') && h('button.wr-slot-var.is-find', { tabindex: '-1', 'data-tip': kind === 'image' ? 'Find images' : 'Find audio', 'aria-label': kind === 'image' ? 'Find images' : 'Find audio', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); }, onclick: () => this.find(hit) }, icon('find', 16)));
     this.input = input;
     this._open = { hit, kind, value, shown: input.value, box, el, added };
     el.replaceWith(box);
-    const fit = () => { box.dataset.text = `${input.value} `; };
+    const fit = () => {
+      box.dataset.text = `${input.value} `;
+      this._intoView(box);
+    };
     fit();
     input.addEventListener('input', () => {
       if (kind === 'image' || kind === 'audio') {
@@ -332,6 +368,7 @@ export class SlotEditor {
     this._open = null;
     if (added && next === '') box.remove();
     else box.replaceWith(el);
+    this.lineBack();
     if (next === value) return;
     if (hit.p !== undefined) this.editor.setParam(hit, next.trim());
     else this.editor.setSlot(hit, next);

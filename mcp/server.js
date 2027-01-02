@@ -6,10 +6,11 @@
  */
 import fs from 'node:fs';
 import { createServer } from './protocol.js';
+import { pictureTools } from './render_page.js';
 import { DEFAULT_SITE, Site } from './tools.js';
 
 const { version } = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
-const handle = createServer({ site: new Site(process.env.CATWEB_SITE_URL || DEFAULT_SITE), version });
+const handle = createServer({ site: new Site(process.env.CATWEB_SITE_URL || DEFAULT_SITE), version, more: pictureTools() });
 
 async function receive(line) {
   if (!line.trim()) return;

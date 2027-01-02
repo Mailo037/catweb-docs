@@ -5,6 +5,8 @@
 
 import { describe, test, expect } from './harness.js';
 import { CatWebRuntime } from '../src/runtime.js';
+import { readProperty, toPropertyValue } from '../src/properties.js';
+import { parseUDim2 } from '../src/coordinates.js';
 
 let n = 0;
 const gid = () => `z${(n++).toString(36)}`.slice(0, 3);
@@ -295,5 +297,68 @@ describe('Script engine: functions & console', () => {
     const rt = new CatWebRuntime(site([far, near]), null, { onLog: (e) => order.push(e.message) });
     await rt.start();
     expect(order.join(',')).toBe('far,near');
+  });
+});
+
+describe('Script engine: escaped braces', () => {
+  const S = (value) => P(value, 'string');
+
+  test('\\{ and \\} are plain braces, \\\\{1} is a backslash and a variable', async () => {
+    const { rt } = await run([onLoad(
+      setVar('1', 'x'),
+      setVar('2', '\\{ | \\} {1}'),
+      setVar('3', '\\{1\\}'),
+      setVar('4', '\\{a'),
+      act(43, 'Replace', S('\\{'), 'in', V('{4}'), 'by', S('\\\\{1}\\x41\\u{2605}'))
+    )]);
+    expect(rt.getVariable('2')).toBe('{ | } x');
+    expect(rt.getVariable('3')).toBe('{1}');
+    expect(rt.getVariable('4')).toBe('\\xA★a');
+  });
+
+  test('A decoder with \\{ | \\} in its list of characters finds the right ones', async () => {
+    const characters = '! " # $ !! \' ( ) + , - . / \\{ | \\} @ ~ → ’ — & : ; ? = A B C D E F G H I J K L M N O P Q R S T U V W X Y Z [ \\ ] ^ _ ` < > * a b c d e f g h i j k l m n o p q r s t u v w x y z';
+    const codes = Array.from({ length: 200 }, (_, i) => i + 1).filter((code) => !String(code).includes('0')).join(' ');
+    const { rt } = await run([onLoad(
+      setVar('o!1', characters),
+      act(57, 'Split', S('{o!1}'), P(' ', 'string', 'separator'), '→', P('o!2', 'string', 'table')),
+      act(89, 'Insert', ANY(' '), 'at position', P('1', 'number', 'number?'), 'of', P('o!2', 'string', 'array')),
+      act(57, 'Split', S(codes), P(' ', 'string', 'separator'), '→', P('{o!3}', 'string', 'table')),
+      setVar('1', '03407808907207701078089084010910740890910160180'),
+      act(43, 'Replace', S('0'), 'in', V('{1}'), 'by', S('\u000B\f')),
+      act(113, 'Iterate through', P('{o!3}', 'string', 'table'), '({l!index},{l!value})'),
+      act(56, 'Get entry', P('{l!index}', 'string', 'entry'), 'of', P('{o!2}', 'string', 'table'), '→', V('{l!3}')),
+      act(43, 'Replace', S('\f{l!value}\u000B'), 'in', V('{1}'), 'by', S('{l!3}')),
+      end(),
+      act(42, 'Sub', V('{1}'), P('2', 'number', 'start'), '-', P('-2', 'number', 'end'))
+    )]);
+    expect(rt.getVariable('1')).toBe('Disch isn test{}');
+  });
+});
+
+describe('Script engine: infinity', () => {
+  test('"inf" is a number in properties', () => {
+    const layer = { key: 'z_index', type: 'number' };
+    const tile = { key: 'tile_size', type: 'udim2' };
+    expect(toPropertyValue(layer, 'inf')).toEqual({ result: 'inf', isLost: false });
+    expect(toPropertyValue(layer, '-inf')).toEqual({ result: '-inf', isLost: false });
+    expect(toPropertyValue(layer, Infinity)).toEqual({ result: 'inf', isLost: false });
+    expect(toPropertyValue(tile, '0.25,0,inf,0')).toEqual({ result: '{0.25, 0},{inf, 0}', isLost: false });
+    expect(toPropertyValue({ key: 'max_size', type: 'vector2' }, 'inf, 60').result).toBe('inf, 60');
+    expect(toPropertyValue(layer, 'info').isLost).toBe(true);
+    expect(readProperty(tile, '{0.25, 0},{inf, 0}')).toBe('{0.25, 0},{inf, 0}');
+    expect(parseUDim2('{0.25, 0},{inf, 0}').scaleY > 1000).toBe(true);
+    expect(parseUDim2('{0.25, 0},{inf, 0}').scaleX).toBe(0.25);
+  });
+
+  test('"inf" is a number in comparisons and math', async () => {
+    const { rt, logs } = await run([onLoad(
+      setVar('1', 'inf'),
+      act(20, 'If', ANY('{1}'), 'is greater than', ANY('999999')), setVar('2', 'gt'), end(),
+      act(13, 'Decrease', V('1'), 'by', ANY('5'))
+    )]);
+    expect(rt.getVariable('2')).toBe('gt');
+    expect(rt.getVariable('1')).toBe(Infinity);
+    expect(logs.length).toBe(0);
   });
 });

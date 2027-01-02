@@ -12,6 +12,7 @@ import { run } from '../../tools/catweb.js';
 import { compilePage, isPageCode, problemText } from '../src/language/page_compiler.js';
 import { printPage } from '../src/language/page_printer.js';
 import { collectIds, rootsOf } from '../src/model/document.js';
+import { open } from './blocks.js';
 import { validateCatWeb } from '../src/validator.js';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -55,6 +56,8 @@ describe('Page code', () => {
     test('1.4 values over several lines, comments and colors', () => {
       expect(first('Frame(  # a box\n  size=(10, 20),  # small\n\n  # fill=#000\n  fill=#abc,\n) # end')).toEqual({ class: 'Frame', size: '{0,10},{0,20}', background_color: '#aabbcc' });
       expect(JSON.parse(value('gradient=[#fff, #000]', 'children')[0].gradient_color)).toEqual([[0, 'ffffff'], [1, '000000']]);
+      const made = (use) => compilePage(`component dot(paint, size=8):\n    Frame(size=size, fill=paint)\ndot a(${use})`).doc[0];
+      for (const use of ['#abc', '#aabbcc, size=4', '\n  # the color\n  #aabbcc,\n  #size=3\n']) expect([use, made(use).background_color]).toEqual([use, '#aabbcc']);
     });
 
     test('1.5 texts', () => {
@@ -298,6 +301,78 @@ describe('Page code', () => {
         expect([...errors, ...warnings].map((one) => problemText(one))).toEqual([]);
         expect(validateCatWeb(doc).errors).toEqual([]);
       }
+    });
+
+    test('7.2a the page for many things reads the address, also a wrong one', async () => {
+      const code = [...read('docs/PAGE_CODE.md').matchAll(/```catweb\n(.*?)```/gs)].map((match) => match[1]).find((one) => one.startsWith('site("Item")'));
+      const { doc } = compilePage(code, { numbers: true });
+      const title = doc.webcontent.find((element) => element.alias === 'title').globalid;
+      for (const [query, text] of [['?id=2', 'Shield'], ['?id=2&from=shop', 'Shield'], ['?id=9', "This item doesn't exist"], ['?id=', 'Choose an item in the shop first'], ['', 'Choose an item in the shop first']]) {
+        const { finished, find } = open(structuredClone(doc.webcontent), undefined, { url: `catweb://mysite.rbx/item${query}` });
+        await finished;
+        expect([query, find(title).textContent]).toEqual([query, text]);
+      }
+    });
+
+    test('7.2c a script reaches an outline by its name, but an element with that name comes first', () => {
+      const build = (more) => compilePage(`Input mail(""):\n    Stroke edge(color=#333, thickness=1)\n${more}script a:\n    when loaded:\n        page.edge.outline_thickness = 2`);
+      const { doc, errors } = build('');
+      expect(errors).toEqual([]);
+      expect(JSON.stringify(doc.at(-1).content)).toContain(`"value":"${doc[0].children[0].globalid}"`);
+      const other = build('Frame edge()\n').doc;
+      expect(JSON.stringify(other.at(-1).content)).toContain(`"value":"${other[1].globalid}"`);
+    });
+
+    test('7.2d a local of an if or a loop is set before it, because the game forgets it at the end', () => {
+      const blocks = (body) => {
+        const { doc, errors } = compilePage(`script a:\n    when loaded:\n${body.split('\n').map((line) => `        ${line}`).join('\n')}`);
+        expect(errors).toEqual([]);
+        expect(validateCatWeb(doc).warnings.filter((one) => one.code === 'LOCAL_LOST_AFTER_BLOCK')).toEqual([]);
+        return doc[0].content[0].actions.map((action) => [action.id, action.text[1]?.value]);
+      };
+      const before = (body) => { const all = blocks(body); return all[all.findIndex(([id]) => id === '18' || id === '22' || id === '23') - 1]; };
+      expect(before('if a == 1:\n    l!y = 48\nelse:\n    l!y = 144\nlog(l!y)')).toEqual(['11', 'l!y']);
+      expect(before('for i in range(3):\n    if a == 1:\n        l!y = 48\n    log(l!y)')).toEqual(['11', 'l!y']);
+      expect(before('a = 1\nif a == 1:\n    l!y = 48\n    log(l!y)')).toEqual(['11', 'a']);
+      expect(before('l!y = 1\nif a == 1:\n    l!y = 48\nlog(l!y)')).toEqual(['11', 'l!y']);
+      expect(blocks('l!y = 1\nif a == 1:\n    l!y = 48\nlog(l!y)').length).toBe(5);
+    });
+
+    test('7.2b the design kit is right, and its copy is the same', () => {
+      const kit = [...read('skills/catweb-design/KIT.md').matchAll(/```catweb\n(.*?)```/gs)].map((match) => match[1]).join('\n');
+      const page = `site("Kit")
+include "kit.catweb"
+bar top("Name", "Open")
+screen all():
+    opening first("Headline", "Text", "Start")
+    section one("Title"):
+        cards row():
+            card a(icon_check, "Name", "Text")
+            offer b("Name", "Text", "20 Robux", main=true)
+        result r("a.rbx", "Name", "Text")
+        waiting w()
+        post p("Name", "now", "Text")
+    feature f("Title", "Text", flip=true)
+    status s(icon_done, "Title", "Text", tone=bad)
+    form g("Title", "Text"):
+        field h("Label", "Hint")
+side menu():
+    place home(icon_home, "Home", here=true)
+work content():
+    figure n("Label", "1")
+    entries l("Title"):
+        entry e("Name", "State", "1 KB", wrong=true)
+dialog d("Title", "Text", "Yes")
+toast t()
+to_part down("all", "top_action", "one")
+drawing q(200, 100):
+    piece u(20, 20, 8, 40, accent, turn=20)
+`;
+      const { doc, errors, warnings } = compilePage(page, { files: { 'kit.catweb': kit }, numbers: true });
+      expect([...errors, ...warnings].map((one) => problemText(one))).toEqual([]);
+      expect(validateCatWeb(doc).errors).toEqual([]);
+      for (const component of kit.matchAll(/^component (\w+)/gm)) expect([component[1], new RegExp(`\\b${component[1]} \\w+\\(`).test(page + kit)]).toEqual([component[1], true]);
+      for (const name of ['SKILL.md', 'KIT.md']) expect(read(`.agents/skills/catweb-design/${name}`)).toBe(read(`skills/catweb-design/${name}`));
     });
 
     test('7.3 the command line builds, checks and goes back', () => {

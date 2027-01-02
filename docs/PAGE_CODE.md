@@ -27,6 +27,7 @@ script main:
 - [Loops and conditions](#loops-and-conditions)
 - [Components](#components)
 - [Several files and several agents](#several-files-and-several-agents)
+- [A site with several pages](#a-site-with-several-pages)
 - [What is done for you](#what-is-done-for-you)
 
 ## Build it
@@ -35,10 +36,10 @@ script main:
 |---|---|
 | In this repository | `node tools/catweb.js build page.catweb` writes `page.json`. `check` only looks for mistakes |
 | On any computer with Node.js | `npx -y --allow-remote=root -p https://mailo037.github.io/catweb-docs/mcp/catweb-mcp.tgz catweb build page.catweb` |
-| In an AI app with the [MCP server](../mcp/README.md) | The tool `build_page` |
+| In an AI app with the [MCP server](../mcp/README.md) | The tool `code_to_json` |
 | In the [Web Runner](https://mailo037.github.io/catweb-docs/) | Paste the code or drop the file. **Export** → **Copy for CatWeb** has the JSON |
 
-The way back is `node tools/catweb.js code page.json`, the tool `page_to_code`, or **Export** → **Copy as page code**. So an AI can read a page somebody made in the game and change it.
+The way back is `node tools/catweb.js code page.json`, the tool `json_to_code`, or **Export** → **Copy as page code**. So an AI can read a page somebody made in the game and change it.
 
 A mistake names its line, and often what was meant:
 
@@ -98,6 +99,8 @@ Values can go on over several lines inside of the parentheses. `#` with a space 
 | an icon from the [list](../game/Assets.md) or the [library](../asset-library/README.md), with `image_id` and `image`. Take one with the look `white`: a `dark` one can't be seen on a dark page | `Image((77505819126275, 122573675988962))` |
 | own data for scripts | `attributes={"price": 20}` |
 
+**Every page is seen in landscape, on phones too.** There is no upright view, so never build a portrait or "mobile" layout with everything stacked. A phone is a wide, low screen of about 800 x 360: what gets scarce there is height.
+
 `center`, `right` and `bottom` in a position set the anchor too. `none` leaves a key out.
 
 ## Short forms
@@ -152,8 +155,14 @@ script find:
 | `font_transparency` | `text_transparency` |
 | `font_size` | `text_size` |
 | `layer`, `z_index` | `layer` |
+| `stroke=(…)` | `outline_color`, `outline_thickness`, but only on an outline with a name of its own: `Stroke edge(color=#333, thickness=1)` inside of the element, then `page.edge.outline_color = "#f00"` |
+| | `canvas_position` of a `Scroll`, as `"0, 520"` |
 
-Colors and places are texts there: `page.card.background_color = "#18181b"`, `page.card.position = "{0.5,0},{0,80}"`. A value from the page code goes in with a dollar: `"$accent"`.
+Colors and places are texts there: `page.card.background_color = "#18181b"` (the `#` may be left out in scripts), `page.card.position = "{0.5,0},{0,80}"`. A value from the page code goes in with a dollar: `"$accent"`.
+
+**`tween` changes one property and doesn't wait.** Write one line for each property: they run at the same time. `wait(0.3)` behind it waits until it is done.
+
+`find_child("name")` looks only directly inside of an element, `find_descendant("name")` at any depth. Inside of components you usually need the second.
 
 **All scripts of the page share functions and variables**, also those of other files and components. Indent `def` and `when` below `script name:`. A variable that only one run may see is `l!name`, also in a loop: `for l!i in range(9):`. `page.search.changed` fires while somebody types, `submitted` after Enter.
 
@@ -257,6 +266,58 @@ So several agents can work on one page without getting into each other's way:
 3. Each of them runs `node tools/catweb.js check page.catweb`. Mistakes name their file.
 4. The first agent builds the page and looks at it in the Web Runner.
 
+## A site with several pages
+
+Don't cram a large request into one page. A page with too many elements and blocks is slow, can go over the cost limit of the site, which blocks publishing, and is hard to change later. Split it when one of these is true:
+
+- it would have more than about 300 elements, or its scripts would be hard to keep in view
+- it has parts that people use separately, such as a shop, an inventory, settings and help
+- it shows many things of the same kind, each with its own details
+
+**Tell the user before you build,** because only they can create the pages in CatWeb. Name each page, its path and what is on it, and ask them to create these pages:
+
+> This is too much for one page. I would make three. Please create them in your site in CatWeb, then import one file into each:
+>
+> | Page | File | What is on it |
+> |---|---|---|
+> | `mysite.rbx` | `home.json` | Start, the newest items |
+> | `mysite.rbx/shop` | `shop.json` | All items |
+> | `mysite.rbx/item` | `item.json` | One item, chosen by `?id=` |
+
+A site can have 15 pages, 30 with Premium. If the user wants it on one page after all, build it on one. Ask for the address of the site when you don't know it, because links need it.
+
+Each page is a file of its own that you build by itself. What they share, such as colors, styles and the bar, stands in one file that all of them `include`.
+
+**One page for many things.** Don't make a page for every item. Put what should be shown behind a `?` in the address, and read it with `query_param`:
+
+```catweb
+Link sword("Sword", href="mysite.rbx/item?id=1", size=(200, 44))
+Link shield("Shield", href="mysite.rbx/item?id=2&from=shop", size=(200, 44), position=(0, 52))
+```
+
+```catweb
+site("Item")
+Text title("Loading", size=(100%, 32))
+
+script item:
+    when loaded:
+        names = ["Sword", "Shield"]
+        id = query_param("id")
+        if not exists(id) or id == "":
+            page.title.text = "Choose an item in the shop first"
+        else:
+            name = names[id]
+            if exists(name):
+                page.title.text = name
+            else:
+                page.title.text = "This item doesn't exist"
+```
+
+- It works for items, profiles, articles, levels and open tabs, and people can share the address. From a script: `redirect("mysite.rbx/item?id={id}")`.
+- **Use numbers or short IDs as values,** not text that somebody typed. Roblox can censor what stands behind the `?`, and a space or `&` in it breaks the address.
+- **Anybody can change the address.** Handle a missing and a wrong value, and never let it decide about a price, a purchase, a password or admin rights.
+- Variables are gone on the next page, because its scripts start again. Hand over small things in the address, and keep the rest in cookies (the owner needs the Cookies gamepass).
+
 ## What is done for you
 
 - Every `globalid`, the same ones each time the same code is built. `id="b1"` sets a certain one.
@@ -265,4 +326,5 @@ So several agents can work on one page without getting into each other's way:
 - The text of a button is in its middle, and the one of an `Input` halfway up. `align` changes that.
 - `Scroll` scrolls up and down as far as its content goes. `canvassize=auto_x` scrolls sideways.
 - A single number for a picture also gets the address Roblox draws it from.
+- A local variable that is first set inside of an `if` or a loop is set to 0 before it, because the game forgets it after the block.
 - The result goes through the same checks as `node tools/validate.js`.

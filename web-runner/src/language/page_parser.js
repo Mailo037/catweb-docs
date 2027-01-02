@@ -366,8 +366,7 @@ class Parser {
     try {
       const items = [];
       for (;;) {
-        if (named) this.gap();
-        else this.lead();
+        this.lead(named);
         if (this.at >= this.text.length) this.fail(`This “${this.text[from]}” is never closed`, from);
         if (this.signHere(close)) return items;
         items.push(read());
@@ -548,12 +547,15 @@ class Parser {
     return this.fail('A value is missing here');
   }
 
-  /** Like gap(), but for the place where a value begins: #fff is a color there and no comment. */
-  lead() {
+  /**
+   * Like gap(), but for the place where a value begins: #fff is a color there and no comment.
+   * @param {boolean} [named] - A name usually comes first here, so only a whole color on its own counts
+   */
+  lead(named = false) {
     for (;;) {
       while (this.depth ? /\s/.test(this.text[this.at] ?? '') : this.text[this.at] === ' ' || this.text[this.at] === '\t') this.at++;
       if (this.text[this.at] !== '#' || !this.depth) return;
-      if (/^#[\p{L}\p{N}]/u.test(this.text.slice(this.at, this.at + 2))) return;
+      if (named ? /^#(?:[\da-f]{3}){1,2}\s*[,)]/i.test(this.text.slice(this.at, this.at + 40)) : /^#[\p{L}\p{N}]/u.test(this.text.slice(this.at, this.at + 2))) return;
       this.skipLine();
     }
   }

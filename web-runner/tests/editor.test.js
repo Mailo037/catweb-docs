@@ -296,7 +296,7 @@ describe('The window', () => {
       expect(await script()).toBe('0: 11 23 25 | 6: 3');
       await undo();
       expect(await script()).toBe('0: 11 23 3 25');
-      await page.drag(await block('Wait'), [150, 500]);
+      await page.drag(await block('Wait'), await page.where('.wr-palette-side'));
       expect(await script()).toBe('0: 11 23 25');
     });
 
@@ -392,7 +392,7 @@ describe('The window', () => {
       await page.type('")');
       await page.run(() => new Promise((done) => setTimeout(done, 400)));
       expect(await script()).toBe('0: 11 | 1: 11 20 0 25');
-      await page.click('[data-mode="blocks"]');
+      await page.click('.wr-switch [data-mode="blocks"]');
       expect(await page.run(() => [...document.querySelectorAll('.wr-blocks .wr-block')].some((el) => el.textContent.startsWith('LogHi')))).toBe(true);
     });
 
@@ -414,7 +414,7 @@ describe('The window', () => {
       await page.click('.wr-code');
       await page.keys('Control+End');
       await inApp((app) => app.openPanel('insert'));
-      await page.click('.wr-side input[placeholder="Find a command"]');
+      await page.click('.wr-palette-side input[placeholder="Find a command"]');
       await page.type('random');
       await page.keys('Enter');
       await page.type('1');
@@ -536,7 +536,7 @@ describe('The window', () => {
 
     works('7.1 inserts from a drawer that closes again', () => phone(async () => {
       await load(layoutPage());
-      await page.tap('.wr-phone-bar button', 'Insert');
+      await page.tap('.wr-phone-bar button', 'Add');
       await page.tap('button.wr-tile', 'Frame');
       expect(await tree()).toBe('panel(title go) column(one two three) frame');
       expect(await page.run(() => document.querySelector('.wr-app').classList.contains('has-drawer'))).toBe(false);
@@ -545,7 +545,7 @@ describe('The window', () => {
     works('7.2 drags a held block into a script and out to the bin', () => phone(async () => {
       await load(scriptPage(), 'blocks');
       const to = await page.until(() => { const box = document.querySelector('.wr-blocks .wr-block').getBoundingClientRect(); return [box.x + 24, box.bottom + 12]; });
-      await page.tap('.wr-phone-bar button', 'Insert');
+      await page.tap('.wr-phone-bar button', 'Blocks');
       const from = await page.where('.wr-palette-item', 'Wait', { x: 0.2 });
       await page.swipe(from, to, { hold: 400 });
       expect(await script()).toBe('0: 11 3 | 1: 11');

@@ -5,7 +5,7 @@
 
 import { describe, expect } from './harness.js';
 import {
-  page, useEditor, works, inApp, load, element, middle, tree, selected, code, undo, slot, menu, menuLabels, frame, layoutPage, set, log, loaded, pressed, scriptPage
+  page, useEditor, works, inApp, load, element, middle, tree, selected, code, undo, slot, menu, menuLabels, frame, layoutPage, set, log, loaded, pressed, scriptPage, script
 } from './editor_page.js';
 
 /* ---------------- sizes of the window ---------------- */
@@ -169,8 +169,9 @@ describe('The look', () => {
         await closeDialog();
       }
       await inApp((app) => { app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('s1'))]); app.setMode('page'); });
-      await page.tap('.wr-phone-bar button', 'Scripts');
-      await page.where('.wr-script-row').then((at) => page.swipe(at, at, { hold: 540 }));
+      await page.tap('.wr-phone-bar button', 'Objects');
+      await still();
+      await page.where('.wr-tree-row.is-selected').then((at) => page.swipe(at, at, { hold: 540 }));
       await page.tap('.wr-menu-item', 'Delete');
       await fits();
       await closeDialog();
@@ -242,12 +243,13 @@ describe('The look', () => {
       expect(await inApp((app) => app.view.running)).toBe(false);
       expect(await selected()).toBe('go');
       expect(await page.run(() => Boolean(document.querySelector('.wr-text-edit')))).toBe(false);
-      await focus('.wr-modes button', 'Blocks');
+      await inApp((app) => app.setMode('blocks'));
+      await focus('.wr-switch button', 'Code');
       await page.keys('Enter');
-      expect(await inApp((app) => app.mode)).toBe('blocks');
-      await focus('.wr-modes button', 'Page');
+      expect([await inApp((app) => app.mode), await page.run(() => document.activeElement.textContent)]).toEqual(['code', 'Code']);
+      await focus('.wr-back');
       await page.keys(' ');
-      expect(await inApp((app) => app.mode)).toBe('page');
+      expect([await inApp((app) => app.mode), await page.run(() => document.activeElement.className)]).toEqual(['page', 'wr-row wr-page-row']);
     });
 
     works('2.2 other keys of a button leave the page alone', async () => {
@@ -287,18 +289,17 @@ describe('The look', () => {
       expect(await running()).toBe(false);
     });
 
-    works('2.5 turns a script off with the keyboard', async () => {
+    works('2.5 turns a script off in the list of objects', async () => {
       await load(scriptPage());
-      await inApp((app) => app.openPanel('scripts'));
-      await page.keys('Tab');
-      await focus('.wr-script-row button');
-      await page.keys('Enter');
-      expect(await inApp((app) => [app.mode, app.store.index.byId.get('s1').enabled])).toEqual(['page', 'false']);
+      await inApp((app) => app.openPanel('layers'));
+      const row = await page.where('.wr-tree-row', 'logic');
+      await page.mouse('mouseMoved', row);
+      const enabled = () => inApp((app) => [app.mode, app.store.index.byId.get('s1').enabled]);
+      await page.click('.wr-tree-row [aria-label="Turn off"]');
+      expect(await enabled()).toEqual(['page', 'false']);
       await page.frames();
-      expect(await page.run(() => document.activeElement.matches('.wr-script-row button[aria-label="Turn on"]'))).toBe(true);
-      await focus('.wr-script-row');
-      await page.keys('Enter');
-      expect(await inApp((app) => app.mode)).toBe('blocks');
+      await page.click('.wr-tree-row [aria-label="Turn on"]');
+      expect(await enabled()).toEqual(['page', 'true']);
     });
 
     works('2.6 the layers get the focus, and nothing has a ring because of it', async () => {
@@ -306,6 +307,8 @@ describe('The look', () => {
       await inApp((app) => app.openPanel('layers'));
       await page.click('.wr-tree-row', 'column');
       await page.click('.wr-panel-search input');
+      await page.keys('Tab');
+      expect(await page.run(() => document.activeElement.textContent)).toBe('Snippet');
       await page.keys('Tab');
       expect(await page.run(() => [document.activeElement.className.includes('wr-tree'), [...document.querySelectorAll('.wr-tree, .wr-tree-row')].some((el) => getComputedStyle(el).outlineStyle !== 'none')])).toEqual([true, false]);
       for (let i = 0; i < 12; i++) {
@@ -394,7 +397,7 @@ describe('The look', () => {
       expect(await page.run(() => document.activeElement.className)).toContain('wr-dock-body');
       await focus('.wr-dock [aria-label="Close"]');
       await page.keys('Enter');
-      expect([await focused(), await shown('.wr-dock :focus')]).toEqual(['Console', false]);
+      expect([await focused(), await shown('.wr-dock :focus')]).toEqual(['Logs', false]);
       await page.keys('Backspace');
       expect(await tree()).toBe(whole);
       await inApp((app) => app.edit.nudge(5, 0));
@@ -541,7 +544,7 @@ describe('The look', () => {
           await check(`properties of ${id}`);
         }
         await inApp((app) => app.toggleProperties(false));
-        for (const panel of ['insert', 'layers', 'scripts']) {
+        for (const panel of ['insert', 'layers']) {
           await inApp((app, wanted) => app.openPanel(wanted), panel);
           await check(panel);
         }
@@ -638,7 +641,7 @@ describe('The look', () => {
       expect(await page.run(() => { const el = document.querySelector('.wr-doc > span'); return el.scrollWidth <= el.clientWidth; })).toBe(true);
       expect(await shown('.is-problems')).toBe(false);
       expect(await button()).toEqual([String(count), 'false']);
-      await page.tap('.wr-phone-bar button', 'Console');
+      await page.tap('.wr-phone-bar button', 'Logs');
       expect(await inApp((app) => [app.dock.isOpen, app.dock.tab])).toEqual([true, 'problems']);
       await inApp((app) => app.setMode('code'));
       expect(await button()).toEqual([String(count), 'true']);
@@ -649,7 +652,7 @@ describe('The look', () => {
         const style = getComputedStyle(list);
         return open.left >= at.left && open.right <= at.right + 1 && Number.parseFloat(style.getPropertyValue('--fade-a')) > 0 && style.maskImage.includes('to right');
       })).toBe(true);
-      await page.tap('.wr-phone-bar button', 'Console');
+      await page.tap('.wr-phone-bar button', 'Logs');
       expect([await inApp((app) => app.dock.isOpen), await button()]).toEqual([false, [String(count), 'false']]);
     }));
 
@@ -664,7 +667,7 @@ describe('The look', () => {
 
     works('3.14 pulls the sheets of a phone up, down and away', () => phone(async () => {
       await load(layoutPage());
-      await page.tap('.wr-phone-bar button', 'Layers');
+      await page.tap('.wr-phone-bar button', 'Objects');
       await still();
       const left = '.wr-side.is-left';
       const bar = await box('.wr-phone-bar');
@@ -843,9 +846,9 @@ describe('The look', () => {
         await inApp((app) => { app.openPanel('layers'); app.selection.set([window.CatWeb.keyOf(app.store.index.byId.get('a3'))]); app.toggleRun(true); app.dock.open('console'); });
         await page.until(() => document.querySelectorAll('.wr-log').length > 2);
         await check('page and console');
-        await inApp((app) => { app.toggleRun(false); app.dock.open('problems'); app.openPanel('scripts'); });
-        await check('problems and scripts');
-        await page.click('.wr-tree-row, .wr-script-row', 'logic', { button: 'right' });
+        await inApp((app) => { app.toggleRun(false); app.dock.open('problems'); app.openPanel('layers'); });
+        await check('problems and objects');
+        await page.click('.wr-tree-row', 'logic', { button: 'right' });
         await page.mouse('mouseMoved', await page.where('.wr-menu .is-danger'));
         await check('menu');
         await page.keys('Escape');
@@ -929,7 +932,7 @@ describe('The look', () => {
         if (!now.some((one) => one.includes(what))) throw new Error(`${what} doesn't fade, only: ${now.join('; ') || 'nothing'}`);
         await still();
       };
-      await fades('opacity on wr-panel-body', (app) => app.openPanel('scripts'));
+      await fades('opacity on wr-panel-body', (app) => app.openPanel('insert'));
       // Panels at the side come and go at once
       const atOnce = async (selector, work, visible) => {
         await inApp(work);
@@ -1168,7 +1171,7 @@ describe('The look', () => {
         await inApp((app) => { app.toggleSidebar(true); app.togglePreview(false); app.toggleSidebar(true); });
         await still();
         expect(await sides()).toEqual(before);
-        for (const answer of [() => page.keys('Escape'), async () => page.click(await middle('title')), () => page.click('.wr-modes button', 'Page').then(() => page.keys('2'))]) {
+        for (const answer of [() => page.keys('Escape'), async () => page.click(await middle('title')), () => page.click('.wr-back').then(() => page.keys('2'))]) {
           await ask();
           expect((await sides()).right).toBe(true);
           await answer();
@@ -1299,15 +1302,14 @@ describe('The look', () => {
       expect([await work(), await loose()]).toEqual([[true, false], []]);
     });
 
-    works('9.4 has the JSON behind Export, and the way back in the tabs', async () => {
+    works('9.4 has the JSON behind Export, and a way back to the page', async () => {
       await load(layoutPage());
-      expect(await shown('[data-mode="json"]')).toBe(false);
       await page.click('.wr-export');
       expect(await menuLabels()).toEqual(['Copy for CatWeb', 'Copy as page code', 'Save as a file', 'Copy a link', 'Save a picture', 'Edit the JSON']);
       await menu('Edit the JSON');
-      expect([await inApp((app) => app.mode), await shown('.wr-modes [data-mode="json"]')]).toEqual(['json', true]);
-      await page.click('.wr-modes button', 'Page');
-      expect(await shown('.wr-modes [data-mode="json"]')).toBe(false);
+      expect(await inApp((app) => app.mode)).toBe('json');
+      await page.click('.wr-back');
+      expect(await inApp((app) => app.mode)).toBe('page');
     });
 
     works('9.5 the code has the window for itself', async () => {
@@ -1316,12 +1318,36 @@ describe('The look', () => {
       expect(await shown('.wr-side.is-left')).toBe(false);
       await page.click('.wr-stage-close');
       expect([await shown('.wr-side.is-left'), await shown('.wr-stage'), await width('.wr-editor') > 1250]).toEqual([false, false, true]);
-      await inApp((app) => app.openPanel('insert'));
-      expect(await shown('.wr-side.is-left')).toBe(true);
-      await page.click('.wr-side.is-left header [aria-label="Close"]');
-      expect(await shown('.wr-side.is-left')).toBe(false);
-      await inApp((app) => { app.togglePreview(true); app.setMode('blocks'); });
-      expect(await shown('.wr-side.is-left')).toBe(true);
+      await page.click('.wr-editor [aria-label="List of commands"]');
+      expect([await shown('.wr-palette-side'), await shown('.wr-side.is-left')]).toEqual([true, false]);
+      await page.click('.wr-palette-side header [aria-label="Close"]');
+      expect(await shown('.wr-palette-side')).toBe(false);
+      await inApp((app) => { app.togglePreview(true); app.toggleSidebar(true); });
+    });
+
+    works('9.9 goes from the objects to a script and back', async () => {
+      await load(scriptPage());
+      await inApp((app) => app.openPanel('layers'));
+      expect([await shown('.wr-palette-side'), await page.run(() => [...document.querySelectorAll('.wr-rail > :not(span)')].map((el) => el.textContent).filter(Boolean))]).toEqual([false, ['Objects', 'Logs', 'Templates', 'Assets']]);
+      await page.click('.wr-tree-row', 'logic');
+      // The objects stay, and the blocks have a list of their own beside them
+      expect([await inApp((app) => app.mode), await shown('.wr-tree'), await shown('.wr-palette-side .wr-palette')]).toEqual(['blocks', true, true]);
+      await page.drag(await page.where('.wr-palette-item', 'When any key'), await page.where('.wr-blocks', undefined, { x: 0.5, y: 0.9 }));
+      expect(await script()).toBe('0: 11 | 1: 11 | 16:');
+      await page.click('.wr-switch button', 'Code');
+      expect([await shown('.wr-code'), await shown('.wr-palette-side')]).toEqual([true, false]);
+      await page.click('.wr-switch button', 'Blocks');
+      await page.drag(await page.where('.wr-palette-side header h2'), [1300, 400]);
+      const x = (css) => page.run((one) => document.querySelector(one).getBoundingClientRect().left, css);
+      expect(await x('.wr-palette-side') > await x('.wr-editor')).toBe(true);
+      await inApp((app) => app.resetLayout());
+      expect(await x('.wr-palette-side') < await x('.wr-editor')).toBe(true);
+      await page.click('.wr-page-row');
+      expect([await inApp((app) => app.mode), await selected(), await shown('.wr-side.is-right')]).toEqual(['page', '', true]);
+      await page.click('.wr-panel-foot .wr-btn', 'Add');
+      expect(await shown('.wr-tile')).toBe(true);
+      await page.click('.wr-side-back');
+      expect(await shown('.wr-tree')).toBe(true);
     });
 
     works('9.6 the page fills its window until somebody wants another size', async () => {

@@ -12,7 +12,7 @@ const MAX_ENTRIES = 400;
 /** Some scripts print on every frame. */
 const RENDER_INTERVAL_MS = 100;
 const HEIGHT = 'catweb-runner:dock-height';
-const TABS = [['console', 'Console'], ['variables', 'Variables'], ['problems', 'Problems']];
+const TABS = [['console', 'Logs'], ['variables', 'Variables'], ['problems', 'Problems']];
 
 export class Dock {
   constructor(studio) {
@@ -34,8 +34,8 @@ export class Dock {
       h('button.wr-icon-btn', { 'data-tip': 'Close', 'data-keys': 'C', 'aria-label': 'Close', onclick: () => this.close() }, icon('x', 16)));
     this.body = h('div.wr-dock-body.wr-scrolls', { tabindex: '0', role: 'log', 'aria-live': 'polite' });
     const grip = h('div.wr-dock-grip', { 'aria-hidden': 'true' });
-    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Console' }, grip, h('header', null, scrollFrame(h('div.wr-tabs', { role: 'tablist' }, this.tabs), { sideways: true }), this.tools), scrollFrame(this.body));
-    contextMenu(this.body, (e) => this._menu(e.target), 'Console');
+    this.el = h('section.wr-dock.is-closed', { 'aria-label': 'Logs' }, grip, h('header', null, scrollFrame(h('div.wr-tabs', { role: 'tablist' }, this.tabs), { sideways: true }), this.tools), scrollFrame(this.body));
+    contextMenu(this.body, (e) => this._menu(e.target), 'Logs');
     const size = (height) => this.el.style.setProperty('--dock', `${height}px`);
     const height = Number(storage.get(HEIGHT));
     if (height) size(height);

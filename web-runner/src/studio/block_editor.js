@@ -73,7 +73,7 @@ export class BlockEditor {
     this.empty = h('div.wr-blocks-empty', { hidden: true });
     this.tidy = button('grid', 'Tidy up', null, () => this.tidyUp());
     this.tidy.dataset.tipSide = 'bottom';
-    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), h('span.wr-editor-status'), this.tidy), this.viewport, this.empty, this.bar);
+    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptHead('blocks', h('span.wr-editor-status')), this.tidy), this.viewport, this.empty, this.bar);
 
     this.viewport.addEventListener('pointerdown', (e) => this._finger(e), true);
     this.viewport.addEventListener('pointerdown', (e) => this._down(e));
@@ -419,7 +419,7 @@ export class BlockEditor {
     const hat = target.closest('.wr-hat');
     const blockEl = hat ? null : target.closest('[data-i]');
     if (!hat && !blockEl) return null;
-    const slotEl = target.closest('.wr-slot, .wr-tuple');
+    const slotEl = target.closest('.wr-slot, .wr-slot-less, .wr-tuple');
     const number = (value) => (value === undefined ? undefined : Number(value));
     return {
       event: Number(stackEl.dataset.key), index: hat ? null : Number(blockEl.dataset.i),
@@ -599,6 +599,7 @@ export class BlockEditor {
 
   /** @private */
   _drawSelection() {
+    this.slots.lineBack();
     for (const el of this.space.querySelectorAll('.is-selected')) el.classList.remove('is-selected');
     if (!this.selected) return;
     // Of a folded event nothing but the whole of it can be selected
@@ -1037,7 +1038,7 @@ export class BlockEditor {
     if (hit && this._valuesAt(hit).length < values.length) {
       const name = hit.p === undefined ? 't' : 'p';
       const at = this._valuesAt(hit).indexOf(values[hit[name]]);
-      if (at < 0) hit.isSlot = false;
+      if (at < 0) Object.assign(hit, { isSlot: false, act: undefined });
       else hit[name] = at;
     }
     if (e.button === 1) {
@@ -1079,6 +1080,10 @@ export class BlockEditor {
     else if (hit.act === 'fold') this._fold(hit.event);
     else if (hit.act === 'argument') this._addArgument(hit);
     else if (hit.act === 'param') this._addParam(hit.event);
+    else if (hit.act === 'less') hit.p === undefined ? this._removeArgument(hit) : this.setParam(hit, '');
+    else if (hit.act === 'duplicate') this.duplicate();
+    else if (hit.act === 'trash') this.remove();
+    else if (hit.act === 'find') this.slots.find(hit);
     else if (hit.isSlot) this.slots.open(hit, { color: hit.act === 'color' });
   }
 
@@ -1415,7 +1420,7 @@ export class BlockEditor {
     if (done) this.select({ event: target.event, from: at, to: at + blocks.length });
   }
 
-  /** @private The sidebar takes blocks to delete them, on phones the bar at the bottom. */
+  /** @private The list of blocks takes blocks to delete them, on phones the bar at the bottom. */
   _bin(on) {
     this.studio.app.classList.toggle('has-bin', on);
     if (!on) this.studio.app.classList.remove('is-over-bin');
@@ -1423,7 +1428,7 @@ export class BlockEditor {
 
   /** @private */
   _overBin(e) {
-    const area = isPhone() ? this.studio.phoneBar : this.studio.sidebar;
+    const area = isPhone() ? this.studio.phoneBar : this.studio.paletteBox;
     const rect = area.getBoundingClientRect();
     return rect.width > 0 && getComputedStyle(area).visibility !== 'hidden' && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
   }

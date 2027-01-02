@@ -1,13 +1,13 @@
 /**
- * The list of layers: every element of the page as a tree. Only the rows that can be seen
+ * The list of objects: the page and every element of the page as a tree. Only the rows that can be seen
  * exist, so documents with thousands of elements stay quick.
  */
 
-import { isElement, isModifier, isScript, keyOf, modifiersOf, nameOf } from '../model/document.js';
+import { isElement, isModifier, isScript, isSite, keyOf, modifiersOf, nameOf } from '../model/document.js';
 import { classOf, holdsChildren, MODIFIERS } from '../model/element_schema.js';
 import { layoutOf } from '../model/arrange.js';
 import { h, icon, isTouch, perFrame, track } from '../ui/dom.js';
-import { contextMenu } from '../ui/menu.js';
+import { contextMenu, menuOpen } from '../ui/menu.js';
 import { scrollFrame } from '../ui/scroll_frame.js';
 
 /** How much further in a level is, and how much of a row its name should get at least. */
@@ -20,11 +20,13 @@ export class LayersPanel {
     this.closed = new Set();
     this.query = '';
     this.rows = [];
-    this.search = h('input.wr-input', { type: 'text', placeholder: 'Find a layer', 'aria-label': 'Find a layer', spellcheck: 'false' });
-    this.list = h('div.wr-tree-rows', { role: 'tree', 'aria-label': 'Layers' });
-    this.scroller = scrollFrame(h('div.wr-tree', { tabindex: '0', 'aria-label': 'Layers' }, this.list));
-    this.empty = h('div.wr-empty', null, icon('layers', 24), h('span', null, 'Nothing here yet'), h('button.wr-btn', { onclick: () => studio.openPanel('insert') }, 'Insert an element'));
-    this.el = h('div.wr-panel-body', null, h('div.wr-search.wr-panel-search', null, icon('search', 16), this.search), this.scroller, this.empty);
+    this.search = h('input.wr-input', { type: 'text', placeholder: 'Find an object', 'aria-label': 'Find an object', spellcheck: 'false' });
+    this.list = h('div.wr-tree-rows', { role: 'tree', 'aria-label': 'Objects' });
+    this.scroller = scrollFrame(h('div.wr-tree', { tabindex: '0', 'aria-label': 'Objects' }, this.list));
+    this.empty = h('div.wr-empty', null, icon('layers', 24), h('span', null, 'Nothing here yet'));
+    this.page = h('button.wr-row.wr-page-row', { onclick: () => studio.openPage() }, icon('site', 16), h('span.wr-row-label'));
+    this.el = h('div.wr-panel-body', null, h('div.wr-search.wr-panel-search', null, icon('search', 16), this.search), this.page, this.scroller, this.empty,
+      h('div.wr-panel-foot', null, h('button.wr-btn', { onclick: () => studio.openAdd() }, icon('plus'), 'Add')));
     this.render = perFrame(() => this._render());
     this._drawn = perFrame(() => this._drawRows());
 
@@ -124,6 +126,10 @@ export class LayersPanel {
     // While a name is typed the rows have to stay
     if (this._naming?.isConnected) return;
     const { selection, store } = this.studio;
+    const isPage = this.studio.mode === 'page' && !selection.size;
+    this.page.lastElementChild.textContent = isSite(store.doc) ? 'Page' : 'Snippet';
+    this.page.classList.toggle('is-selected', isPage);
+    this.page.setAttribute('aria-pressed', String(isPage));
     const height = this.rowHeight;
     const { indent } = this;
     const from = Math.max(0, Math.floor(this.scroller.scrollTop / height) - 6);
@@ -136,6 +142,7 @@ export class LayersPanel {
       const { key, node, depth, opens, open, modifiers } = this.rows[i];
       const hidden = node.visible === 'false';
       const off = isScript(node) && node.enabled === 'false';
+      const eye = isScript(node) ? (off ? 'Turn on' : 'Turn off') : hidden ? 'Show' : 'Hide';
       const layout = modifiers.find((child) => MODIFIERS[child.class]?.layout);
       const row = h('div.wr-row.wr-tree-row', {
         role: 'treeitem', 'aria-selected': String(selected.has(key)), 'aria-expanded': opens ? String(open) : null,
@@ -146,8 +153,7 @@ export class LayersPanel {
       icon(classOf(node).icon, 16),
       h('span.wr-row-label', null, nameOf(node)),
       layout && h('span.wr-row-mark', { 'data-tip': MODIFIERS[layout.class].name }, icon(layout.class === 'UIGridLayout' ? 'grid' : layout.direction === 'Horizontal' ? 'row' : 'column', 14)),
-      off && h('span.wr-row-mark', { 'data-tip': 'Turned off' }, icon('eye-off', 14)),
-      !isScript(node) && node.class !== 'Folder' && h('button.wr-tree-eye', { 'aria-label': hidden ? 'Show' : 'Hide', 'data-tip': hidden ? 'Show' : 'Hide', tabindex: '-1' }, icon(hidden ? 'eye-off' : 'eye', 16)));
+      node.class !== 'Folder' && h('button.wr-tree-eye', { 'aria-label': eye, 'data-tip': eye, tabindex: '-1' }, icon(hidden || off ? 'eye-off' : 'eye', 16)));
       this.list.append(row);
     }
     if (this._renaming !== undefined) this._showRename();
@@ -172,7 +178,7 @@ export class LayersPanel {
     }
     if (e.target.closest('.wr-tree-eye')) {
       const eye = e.target.closest('.wr-tree-eye');
-      eye.addEventListener('click', () => edit.toggleVisible([row.key]), { once: true });
+      eye.addEventListener('click', () => (isScript(row.node) ? this.studio.toggleScript(row.key) : edit.toggleVisible([row.key])), { once: true });
       return;
     }
     const pick = () => {
@@ -187,7 +193,8 @@ export class LayersPanel {
     const open = () => { if (!e.shiftKey && !e.ctrlKey && !e.metaKey) this.studio.openLayer(row.key); };
     if (e.pointerType === 'touch') {
       track(e, { threshold: 8, end: (event, moved, cancelled) => {
-        if (moved || cancelled) return;
+        // A finger that rested has the menu of the row
+        if (moved || cancelled || menuOpen()) return;
         pick();
         open();
       } });

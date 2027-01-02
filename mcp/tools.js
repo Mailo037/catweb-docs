@@ -2,7 +2,8 @@
 import { compilePage, problemText } from '../web-runner/src/language/page_compiler.js';
 import { printPage } from '../web-runner/src/language/page_printer.js';
 import { rootsOf } from '../web-runner/src/model/document.js';
-import { prepare, search } from './search.js';
+import { validateCatWeb } from '../web-runner/src/validator.js';
+import { prepare, prepareAssets, search } from './search.js';
 import { prepareUpdates, searchUpdates } from './update_search.js';
 
 export const DEFAULT_SITE = 'https://mailo037.github.io/catweb-docs/';
@@ -45,6 +46,11 @@ export class Site {
     return this.keep('mcp/updates.json', prepareUpdates);
   }
 
+  /** @param {'icons'|'sounds'} kind */
+  assets(kind) {
+    return this.keep(`asset-library/${kind}.json`, prepareAssets);
+  }
+
   /** Requests that come in while a file loads share one download. */
   async keep(path, toEntries) {
     if (!this.kept.has(path)) this.kept.set(path, { loaded: null, loading: null, nextLoad: 0 });
@@ -57,7 +63,7 @@ export class Site {
   async load(path, toEntries, file) {
     try {
       const data = JSON.parse(await this.text(path));
-      if (data.format !== INDEX_FORMAT) {
+      if (!Array.isArray(data) && data.format !== INDEX_FORMAT) {
         throw new ToolError(`This catweb-mcp is too old for the website. Update it as described on ${this.url}docs/mcp.html`);
       }
       file.loaded = { data, entries: toEntries(data), at: Date.now() };
@@ -70,37 +76,50 @@ export class Site {
   }
 }
 
-const text = (description) => ({ type: 'string', description });
+export const text = (description) => ({ type: 'string', description });
 const number = (description, fallback) => ({ type: 'integer', minimum: 1, maximum: 100, default: fallback, description });
-const input = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+export const input = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
+/** What every tool takes that reads a page. */
+export const PAGE = {
+  content: text('Page code or CatWeb JSON. Which one it is gets recognized'),
+  template: text('Instead of content: the slug of a template from search_templates'),
+  files: { type: 'object', additionalProperties: { type: 'string' }, description: 'Only for page code: other files that it includes, as {"shop.catweb": "…"}' }
+};
+const MOST_PROBLEMS = 40;
+/** Longer addresses are cut off by some apps. */
+const MOST_ADDRESS = 8000;
+
+/** In the order of the work: find out, take something ready, make a page. */
 export const TOOLS = [
   {
-    name: 'search',
-    title: 'Search CatWeb',
-    description: 'Search the CatWeb docs and the template library. Start here. Doc results name a section you can read with get_doc, template results a slug for get_template.',
+    name: 'search_docs',
+    title: 'Search the docs',
+    description: 'Find the part of the CatWeb docs that answers a question: elements, properties, script blocks, limits, design. Each result names a doc and a section for get_doc.',
     inputSchema: input({
-      query: text('What to look for, e.g. "tween position" or "login page"'),
-      kind: { type: 'string', enum: ['all', 'docs', 'templates'], default: 'all', description: 'Where to look' },
+      query: text('What to look for, e.g. "tween position" or "how do I save data"'),
       limit: number('Most results to return', 10)
     }, ['query']),
-    async run(site, { query, kind, limit }) {
+    async run(site, { query, limit }) {
       const { data, entries } = await site.index();
-      return search(entries, query, { kind, limit }).map(({ entry, snippet }) => (entry.kind === 'doc'
-        ? { kind: 'doc', doc: entry.doc.id, section: entry.section.id, title: [...entry.section.path, entry.section.title].join(' > '), snippet, url: `${data.site}${entry.doc.url}#${entry.section.id}` }
-        : { kind: 'template', ...summary(data, entry.template) }));
+      const results = search(entries, query, { kind: 'docs', limit }).map(({ entry, snippet }) => ({ doc: entry.doc.id, section: entry.section.id, title: [...entry.section.path, entry.section.title].join(' > '), snippet, url: `${data.site}${entry.doc.url}#${entry.section.id}` }));
+      return { shown: results.length, results };
     }
   },
   {
     name: 'get_doc',
     title: 'Read a doc',
-    description: 'Read a CatWeb document as Markdown, or one section of it. Long documents return their table of contents first.',
+    description: 'Read one CatWeb document as Markdown, or one section of it. Without a name it lists all documents. A document that is too long answers with its table of contents.',
     inputSchema: input({
-      name: text('Document, e.g. "PageCode" (how to write pages for build_page), "Code" (scripts in page code), "CatDocs" (reference), "JSONScript" (scripts), "UIGPT" (UI elements), "Assets" (icons, sounds, patterns) or "Agents" (short start)'),
-      section: text('Section from search or the table of contents, e.g. "uicorner", or its number, e.g. "7.4". Leave it out for the whole document')
-    }, ['name']),
+      name: text('e.g. "PageCode" (how to write pages), "Code" (their scripts), "Design" (how to make a page look good), "DesignKit" (ready blocks for it), "UIGPT" (UI elements), "JSONScript" (script blocks), "CatDocs" (reference and limits) or "Assets" (icons, sounds)'),
+      section: text('Section from search_docs or the table of contents, e.g. "uicorner", or its number, e.g. "7.4"')
+    }),
     async run(site, { name, section }) {
       const { data } = await site.index();
+      if (!name) {
+        if (section) throw new ToolError('get_doc needs "name" when "section" is given');
+        return { catweb_version: data.catwebVersion, docs: data.docs.map((doc) => ({ name: doc.id, title: doc.title, sections: doc.sections.length })) };
+      }
       const wanted = name.toLowerCase().replace(/\.md$/, '');
       const doc = data.docs.find((item) => item.id.toLowerCase() === wanted);
       if (!doc) throw new ToolError(`There is no document "${name}". Available: ${data.docs.map((item) => item.id).join(', ')}`);
@@ -111,37 +130,7 @@ export const TOOLS = [
     }
   },
   {
-    name: 'build_page',
-    title: 'Build a page',
-    description: 'Turn page code into CatWeb JSON that is ready to import. Use this instead of writing JSON. It makes the IDs, the order and the quotes, compiles the scripts, and answers with the line of every mistake. Read get_doc "PageCode" first.',
-    inputSchema: input({
-      code: text('The page as page code, e.g. site("Shop", background=#0f0f11) and below it Text title("Hello", size=(100%, 32))'),
-      files: { type: 'object', additionalProperties: { type: 'string' }, description: 'Other files that the code includes: {"shop.catweb": "…"}' },
-      check_only: { type: 'boolean', default: false, description: 'Only look for mistakes, without the JSON in the answer' },
-      keep_names: { type: 'boolean', default: false, description: 'Keep the names of variables. Without it they become numbers, because Roblox censors names like chat messages' }
-    }, ['code']),
-    async run(site, { code, files = {}, check_only: checkOnly, keep_names: keepNames }) {
-      const { doc, errors, warnings, stats } = compilePage(code, { files, numbers: !keepNames });
-      const list = (problems) => problems.slice(0, 40).map((problem) => problemText(problem)).join('\n');
-      if (!doc) throw new ToolError(`Nothing was built. Fix this and call build_page again:\n${list(errors)}${errors.length > 40 ? `\nand ${errors.length - 40} more` : ''}`);
-      const facts = { ...stats, ...(warnings.length && { warnings: warnings.slice(0, 40).map((problem) => problemText(problem)) }) };
-      if (checkOnly) return { ...facts, note: 'No mistakes. Call this without check_only to get the JSON' };
-      const json = JSON.stringify(doc);
-      if (json.length > MAX_LENGTH) facts.note = `The JSON has ${json.length} characters, so your app may cut it off. Where you can run commands, write the code to a file instead and build it: npx -y --allow-remote=root -p ${site.url}mcp/catweb-mcp.tgz catweb build page.catweb`;
-      return [JSON.stringify(facts, null, 2), json];
-    }
-  },
-  {
-    name: 'page_to_code',
-    title: 'Read a page as code',
-    description: 'Turn CatWeb JSON into page code, which is about a third as long and shows scripts as text. Use it to understand or change a page that exists, then build_page for the way back. For a template use get_template with format: "code".',
-    inputSchema: input({ json: text('The CatWeb JSON: a whole page or a list of elements') }, ['json']),
-    async run(site, { json }) {
-      return toCode(json);
-    }
-  },
-  {
-    name: 'search_updates',
+    name: 'search_changelog',
     title: 'Search changelogs and news',
     description: 'Find out when something in CatWeb was added, changed, fixed or announced, and what is new. Searches every post of the changelogs, news and sneak peeks from the CatWeb Discord. Without any argument it returns the newest posts.',
     inputSchema: input({
@@ -181,90 +170,132 @@ export const TOOLS = [
     }
   },
   {
-    name: 'find_templates',
-    title: 'Filter templates',
-    description: 'List templates by their facts. Filters that are left out are ignored.',
+    name: 'search_icons_and_sounds',
+    title: 'Search icons and sounds',
+    description: 'Find icons and UI sounds that are already on Roblox, with the IDs a page needs. Use this whenever a page needs an icon or sound: never invent an ID. Give words, a category or both. With neither it lists the categories. See icons with render_icons.',
     inputSchema: input({
-      tag: text('A tag the template must have, e.g. "ui"'),
+      query: text('What it shows or is for, in one or two words, e.g. "shopping cart", "settings" or "click"'),
+      kind: { type: 'string', enum: ['icons', 'sounds'], default: 'icons', description: 'What to look for' },
+      category: text('Only this category, e.g. "navigation" for icons or "success" for sounds'),
+      page: number('Which page of the results, 1 is the first', 1),
+      limit: number('Results on a page', 10)
+    }),
+    async run(site, { query, kind, category, page, limit }) {
+      const { assets, found, categories } = await findAssets(site, { query, kind, category, page, limit });
+      if (categories) return { kind, categories };
+      return {
+        found,
+        page,
+        [kind]: assets.map(kind === 'icons' ? iconFacts : soundFacts),
+        note: !assets.length ? 'Nothing is here. Try another word, or the first page'
+          : kind === 'icons' ? 'Copy both numbers. Preferred icons match each other. Only recolor icons where recolor is true'
+            : 'Nobody can hear these through this server. They were labelled from their titles, so ask the user to listen at listen_url before publishing'
+      };
+    }
+  },
+  {
+    name: 'search_templates',
+    title: 'Search templates',
+    description: 'Find finished pages, games, components and scripts from the community. Combine words and filters, or give neither to see which tags and authors there are. Get one with get_template.',
+    inputSchema: input({
+      query: text('What to look for, e.g. "login page"'),
+      tag: text('A tag it must have, e.g. "ui"'),
       author: text('Part of the name of its author'),
       category: { type: 'string', enum: ['site', 'page', 'component', 'snippet'], description: 'Kind of template' },
       type: { type: 'string', enum: ['json', 'upload-code'], description: 'What it comes as: JSON, or a code to enter in CatWeb' },
-      source: text('Part of where it was posted first'),
-      limit: number('Most results to return', 20)
+      limit: number('Most results to return', 10)
     }),
-    async run(site, { tag, author, category, type, source, limit }) {
-      const { data } = await site.index();
-      const holds = (value, part) => !part || (value ?? '').toLowerCase().includes(part.toLowerCase());
-      const found = data.templates.filter((template) => (!tag || template.tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
-        && holds(template.author, author) && holds(template.source, source)
+    async run(site, { query, tag, author, category, type, limit }) {
+      const { data, entries } = await site.index();
+      const all = query ? search(entries, query, { kind: 'templates', limit: Infinity }).map(({ entry }) => entry.template) : data.templates;
+      const found = all.filter((template) => (!tag || template.tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
+        && (!author || (template.author ?? '').toLowerCase().includes(author.toLowerCase()))
         && (!category || template.category === category)
         && (!type || template.type.split(',').includes(type)));
-      return { found: found.length, templates: found.slice(0, limit).map((template) => summary(data, template)) };
+      const isOverview = !query && !tag && !author && !category && !type;
+      return {
+        found: found.length,
+        ...(isOverview && { tags: count(data.templates.flatMap((template) => template.tags)), authors: count(data.templates.map((template) => template.author)) }),
+        templates: found.slice(0, limit).map((template) => summary(data, template))
+      };
     }
   },
   {
     name: 'get_template',
     title: 'Get a template',
-    description: 'Get one template: who made it, its credits, its upload code and its content, as page code or as CatWeb JSON.',
+    description: 'Get one template: its author and credits, how large it is, its upload code, and its content as page code or CatWeb JSON. To only check or look at it, give its slug to validate_page_or_script or render_page instead.',
     inputSchema: input({
-      slug: text('Folder name of the template, e.g. "gif-runner"'),
-      format: { type: 'string', enum: ['json', 'code'], default: 'json', description: 'code: page code, which is shorter and easier to change. Turn it into JSON with build_page' },
+      slug: text('From search_templates, e.g. "gif-runner"'),
+      format: { type: 'string', enum: ['code', 'json'], default: 'code', description: 'code: page code, which is shorter and easier to change. json: what CatWeb imports' },
       full: { type: 'boolean', default: false, description: 'Return the content even when it is very long' }
     }, ['slug']),
     async run(site, { slug, format, full }) {
       const { data } = await site.index();
-      const template = data.templates.find((item) => item.slug === slug.toLowerCase());
-      if (!template) throw new ToolError(`There is no template "${slug}". Use search or find_templates to get its slug`);
+      const template = templateOf(data, slug);
       const facts = { ...summary(data, template), source: template.source, credits: template.credits };
       if (!template.content) return { ...facts, note: 'This template has no JSON. Enter the upload code in CatWeb to import it.' };
       const json = await site.text(template.content);
       const content = format === 'code' ? toCode(json) : json;
-      const url = `${data.site}${template.content}`;
-      if (content.length > MAX_LENGTH && !full) {
-        return { ...facts, json_url: url, note: `The ${format === 'code' ? 'code' : 'JSON'} has ${content.length} characters. Download the JSON it from json_url, or call this again with full: true.` };
-      }
-      return [JSON.stringify({ ...facts, json_url: url }, null, 2), content];
+      Object.assign(facts, { stats: statsOf(JSON.parse(json)), json_url: `${data.site}${template.content}` });
+      if (content.length > MAX_LENGTH && !full) return { ...facts, note: `The ${format === 'code' ? 'code' : 'JSON'} has ${content.length} characters. Download the JSON from json_url, or call this again with full: true.` };
+      return [JSON.stringify(facts, null, 2), content];
     }
   },
   {
-    name: 'list_tags',
-    title: 'List tags',
-    description: 'All tags of the templates and how often each is used.',
-    inputSchema: input({}),
-    async run(site) {
-      const { data } = await site.index();
-      return count(data.templates.flatMap((template) => template.tags));
-    }
-  },
-  {
-    name: 'list_authors',
-    title: 'List authors',
-    description: 'All authors of the templates and how many each one made.',
-    inputSchema: input({}),
-    async run(site) {
-      const { data } = await site.index();
-      return count(data.templates.map((template) => template.author));
-    }
-  },
-  {
-    name: 'stats',
-    title: 'About this library',
-    description: 'Which documents there are, how many templates, and the CatWeb version the docs describe.',
-    inputSchema: input({}),
-    async run(site) {
-      const { data, at } = await site.index();
+    name: 'validate_page_or_script',
+    title: 'Validate a page or a script',
+    description: 'Check anything made for CatWeb and get every mistake with its place. It recognizes what it gets: a whole page, a component, or only a script, each as code or as JSON. A script needs no page around it: the elements it uses are listed instead of counted as mistakes. Nothing is built or sent back.',
+    inputSchema: input({ ...PAGE, content: text('A page, a component, a script, or single script blocks, as code or as CatWeb JSON. Send only the part you want to check') }),
+    async run(site, args) {
+      const { kind, doc, errors, warnings, needs } = await openContent(site, 'validate_page_or_script', args);
       return {
-        catweb_version: data.catwebVersion,
-        docs: data.docs.map((doc) => ({ name: doc.id, title: doc.title, sections: doc.sections.length })),
-        templates: data.templates.length,
-        site: data.site,
-        loaded: new Date(at).toISOString()
+        valid: !errors.length,
+        checked_as: kind,
+        ...(doc && { stats: statsOf(doc) }),
+        error_count: errors.length,
+        errors: errors.slice(0, MOST_PROBLEMS),
+        warning_count: warnings.length,
+        warnings: warnings.slice(0, MOST_PROBLEMS),
+        ...(needs.length && { elements_needed: needs, note: 'The page has to have these elements. Whether it does was not checked, because only the script was sent' })
       };
+    }
+  },
+  {
+    name: 'code_to_json',
+    title: 'Build a page',
+    description: 'Turn page code into the CatWeb JSON that the user imports. Use this instead of writing JSON: it makes the IDs, the order and the quotes, compiles the scripts, and names the line of every mistake. Before your first page read get_doc "PageCode" (the language) and get_doc "Design" (how it looks good), and take ready blocks from get_doc "DesignKit".',
+    inputSchema: input({
+      code: text('The page as page code, e.g. site("Shop", background=#0f0f11) and below it Text title("Hello", size=(100%, 32))'),
+      files: PAGE.files,
+      keep_names: { type: 'boolean', default: false, description: 'Keep the names of variables. Without it they become numbers, because Roblox censors names like chat messages' }
+    }, ['code']),
+    async run(site, { code, files = {}, keep_names: keepNames }) {
+      const { doc, errors, warnings } = compilePage(code, { files, numbers: !keepNames });
+      const list = (problems) => problems.slice(0, MOST_PROBLEMS).map((problem) => problemText(problem));
+      if (!doc) throw new ToolError(`Nothing was built. Fix this and call code_to_json again:\n${list(errors).join('\n')}${errors.length > MOST_PROBLEMS ? `\nand ${errors.length - MOST_PROBLEMS} more` : ''}`);
+      const json = JSON.stringify(doc);
+      const address = Object.keys(files).length ? null : `${site.url}#code=${encodeURIComponent(code)}`;
+      const facts = {
+        stats: statsOf(doc),
+        ...(warnings.length && { warnings: list(warnings) }),
+        ...(address?.length <= MOST_ADDRESS && { preview_url: address }),
+        ...(json.length > MAX_LENGTH && { note: `The JSON has ${json.length} characters, so your app may cut it off. Where you can run commands, write the code to a file instead and build it: npx -y --allow-remote=root -p ${site.url}mcp/catweb-mcp.tgz catweb build page.catweb` })
+      };
+      return [JSON.stringify(facts, null, 2), json];
+    }
+  },
+  {
+    name: 'json_to_code',
+    title: 'Turn JSON into page code',
+    description: 'The way back from code_to_json: turns CatWeb JSON into page code, which is about a third as long and shows scripts as text. Use it to understand or change a page the user already has.',
+    inputSchema: input({ json: text('The CatWeb JSON: a whole page or a list of elements') }, ['json']),
+    async run(site, { json }) {
+      return toCode(json);
     }
   }
 ];
 
-function toCode(json) {
+function parseJson(json) {
   let doc;
   try {
     doc = JSON.parse(json);
@@ -272,7 +303,117 @@ function toCode(json) {
     throw new ToolError(`This is no JSON: ${error.message}`);
   }
   if (!rootsOf(doc).length) throw new ToolError('There are no CatWeb elements in this JSON');
-  return printPage(doc);
+  return doc;
+}
+
+const toCode = (json) => printPage(parseJson(json));
+
+/**
+ * Opens what a tool was given in the form of PAGE.
+ * @returns {Promise<{ kind: string, doc: object|object[]|null, errors: string[], warnings: string[], needs: string[] }>}
+ *   doc is null when nothing could be built. needs: elements that a script without its page uses
+ */
+export async function openContent(site, tool, { content, template, files }) {
+  if ((content === undefined) === (template === undefined)) throw new ToolError(`${tool} needs either "content" or "template"`);
+  let given = content;
+  if (template !== undefined) {
+    const found = templateOf((await site.index()).data, template);
+    if (!found.content) throw new ToolError(`"${template}" has no JSON, only the upload code ${found.uploadCode}`);
+    given = await site.text(found.content);
+  }
+  const isJson = /^\uFEFF?\s*[[{]/.test(given);
+  if (files && isJson) throw new ToolError('"files" only works with page code');
+  return isJson ? openJson(given) : openCode(given, files ?? {});
+}
+
+/** Lines that can only stand inside of a script. */
+const IN_SCRIPT = /^(when|def)\b/;
+
+function openCode(code, files) {
+  const lines = code.replace(/\r\n/g, '\n').split('\n');
+  const outer = lines.filter((line) => /^[^\s#]/.test(line));
+  const isBare = outer.length > 0 && IN_SCRIPT.test(outer[0]);
+  const isScript = isBare || (outer.length > 0 && outer.every((line) => /^script\b/.test(line)));
+  // A script without the line "script:" gets it, and the places are moved back afterwards
+  const { doc, errors, warnings } = compilePage(isBare ? ['script:', ...lines.map((line) => line && `  ${line}`)].join('\n') : code, { files, numbers: true });
+  const texts = (problems) => problems.map((problem) => problemText(isBare && problem.line > 1 ? { ...problem, line: problem.line - 1, column: Math.max(1, problem.column - 2) } : problem));
+  const isMissing = (problem) => isScript && /^No element is called /.test(problem.message);
+  return {
+    kind: isScript ? 'script code' : 'page code',
+    doc,
+    errors: texts(errors.filter((problem) => !isMissing(problem))),
+    warnings: texts(warnings),
+    needs: [...new Set(errors.filter(isMissing).map(({ message }) => /^No element is called (.+?)\.(?:\s|$)/.exec(message)?.[1] ?? message))]
+  };
+}
+
+function openJson(json) {
+  const failed = (message) => ({ kind: 'JSON', doc: null, errors: [message], warnings: [], needs: [] });
+  let given;
+  try {
+    given = JSON.parse(json);
+  } catch (error) {
+    return failed(`This is no JSON: ${error.message}`);
+  }
+  const list = Array.isArray(given) ? given : [given];
+  const isBlock = (item) => item && typeof item === 'object' && !item.class && 'id' in item && Array.isArray(item.text);
+  const isBlocks = list.length > 0 && list.every(isBlock);
+  const isActions = isBlocks && !list.some((item) => Array.isArray(item.actions));
+  // Blocks without their script get one around them, which is taken off the places again
+  const events = isActions ? [{ id: '0', globalid: '~e', x: '5000', y: '5000', width: '350', text: ['When website loaded...'], actions: list }] : list;
+  const doc = isBlocks ? [{ class: 'script', globalid: '~s', enabled: 'true', content: events }] : given?.class ? [given] : given; // the validator takes an object for a whole site
+  const roots = rootsOf(doc);
+  if (!roots.length) return failed('There are no CatWeb elements or script blocks in this JSON');
+  const isScript = isBlocks || (roots !== given?.webcontent && roots.every((node) => node?.class === 'script'));
+  const around = `$[0].content${isActions ? '[0].actions' : ''}${Array.isArray(given) ? '' : '[0]'}`;
+  const place = (path = '$') => (isBlocks && path.startsWith(around) ? `$${path.slice(around.length)}` : path);
+  const { errors, warnings = [] } = validateCatWeb(doc);
+  const texts = (problems) => problems.map(({ code, message, path }) => `${code} ${place(path)}: ${message}`);
+  const isMissing = ({ code }) => isScript && code === 'UNRESOLVED_OBJECT_REFERENCE';
+  return {
+    kind: isActions ? 'script actions as JSON' : isScript ? 'script as JSON' : given?.webcontent ? 'page as JSON' : 'component as JSON',
+    doc,
+    errors: texts(errors.filter((problem) => !isMissing(problem))),
+    warnings: texts(warnings),
+    needs: [...new Set(errors.filter(isMissing).map(({ message }) => /globalid "([^"]+)"/.exec(message)?.[1] ?? message))]
+  };
+}
+
+/** How large a page is. */
+function statsOf(doc) {
+  const { elementsCount, scriptsCount, eventsCount, actionsCount } = validateCatWeb(doc).stats;
+  return { elements: elementsCount - scriptsCount, scripts: scriptsCount, events: eventsCount, actions: actionsCount };
+}
+
+function templateOf(data, slug) {
+  const template = data.templates.find((item) => item.slug === slug.toLowerCase());
+  if (!template) throw new ToolError(`There is no template "${slug}". Use search_templates to get its slug`);
+  return template;
+}
+
+/**
+ * Icons or sounds by words, category or both, the best first.
+ * @returns {Promise<{ assets?: object[], found?: number, categories?: object }>} Only categories when nothing was asked for
+ */
+export async function findAssets(site, { query, kind, category, page, limit }) {
+  const { data, entries } = await site.assets(kind);
+  const categories = count(data.map((asset) => asset.category));
+  if (!query && !category) return { categories };
+  const wanted = category?.toLowerCase();
+  if (wanted && !categories[wanted]) throw new ToolError(`There is no category "${category}" of ${kind}. Available: ${Object.keys(categories).join(', ')}`);
+  const pool = entries.filter(({ asset }) => !wanted || asset.category === wanted);
+  const all = query ? search(pool, query, { limit: Infinity }).map(({ entry }) => entry.asset)
+    : pool.map(({ asset }) => asset).sort((a, b) => Boolean(b.preferred) - Boolean(a.preferred));
+  return { found: all.length, assets: all.slice((page - 1) * limit, page * limit) };
+}
+
+function soundFacts({ id, name, category, seconds, tags }) {
+  return { name, id, page_code: `play_sound(${id})`, seconds: seconds || 'under 1', category, tags, listen_url: `https://create.roblox.com/store/asset/${id}` };
+}
+
+export function iconFacts({ id, image, name, category, style, tint, preferred, tags }) {
+  const texture = image.replace('rbxassetid://', '');
+  return { name, image_id: id, image, page_code: `Image((${id}, ${texture}))`, preferred, recolor: tint, style, category, tags };
 }
 
 /** Checks a day, a month or a year. */

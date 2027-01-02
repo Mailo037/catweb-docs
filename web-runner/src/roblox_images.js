@@ -142,6 +142,15 @@ export function iconLibrary() {
   return library;
 }
 
+let sounds = null;
+
+/** All sounds of the asset library, or none when the app has no server. @returns {Promise<Array<{ id: string, name: string, category: string, seconds: number, tags?: string[], title: string, creator: string }>>} */
+export function soundLibrary() {
+  if (!hasFiles()) return Promise.resolve([]);
+  sounds ??= fetch('asset-library/sounds.json').then((answer) => (answer.ok ? answer.json() : [])).catch(() => { sounds = null; return []; });
+  return sounds;
+}
+
 /** The file with the picture of an icon */
 export const iconFile = (place) => `asset-library/previews/icons-${String(Math.floor(place / ICON_SHEET.count)).padStart(2, '0')}.webp`;
 

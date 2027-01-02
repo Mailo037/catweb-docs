@@ -9,7 +9,7 @@ Everything that was posted in three channels of the CatWeb Discord, so you can l
 | sneak-peeks | What was shown before its release. Things can still have changed | [sneak-peeks.md](sneak-peeks.md) | [JSON](json/sneak-peeks.json) |
 
 - **In the browser:** the [changelog](https://mailo037.github.io/catweb-docs/docs/changelog.html) has the newest version first.
-- **In an AI app:** the [MCP server](../mcp/README.md) searches all three with `search_updates`, by words, channel, version and date.
+- **In an AI app:** the [MCP server](../mcp/README.md) searches all three with `search_changelog`, by words, channel, version and date.
 - **For programs:** <https://mailo037.github.io/catweb-docs/mcp/updates.json> has all posts in the order of time.
 
 Pictures and videos are not part of it, and the links to them end after a while. Every post in the list for programs links to the message on Discord.

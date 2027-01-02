@@ -13,9 +13,19 @@ export const META = 'io.modelcontextprotocol/';
 const CACHE = { ttlMs: 3_600_000, cacheScope: 'public' };
 
 const capabilities = { tools: {} };
-const instructions = 'Docs, templates and a page builder for CatWeb, the Roblox game where pages are one JSON file of UI elements and block scripts. '
-  + 'Use search first, then get_doc with a section, or get_template. Use search_updates for when something was added or changed. '
-  + 'To make a page, don\'t write its JSON yourself: read get_doc "PageCode" once, write short page code, and let build_page check it and turn it into the JSON. page_to_code is the way back, for pages that exist already.';
+/** @param {boolean} canRender */
+const instructionsFor = (canRender) => `CatWeb is a Roblox game where people build 2D websites. A page is one JSON file of UI elements and block scripts, never HTML or Lua. This server has its docs, community templates, icons and sounds, and it builds and checks pages.
+
+To answer a question: search_docs, then get_doc with the section. For when something was added or changed: search_changelog.
+
+To make a page:
+1. Read get_doc "PageCode" (the language) and get_doc "Design" (how it looks good) once. Ready blocks are in get_doc "DesignKit".
+2. Look for something to start from with search_templates, and take icons and sounds from search_icons_and_sounds${canRender ? ' (render_icons shows them)' : ''}. Never invent an ID.
+3. Write page code, never JSON. code_to_json names mistakes by line and returns the JSON.
+${canRender ? '4. Look at it with render_page, and correct what looks wrong.\n5.' : '4.'} Give the user the JSON to import, and preview_url when there is one.
+
+To change a page the user has: json_to_code, edit, code_to_json. To check anything, also JSON or only a script without a page: validate_page_or_script.
+If a request is large, propose several pages instead of cramming it into one, ask the user to create them in CatWeb, and pass values like mysite.rbx/item?id=3 (get_doc "PageCode", section "a-site-with-several-pages").`;
 
 class RpcError extends Error {
   constructor(code, message, data) {
@@ -24,8 +34,6 @@ class RpcError extends Error {
     this.data = data;
   }
 }
-
-const tools = TOOLS.map(({ run, ...tool }) => ({ ...tool, annotations: { readOnlyHint: true, openWorldHint: false } }));
 
 /** Checks what a request says about its MCP version. Returns true for the kind without `initialize`. */
 function isModern(meta) {
@@ -37,19 +45,23 @@ function isModern(meta) {
 }
 
 /**
- * @param {{ site: import('./tools.js').Site, version: string }} options
+ * @param {{ site: import('./tools.js').Site, version: string, more?: object[] }} options - more: tools that don't work everywhere
  * @returns {(message: any) => Promise<object|null>} Handles one message. Gives the response, or null when none may be sent
  */
-export function createServer({ site, version }) {
+export function createServer({ site, version, more = [] }) {
+  const all = [...TOOLS, ...more];
+  const tools = all.map(({ run, ...tool }) => ({ ...tool, annotations: { readOnlyHint: true, openWorldHint: false } }));
+  const instructions = instructionsFor(all.some((tool) => tool.name === 'render_page'));
   const serverInfo = { name: 'catweb-mcp', title: 'CatWeb docs and templates', version };
 
   async function callTool(params) {
-    const tool = TOOLS.find((item) => item.name === params?.name);
+    const tool = all.find((item) => item.name === params?.name);
     if (!tool) throw new RpcError(-32602, `Unknown tool: ${params?.name}`);
     try {
       const result = await tool.run(site, readArguments(tool, params.arguments));
-      const texts = Array.isArray(result) && result.every((part) => typeof part === 'string') && result.length ? result : [result];
-      return { content: texts.map((part) => ({ type: 'text', text: typeof part === 'string' ? part : JSON.stringify(part, null, 2) })), isError: false };
+      const isPicture = (part) => part?.type === 'image';
+      const parts = Array.isArray(result) && result.every((part) => typeof part === 'string' || isPicture(part)) && result.length ? result : [result];
+      return { content: parts.map((part) => (isPicture(part) ? part : { type: 'text', text: typeof part === 'string' ? part : JSON.stringify(part, null, 2) })), isError: false };
     } catch (error) {
       if (!(error instanceof ToolError)) console.error(error);
       return { content: [{ type: 'text', text: error.message }], isError: true };

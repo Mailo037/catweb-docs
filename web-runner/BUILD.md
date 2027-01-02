@@ -51,7 +51,7 @@ Text in the JSON (Export, "Edit the JSON") belongs to the open site, or it is a 
 - `import { a, b as c } from './x.js'`, `import * as x from './x.js'` and `import './x.js'`
 - `export` in front of a function, class or `const`, and `export { a, b }`
 
-No default exports, no `export … from`, no packages. The bundle sets `window.CatWeb`, where scripts in the console or a test find the app and its modules.
+No default exports, no `export … from`, no packages, and no modules that import each other in a circle: the build stops and names them. The bundle sets `window.CatWeb`, where scripts in the console or a test find the app and its modules.
 
 ## Tests
 

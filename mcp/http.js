@@ -55,8 +55,11 @@ export async function readBody(request, most = MOST_BYTES) {
   return new TextDecoder().decode(all);
 }
 
-/** @returns {(request: Request) => Promise<Response>} */
-export function createHandler({ url, version }) {
+/**
+ * @param {{ url: string, version: string, more?: object[] }} options - See createServer
+ * @returns {(request: Request) => Promise<Response>}
+ */
+export function createHandler({ url, version, more }) {
   const site = new Site(url);
   const json = (body, status = 200) => Response.json(body, { status, headers: CORS });
   const refuse = (status, code, message, id = null) => json({ jsonrpc: '2.0', id, error: { code, message } }, status);
@@ -79,7 +82,7 @@ export function createHandler({ url, version }) {
       if (problem) return json({ jsonrpc: '2.0', id, error: problem }, 400);
     }
     // One for each request, because all apps count their messages from 1
-    const response = await createServer({ site, version })(message);
+    const response = await createServer({ site, version, more })(message);
     if (!response) return new Response(null, { status: 202, headers: CORS });
     // Older apps take a 404 for a lost session
     const isModern = message?.params?._meta?.[`${META}protocolVersion`] !== undefined;

@@ -8,12 +8,23 @@
  * Zero external dependencies.
  */
 
-import { UDIM2_REGEX, UDIM_REGEX } from './validator.js';
+export const UDIM2_REGEX = /^\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}\s*,\s*\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}$/;
+export const UDIM_REGEX = /^(-?[\d.]+)\s*,\s*(-?[\d.]+)$/;
 
-export const VECTOR2_REGEX = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/;
+export const VECTOR2_REGEX = /^\s*(-?(?:inf|[\d.]+))\s*,\s*(-?(?:inf|[\d.]+))\s*$/;
 
 /** What follows a second point is ignored, so 0.5.0 is 0.5. */
-const NUMBER = String.raw`\s*[-+]?\.?\d[\d.]*(?:e[-+]?\d+)?\s*`;
+const NUMBER = String.raw`\s*[-+]?(?:inf(?:inity)?|\.?\d[\d.]*(?:e[-+]?\d+)?)\s*`;
+/** CSS has no infinite lengths; this is far beyond every page. */
+const ENDLESS = 1e6;
+
+/** parseFloat that also takes the "inf" of CatWeb, as a number that no page reaches. */
+export function parseNumber(value) {
+  const infinite = /^\s*([-+]?)inf/i.exec(value);
+  if (infinite) return infinite[1] === '-' ? -ENDLESS : ENDLESS;
+  return parseFloat(value);
+}
+
 /** Loose UDim2: braces are optional, as in the "0.5,0,0.5,-20" scripts produce. */
 const UDIM2_LOOSE = new RegExp(`^\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*,\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*$`, 'i');
 const UDIM_LOOSE = new RegExp(`^\\s*\\{?(${NUMBER}),(${NUMBER})\\}?\\s*$`, 'i');
@@ -54,10 +65,10 @@ export function parseUDim2(input) {
   }
 
   return {
-    scaleX: parseFloat(match[1]),
-    offsetX: parseFloat(match[2]),
-    scaleY: parseFloat(match[3]),
-    offsetY: parseFloat(match[4])
+    scaleX: parseNumber(match[1]),
+    offsetX: parseNumber(match[2]),
+    scaleY: parseNumber(match[3]),
+    offsetY: parseNumber(match[4])
   };
 }
 
@@ -85,8 +96,8 @@ export function parseUDim(input) {
   }
 
   return {
-    scale: parseFloat(match[1]),
-    offset: parseFloat(match[2])
+    scale: parseNumber(match[1]),
+    offset: parseNumber(match[2])
   };
 }
 
@@ -114,8 +125,8 @@ export function parseVector2(input) {
   }
 
   return {
-    x: parseFloat(match[1]),
-    y: parseFloat(match[2])
+    x: parseNumber(match[1]),
+    y: parseNumber(match[2])
   };
 }
 

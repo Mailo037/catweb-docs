@@ -728,7 +728,7 @@ Paste this script verbatim into `webcontent`. It defines function `d` (decode), 
       "x": "4695", "y": "4667", "width": "517",
       "text": ["When website loaded..."],
       "actions": [
-        { "id": "11", "globalid": "d1", "text": ["Set", {"value":"o!1","t":"string","l":"variable"}, "to", {"value":"! \" # $ !! ' () + , - . / { | } @ ~ → ’ — & : ; ? = A B C D E F G H I J K L M N O P Q R S T U V W X Y Z [ \\ ] ^ _ ` < > * a b c d e f g h i j k l m n o p q r s t u v w x y z ","t":"string","l":"any"}] },
+        { "id": "11", "globalid": "d1", "text": ["Set", {"value":"o!1","t":"string","l":"variable"}, "to", {"value":"! \" # $ !! ' () + , - . / \\{ | \\} @ ~ → ’ — & : ; ? = A B C D E F G H I J K L M N O P Q R S T U V W X Y Z [ \\ ] ^ _ ` < > * a b c d e f g h i j k l m n o p q r s t u v w x y z ","t":"string","l":"any"}] },
         { "id": "11", "globalid": "d2", "text": ["Set", {"value":"o!1","t":"string","l":"variable"}, "to", {"value":"{o!1}1 2 3 4 5 6 7 8 9 0 ","t":"string","l":"any"}] },
         { "id": "11", "globalid": "d3", "text": ["Set", {"value":"o!1","t":"string","l":"variable"}, "to", {"value":"{o!1}⌦ € ƒ „ … † ‡ ˆ ‰ Š ‹ Œ Ž ‘ !! “ ” • – !! ˜ ™ š › œ ž Ÿ ¡ ¢ £ ¤ ¥ ¦ § ¨ © ª « ¬ ® ¯ ° ± ² ³ ´ µ ¶ · ¸ ¹ º » ¼ ½ ¾ ¿ À Á Â Ã Ä Å Æ Ç È É Ê Ë Ì Í Î Ï Ð Ñ Ò Ó Ô Õ Ö × Ø Ù Ú Û Ü Ý Þ ß à á â ã ä å æ ç è é ê ë ì í î ï ð ñ ò ó ô õ ö ÷ ø ù ú û ü ý þ ÿ \n","t":"string","l":"any"}] },
         { "id": "57", "globalid": "d4", "text": ["Split", {"value":"{o!1}","t":"string"}, {"value":" ","t":"string","l":"separator"}, "→", {"value":"o!2","t":"string","l":"table"}] },

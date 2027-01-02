@@ -66,7 +66,7 @@
   /* Two radii, and 50 % for round things */
   --radius: 10px;
   --radius-sm: 6px;
-  /* Only for switches, sliders, thin lines and the names of variables in blocks */
+  /* Only for switches, sliders and thin lines */
   --round: 99px;
 
   --s-1: 4px;
@@ -111,17 +111,14 @@
   --knob: #ffffff;
   --knob-edge: rgb(0 0 0 / 0.4);
 
-  /* Blocks: the colour says which category a block belongs to */
-  --block-l: 0.44;
-  --block-c: 0.085;
-  --mark-l: 0.76;
-  --mark-c: 0.11;
-  --block-ink: #ffffff;
-  --block-hover: brightness(1.12);
-  --block-selected: brightness(1.18) saturate(1.1);
-  --block-slot: rgb(0 0 0 / 0.26);
-  --block-raise: rgb(255 255 255 / 0.2);
-  --block-edge: rgb(0 0 0 / 0.22);
+  /* Blocks look as in the game: a card for each event, and lines on it. Only the icon has the colour of the category */
+  --block-card: var(--main-3);
+  --block: var(--main-1);
+  --block-slot: var(--main-2);
+  --block-slot-hover: var(--main-3);
+  --block-line: var(--main-4);
+  --block-ink: var(--text);
+  --mark-l: 0.78;
   /* Smallest height of a block and of a slot in it */
   --block-h: 32px;
   --slot-h: 24px;
@@ -156,12 +153,7 @@
   --soft-hover: 18%;
   --shade: rgb(20 20 26 / 0.35);
   --float: 0 12px 32px rgb(20 20 30 / 0.2);
-  --block-l: 0.53;
-  --block-c: 0.11;
-  --block-hover: brightness(0.92);
-  --block-selected: brightness(0.86);
   --mark-l: 0.55;
-  --mark-c: 0.13;
   --code-keyword: oklch(0.48 0.16 300);
   --code-event: oklch(0.5 0.12 70);
   --code-function: oklch(0.48 0.14 255);
@@ -172,25 +164,25 @@
   --code-local: oklch(0.5 0.14 20);
 }
 
-/* Hue of each block category. Lightness and strength are the same for all of them. */
-[data-cat] { --hue: 260; --block: oklch(var(--block-l) var(--block-c) var(--hue)); --mark: oklch(var(--mark-l) var(--mark-c) var(--hue)); }
-[data-cat="events"] { --hue: 84; --block-l: 0.5; --block-c: 0.1; }
-[data-cat="logic"] { --hue: 252; }
-[data-cat="loops"] { --hue: 196; }
-[data-cat="variables"] { --hue: 36; }
-[data-cat="looks"] { --hue: 296; }
-[data-cat="functions"] { --hue: 358; }
-[data-cat="tables"] { --hue: 62; }
-[data-cat="strings"] { --hue: 145; }
-[data-cat="input"] { --hue: 228; }
-[data-cat="audio"] { --hue: 326; }
-[data-cat="navigation"] { --hue: 172; }
-[data-cat="hierarchy"] { --hue: 274; }
-[data-cat="cookies"] { --hue: 114; }
-[data-cat="network"] { --hue: 212; }
-[data-cat="time"] { --hue: 158; }
-[data-cat="color"] { --hue: 342; }
-[data-cat="console"] { --hue: 260; --block-c: 0.018; --mark-c: 0.02; }
+/* Colour of each block category, as in the game. The theme only changes how light it is. */
+[data-cat] { --mark: oklch(calc(var(--mark-l) + var(--lift, 0)) var(--strength, 0.15) var(--hue, 260)); }
+[data-cat="events"] { --hue: 88; --lift: 0.06; }
+[data-cat="console"] { --strength: 0; --lift: 0.1; }
+[data-cat="logic"] { --hue: 68; --strength: 0.16; }
+[data-cat="loops"] { --hue: 36; --strength: 0.19; --lift: -0.1; }
+[data-cat="looks"] { --hue: 296; --strength: 0.22; --lift: -0.14; }
+[data-cat="hierarchy"] { --hue: 296; --strength: 0.1; }
+[data-cat="navigation"] { --hue: 240; --strength: 0.11; }
+[data-cat="variables"] { --hue: 142; --strength: 0.2; --lift: -0.04; }
+[data-cat="audio"] { --hue: 14; --strength: 0.21; --lift: -0.12; }
+[data-cat="input"] { --hue: 152; --strength: 0.17; }
+[data-cat="network"] { --hue: 102; }
+[data-cat="cookies"] { --hue: 58; --strength: 0.15; --lift: -0.04; }
+[data-cat="time"] { --hue: 300; --strength: 0.14; }
+[data-cat="color"] { --hue: 352; --strength: 0.18; --lift: -0.06; }
+[data-cat="strings"] { --hue: 108; --strength: 0.09; --lift: 0.04; }
+[data-cat="tables"] { --hue: 45; --strength: 0.09; --lift: -0.12; }
+[data-cat="functions"] { --hue: 27; --strength: 0.2; --lift: -0.14; }
 
 @media (pointer: coarse) {
   :root {

@@ -28,11 +28,11 @@ export const script = (id, ...content) => ({ class: 'script', globalid: id, enab
 export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Renders a document and starts its scripts, like the app does. */
-export function open(webcontent, page = getDocument().createElement('div')) {
+export function open(webcontent, page = getDocument().createElement('div'), options = {}) {
   const doc = { favicon: '1', title: 't', background: '#000000', webcontent };
   const logs = [];
   renderCatWebTree(doc, page);
-  const rt = new CatWebRuntime(doc, page, { onLog: (e) => logs.push(e) });
+  const rt = new CatWebRuntime(doc, page, { onLog: (e) => logs.push(e), ...options });
   const finished = rt.start();
   const find = (id) => page.querySelector(`[data-globalid="${id}"]`);
   return { page, doc, rt, logs, finished, find };

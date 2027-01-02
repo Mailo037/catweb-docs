@@ -9,7 +9,9 @@
  */
 
 import { MAX_ACTIONS, MAX_EVENTS, VALID_VALUES } from './allowed_values.js';
+import { UDIM2_REGEX, UDIM_REGEX } from './coordinates.js';
 import { takesKey } from './model/element_schema.js';
+import { lostLocals } from './scripting/local_scope.js';
 import { parseCatWebJson } from './parser.js';
 import { isWholeSequence } from './script_values.js';
 
@@ -129,10 +131,9 @@ export const FORBIDDEN_PROPERTY_MAP = {
   anchor_point: 'anchor'
 };
 
-export const UDIM2_REGEX = /^\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}\s*,\s*\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}$/;
+export { UDIM2_REGEX, UDIM_REGEX };
 /** Sizes that follow the content instead of being a UDim2. */
 const AUTO_SIZES = new Set(['auto', 'auto_x', 'auto_y', 'auto_xy']);
-export const UDIM_REGEX = /^(-?[\d.]+)\s*,\s*(-?[\d.]+)$/;
 export const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{3,8}$/;
 // New IDs should be 2-3 printable characters. Exports of the game also contain single and
 // control characters, so only what the game never makes is rejected.
@@ -715,8 +716,17 @@ export function validateCatWeb(input, options = {}) {
               path: `${blockPath}.actions`,
               code: 'EVENT_ACTION_LIMIT_EXCEEDED',
               message: `Event contains ${block.actions.length} actions (CatWeb's limit is ${MAX_ACTIONS} actions per event).`,
-              suggestion: 'Decompose long action sequences using functions or broadcasts.',
+              suggestion: 'Decompose long action sequences using functions.',
               globalid: block.globalid
+            });
+          }
+          for (const [name, { read }] of lostLocals(block)) {
+            warnings.push({
+              path: `${blockPath}.actions[${read}]`,
+              code: 'LOCAL_LOST_AFTER_BLOCK',
+              message: `{${name}} is first set inside of an If or a loop. In the game it is gone after the end of that block.`,
+              suggestion: `Set ${name} once before the block.`,
+              globalid: block.actions[read]?.globalid
             });
           }
 

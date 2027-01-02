@@ -64,6 +64,7 @@ import {
   splitTemplate,
   stripBraces,
   tableEntries,
+  readNumber,
   toNumber,
   toNumberIfNumeric,
   truthy,
@@ -469,12 +470,13 @@ export class CatWebRuntime {
   }
 
   /** @private Parsed form of a text; scripts resolve the same few texts over and over. */
-  _parse(text) {
-    let parts = this._templates.get(text);
+  _parse(text, escapes = false) {
+    const key = escapes ? `\\${text}` : ` ${text}`;
+    let parts = this._templates.get(key);
     if (!parts) {
       if (this._templates.size > 5000) this._templates.clear();
-      parts = splitTemplate(text);
-      this._templates.set(text, parts);
+      parts = splitTemplate(text, escapes);
+      this._templates.set(key, parts);
     }
     return parts;
   }
@@ -490,7 +492,7 @@ export class CatWebRuntime {
    * @param {object} [ctx]
    */
   resolveTemplate(text, ctx = null) {
-    if (typeof text !== 'string' || !text.includes('{')) return text;
+    if (typeof text !== 'string' || !/[{}]/.test(text)) return text;
     return this._render(this._parse(text), ctx);
   }
 
@@ -510,11 +512,11 @@ export class CatWebRuntime {
    * @private
    * @returns {any} undefined for a variable that isn't set
    */
-  _any(slot, ctx) {
+  _any(slot, ctx, escapes = false) {
     const raw = slot?.value;
     if (typeof raw !== 'string') return raw ?? '';
-    if (raw.includes('{')) {
-      const parts = this._parse(raw);
+    if (/[{}]/.test(raw) || (escapes && raw.includes('\\'))) {
+      const parts = this._parse(raw, escapes);
       if (parts.length === 1 && parts[0].name) return this._get(parts[0].name, ctx);
       return toNumberIfNumeric(this._render(parts, ctx));
     }
@@ -523,8 +525,7 @@ export class CatWebRuntime {
 
   /** @private Like _any, for the slots that read \n and other escape sequences. */
   _unescaped(slot, ctx) {
-    const raw = slot?.value;
-    return unescapeText(this._any(typeof raw === 'string' ? { value: unescapeText(raw) } : slot, ctx));
+    return unescapeText(this._any(slot, ctx, true));
   }
 
   /** @private Resolves a parameter to text. */
@@ -539,7 +540,7 @@ export class CatWebRuntime {
 
   /** @private Like _num, for the blocks that stop at anything that isn't a number. */
   _strictNum(value, act) {
-    if (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(Number(value)))) return Number(value);
+    if (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(readNumber(value)))) return readNumber(value);
     const kind = value === undefined ? 'nothing' : (isTable(value) ? 'a table' : `"${formatValue(value)}"`);
     throw new ScriptError(`${ACTION_NAMES[String(act.id)]}: needs a number, got ${kind}.`, act);
   }

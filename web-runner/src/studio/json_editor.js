@@ -39,7 +39,7 @@ export class JsonEditor {
     this.status = h('span.wr-editor-status', { role: 'status' });
     this.format = h('button.wr-btn.is-quiet', { onclick: () => this.tidy() }, 'Format');
     this.note = h('div.wr-editor-note', { hidden: true, role: 'alert' });
-    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, icon('json'), h('h2', null, 'JSON'), this.status, this.format), this.note, this.editor.el);
+    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.backButton(), icon('json'), h('h2', null, 'JSON'), this.status, this.format), this.note, this.editor.el);
     this._apply = debounce(() => this.apply(), DELAY);
   }
 

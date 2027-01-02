@@ -41,7 +41,7 @@ export class CodeEditor {
     this.empty = h('div.wr-blocks-empty', { hidden: true },
       h('span', null, 'Write what should happen when somebody uses the page'),
       h('div', null, h('button.wr-btn.is-main', { onclick: () => studio.newScript() }, icon('plus'), 'New script')));
-    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptPicker(), this.status), this.editor.el, this.empty);
+    this.el = h('div.wr-editor-pane', null, h('header.wr-editor-head', null, studio.scriptHead('code', this.status)), this.editor.el, this.empty);
     this._apply = debounce(() => this.apply(), DELAY);
     this._flashes = new Set();
     /** The text has taken over something from the blocks and isn't saved yet */
