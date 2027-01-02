@@ -31,7 +31,7 @@ If you are asked to make a site with CatWeb in the context, assume a CatWeb JSON
 
 ## Templates, website and MCP server
 
-- [`library/`](library/): 81 ready-made pages, games, components and scripts from the community, with their authors. Look through them in the [gallery](https://mailo037.github.io/catweb-docs/library/), or [add your own](library/README.md#add-your-own).
+- [`library/`](library/): 82 ready-made pages, games, components and scripts from the community, with their authors. Look through them in the [gallery](https://mailo037.github.io/catweb-docs/library/), or [add your own](library/README.md#add-your-own).
 - [`mcp/`](mcp/): lets Claude, Cursor and other AI apps search the docs, the templates and the changelogs, build pages and look at them. It runs at `https://catweb-docs.vercel.app/mcp`, without an account or a key:
   ```bash
   claude mcp add --transport http --scope user catweb https://catweb-docs.vercel.app/mcp
